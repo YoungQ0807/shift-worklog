@@ -25,17 +25,23 @@ export function installBackClose() {
   let pushed = 0 // 为打开的弹窗压进历史的条数
   let ignorePop = 0 // 我们自己调 history.back() 引起的 popstate，不处理
   let count = 0
+  let pushedAt = '' // 压历史时的页面地址
 
   const sync = () => {
     const n = openOverlays().length
     if (n > count) {
+      if (!pushed) pushedAt = location.href
       for (let i = count; i < n; i++) { history.pushState({ ...(history.state || {}), overlay: true }, ''); pushed++ }
     } else if (n < count && pushed > n) {
-      // 弹窗是点 × / 保存关掉的：把多压的历史退掉
       const extra = pushed - n
       pushed = n
-      ignorePop += extra
-      history.go(-extra)
+      if (location.href === pushedAt) {
+        // 弹窗是点 × / 保存关掉的：把多压的历史退掉，免得要多按一次返回
+        ignorePop += extra
+        history.go(-extra)
+      }
+      // 地址变了 = 在弹窗 / 侧栏菜单里点了别的页面（例如「更多」里点「任务」）：已经跳过去了，不能再后退，
+      // 否则会退回原来的页面（以前点侧栏的任务、出勤会跳回首页就是这个原因）
     }
     count = n
   }
