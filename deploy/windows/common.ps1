@@ -29,6 +29,7 @@ if ($env:WORKRECORD_UPDATE_URL) { $UpdateZipUrl = $env:WORKRECORD_UPDATE_URL }
 $TaskWatchdog = 'WorkRecordWatchdog'
 # 安卓 App 安装包：GitHub Release「android-latest」（.github/workflows/android.yml 打包），update / install 时下载到 data\app
 $MobileReleaseUrl = 'https://github.com/sy0814/shift-worklog/releases/download/android-latest'
+$TaskRestore = 'WorkRecordRestore'   # 网页「系统设置 → 存储与备份 → 从备份恢复」由程序启动（没有定时触发），以 SYSTEM 运行 restore.ps1 -FromFile
 $TaskAddress = 'WorkRecordSetAddress'   # 网页「系统设置 → 访问地址」保存后由程序启动（没有定时触发），以 SYSTEM 运行 set-address.ps1 -FromFile   # 看门狗：每 5 分钟检查服务、备份、磁盘（watchdog.ps1）
 
 # Caddy：从官方 GitHub Releases 下载（caddyserver.com 的下载接口现在要登录，会返回 401）
@@ -321,6 +322,15 @@ function Register-AddressTask {
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
     Register-ScheduledTask -TaskName $TaskAddress -Action $action -Principal $principal -Settings $settings -Force | Out-Null
+}
+
+# 从备份恢复的计划任务：网页上选好备份、确认后，程序用 schtasks /Run 启动它（程序服务自己不能停自己、也不能动数据库结构）
+function Register-RestoreTask {
+    $script = Join-Path $AppDir 'deploy\windows\restore.ps1'
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -FromFile"
+    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+    Register-ScheduledTask -TaskName $TaskRestore -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 }
 
 # 更新、卸载时先暂停看门狗，免得它把刚停下的服务又启动起来

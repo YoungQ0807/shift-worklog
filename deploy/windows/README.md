@@ -434,56 +434,53 @@ powershell -ExecutionPolicy Bypass -File C:\WorkRecord\app\deploy\windows\backup
 ### 10.3 恢复数据（数据库坏了或误操作时）
 
 > 恢复会用备份**覆盖**当前数据，备份之后新录入的内容会丢失。不确定的话先问技术负责人。
+> 不用担心「恢复错了」：恢复前系统会**自动先备份一次现在的数据**，恢复错了再用那份恢复回来就行。
 
-1. 用管理员 PowerShell 停止系统：
+**办法 1：在网页上恢复（推荐）**
 
-（先暂停看门狗，不然它会在恢复中途把服务重新启动）
+1. 管理员登录 →「管理 → 系统设置 → 存储与备份」，找到「从备份恢复」。
+2. 选一个备份（按时间排，例如 `2026-11-22 03:40`），点「恢复…」。
+3. 看清楚提示，输入**你自己的管理员密码**，再输入「恢复」两个字，点「开始恢复」。
+4. 系统会暂停几分钟（这期间所有人都用不了），完成后页面自动刷新。「上次恢复」那一行会写结果和「恢复前的备份」是哪个文件。
+
+**办法 2：在服务器上运行脚本**（系统打不开、网页用不了时）
+
+用管理员 PowerShell：
 
 ```powershell
-Disable-ScheduledTask -TaskName WorkRecordWatchdog
+Set-ExecutionPolicy -Scope Process Bypass -Force
 ```
 
 ```powershell
-Stop-Service WorkRecordCaddy, WorkRecordApp
-```
-
-2. 找数据库密码：用记事本打开 `C:\WorkRecord\app\backend\.env`，`DATABASE_URL=` 那一行里 `workrecord:` 和 `@` 之间的那一串就是密码。
-3. 恢复数据库（把 `数据库密码` 和备份文件名换成实际的）：
-
-```powershell
-$env:PGPASSWORD = '数据库密码'
+cd C:\WorkRecord\app\deploy\windows
 ```
 
 ```powershell
-& 'C:\Program Files\PostgreSQL\17\bin\pg_restore.exe' --clean --if-exists -h 127.0.0.1 -U workrecord -d workrecord 'C:\WorkRecord\backups\db\workrecord-20261122-0340.dump'
+.\restore.ps1
 ```
 
-4. 恢复照片：
+脚本会列出所有备份，输入序号选一个，再输入「恢复」两个字确认。它会自己做完：先备份现在的数据 → 暂停看门狗、停服务 → 恢复数据库 → 恢复照片 → 启动服务、打开看门狗。屏幕上和 `C:\WorkRecord\logs\restore.log` 里都有每一步的结果。
 
-```powershell
-robocopy C:\WorkRecord\backups\uploads C:\WorkRecord\data\uploads /E
-```
-
-5. 启动系统：
-
-```powershell
-Start-Service WorkRecordApp, WorkRecordCaddy
-```
-
-（最后恢复看门狗）
-
-```powershell
-Enable-ScheduledTask -TaskName WorkRecordWatchdog
-```
+- 数据库已经坏了、连「恢复前的备份」都做不了时：`.\restore.ps1 -SkipSafetyBackup`
+- 恢复数据库失败时，数据库会**自动回到恢复前的样子**（一条都不丢），按屏幕上的提示找原因就行。
+- 照片只补缺的：备份之后新拍的照片不会被删掉。
 
 ### 10.4 换一台服务器电脑
 
 1. 在新电脑上按第 3～6 步重新安装（第 4 步 PostgreSQL 也要装）。
-2. 把旧电脑的备份文件夹整个拷到新电脑，按 10.3 恢复数据库和照片。
-3. 再把备份里的证书和配置放回去，这样**手机不用重装证书，大家也不用重新登录**：
-   - 把 `caddy-pki` 文件夹里的内容复制到 `C:\WorkRecord\data\caddy\caddy\pki`（覆盖）。
-   - 把 `config\backend.env` 复制到 `C:\WorkRecord\app\backend\.env`（覆盖）。
-4. 重启两个服务。新电脑的 IP 和旧电脑不一样的话，再按 9.4 设置新 IP。
+2. 把旧电脑的备份文件夹整个拷到新电脑（例如 `D:\旧备份`）。
+3. 在新电脑上用管理员 PowerShell 恢复（文件名换成最新的那个备份）：
+
+```powershell
+cd C:\WorkRecord\app\deploy\windows
+```
+
+```powershell
+.\restore.ps1 D:\旧备份\db\workrecord-20261122-0340.dump -NewServer
+```
+
+   `-NewServer` 会顺便恢复 HTTPS 证书（**手机和 App 不用重装证书**）和密钥（「系统设置」里保存的 AI 接口 Key 照样能用，大家也不用重新登录）。新电脑自己的数据库密码不动。
+4. 新电脑的 IP 和旧电脑不一样的话，再按 9.4 设置新 IP。
 
 ---
 

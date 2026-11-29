@@ -27,6 +27,9 @@ async def lifespan(_: FastAPI):
         from .permissions import ensure_builtin_roles
 
         ensure_builtin_roles(db)  # 新版本加的内置角色（例如车间管理员）
+        from . import restore_service
+
+        restore_service.audit_finished(db)  # 刚从备份恢复完（restore.ps1 恢复后启动服务）：把恢复记录补进操作记录
         db.commit()
     if get_settings().run_scheduler:
         translation_service.start_workers()  # 翻译队列的后台线程

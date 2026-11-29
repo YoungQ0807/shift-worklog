@@ -1,7 +1,7 @@
 <script setup>
 // 系统设置 → 存储与备份（管理员）：备份放哪、第二份放哪（另一块盘 / 网络共享 / 云盘同步文件夹）、
 // 最近一次备份结果、立即备份；原图超过 N 个月自动搬到归档盘
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import api from '../api'
@@ -42,6 +42,55 @@ async function backupNow() {
     setTimeout(load, 60000)
   } catch (e) { err(e) } finally { busy.backup = false }
 }
+// ---------- 从备份恢复（restore.ps1 在服务器上做；这里选备份、确认、等它做完）----------
+const rs = ref(null) // { backups, backup_dir, status, pending, windows }
+const pick = ref('')
+const rsOpen = ref(false)
+const rsForm = reactive({ password: '', word: '' })
+const rsBusy = ref(false)
+const running = ref(null) // { id, since }：正在等的那次恢复
+const elapsed = ref(0)
+let rsTimer = null
+async function loadRestore() {
+  try { rs.value = (await api.get('/storage/restore', { silent: true })).data } catch { /* 恢复时服务暂停，接着等 */ }
+  if (!pick.value && rs.value?.backups.length) pick.value = rs.value.backups[0].name
+}
+onMounted(loadRestore)
+onUnmounted(() => clearInterval(rsTimer))
+const picked = computed(() => rs.value?.backups.find((b) => b.name === pick.value))
+const backupLabel = (b) => `${b.at} · ${b.size_mb} MB`
+const wordOk = computed(() => rsForm.word.trim().toUpperCase() === t('stor.restoreWord').toUpperCase())
+const fmtSec = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+function openRestore() {
+  Object.assign(rsForm, { password: '', word: '' })
+  rsOpen.value = true
+}
+async function startRestore() {
+  rsBusy.value = true
+  try {
+    const { id } = (await api.post('/storage/restore', { file: pick.value, password: rsForm.password }, { silent: true })).data
+    rsOpen.value = false
+    running.value = { id, since: Date.now() }
+    elapsed.value = 0
+    rsTimer = setInterval(pollRestore, 5000)
+  } catch (e) { err(e) } finally { rsBusy.value = false }
+}
+// 每 5 秒问一次：服务停着的时候请求会失败，继续等；脚本写出这次的结果（id 对上）就结束
+async function pollRestore() {
+  elapsed.value = Math.round((Date.now() - running.value.since) / 1000)
+  await loadRestore()
+  const st = rs.value?.status
+  if (!st || st.id !== running.value.id || st.state === 'running') return
+  clearInterval(rsTimer)
+  running.value = null
+  if (st.state === 'done') {
+    ElMessage.success(t('stor.restoreDoneMsg'))
+    setTimeout(() => location.reload(), 1500) // 数据整个换了，整页重新加载
+  } else {
+    ElMessage.error({ message: t('stor.restoreFailMsg', { m: st.message }), duration: 0, showClose: true })
+  }
+}
+
 async function archiveNow() {
   busy.archive = true
   try {
@@ -89,6 +138,30 @@ async function archiveNow() {
         <small class="muted">{{ t('stor.copyHint') }}</small>
       </el-form-item>
 
+      <h4>{{ t('stor.restore') }}</h4>
+      <div v-if="rs" class="sc-restore">
+        <div class="pathrow">
+          <el-select v-model="pick" :placeholder="rs.backups.length ? t('stor.restorePick') : t('stor.restoreEmpty')" :disabled="!rs.backups.length">
+            <el-option v-for="b in rs.backups" :key="b.name" :label="backupLabel(b)" :value="b.name" />
+          </el-select>
+          <el-button type="danger" plain :disabled="!rs.windows || !picked || rs.pending || rs.status?.state === 'running' || !!running" @click="openRestore">{{ t('stor.restoreBtn') }}</el-button>
+        </div>
+        <small class="muted">{{ t('stor.restoreHint') }} ({{ rs.backup_dir }})</small>
+        <!-- 上次恢复的结果：先占好一行，有没有都不跳 -->
+        <div class="last sc-restore-last">
+          <template v-if="rs.status">
+            <span>{{ t('stor.restoreLast') }}:</span>
+            <el-tag size="small" :type="{ done: 'success', failed: 'danger' }[rs.status.state] || 'warning'">
+              {{ { done: t('stor.restoreOk'), failed: t('stor.restoreFail') }[rs.status.state] || t('stor.restoreRun') }}
+            </el-tag>
+            <span>{{ rs.status.at }}</span>
+            <span class="muted">{{ rs.status.file }}</span>
+            <span v-if="rs.status.safety_backup" class="muted">· {{ t('stor.restoreSafety', { f: rs.status.safety_backup }) }}</span>
+            <span v-if="rs.status.message" class="err">{{ rs.status.message }}</span>
+          </template>
+        </div>
+      </div>
+
       <h4>{{ t('stor.alertLang') }}</h4>
       <el-form-item>
         <el-radio-group v-model="form.alert_lang">
@@ -119,6 +192,37 @@ async function archiveNow() {
       </div>
       <el-form-item><el-button type="primary" :loading="busy.save" @click="save">{{ t('common.save') }}</el-button></el-form-item>
     </el-form>
+
+    <el-dialog v-model="rsOpen" :title="t('stor.restoreTitle')" width="min(520px, 94vw)" append-to-body :close-on-click-modal="false">
+      <div v-if="picked" class="sc-restore-dlg">
+        <p class="big">{{ backupLabel(picked) }}</p>
+        <ul>
+          <li class="err">{{ t('stor.restoreWarn1', { at: picked.at }) }}</li>
+          <li>{{ t('stor.restoreWarn2') }}</li>
+          <li>{{ t('stor.restoreWarn3') }}</li>
+        </ul>
+        <el-form label-position="top" @submit.prevent>
+          <el-form-item :label="t('stor.restorePwd')">
+            <el-input v-model="rsForm.password" type="password" show-password autocomplete="current-password" />
+          </el-form-item>
+          <el-form-item :label="t('stor.restoreType', { w: t('stor.restoreWord') })">
+            <el-input v-model="rsForm.word" :placeholder="t('stor.restoreWord')" autocomplete="off" />
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button @click="rsOpen = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="danger" :loading="rsBusy" :disabled="!rsForm.password || !wordOk" @click="startRestore">{{ t('stor.restoreGo') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 恢复进行中：整页挡住（这时系统停着，点别的也没用），完成后自动刷新 -->
+    <el-dialog :model-value="!!running" :title="t('stor.restoring')" width="min(480px, 94vw)" append-to-body
+               :show-close="false" :close-on-click-modal="false" :close-on-press-escape="false">
+      <div v-loading="true" class="sc-restore-wait" />
+      <p>{{ t('stor.restoringHint', { s: fmtSec(elapsed) }) }}</p>
+      <p class="err sc-restore-slow">{{ elapsed > 1800 ? t('stor.restoreSlow', { n: Math.floor(elapsed / 60) }) : '' }}</p>
+    </el-dialog>
   </el-card>
 </template>
 
@@ -133,4 +237,11 @@ small { display: block; width: 100%; line-height: 1.5; margin-top: 2px; }
 .err { color: #f56c6c; }
 .chk { min-height: 1.5em; } /* 先占好位置，检查结果出现 / 消失时下面不跳 */
 .months { margin: 0 8px 0 12px; width: 110px; }
+.sc-restore { margin-bottom: 14px; }
+.sc-restore .el-select { flex: 1; min-width: 0; }
+.sc-restore-last { min-height: 24px; margin: 6px 0 0; }
+.sc-restore-dlg .big { font-weight: 600; margin: 0 0 8px; }
+.sc-restore-dlg ul { margin: 0 0 12px; padding-left: 20px; line-height: 1.6; }
+.sc-restore-wait { height: 60px; }
+.sc-restore-slow { min-height: 1.5em; }
 </style>
