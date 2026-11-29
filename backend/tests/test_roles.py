@@ -205,3 +205,25 @@ def test_new_worker_gets_default_password_and_must_change(client, admin_h, teams
     acc2 = client.get(f"/api/workers/{w2['id']}/account", headers=admin_h).json()
     assert acc2["login_mode"] == "password" and acc2["username"] == "E9001"
     client.put("/api/users/default-password", headers=admin_h, json={"password": "123456"})
+
+
+def test_login_hint_and_first_login_language(client, admin_h, teams):
+    """登录页写出默认密码（不用登录；管理员能关掉）；第一次登录（必须改密码）时可以先把界面语言存进账号。"""
+    assert client.put("/api/users/default-password", headers=admin_h, json={"password": "Start2026"}).status_code == 200
+    assert client.get("/api/auth/login-hint").json() == {"default_password": "Start2026"}
+    r = client.put("/api/users/default-password", headers=admin_h, json={"password": "Start2026", "show_on_login": False})
+    assert r.json() == {"password": "Start2026", "show_on_login": False}
+    assert client.get("/api/auth/login-hint").json() == {"default_password": None}
+    assert client.get("/api/users/default-password", headers=admin_h).json()["show_on_login"] is False
+    hist = client.get("/api/audit", headers=admin_h, params={"entity": "setting"}).json()
+    items = hist["items"] if isinstance(hist, dict) else hist
+    assert any(x.get("field") == "show_on_login" for x in items)
+    client.put("/api/users/default-password", headers=admin_h, json={"password": "Start2026", "show_on_login": True})
+
+    w = client.post("/api/workers", headers=admin_h, json={"name": "Novi Radnik", "team_id": teams["T2"]}).json()
+    acc = client.get(f"/api/workers/{w['id']}/account", headers=admin_h).json()
+    r = client.post("/api/auth/pin", json={"user_id": acc["user_id"], "pin": "Start2026"})
+    assert r.json()["user"]["must_change_password"] and r.json()["user"]["lang"] == "zh"  # 新账号默认中文
+    h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+    r = client.patch("/api/auth/me", headers=h, json={"lang": "sr"})  # 还没改密码也能存语言（登录页选的塞语）
+    assert r.status_code == 200 and r.json()["lang"] == "sr"

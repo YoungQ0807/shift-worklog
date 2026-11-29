@@ -219,7 +219,7 @@ npm run build    # 输出到 backend/static
 | 领域 | 接口 |
 |---|---|
 | 车间 | `GET /departments`（导航页，不需要登录，含此刻在班班组）、`POST/PUT/DELETE /departments/{id}`（系统管理员） |
-| 登录 | `POST /auth/login`（表单）、`GET /auth/teams?department_id=`、`GET /auth/teams/{id}/people`、`POST /auth/pin`、`GET/PATCH /auth/me`、`POST /auth/change-password` |
+| 登录 | `POST /auth/login`（表单）、`GET /auth/teams?department_id=`、`GET /auth/teams/{id}/people`、`POST /auth/pin`、`GET/PATCH /auth/me`（还没改默认密码时也能 PATCH，第一次登录存登录页的语言）、`POST /auth/change-password`、`GET /auth/login-hint`（不用登录：`{default_password}`，关了是 null） |
 | 任务 | `GET/POST /tasks`、`GET/PATCH /tasks/{id}`、`POST /tasks/{id}/status`、`POST /tasks/{id}/attachments`、`DELETE /attachments/{id}`、`GET /files/{id}/{thumb\|view\|original}?t=`、`GET /tasks/{id}/history`、`GET /assignable`（预订可传 `at` / `team_id`）；`GET /tasks/plan-preview?at=&team_id=`（省略班组则预览当时在班的主班组）；`TaskCreate` / `TaskUpdate` 增 `planned_at`、`lead_minutes`、`plan_auto`，PATCH 显式传 `planned_at: null` 取消预订 |
 | 安卓 App | `GET /api/app-info`（不用登录：服务器上 App 的版本）、`GET /api/discover`（不用登录：局域网发现，返回系统标识、三语名称和协议版本；只对 `https://localhost` 和 `http://localhost` 允许跨域）、`GET /app.apk`（安装包，Caddy 80 端口也转到这里） |
 | 交接班 | `GET /board`（含 `projects` = 本班「当班自己加小项目」的项目卡片；`BoardOut.planned` 为还没到显示时间的预订和计划子项目，最多 50 条）、`GET /handover/default`、`POST /handover`、`POST /tasks/{id}/discard`、`GET /overdue`、`GET /duty?which=current\|next`（`DutyOut.planned_count` 为下一班未到显示时间的预订和计划子项目数） |
@@ -236,7 +236,7 @@ npm run build    # 输出到 backend/static
 | 班次日志 | `GET/POST /tasks/{id}/logs`、`DELETE /task-logs/{id}` |
 | 设备统计 | `GET /equipment-stats?start&end`、`GET /equipment-stats/{id}/timeline`、`GET /equipment-stats/xlsx` |
 | 报警 | `GET /alerts`（管理员：备份失败 / 太久没备份 / 磁盘快满，`app/alerts.py`）；服务停了由 `deploy/windows/watchdog.ps1` 检查 |
-| 设置 | `GET/PUT /settings`（警示阈值）、`/branding`、`/settings/llm`（AI 接口，含 `/test`、`/models`）、`/users/default-password`、`/storage`（`/check`、`/backup-now`、`/archive-now`、`GET/POST /restore`：列备份 + 上次恢复结果；POST 要 `{file, password}`，重新校验管理员密码，只认备份位置 `db` 里的 `workrecord-YYYYMMDD-HHMM.dump` → 写 `data\restore-request.json` → `schtasks /Run /TN WorkRecordRestore`（`common.ps1` 的 `Register-RestoreTask`，install / update 注册）；`restore.ps1` 把进度和结果写进 `data\restore-status.json`，程序启动时和查状态时 `restore_service.audit_finished` 补一条 `restore` 操作记录（恢复会把 audit_log 也换成备份里的））、`/audit` |
+| 设置 | `GET/PUT /settings`（警示阈值）、`/branding`、`/settings/llm`（AI 接口，含 `/test`、`/models`）、`/users/default-password`（`{password, show_on_login}`）、`/storage`（`/check`、`/backup-now`、`/archive-now`、`GET/POST /restore`：列备份 + 上次恢复结果；POST 要 `{file, password}`，重新校验管理员密码，只认备份位置 `db` 里的 `workrecord-YYYYMMDD-HHMM.dump` → 写 `data\restore-request.json` → `schtasks /Run /TN WorkRecordRestore`（`common.ps1` 的 `Register-RestoreTask`，install / update 注册）；`restore.ps1` 把进度和结果写进 `data\restore-status.json`，程序启动时和查状态时 `restore_service.audit_finished` 补一条 `restore` 操作记录（恢复会把 audit_log 也换成备份里的））、`/audit` |
 
 准确的参数以 `backend/app/routers/*.py` 为准（FastAPI 自动文档：开发时 `http://localhost:8000/docs`）。
 

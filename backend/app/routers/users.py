@@ -134,11 +134,12 @@ def relink(user_id: int, body: Relink, db: Session = Depends(get_db), admin: Use
 # ---------------- 新员工默认密码 ----------------
 class DefaultPassword(BaseModel):
     password: str
+    show_on_login: bool = True  # 登录页写出默认密码（GET /api/auth/login-hint）
 
 
 @router.get("/default-password", response_model=DefaultPassword)
 def get_default_password(db: Session = Depends(get_db), _: User = Depends(require_admin)):
-    return DefaultPassword(password=app_settings.default_password(db))
+    return DefaultPassword(password=app_settings.default_password(db), show_on_login=app_settings.show_default_password(db))
 
 
 @router.put("/default-password", response_model=DefaultPassword)
@@ -148,11 +149,21 @@ def put_default_password(body: DefaultPassword, db: Session = Depends(get_db), a
     if len(pw) < 6:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "password must be at least 6 characters")
     row = db.get(AppSetting, app_settings.DEFAULT_PASSWORD_KEY)
+    changed = row is None or row.value != pw
     if row is None:
         db.add(AppSetting(key=app_settings.DEFAULT_PASSWORD_KEY, value=pw))
     else:
         row.value = pw
-    audit.log(db, user_id=admin.id, action="update", entity="setting", entity_id="default_password",
-              field="default_password")  # 不记密码本身
+    if changed:
+        audit.log(db, user_id=admin.id, action="update", entity="setting", entity_id="default_password",
+                  field="default_password")  # 不记密码本身
+    if body.show_on_login != app_settings.show_default_password(db):
+        srow = db.get(AppSetting, app_settings.SHOW_DEFAULT_PASSWORD_KEY)
+        if srow is None:
+            db.add(AppSetting(key=app_settings.SHOW_DEFAULT_PASSWORD_KEY, value=body.show_on_login))
+        else:
+            srow.value = body.show_on_login
+        audit.log(db, user_id=admin.id, action="update", entity="setting", entity_id="default_password",
+                  field="show_on_login", old=not body.show_on_login, new=body.show_on_login)
     db.commit()
-    return DefaultPassword(password=pw)
+    return DefaultPassword(password=pw, show_on_login=body.show_on_login)

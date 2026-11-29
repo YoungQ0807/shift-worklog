@@ -174,6 +174,12 @@ def check_secret(db: Session, user: User, secret: str) -> None:
 
 
 # ---------------- 当前用户 ----------------
+@router.get("/login-hint")
+def login_hint(db: Session = Depends(get_db)):
+    """登录页上写的「新账号默认密码是 …」（不用登录；管理员在「系统设置 → 新员工默认密码」里能关掉，关了返回 null）。"""
+    return {"default_password": app_settings.default_password(db) if app_settings.show_default_password(db) else None}
+
+
 @router.get("/me", response_model=MeOut)
 def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return me_out(db, user)

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import api from '../api'
-import { localName, setLang } from '../i18n'
+import { i18n, localName, setLang } from '../i18n'
 import { clearOfflineData } from '../net'
 import { getDept, setDeptId } from '../dept'
 
@@ -65,7 +65,7 @@ export const useAuth = defineStore('auth', {
       localStorage.setItem('token', data.access_token)
       this.user = data.user
       this.lastSecret = data.user.must_change_password ? password : null
-      setLang(data.user.lang)
+      await this.applyLoginLang()
       await this.loadTeams()
     },
     // 班组公共账号：点自己的头像 + 个人密码
@@ -74,8 +74,21 @@ export const useAuth = defineStore('auth', {
       localStorage.setItem('token', data.access_token)
       this.user = data.user
       this.lastSecret = data.user.must_change_password ? pin : null
-      setLang(data.user.lang)
+      await this.applyLoginLang()
       await this.loadTeams()
+    },
+    // 登录后的界面语言：平时用账号里存的；第一次登录（默认密码 / 被重设的密码，必须改密码）时账号里还是默认的中文，
+    // 保持登录页正在用的语言并存进账号（以前塞语同事一登录、改密码页面就变成中文）
+    async applyLoginLang() {
+      const current = i18n.global.locale.value
+      if (this.user.must_change_password && this.user.lang !== current) {
+        try {
+          this.user = (await api.patch('/auth/me', { lang: current }, { silent: true })).data
+        } catch { /* 存不上也照样用登录页的语言 */ }
+        setLang(current)
+      } else {
+        setLang(this.user.lang)
+      }
     },
     async refreshMe() {
       this.user = (await api.get('/auth/me')).data

@@ -99,6 +99,9 @@ async function submitPin() {
   }
 }
 const teamName = (tm) => localName(tm)
+// 「新账号的初始密码是 …」：管理员在「系统设置 → 新员工默认密码」里能关掉（关了接口返回 null，不显示）
+const defaultPw = ref(null)
+api.get('/auth/login-hint', { silent: true }).then((r) => { defaultPw.value = r.data.default_password }).catch(() => {})
 const teamLabel = computed(() => teams.value.find((x) => x.id === teamId.value))
 </script>
 
@@ -151,6 +154,8 @@ const teamLabel = computed(() => teams.value.find((x) => x.id === teamId.value))
           <el-button type="primary" native-type="submit" size="large" :loading="loading" :disabled="!pin" style="width: 100%">{{ t('login.submit') }}</el-button>
         </el-form>
       </div>
+      <!-- 放在最下面：加载出来时不把输入框、按钮往下推 -->
+      <div v-if="defaultPw" class="login-default-pw">{{ t('login.defaultPw', { p: defaultPw }) }}</div>
     </el-card>
   </div>
 </template>
@@ -165,6 +170,7 @@ const teamLabel = computed(() => teams.value.find((x) => x.id === teamId.value))
   padding: 6px 10px; margin-bottom: 12px; font-weight: 600; color: #303133; }
 .dept-line a { font-weight: normal; font-size: 13px; color: #409eff; text-decoration: none; }
 .muted { color: #909399; }
+.login-default-pw { margin-top: 14px; padding-top: 10px; border-top: 1px solid #ebeef5; color: #606266; font-size: 13px; line-height: 1.5; }
 .small { font-size: 12px; margin: 10px 0 6px; }
 .teams { display: flex; flex-wrap: wrap; gap: 8px; }
 .tbtn { border: 1px solid #dcdfe6; background: #fff; border-radius: 18px; padding: 7px 14px; font-size: 15px; cursor: pointer; font-family: inherit; }
