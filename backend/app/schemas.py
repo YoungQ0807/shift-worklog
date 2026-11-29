@@ -229,6 +229,9 @@ class Trilingual(BaseModel):
 
 
 class TaskCreate(BaseModel):
+    planned_at: datetime | None = None
+    lead_minutes: int = Field(default=30, ge=0, le=720)
+    plan_auto: bool = False
     client_id: UUIDStr
     content: str = Field(min_length=1, max_length=5000)
     lang: Lang
@@ -246,6 +249,9 @@ class TaskCreate(BaseModel):
 
 
 class TaskUpdate(BaseModel):
+    planned_at: datetime | None = None
+    lead_minutes: int = Field(default=30, ge=0, le=720)
+    plan_auto: bool = False
     content: str | None = Field(default=None, min_length=1, max_length=5000)
     leftover: str | None = Field(default=None, max_length=5000)
     lang: Lang | None = None  # 修改后的内容文字是哪种语言（默认用户界面语言）
@@ -378,9 +384,11 @@ class TaskOut(BaseModel):
     transferable: bool = True  # 能不能移交（任务自己的设置，且项目子项目时项目也可移交）
     # 移交 / 废弃 / 警示
     chain_started_at: UTCDateTime
-    visible_from: UTCDateTime | None = None  # 项目计划开始：这之前不在待办里出现，卡片写「计划 … 开始」
+    visible_from: UTCDateTime | None = None  # 预订和计划子项目：这之前不在待办里出现
     handover_count: int
     age_hours: float
+    late_start: bool = False
+    plan_auto: bool = False
     overdue: bool
     handover_in: HandoverInfo | None
     handover_out: HandoverInfo | None
@@ -424,6 +432,7 @@ class BoardOut(BaseModel):
     next_team_id: int | None  # 默认移交对象
     received: list[TaskOut]  # 别的班组移交过来、尚未完成
     todo: list[TaskOut]  # 本班组自己的未完成任务
+    planned: list[TaskOut] = Field(default_factory=list)
     done_recent: list[TaskOut]  # 本班完成的（不在班时：它上一个班完成的）
     done_shift_date: date  # done_recent 对应的班次
     done_shift_kind: str

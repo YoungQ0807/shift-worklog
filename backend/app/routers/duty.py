@@ -5,13 +5,13 @@ from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import attendance_service as att, permissions, work_hours
 from ..config import get_settings
 from ..db import get_db
-from ..models import Role, Task, User, Worker
+from ..models import Role, Task, User, Worker, utcnow
 from ..overtime_service import expand as expand_overtime
 from ..schedule_service import load_schedule, local_now
 from ..departments import get_dept
@@ -81,6 +81,7 @@ class DutyOut(BaseModel):
     top: list[DutyWorker] = []  # 「首页单独显示」的角色（班长、副班长……），单独列在上面
     teams: list[DutyTeam]  # 这个班次所有在岗班组（含常白班），不含 top、managers 里的人
     counts: DutyCounts
+    planned_count: int = 0
     can_add: bool  # 当前用户能不能在这里快捷添加任务
 
 
@@ -278,7 +279,14 @@ def duty(which: str = Query(default="current", pattern="^(current|next)$"), db: 
     top.sort(key=lambda r: (roles[r.role_id].sort_order if r.role_id in roles else 99,
                             order.index(r.team_id) if r.team_id in order else 99, r.worker.name))
 
+    planned_count = 0
+    if which == "next":
+        planned_count = db.scalar(select(func.count()).select_from(Task).where(
+            Task.team_id.in_(slot_ids), Task.shift_date == d, Task.shift_kind == k,
+            Task.status == "not_started", Task.visible_from > utcnow(),
+        ))
     return DutyOut(
+        planned_count=planned_count,
         which=which, shift_date=d, shift_kind=k, start=_local(start), end=_local(end),
         main_team_id=main.id if main else None, teams=teams, managers=managers, managers_unscheduled=unscheduled,
         top=top, counts=DutyCounts(**counts), can_add=_can_add(db, user, slot_ids),
