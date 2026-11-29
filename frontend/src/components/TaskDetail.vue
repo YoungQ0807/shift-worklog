@@ -19,6 +19,7 @@ import HandoverDialog from './HandoverDialog.vue'
 import TransText from './TransText.vue'
 import TaskLogs from './TaskLogs.vue'
 import TranslationEditor from './TranslationEditor.vue'
+import ShareDialog from './ShareDialog.vue'
 
 const props = defineProps({ taskId: { type: Number, default: null } })
 const visible = defineModel({ type: Boolean })
@@ -103,6 +104,10 @@ async function changed() {
 // 点「完成」：弹出确认窗口，可以顺手写一条班次日志（选填）。写了就先存日志（自动翻译、导出里有），再改成已完成
 const doneOpen = ref(false)
 const doneLog = ref('')
+// 完成后顺手分享到微信群（群里以前就是做完一件事发一张带照片的）：记住上次勾没勾，默认勾上
+const shareAfter = ref((() => { try { return localStorage.getItem('shareAfterDone') !== '0' } catch { return true } })())
+watch(shareAfter, (v) => { try { localStorage.setItem('shareAfterDone', v ? '1' : '0') } catch { /* 忽略 */ } })
+const shareOpen = ref(false)
 function askDone() {
   doneLog.value = ''
   doneOpen.value = true
@@ -120,7 +125,8 @@ async function confirmDone() {
   }
   busy.value = false
   doneOpen.value = false
-  await setStatus('done')
+  const ok = await setStatus('done')
+  if (ok && shareAfter.value) shareOpen.value = true // 断网时不弹（照片可能还没传上去）
 }
 
 async function setStatus(status) {
@@ -129,6 +135,7 @@ async function setStatus(status) {
     const res = await outbox.submitStatus(task.value, status)
     if (res) {
       await changed()
+      return true
     } else { // 断网：存在手机上，联网后自动提交
       task.value = { ...task.value, status, pendingSync: true }
       ElMessage.warning({ message: t('outbox.statusSaved'), duration: 5000 })
@@ -265,7 +272,7 @@ function histText(h) {
 
       <el-alert v-if="task.pendingSync" type="warning" :closable="false" class="mt" show-icon :title="t('outbox.pendingStatus')" />
       <div v-if="task.status === 'done' && !task.perms?.edit && !task.perms?.status" class="muted small mt">🔒 {{ t('task.doneLocked') }}</div>
-      <div v-if="task.perms?.status || task.perms?.edit || task.perms?.handover || task.perms?.discard" class="actions">
+      <div class="actions">
         <template v-if="task.perms?.status">
         <el-button v-if="task.status === 'not_started'" type="warning" :loading="busy" @click="setStatus('in_progress')">{{ t('task.start_action') }}</el-button>
         <el-button v-if="['not_started', 'in_progress'].includes(task.status)" type="success" :loading="busy" @click="askDone">{{ t('task.done_action') }}</el-button>
@@ -275,6 +282,7 @@ function histText(h) {
         <el-button v-if="task.perms?.edit" @click="editOpen = true">{{ t('common.edit') }}</el-button>
         <el-button v-if="task.perms?.handover" type="primary" plain @click="hoOpen = true">{{ t('ho.handover') }}</el-button>
         <el-button v-if="task.perms?.discard" type="danger" plain @click="discard">{{ t('ho.discard') }}</el-button>
+        <el-button class="td-share" @click="shareOpen = true">{{ t('share.button') }}</el-button>
       </div>
 
       <el-descriptions :column="1" border size="small" class="meta">
@@ -317,11 +325,13 @@ function histText(h) {
       <template v-if="task?.perms?.log">
         <el-input v-model="doneLog" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" maxlength="5000" :placeholder="t('tlog.placeholder')" />
       </template>
+      <el-checkbox v-model="shareAfter" class="td-share-after">{{ t('share.afterDone') }}</el-checkbox>
       <template #footer>
         <el-button @click="doneOpen = false">{{ t('common.cancel') }}</el-button>
         <el-button type="success" :loading="busy" @click="confirmDone">{{ t('task.done_action') }}</el-button>
       </template>
     </el-dialog>
+    <ShareDialog v-model="shareOpen" :task="task" />
     <TaskForm v-if="task" v-model="editOpen" :task="task" @saved="changed" />
     <TranslationEditor v-if="task" v-model="trOpen" :task="task" @saved="changed" />
     <HandoverDialog v-if="task" v-model="hoOpen" :task-ids="[task.id]" :team-id="task.team_id" @done="changed" />
@@ -338,6 +348,7 @@ function histText(h) {
 .small { font-size: 12px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .actions .el-button + .el-button { margin-left: 0; }
+.td-share-after { margin-top: 10px; height: auto; white-space: normal; }
 .meta { margin: 12px 0; }
 .wtag { margin: 2px 4px 2px 0; }
 .pre { white-space: pre-wrap; }

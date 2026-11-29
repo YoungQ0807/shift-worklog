@@ -29,7 +29,7 @@
 
 ## 已确定的方向
 
-- **B/S 架构**：内网服务器上的网页系统，电脑和手机共用一套代码；手机端是响应式页面 + **PWA**；另有**安卓 App 外壳**（`mobile/`，Capacitor）：只显示服务器上的网页，**打包了这台服务器的根证书**（`mobile/ca/workrecord-ca.crt`，不愿装证书的人装 App 就行；服务器证书换了要换这个文件再出新 App），网页更新不用重装 App。GitHub Actions（`.github/workflows/android.yml`）打包发布到 Release `android-latest`，`update.ps1 -Online` 下载到 `data\app`，手机从 `http://服务器/app.apk` 下载；改了 `mobile/` 要把 `mobile/package.json` 的 version 加一，网页才会提示更新（`frontend/src/nativeApp.js`）。App 和装到主屏幕的 PWA 里，**返回键先关最上面的弹窗 / 抽屉**，没有才回上一页，App 退到头要 2 秒内再按一次才回桌面（`MainActivity` 的 OnBackPressedCallback：没装 @capacitor/app 时 Capacitor 不管返回键，Android 默认直接关 App）（`frontend/src/backClose.js`：弹窗打开时压一条历史，返回时给它发 Esc；看大图也算一层）。看大图支持两指缩放（`frontend/src/pinchZoom.js`，换成预览自带的滚轮缩放）；抽屉标题、全屏弹窗、看大图的 × 用 `env(safe-area-inset-*)` 避开状态栏（`style.css`，App 是全屏到状态栏的）。第一次打开或进入「修改服务器地址」时，App 按手机 Wi-Fi 所在网段自动扫描 `https://IP/api/discover`（最大一个 /22，先扫同一个 /24，`MainActivity` 的 `WorkRecordNative.wifiIpv4()` 只给本地页面），扫不到再手动填。iPhone 没有 App（要苹果开发者账号）。不做单机版。详见 `mobile/README.md`。
+- **B/S 架构**：内网服务器上的网页系统，电脑和手机共用一套代码；手机端是响应式页面 + **PWA**；另有**安卓 App 外壳**（`mobile/`，Capacitor）：只显示服务器上的网页，**打包了这台服务器的根证书**（`mobile/ca/workrecord-ca.crt`，不愿装证书的人装 App 就行；服务器证书换了要换这个文件再出新 App），网页更新不用重装 App。GitHub Actions（`.github/workflows/android.yml`）打包发布到 Release `android-latest`，`update.ps1 -Online` 下载到 `data\app`，手机从 `http://服务器/app.apk` 下载；改了 `mobile/` 要把 `mobile/package.json` 的 version 加一，网页才会提示更新（`frontend/src/nativeApp.js`）。App 和装到主屏幕的 PWA 里，**返回键先关最上面的弹窗 / 抽屉**，没有才回上一页，App 退到头要 2 秒内再按一次才回桌面（`MainActivity` 的 OnBackPressedCallback：没装 @capacitor/app 时 Capacitor 不管返回键，Android 默认直接关 App）（`frontend/src/backClose.js`：弹窗打开时压一条历史，返回时给它发 Esc；看大图也算一层）。看大图支持两指缩放（`frontend/src/pinchZoom.js`，换成预览自带的滚轮缩放）；抽屉标题、全屏弹窗、看大图的 × 用 `env(safe-area-inset-*)` 避开状态栏（`style.css`，App 是全屏到状态栏的）。**分享到微信**（1.0.3 起）：`MainActivity` 的 `WorkRecordNative.shareImage` 把系统网页画好的图片交给手机分享菜单（WebView 不支持 navigator.share）。第一次打开或进入「修改服务器地址」时，App 按手机 Wi-Fi 所在网段自动扫描 `https://IP/api/discover`（最大一个 /22，先扫同一个 /24，`MainActivity` 的 `WorkRecordNative.wifiIpv4()` 只给本地页面），扫不到再手动填。iPhone 没有 App（要苹果开发者账号）。不做单机版。详见 `mobile/README.md`。
 - **全厂一套系统 + 车间层**（不是每个车间一套）。每个车间像独立系统一样用，车间之间可以移交任务、借调人员。只有一个车间时界面不显示车间。
 - **翻译和 AI 分析统一用 DeepSeek**（OpenAI 兼容，可在页面上换成其他兼容接口）；不接其他翻译服务。
 - **塞尔维亚语一律拉丁字母**（sr-Latn），模型输出和人工输入都转写。
@@ -115,6 +115,7 @@
 - 状态：未开始 ⇄ 进行中 → 已完成 →（重新打开）进行中；已移交、已废弃为终态。
 - **归属班次**按录入班组算：在班 → 当前班；下班 2 小时内补录 → 刚结束的班；否则 → 它的下一个班。离线草稿按录入时间算，不按同步时间。
 - **预订任务**：可提前 60 天安排未开始的普通任务，沿用项目计划开工的机制。到显示时间前，交接班把任务列在「即将开始的预订」，人员忙碌统计跳过该任务。显示时间 = 计划开工减提前显示分钟数（默认 30，范围 0～720）。固定班组按计划开工时归属班次，休息则归到它的下一班；有车间或全厂新建权限的人可指定「到时在班的主班组」，到显示时间按最新排班重新确定班组，由班长安排人员。到计划时间仍未开始则标红，排在待办顶部并进入未闭环警示。未开始、未移交且非项目或巡查的任务可修改或取消预订。
+- **分享到微信群**（用户 2026-11-29：电工以前做完一件事就往微信群发一张带照片的，现在不想两边各写一遍）：任务详情「分享到微信」/ 完成时勾「完成后分享到微信群」（默认勾、记在本机）→ 把任务画成**一张图**（状态、班组、班次、类型、最多 4 张照片、内容、设备、人员、时间、遗留；默认中文 + 塞语两种，可选）→ 手机分享菜单选微信。做成一张图是因为分享「图 + 文字」给微信时文字会丢。`frontend/src/shareCard.js`、`components/ShareDialog.vue`；App 用原生分享（1.0.3 起，旧版提示更新），浏览器用 navigator.share，电脑下载图片。不接微信接口（个人微信群没有正规的自动发消息办法）。
 - **移交** = 原任务标「已移交」+ 在接收班组生成新任务（指回原任务），带内容、译文、图片、项目、巡查、设备，不带参与人员；可多选一起移交（整批校验）。默认接收班组：本班组在班 → 交接顺序的下一班（常白班 → 当天中班）；已下班 → 此刻在班的主班组；都可以手动改。
 - **废弃**必须填原因。**不可移交**的任务（任务或项目上设置）不能移交、也不会自动移交。
 - **未闭环警示**：未完成且达到超时或移交次数阈值（默认 24 小时 / 3 次，「系统设置」里改），以及到计划开工时间仍未开始的预订和计划子项目，显示在首页红框。
