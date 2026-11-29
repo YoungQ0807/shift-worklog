@@ -302,8 +302,10 @@ async function saveEdit() {
   <el-dialog v-model="visible" :title="task ? t('task.edit') : t('task.new')" :fullscreen="fullscreen"
              width="min(640px, 96vw)" :close-on-click-modal="false" append-to-body>
     <el-form label-position="top" @submit.prevent>
-      <el-form-item v-if="!task && chooseTeam" :class="{ 'booking-team-hidden': autoBooking }" :label="t('task.team')">
-        <el-select v-model="form.team_id">
+      <el-form-item v-if="!task && chooseTeam" :label="t('task.team')">
+        <!-- 「到时在班的主班组」：班组由系统到时决定，显示一个灰掉的框（和下拉框一样高，切换时不跳） -->
+        <el-input v-if="autoBooking" class="booking-team-auto" :model-value="t('booking.autoTeam')" disabled />
+        <el-select v-else v-model="form.team_id">
           <el-option v-for="tm in auth.teams" :key="tm.id" :label="localName(tm)" :value="tm.id" />
         </el-select>
       </el-form-item>
@@ -404,7 +406,6 @@ async function saveEdit() {
 .hint { margin: -6px 0 8px; min-height: 32px; }
 .booking-preview { height: 52px; line-height: 16px; overflow: auto; margin-bottom: 8px; }
 .booking-team { display: block; }
-.booking-team-hidden { visibility: hidden; }
 .booking-switch { height: auto; min-height: 32px; white-space: normal; }
 .booking-switch :deep(.el-switch__label) { height: auto; line-height: 1.4; }
 .booking-switch :deep(.el-switch__core) { flex: none; }

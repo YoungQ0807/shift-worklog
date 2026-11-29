@@ -20,6 +20,7 @@ from . import app_settings, llm_config, overtime_service, translation_service
 from .config import get_settings
 from .db import SessionLocal
 from .models import AiReport, Task, TaskHandover, Team, Worker, utcnow
+from .pseudonym import Pseudonyms
 from .schedule_service import load_schedule
 
 log = logging.getLogger("analysis")
@@ -175,7 +176,7 @@ Rules:
 - Write the whole report in {lang_name}, including all headings and table headers. Use Markdown with exactly these sections:
   {sections}
   In the people table the columns are: name, team, present shifts, tasks, done, open, task hours, hours per shift, assessment ({assess}); after the table comment only on people who stand out. Each problem must give its evidence numbers; recommendations must be concrete, actionable and prioritized.
-- Keep people's names exactly as given; but when writing in Serbian or English, write Chinese names as the characters followed by Hanyu Pinyin in brackets, e.g. 张伟 (Zhang Wei). Keep it under about 900 words, excluding tables."""
+- For privacy, people are identified only by codes such as PERSON_01 (also inside task texts). Always refer to a person by their code exactly as given (including in tables); never guess, invent or translate real names. Keep it under about 900 words, excluding tables."""
 
 
 SECTIONS = {
@@ -188,6 +189,17 @@ SECTIONS = {
 }
 ASSESS = {"zh": "均衡 / 偏高 / 偏低 / 数据不足", "sr": "ujednačeno / visoko / nisko / nedovoljno podataka",
           "en": "balanced / high / low / insufficient data"}
+
+
+def mask_stats(stats: dict, roster: list[str]) -> tuple[dict, Pseudonyms]:
+    """发给模型的那份统计：人名换成代号（人员表、「在岗但没有任务」名单、任务内容里出现的名册人名）。
+    本地存的 stats 不变（页面上照样显示真名）。"""
+    ps = Pseudonyms(roster)
+    people = [p | {"name": ps.code(p["name"]), "sample_tasks": [ps.text(x) for x in p["sample_tasks"]]}
+              for p in stats["people"]]
+    teams = [t | {"members_present_but_no_tasks": [ps.code(n) for n in t["members_present_but_no_tasks"]]}
+             for t in stats["teams"]]
+    return stats | {"people": people, "teams": teams}, ps
 
 
 def build_messages(stats: dict, lang: str) -> list[dict]:
@@ -255,8 +267,10 @@ def run_report(report_id: int) -> None:
             db.commit()
             if stats["totals"]["tasks"] == 0:
                 raise AnalysisError("no tasks in the selected period")
-            text, usage, model = call_model(build_messages(stats, rep.lang))
-            rep.report_md, rep.usage, rep.model = text, usage, model
+            roster = list(db.scalars(select(Worker.name)))
+            masked, ps = mask_stats(stats, roster)  # 发出去的只有代号，不带真名（pseudonym.py）
+            text, usage, model = call_model(build_messages(masked, rep.lang))
+            rep.report_md, rep.usage, rep.model = ps.restore(text, rep.lang), usage, model
             rep.status = "done"
         except Exception as e:  # noqa: BLE001  记录任何失败原因，页面上显示
             log.warning("analysis %s failed: %s", report_id, e)

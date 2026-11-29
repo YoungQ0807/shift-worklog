@@ -12,6 +12,7 @@ pillow-heif==1.8.1
 httpx==0.28.1
 APScheduler==3.11.3
 openpyxl==3.1.5
+pypinyin==0.55.0  # AI 报告假名化：塞语 / 英语报告里的中文名在本地写成拼音（pseudonym.py）
 cryptography==50.0.2
 tzdata==2026.6  # Windows 没有内置时区库，必须装
 alembic==1.20.1

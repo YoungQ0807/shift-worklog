@@ -14,13 +14,15 @@ class FakeLLM:
     def __init__(self):
         self.bodies = []
         self.status = 200
+        self.reply = None  # 可选：按请求内容生成报告文字（测试假名化用）
 
     def __call__(self, request):
         body = json.loads(request.content)
         self.bodies.append(body)
         if self.status != 200:
             return httpx.Response(self.status, text="boom")
-        return httpx.Response(200, json={"choices": [{"message": {"content": "## 1. Summary\n- ok"}}],
+        content = self.reply(body) if self.reply else "## 1. Summary\n- ok"
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}],
                                          "usage": {"prompt_tokens": 1200, "completion_tokens": 300}})
 
 
@@ -78,7 +80,12 @@ def test_report_flow(client, admin_h, llm, data):
     assert body["model"] == "deepseek-v4-pro" and "thinking" not in body
     assert "srpski" in body["messages"][0]["content"]
     sent = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
-    assert sent["people"] == rep["stats"]["people"]
+    # 假名化：发出去的只有代号，数字和本地统计一样；本地存的统计照样是真名
+    assert [p["name"] for p in sent["people"]] == [f"PERSON_{i:02d}" for i in range(1, len(sent["people"]) + 1)]
+    strip = lambda p: {k: v for k, v in p.items() if k not in ("name", "sample_tasks")}
+    assert [strip(p) for p in sent["people"]] == [strip(p) for p in rep["stats"]["people"]]
+    raw = body["messages"][1]["content"]
+    assert data["busy"] not in raw and data["idle"] not in raw
     assert client.get("/api/analysis", headers=admin_h).json()[0]["id"] == rep["id"]
 
 
@@ -110,3 +117,44 @@ def test_empty_period_and_validation(client, admin_h, llm):
 
 def test_not_configured(client, admin_h):
     assert client.post("/api/analysis", headers=admin_h, json={"start": "2026-11-01", "end": "2026-11-30"}).status_code == 503
+
+
+def test_names_pseudonymized_and_restored(client, admin_h, llm, data):
+    """人名（含任务内容里写到的）不发给模型；报告里的代号换回真名，塞语 / 英语里中文名带拼音。"""
+    teams = {t["code"]: t["id"] for t in client.get("/api/teams", headers=admin_h).json()}
+    ws = client.post("/api/workers/bulk", headers=admin_h, json={"names": ["张伟", "欧阳娜娜"], "team_id": teams["T3"]}).json()
+    h3 = login(client, "t3_leader1", "t3_leader1")
+    client.post("/api/tasks", headers=h3, json={
+        "client_id": str(uuid.uuid4()), "lang": "zh", "recorded_at": "2026-11-21T10:00:00+01:00",
+        "content": "张伟和欧阳娜娜、An Busy 一起更换 3 号泵", "worker_ids": [ws[0]["id"], ws[1]["id"]]})
+
+    def answer(body):  # 模型「写」的报告：只会用到它看到的代号
+        sent = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
+        return "## 1. Summary\n- " + " ".join(p["name"] for p in sent["people"]) + " PERSON_99"
+
+    llm.reply = answer
+    r = client.post("/api/analysis", headers=admin_h,
+                    json={"start": "2026-11-01", "end": "2026-11-30", "team_id": data["team"], "lang": "en"}).json()
+    rep = client.get(f"/api/analysis/{r['id']}", headers=admin_h).json()
+    raw = json.dumps(llm.bodies[-1], ensure_ascii=False)
+    for name in ("张伟", "欧阳娜娜", "An Busy", "An Idle"):
+        assert name not in raw
+    sent = json.loads(llm.bodies[-1]["messages"][1]["content"].split("\n", 1)[1])
+    samples = " ".join(x for p in sent["people"] for x in p["sample_tasks"])
+    assert "更换 3 号泵" in samples and "PERSON_" in samples  # 任务内容保留，只换了人名
+    md = rep["report_md"]
+    assert "张伟 (Zhang Wei)" in md and "欧阳娜娜 (Ouyang Nana)" in md and "An Busy" in md
+    assert "PERSON_99" in md  # 对照表里没有的代号不乱换
+    assert "张伟" in {p["name"] for p in rep["stats"]["people"]}  # 本地统计是真名
+
+
+def test_pinyin_and_display():
+    from app.pseudonym import Pseudonyms, display_name, pinyin_name
+
+    assert pinyin_name("张伟") == "Zhang Wei" and pinyin_name("欧阳娜娜") == "Ouyang Nana"
+    assert pinyin_name("Petar Petrović") == "Petar Petrović"
+    assert display_name("张伟", "zh") == "张伟" and display_name("张伟", "sr") == "张伟 (Zhang Wei)"
+    ps = Pseudonyms(["张伟", "张伟明", "Ana", "王"])
+    # 长名字先换；拉丁名按整词（Banana 里的 ana 不算）；单字名不在文字里找
+    assert ps.text("张伟明和张伟检查 Banana，Ana 记录，王师傅") == "PERSON_01和PERSON_02检查 Banana，PERSON_03 记录，王师傅"
+    assert ps.restore("PERSON_02 / PERSON_01", "zh") == "张伟 / 张伟明"

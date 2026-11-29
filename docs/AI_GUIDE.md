@@ -50,7 +50,8 @@ backend/
     translator.py         ★ 只负责调翻译接口、校验 JSON（换模型只改这里）
     translation_service.py 翻译队列（2 个线程）、写回、定时重试、名称翻译；调度器也在这里启动
     llm_config.py / secretbox.py  AI 接口设置（库里加密存 Key）
-    analysis.py           AI 工作量分析：程序算统计，模型只写报告
+    analysis.py           AI 工作量分析：程序算统计，模型只写报告（发出去前 mask_stats 把人名换成代号）
+    pseudonym.py          姓名假名化：人名 ↔ PERSON_01 代号、中文名本地转拼音（pypinyin）
     inspection_schedule.py 定期巡查周期计算（纯函数）
     inspection_service.py  巡查到点派发
     project_service.py    项目进度、子项目创建、下班后自动移交
