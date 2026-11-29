@@ -1,13 +1,13 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import audit  # noqa: F401  注册 audit_log 的 after_create 触发器
 from . import departments as _departments  # noqa: F401  注册员工车间跟班组同步（before_flush）
-from .db import SessionLocal, engine
+from .db import SessionLocal, engine, get_db
 from . import migrate, translation_service
 from .config import get_settings
 from .routers import analysis as analysis_router, attendance, departments as departments_router, branding, duty, equipment, equipment_stats, explain as explain_router, task_logs, overtime, inspections, audit_log, auth, export, handover, llm_settings, projects, roles, schedule, server_address as server_address_router, storage, tasks, translation, users, workers
@@ -96,6 +96,32 @@ def app_info():
     except OSError:
         version = None
     return {"version": version if (d / "workrecord.apk").is_file() else None, "url": "/app.apk"}
+
+
+DISCOVERY_VERSION = 1
+
+
+def _discover_headers(request: Request):
+    headers = {"Cache-Control": "no-store"}
+    origin = request.headers.get("origin")
+    if origin in ("https://localhost", "http://localhost"):
+        headers.update({"Access-Control-Allow-Origin": origin, "Vary": "Origin"})
+    return headers
+
+
+@app.get("/api/discover")
+def discover(request: Request, response: Response, db=Depends(get_db)):
+    """安卓 App 扫描局域网时识别服务器。不用登录。"""
+    response.headers.update(_discover_headers(request))
+    return {"system": "workrecord", "name": branding._get(db), "version": DISCOVERY_VERSION}
+
+
+@app.options("/api/discover", status_code=204)
+def discover_options(request: Request):
+    headers = _discover_headers(request)
+    if "Access-Control-Allow-Origin" in headers:
+        headers["Access-Control-Allow-Methods"] = "GET"
+    return Response(status_code=204, headers=headers)
 
 
 @app.get("/app.apk", include_in_schema=False)

@@ -7,12 +7,22 @@
   <script src="common.js"></script>
   <script>
     // 已经填过地址、不是从「修改服务器地址」进来的：直接打开系统
-    if (getServer() && location.search.indexOf('setup') < 0) openServer(getServer());
+    var query = new URLSearchParams(location.search);
+    var saved = getServer();
+    var setup = !saved || query.has('setup');
+    if (!setup) openServer(saved);
   </script>
 </head>
 <body>
-  <div class="box">
+  <div class="box" id="setup" hidden>
     <h1 data-t="title"></h1>
+    <div class="scan">
+      <div id="scan-status" class="scan-status" aria-live="polite"></div>
+      <progress id="scan-progress" value="0" max="1" aria-describedby="scan-status"></progress>
+      <div id="scan-results" class="scan-results"></div>
+      <button type="button" class="plain" id="rescan" data-t="rescan"></button>
+    </div>
+    <h2 class="manual-heading" data-t="manual"></h2>
     <form id="f">
       <label for="addr" data-t="addr"></label>
       <input id="addr" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="192.168.1.60" />
@@ -22,16 +32,116 @@
     </form>
   </div>
   <script>
-    fill();
-    var input = document.getElementById('addr');
-    input.value = getServer();
-    document.getElementById('f').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var a = cleanAddr(input.value);
-      if (!a) { document.getElementById('err').textContent = TXT.bad; return; }
-      setServer(a);
-      openServer(a);
-    });
+    function initSetup() {
+      fill();
+      document.getElementById('setup').hidden = false;
+      var input = document.getElementById('addr');
+      var statusLine = document.getElementById('scan-status');
+      var progress = document.getElementById('scan-progress');
+      var results = document.getElementById('scan-results');
+      var rescan = document.getElementById('rescan');
+      var activeScan = null;
+      input.value = saved;
+
+      function stopScan() {
+        var round = activeScan;
+        activeScan = null;
+        if (round) round.controllers.forEach(function (controller) { controller.abort(); });
+      }
+
+      function connect(addr) {
+        stopScan();
+        setServer(addr);
+        openServer(addr);
+      }
+
+      function showServer(ip, name) {
+        name = name || {};
+        var button = document.createElement('button');
+        var title = document.createElement('strong');
+        var address = document.createElement('small');
+        button.type = 'button';
+        title.textContent = name[LANG] || name.zh || name.sr || name.en || TXT.title;
+        address.textContent = ip;
+        button.appendChild(title);
+        button.appendChild(address);
+        button.addEventListener('click', function () { connect(ip); });
+        results.appendChild(button);
+      }
+
+      function startScan() {
+        stopScan();
+        results.textContent = '';
+        progress.value = 0;
+        var cidr = '';
+        try {
+          // fakeip 仅用于在浏览器里测试扫描，不需要安卓原生桥。
+          cidr = query.has('fakeip') ? query.get('fakeip') :
+            (window.WorkRecordNative && window.WorkRecordNative.wifiIpv4());
+        } catch (e) { /* 取不到 IPv4 时仍可手动连接 */ }
+        var parts = (cidr || '').split('/');
+        var range = parts.length <= 2 && scanTargets(parts[0], parts[1]);
+        if (!range) {
+          statusLine.textContent = TXT.noWifi;
+          rescan.disabled = false;
+          return;
+        }
+
+        var round = { controllers: [] };
+        activeScan = round;
+        rescan.disabled = true;
+        var total = range.targets.length;
+        var next = 0;
+        var done = 0;
+        var found = 0;
+        progress.max = total;
+        statusLine.textContent = TXT.scanning(range.network, done, total);
+
+        function probe(slot) {
+          if (activeScan !== round || next >= total) return;
+          var ip = range.targets[next++];
+          var controller = new AbortController();
+          round.controllers[slot] = controller;
+          var timer = setTimeout(function () { controller.abort(); }, 1500);
+          fetch('https://' + ip + '/api/discover', { cache: 'no-store', signal: controller.signal })
+            .then(function (response) { return response.ok ? response.json() : null; })
+            .then(function (data) {
+              if (activeScan === round && data && data.system === 'workrecord') {
+                found++;
+                showServer(ip, data.name);
+              }
+            })
+            .catch(function () { /* 不在线、证书不匹配或不是本系统 */ })
+            .then(function () {
+              clearTimeout(timer);
+              delete round.controllers[slot];
+              if (activeScan !== round) return;
+              progress.value = ++done;
+              if (done === total) {
+                activeScan = null;
+                rescan.disabled = false;
+                statusLine.textContent = found ? TXT.found(found) : TXT.noServers;
+              } else {
+                statusLine.textContent = TXT.scanning(range.network, done, total);
+                probe(slot);
+              }
+            });
+        }
+
+        for (var slot = 0; slot < Math.min(64, total); slot++) probe(slot);
+      }
+
+      document.getElementById('f').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var a = cleanAddr(input.value);
+        if (!a) { document.getElementById('err').textContent = TXT.bad; return; }
+        connect(a);
+      });
+      rescan.addEventListener('click', startScan);
+      window.addEventListener('pagehide', stopScan);
+      startScan();
+    }
+    if (setup) initSetup();
   </script>
 </body>
 </html>
