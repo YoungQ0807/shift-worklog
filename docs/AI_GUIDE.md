@@ -71,6 +71,7 @@ frontend/src/
   offline.js + stores/outbox.js  ★ 离线发件箱（IndexedDB）
   sw.js                   Service Worker（预缓存 + API 网络优先）
   photo.js                手机端压缩、读 EXIF
+  components/DateTimeField.vue  选「日期 + 时间」：手机用系统自带选择器 + 「现在」，电脑用 el-date-picker（新加的时间框都用它）
   cycle.js                排班写法显示（「7-12 14-17」、休息时间）
   branding.js             系统名称
   stores/auth.js          当前用户、权限、班组列表（allTeams = 全厂，teams = 当前车间）、车间（dept / departments）

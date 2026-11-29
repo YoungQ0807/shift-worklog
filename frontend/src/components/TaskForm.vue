@@ -11,6 +11,7 @@ import { uuid } from '../offline'
 import { preparePhotos } from '../photo'
 import { useAuth } from '../stores/auth'
 import { useOutbox } from '../stores/outbox'
+import DateTimeField from './DateTimeField.vue'
 import LocalPhotos from './LocalPhotos.vue'
 import PhotoPicker from './PhotoPicker.vue'
 
@@ -329,8 +330,8 @@ async function saveEdit() {
       <template v-if="form.booked">
         <div class="two">
           <el-form-item :label="t('booking.start')" required>
-            <el-date-picker v-model="form.planned_at" type="datetime" :value-format="DT" format="MM-DD HH:mm"
-                            :disabled-date="disablePlanDay" style="width: 100%" />
+            <DateTimeField v-model="form.planned_at" :value-format="DT" format="MM-DD HH:mm"
+                           :disabled-date="disablePlanDay" :min="dayjs()" :max="planLimit(dayjs())" :show-now="false" style="width: 100%" />
           </el-form-item>
           <el-form-item :label="t('booking.lead')">
             <el-input-number v-model="form.lead_minutes" :min="0" :max="720" :precision="0" />
@@ -374,10 +375,10 @@ async function saveEdit() {
       </el-form-item>
       <div v-if="!form.booked" class="two">
         <el-form-item :label="t('task.start')">
-          <el-date-picker v-model="form.start_at" type="datetime" :value-format="DT" format="MM-DD HH:mm" style="width: 100%" />
+          <DateTimeField v-model="form.start_at" :value-format="DT" format="MM-DD HH:mm" style="width: 100%" />
         </el-form-item>
         <el-form-item :label="t('task.end')" :error="form.start_at && form.end_at && form.end_at < form.start_at ? '< ' + t('task.start') : ''">
-          <el-date-picker v-model="form.end_at" type="datetime" :value-format="DT" format="MM-DD HH:mm" style="width: 100%" />
+          <DateTimeField v-model="form.end_at" :value-format="DT" format="MM-DD HH:mm" style="width: 100%" />
         </el-form-item>
       </div>
       <!-- 项目子项目能不能移交跟着项目设置 -->

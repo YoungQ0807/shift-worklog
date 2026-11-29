@@ -11,6 +11,7 @@ import { localName, localText } from '../i18n'
 import { isNarrow } from '../format'
 import { useAuth } from '../stores/auth'
 import TaskCard from '../components/TaskCard.vue'
+import DateTimeField from '../components/DateTimeField.vue'
 import TaskDetail from '../components/TaskDetail.vue'
 import TargetPicker from '../components/TargetPicker.vue'
 import Inspections from './Inspections.vue'
@@ -188,8 +189,8 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
         <el-form-item :label="t('proj.deadline')"><el-date-picker v-model="form.deadline" value-format="YYYY-MM-DD" /></el-form-item>
         <el-form-item :label="t('proj.start')">
           <div class="start-row">
-            <el-date-picker v-model="form.start_at" type="datetime" format="YYYY-MM-DD HH:mm" :placeholder="t('proj.startNow')"
-                            :disabled-date="pastDate" clearable style="width: 210px" />
+            <DateTimeField v-model="form.start_at" format="YYYY-MM-DD HH:mm" :placeholder="t('proj.startNow')"
+                           :disabled-date="pastDate" :min="dayjs().startOf('day')" clearable style="width: 210px" />
             <template v-if="form.start_at">
               <span>{{ t('proj.lead') }}</span>
               <el-select v-model="form.lead_minutes" style="width: 120px">
@@ -233,9 +234,9 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
           </div>
           <div v-if="!detail.open_items && !detail.closed_at && (detail.can_manage || detail.start_at)" class="row">
             <span>{{ t('proj.start') }}</span>
-            <el-date-picker :model-value="detail.start_at ? new Date(detail.start_at) : null" type="datetime" format="YYYY-MM-DD HH:mm"
-                            :placeholder="t('proj.startNow')" :disabled-date="pastDate" :disabled="!detail.can_manage" clearable size="small"
-                            style="width: 190px" @update:model-value="(v) => setStart({ start_at: v })" />
+            <DateTimeField :model-value="detail.start_at ? new Date(detail.start_at) : null" format="YYYY-MM-DD HH:mm"
+                           :placeholder="t('proj.startNow')" :disabled-date="pastDate" :min="dayjs().startOf('day')" :disabled="!detail.can_manage"
+                           clearable size="small" style="width: 190px" @update:model-value="(v) => setStart({ start_at: v })" />
             <el-select v-if="detail.start_at" :model-value="detail.lead_minutes" :disabled="!detail.can_manage" size="small" style="width: 180px"
                        @update:model-value="(v) => setStart({ lead_minutes: v })">
               <el-option v-for="n in LEADS" :key="n" :value="n" :label="t('proj.lead') + ' ' + t('proj.leadOpt', { n })" />

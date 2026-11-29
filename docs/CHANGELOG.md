@@ -477,3 +477,5 @@
 - 2026-11-29 **登录页写出默认密码；第一次登录不再切成中文**（用户反馈）：
   - 登录页最下面「新账号的初始密码是 …」（`GET /api/auth/login-hint`，不用登录）。放在卡片最下面，加载出来时不挤动输入框和按钮。「系统设置 → 新员工默认密码」加「在登录页显示默认密码」开关（`app_settings.SHOW_DEFAULT_PASSWORD_KEY`，默认开；`PUT /api/users/default-password` 多了 `show_on_login`），说明里写了风险：网络上谁都能看到，没改过密码的新账号可能被别人先登录。顺带修了 PUT 不管改没改都写操作记录的问题。
   - 切成中文的原因：新账号的语言默认 `zh`，登录后界面换成账号的语言。现在第一次登录（`must_change_password`）时保持登录页的语言并 PATCH 进账号（`stores/auth.js` 的 `applyLoginLang`，管理账号和个人账号都走这里）。测试 `tests/test_roles.py::test_login_hint_and_first_login_language`；Playwright 塞语手机上用默认密码登录，改密码页是塞语。
+- 2026-11-29 **手机上选时间改用手机自带的选择器**（用户反馈：键盘没收起来时，App 里选时间的界面滑不动）：新组件 `components/DateTimeField.vue`，触屏设备（`matchMedia('(pointer: coarse)')`）用 `<input type="datetime-local">`（点了弹系统日历 + 表盘，不弹键盘）+「现在」按钮 + 清除；电脑照旧 `el-date-picker`，参数原样传（`clearable` 默认 true、`placeholder` 空时不传，和以前一样）。换掉的地方：任务开始 / 完成时间、预订计划开工（手机上 `min` = 现在、`max` = 60 天后，没有「现在」）、项目计划开始（新建 + 详情，`min` = 今天）。用户先在演示页上试了「一个框」和「日期、时间分开」两种，选了一个框的。电脑上「打 11300810 识别成 11-30 08:10」另做（等用户确认预案）。
+  - 坑：手机上不用页面给的固定宽度（带「现在」要占满一行）；框里日期的显示格式跟着手机语言 / 地区，不归我们管；`datetime-local` 的值是不带时区的当地时间，用 dayjs 转回原来的格式（`valueFormat` 或 Date），Playwright 验证 08:10（贝尔格莱德）存成 07:10Z。
