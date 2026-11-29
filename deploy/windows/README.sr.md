@@ -456,57 +456,54 @@ powershell -ExecutionPolicy Bypass -File C:\WorkRecord\app\deploy\windows\backup
 
 ### 10.3 Vraćanje podataka (ako je baza oštećena ili posle velike greške)
 
-> Vraćanje **zamenjuje** trenutne podatke podacima iz kopije. Sve što je uneto posle te kopije biće izgubljeno. Ako niste sigurni, pitajte tehničku osobu za kontakt.
+> Vraćanje **zamenjuje** sadašnje podatke kopijom; sve što je uneto posle kopije biće izgubljeno. Ako niste sigurni, pitajte tehničkog odgovornog.
+> Ne brinite zbog greške: pre vraćanja sistem **automatski pravi kopiju sadašnjih podataka**, pa se uvek možete vratiti na nju.
 
-1. Zaustavite sistem (PowerShell kao administrator):
+**Način 1: na veb stranici (preporučeno)**
 
-(prvo pauzirajte čuvara, inače će ponovo pokrenuti servise usred vraćanja)
+1. Prijavite se kao administrator → „Upravljanje → Podešavanja → Skladište i rezervne kopije”, deo „Vraćanje iz kopije”.
+2. Izaberite kopiju (po vremenu, npr. `2026-11-22 03:40`) i kliknite „Vrati…”.
+3. Pročitajte upozorenje, upišite **svoju administratorsku lozinku** i reč „VRATI”, pa kliknite „Pokreni vraćanje”.
+4. Sistem ne radi nekoliko minuta (niko ne može da ga koristi), a zatim se stranica sama osveži. U redu „Poslednje vraćanje” piše rezultat i koja je kopija napravljena pre vraćanja.
+
+**Način 2: skripta na serveru** (kada sistem ne radi i veb stranica se ne otvara)
+
+U administratorskom PowerShell-u:
 
 ```powershell
-Disable-ScheduledTask -TaskName WorkRecordWatchdog
+Set-ExecutionPolicy -Scope Process Bypass -Force
 ```
 
 ```powershell
-Stop-Service WorkRecordCaddy, WorkRecordApp
-```
-
-2. Pronađite lozinku baze: otvorite `C:\WorkRecord\app\backend\.env` u Notepad-u. U redu `DATABASE_URL=` lozinka je tekst između `workrecord:` i `@`.
-3. Vratite bazu (zamenite lozinku i naziv fajla stvarnim vrednostima):
-
-```powershell
-$env:PGPASSWORD = 'LOZINKA-BAZE'
+cd C:\WorkRecord\app\deploy\windows
 ```
 
 ```powershell
-& 'C:\Program Files\PostgreSQL\17\bin\pg_restore.exe' --clean --if-exists -h 127.0.0.1 -U workrecord -d workrecord 'C:\WorkRecord\backups\db\workrecord-20261122-0340.dump'
+.\restore.ps1
 ```
 
-4. Vratite slike:
+Skripta prikaže sve kopije; upišite broj željene kopije, pa za potvrdu reč „恢复” (kinesku reč sa ekrana). Skripta sama uradi sve: kopija sadašnjih podataka → pauza čuvara i zaustavljanje servisa → vraćanje baze → vraćanje fotografija → pokretanje servisa i čuvara. Rezultat svakog koraka je na ekranu i u `C:\WorkRecord\logs\restore.log`.
 
-```powershell
-robocopy C:\WorkRecord\backups\uploads C:\WorkRecord\data\uploads /E
-```
-
-5. Pokrenite sistem:
-
-```powershell
-Start-Service WorkRecordApp, WorkRecordCaddy
-```
-
-(zatim ponovo uključite čuvara)
-
-```powershell
-Enable-ScheduledTask -TaskName WorkRecordWatchdog
-```
+- Ako je baza oštećena pa ni kopija pre vraćanja ne može da se napravi: `.\restore.ps1 -SkipSafetyBackup`
+- Ako vraćanje baze ne uspe, baza se **automatski vraća u stanje pre vraćanja** (ništa se ne gubi); uzrok potražite prema poruci na ekranu.
+- Fotografije se samo dopunjuju: fotografije snimljene posle kopije se ne brišu.
 
 ### 10.4 Prelazak na novi serverski računar
 
-1. Na novom računaru instalirajte sve (koraci 1–4, uključujući PostgreSQL).
-2. Kopirajte celu fasciklu rezervnih kopija sa starog računara i vratite bazu i slike kao u 10.3.
-3. Vratite sertifikat i podešavanja, da **telefoni zadrže sertifikat i niko ne mora ponovo da se prijavljuje**:
-   - Kopirajte sadržaj fascikle `caddy-pki` u `C:\WorkRecord\data\caddy\caddy\pki` (zamenite postojeće).
-   - Kopirajte `config\backend.env` u `C:\WorkRecord\app\backend\.env` (zamenite postojeći).
-4. Ponovo pokrenite oba servisa. Ako novi računar ima drugu IP adresu, uradite i korak 9.4.
+1. Na novom računaru ponovo instalirajte sistem po koracima 3–6 (u koraku 4 i PostgreSQL).
+2. Ceo folder sa kopijama sa starog računara prekopirajte na novi (npr. `D:\StaraKopija`).
+3. Na novom računaru u administratorskom PowerShell-u vratite podatke (ime fajla zamenite najnovijom kopijom):
+
+```powershell
+cd C:\WorkRecord\app\deploy\windows
+```
+
+```powershell
+.\restore.ps1 D:\StaraKopija\db\workrecord-20261122-0340.dump -NewServer
+```
+
+   `-NewServer` vraća i HTTPS sertifikat (**telefoni i aplikacija ne moraju ponovo da instaliraju sertifikat**) i tajni ključ (AI ključ sačuvan u „Podešavanjima” i dalje radi, niko ne mora ponovo da se prijavljuje). Lozinka baze novog računara ostaje ista.
+4. Ako novi računar ima drugu IP adresu, podesite je po 9.4.
 
 ---
 

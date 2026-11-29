@@ -99,3 +99,59 @@ def backup_now(db: Session = Depends(get_db), admin: User = Depends(require_admi
 def archive_now(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     r = storage_service.archive_originals(db)
     return r | storage_service.archive_stats(db)
+
+
+# ---------------- 从备份恢复（app/restore_service.py、deploy/windows/restore.ps1）----------------
+class BackupItem(BaseModel):
+    name: str  # workrecord-20261122-0340.dump
+    at: str  # 备份时间（服务器当地）
+    size_mb: float
+
+
+class RestoreOut(BaseModel):
+    backups: list[BackupItem]
+    backup_dir: str  # 在哪个目录里找的
+    status: dict | None  # 最近一次恢复（restore.ps1 写的）
+    pending: bool  # 已提交、计划任务还没开始
+    windows: bool
+
+
+class RestoreIn(BaseModel):
+    file: str = Field(max_length=100)
+    password: str = Field(max_length=200)  # 管理员重新输入自己的密码
+
+
+def _restore_out(db: Session) -> RestoreOut:
+    import os
+
+    from .. import restore_service as rs
+
+    rs.audit_finished(db)  # 恢复做完后第一次查看时，把结果补写进操作记录
+    db.commit()
+    return RestoreOut(backups=rs.list_backups(), backup_dir=str(rs.backup_dir()), status=rs.status(),
+                      pending=rs.pending() is not None, windows=os.name == "nt")
+
+
+@router.get("/restore", response_model=RestoreOut)
+def get_restore(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    return _restore_out(db)
+
+
+@router.post("/restore", status_code=202)
+def start_restore(body: RestoreIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """用某一天的备份整体覆盖现在的数据（恢复前脚本会先自动备份一次）。要重新输入管理员密码。"""
+    from .. import restore_service as rs
+    from ..security import verify_password
+
+    if not verify_password(body.password, admin.password_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong password")
+    try:
+        rid = rs.request(body.file, admin, admin.full_name or admin.username)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"restore: {e}") from e
+    except (RuntimeError, OSError) as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"restore: {e}") from e
+    # 这条记录会随恢复被覆盖掉（操作记录也是数据库里的）；恢复完 audit_finished 会再补一条
+    audit.log(db, user_id=admin.id, action="restore_request", entity="setting", entity_id="backup", new={"file": body.file})
+    db.commit()
+    return {"id": rid}

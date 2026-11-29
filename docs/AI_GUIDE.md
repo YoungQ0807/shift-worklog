@@ -56,6 +56,7 @@ backend/
     inspection_service.py  巡查到点派发
     project_service.py    项目进度、子项目创建、下班后自动移交
     storage_service.py    备份目录、备份状态、原图归档
+    restore_service.py    从备份恢复：列备份、写 restore-request.json 启动计划任务 WorkRecordRestore、结果补进操作记录
     images.py             图片处理（EXIF 时间、转正、浏览图 / 缩略图、头像）
     app_settings.py       app_settings 表里的配置（警示阈值、默认密码……）
     routers/              每个页面 / 资源一个文件，前缀 /api
@@ -235,7 +236,7 @@ npm run build    # 输出到 backend/static
 | 班次日志 | `GET/POST /tasks/{id}/logs`、`DELETE /task-logs/{id}` |
 | 设备统计 | `GET /equipment-stats?start&end`、`GET /equipment-stats/{id}/timeline`、`GET /equipment-stats/xlsx` |
 | 报警 | `GET /alerts`（管理员：备份失败 / 太久没备份 / 磁盘快满，`app/alerts.py`）；服务停了由 `deploy/windows/watchdog.ps1` 检查 |
-| 设置 | `GET/PUT /settings`（警示阈值）、`/branding`、`/settings/llm`（AI 接口，含 `/test`、`/models`）、`/users/default-password`、`/storage`（`/check`、`/backup-now`、`/archive-now`）、`/audit` |
+| 设置 | `GET/PUT /settings`（警示阈值）、`/branding`、`/settings/llm`（AI 接口，含 `/test`、`/models`）、`/users/default-password`、`/storage`（`/check`、`/backup-now`、`/archive-now`、`GET/POST /restore`：列备份 + 上次恢复结果；POST 要 `{file, password}`，重新校验管理员密码，只认备份位置 `db` 里的 `workrecord-YYYYMMDD-HHMM.dump` → 写 `data\restore-request.json` → `schtasks /Run /TN WorkRecordRestore`（`common.ps1` 的 `Register-RestoreTask`，install / update 注册）；`restore.ps1` 把进度和结果写进 `data\restore-status.json`，程序启动时和查状态时 `restore_service.audit_finished` 补一条 `restore` 操作记录（恢复会把 audit_log 也换成备份里的））、`/audit` |
 
 准确的参数以 `backend/app/routers/*.py` 为准（FastAPI 自动文档：开发时 `http://localhost:8000/docs`）。
 
@@ -250,6 +251,7 @@ npm run build    # 输出到 backend/static
 | 员工班组变更到日子生效（`_sync_workers`） | 每分钟 |
 | 原图归档 | 每天 02:50 |
 | 数据库备份 | Windows 计划任务每天 03:40（`backup.ps1`，不在程序里） |
+| 从备份恢复 | `restore.ps1`（网页触发：计划任务 `WorkRecordRestore` 以 SYSTEM 跑 `-FromFile`）：先跑 backup.ps1 做安全备份（失败就不恢复）→ 暂停看门狗、停服务 → `ALTER SCHEMA public RENAME TO public_before_restore; CREATE SCHEMA public` → `pg_restore --single-transaction --exit-on-error --no-owner` → 成功删旧 schema / 失败改名回来 → robocopy 照片（只补不删）→ 启动服务、`Wait-Health`、开看门狗。`-NewServer` 另外恢复 caddy-pki 和 `.env` 里的 SECRET_KEY（不覆盖 DATABASE_URL）。留下 `public_before_restore`（上次中途断了）时拒绝继续，不能自动删 |
 | 看门狗 | Windows 计划任务每 5 分钟（`watchdog.ps1`，`WorkRecordWatchdog`）：PostgreSQL 和两个服务停了先启动再报警（启动不了时 `Get-DbCause` / `Get-AppCause` / `Get-CaddyCause` 查可能原因写进报警，新的常见原因加到这三个函数里；报警文字一律 `T '中' '塞' '英'`，语言来自 `data\watchdog-lang.txt`，网页「存储与备份」里设，`storage_service.alert_lang`）、`/api/health` 不通、备份失败 / 超过 26 小时、磁盘少于 5 GB 或 10%；服务器弹窗（msg.exe）+ 事件日志 + `logs\watchdog.log`，同一问题 60 分钟一次。阈值和 `app/alerts.py` 一致。update.ps1 先 `Disable-Watchdog`、最后 `Register-Watchdog` |
 
 ## 9. 常见坑（都踩过）

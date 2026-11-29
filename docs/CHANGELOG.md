@@ -469,3 +469,8 @@
 - 2026-11-29 **预订表单小改**：选「到时在班的主班组」时，「班组」不再隐藏留空白，改成灰掉的「到时自动决定」输入框（`TaskForm.vue` 的 `booking-team-auto`，i18n `booking.autoTeam`），和下拉框一样高，切换时不跳。
 - 2026-11-29 **AI 工作量分析：人名假名化**（用户要求，先做分析报告）：发给 DeepSeek 前在本地把人名换成 `PERSON_01`… 代号（人员表、各班组「在岗但没有任务」名单、任务内容样例里出现的名册人名，长名字先换、拉丁名按整词、单字名不在文字里找），模型只看到代号和数字，报告回来后换回真名；塞语 / 英语报告里中文名的拼音改为本地生成（新依赖 pypinyin 0.55.0，复姓按表处理）。关键文件：`app/pseudonym.py`、`app/analysis.py`（`mask_stats`、提示词改成按代号写）、`tests/test_analysis.py`。本地存的统计（页面下方的表）仍是真名。翻译暂不做假名化：任务内容里的人名要原样翻译，且自由文字里的简称、外号认不全。
   - 不是「加密」：加密后模型读不懂。假名化后分析质量不变。坑：代号用 `PERSON_01` 而不是 `P01`，免得和设备编号（P01 泵）撞上；模型编出对照表里没有的代号时原样留着。
+- 2026-11-29 **从备份恢复：网页 + 脚本**（用户要求两个都做）：新脚本 `deploy/windows/restore.ps1`（列出备份选一个 / 直接给文件名或路径；`-SkipSafetyBackup`、`-NewServer`、`-FromFile`）；网页「系统设置 → 存储与备份 → 从备份恢复」（`StorageCard.vue`，`GET/POST /api/storage/restore`，`app/restore_service.py`，计划任务 `WorkRecordRestore` 由 install / update 注册、uninstall 删除）。流程：安全备份（失败就不恢复）→ 暂停看门狗、停服务 → 数据库 → 照片 → 启动服务。网页要重新输入管理员密码和确认词，恢复中整页等待（服务停着时请求失败照样等），按请求 id 对上结果后自动刷新。测试 `tests/test_restore.py`。部署指南 10.3 / 10.4 三语改写。
+  - 数据库不用 `pg_restore --clean`（中途出错会停在一半）：先 `ALTER SCHEMA public RENAME TO public_before_restore; CREATE SCHEMA public`，再 `--single-transaction --exit-on-error --no-owner` 恢复，成功删旧的、失败改名回来。在容器的 PostgreSQL 16 上用普通账号（和服务器一样的库属主，不是超级用户）实际演练过：恢复后数据回到备份时、audit_log 触发器还在、程序能直接启动；截断的坏备份恢复失败后自动回到恢复前、没有残留。前提是 PG15+（public schema 属 pg_database_owner），安装用的是 PG17。
+  - 坑：所选备份先复制到临时目录再恢复——安全备份可能和它同一分钟（同名覆盖），backup.ps1 还会清理 30 天前的旧备份；恢复会把 audit_log 换成备份里的，所以恢复记录先写 `restore-status.json`，启动后再补进操作记录；vue-i18n 会吃反斜杠，提示里不写 Windows 路径。
+  - 顺带改正部署指南 10.4：以前让人把旧服务器的 `backend.env` 整个覆盖到新电脑，会把新电脑的数据库密码换掉、连不上库；现在 `-NewServer` 只换 SECRET_KEY。
+  - PowerShell 脚本在容器里跑不了（只检查了编码格式），要在服务器上实际运行一次确认。

@@ -454,57 +454,54 @@ powershell -ExecutionPolicy Bypass -File C:\WorkRecord\app\deploy\windows\backup
 
 ### 10.3 Restore data (if the database is damaged or after a big mistake)
 
-> Restoring **replaces** the current data with the backup. Anything entered after that backup is lost. Ask the technical contact if unsure.
+> A restore **replaces** the current data with the backup; anything entered after the backup is lost. If unsure, ask the technical lead first.
+> A wrong restore can be undone: before restoring, the system **automatically backs up the current data**, so you can always restore that one.
 
-1. Stop the system (administrator PowerShell):
+**Option 1: on the web page (recommended)**
 
-(pause the watchdog first, otherwise it restarts the services in the middle of the restore)
+1. Sign in as administrator → "Admin → Settings → Storage & backup", section "Restore from backup".
+2. Choose a backup (by time, e.g. `2026-11-22 03:40`) and click "Restore…".
+3. Read the warning, enter **your own administrator password** and the word "RESTORE", then click "Start restore".
+4. The system is down for a few minutes (nobody can use it), then the page reloads by itself. The "Last restore" line shows the result and which backup was made before restoring.
+
+**Option 2: script on the server** (when the system does not open and the web page cannot be used)
+
+In an administrator PowerShell:
 
 ```powershell
-Disable-ScheduledTask -TaskName WorkRecordWatchdog
+Set-ExecutionPolicy -Scope Process Bypass -Force
 ```
 
 ```powershell
-Stop-Service WorkRecordCaddy, WorkRecordApp
-```
-
-2. Find the database password: open `C:\WorkRecord\app\backend\.env` in Notepad. In the line `DATABASE_URL=`, the password is the text between `workrecord:` and `@`.
-3. Restore the database (replace the password and the file name with the real ones):
-
-```powershell
-$env:PGPASSWORD = 'DATABASE-PASSWORD'
+cd C:\WorkRecord\app\deploy\windows
 ```
 
 ```powershell
-& 'C:\Program Files\PostgreSQL\17\bin\pg_restore.exe' --clean --if-exists -h 127.0.0.1 -U workrecord -d workrecord 'C:\WorkRecord\backups\db\workrecord-20261122-0340.dump'
+.\restore.ps1
 ```
 
-4. Restore the photos:
+The script lists all backups; type the number of the one you want, then confirm by typing the word "恢复" (the Chinese word shown on screen). The script does everything itself: back up the current data → pause the watchdog and stop the services → restore the database → restore the photos → start the services and the watchdog. Each step is shown on screen and written to `C:\WorkRecord\logs\restore.log`.
 
-```powershell
-robocopy C:\WorkRecord\backups\uploads C:\WorkRecord\data\uploads /E
-```
-
-5. Start the system:
-
-```powershell
-Start-Service WorkRecordApp, WorkRecordCaddy
-```
-
-(then turn the watchdog back on)
-
-```powershell
-Enable-ScheduledTask -TaskName WorkRecordWatchdog
-```
+- If the database is so damaged that even the backup before restoring fails: `.\restore.ps1 -SkipSafetyBackup`
+- If restoring the database fails, the database **automatically goes back to how it was before** (nothing is lost); follow the message on screen to find the cause.
+- Photos are only added: photos taken after the backup are not deleted.
 
 ### 10.4 Moving to a new server PC
 
-1. Install everything on the new PC (steps 1–4, including PostgreSQL).
-2. Copy the whole backup folder from the old PC and restore the database and photos as in 10.3.
-3. Put the certificate and configuration back, so **phones keep their certificate and nobody has to log in again**:
-   - Copy the contents of `caddy-pki` into `C:\WorkRecord\data\caddy\caddy\pki` (overwrite).
-   - Copy `config\backend.env` to `C:\WorkRecord\app\backend\.env` (overwrite).
-4. Restart both services. If the new PC has a different IP, also follow 9.4.
+1. Install the system again on the new PC following steps 3–6 (including PostgreSQL in step 4).
+2. Copy the whole backup folder from the old PC to the new one (e.g. `D:\OldBackup`).
+3. On the new PC, restore in an administrator PowerShell (use the newest backup's file name):
+
+```powershell
+cd C:\WorkRecord\app\deploy\windows
+```
+
+```powershell
+.\restore.ps1 D:\OldBackup\db\workrecord-20261122-0340.dump -NewServer
+```
+
+   `-NewServer` also restores the HTTPS certificate (**phones and the app do not need to reinstall the certificate**) and the secret key (the AI key saved in "Settings" keeps working and nobody has to sign in again). The new PC's own database password is left as it is.
+4. If the new PC has a different IP address, set it as in 9.4.
 
 ---
 

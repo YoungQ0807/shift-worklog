@@ -68,6 +68,7 @@ Start-AppServices
 Wait-Health
 Register-Watchdog
 Register-AddressTask   # 网页「系统设置 → 访问地址」用（以前的版本没有这个任务）
+Register-RestoreTask   # 网页「系统设置 → 存储与备份 → 从备份恢复」用（以前的版本没有这个任务）
 Update-MobileApk       # 安卓 App 安装包（有新版本才下载）
 Write-Ok '看门狗已开启（每 5 分钟检查服务、备份、磁盘）'
 Write-Host ''
