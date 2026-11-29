@@ -243,13 +243,15 @@ Svaki telefon ovo radi samo jednom. Ovaj odeljak možete odštampati za šefove 
 
 ### 8.0 Android (preporučeno): aplikacija, bez instalacije sertifikata
 
-Aplikacija već sadrži sertifikat ovog sistema: instalirajte je, unesite adresu servera i spremno je. Dobro za one koji ne žele da instaliraju sertifikat na telefon.
+Aplikacija već sadrži sertifikat ovog sistema, pa se možete povezati odmah nakon instalacije.
 
 1. Telefon na fabričkom Wi-Fi-ju; u pregledaču otvorite `http://VAŠA-IP/app.apk` (dugme „Preuzmi Android aplikaciju” je i na stranici `http://VAŠA-IP/install`).
 2. Otvorite preuzetu datoteku i instalirajte. Prvi put telefon traži da **dozvolite instalaciju iz nepoznatih izvora** — dozvolite jednom.
-3. Otvorite aplikaciju „Radni dnevnik”, unesite adresu servera (ista kao u pregledaču na računaru, npr. `192.168.1.50`) i dodirnite „Poveži”.
+3. Otvorite aplikaciju „Radni dnevnik”. Ona automatski traži servere na fabričkoj Wi-Fi mreži. Dodirnite pronađeni server da se povežete. Ako ga aplikacija ne pronađe, ručno unesite adresu koju koristite u pregledaču na računaru (npr. `192.168.1.50`) i dodirnite „Poveži”.
 4. Ažuriranja sistema **ne traže novu instalaciju aplikacije**; kad postoji nova verzija same aplikacije, sistem prikaže obaveštenje — dodirnite „Preuzmi” i instalirajte preko postojeće.
 5. Ako se IP servera promeni: u aplikaciji meni → „Adresa servera (aplikacija)”; kad nema veze, aplikacija sama nudi „Promeni adresu servera”.
+
+> Da bi aplikacija pronašla server, u „Podešavanja → Adresa pristupa” navedite IP adresu servera, kako bi HTTPS sertifikat važio i za tu adresu. Ako je podešeno samo ime računara, unesite ga ručno.
 
 > Instalacioni paket je na serveru u `C:\WorkRecord\data\app\workrecord.apk`; `update.ps1 -Online` preuzima najnoviji. Ako se `/app.apk` ne otvara, na serveru jednom pokrenite `update.ps1 -Online`. Izvoz u Excel u aplikaciji se ne preuzima — koristite računar. Za iPhone nema aplikacije, sledite 8.2.
 

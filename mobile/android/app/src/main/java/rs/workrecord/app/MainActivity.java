@@ -1,8 +1,14 @@
 package rs.workrecord.app;
 
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.Toast;
 
@@ -10,8 +16,18 @@ import androidx.activity.OnBackPressedCallback;
 
 import com.getcapacitor.BridgeActivity;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.util.Enumeration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
- * App 外壳：本地页面填服务器地址后打开服务器上的系统网页（证书已打包，见 res/xml/network_security_config.xml）。
+ * App 外壳：本地页面按手机网段扫描服务器，也可手动填地址，再打开系统网页（证书已打包）。
+ * WorkRecordNative 只在 WebView 当前页面的主机名是 localhost 时返回 IPv4 和前缀长度。
  * 网页里的下载（例如新版本安装包 http://服务器/app.apk、导出的 Excel）交给手机浏览器 / 系统去下载，WebView 自己不会下载。
  * 返回键 / 返回手势：网页能后退就后退（网页里打开弹窗时压了一条历史，后退 = 关弹窗，见 frontend/src/backClose.js）；
  * 退到头了要 2 秒内再按一次才回桌面。没有装 @capacitor/app 时 Capacitor 不管返回键，Android 默认直接关掉 App。
@@ -22,6 +38,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getBridge().getWebView().addJavascriptInterface(new NativeBridge(), "WorkRecordNative");
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -50,5 +67,65 @@ public class MainActivity extends BridgeActivity {
                 // 没有能打开链接的应用：什么都不做
             }
         });
+    }
+
+    public final class NativeBridge {
+        @JavascriptInterface
+        public String wifiIpv4() {
+            try {
+                AtomicBoolean local = new AtomicBoolean();
+                CountDownLatch checked = new CountDownLatch(1);
+                runOnUiThread(() -> {
+                    try {
+                        String url = getBridge().getWebView().getUrl();
+                        local.set(url != null && "localhost".equals(Uri.parse(url).getHost()));
+                    } catch (Exception ignored) {
+                        // 取不到页面地址时保持禁用。
+                    } finally {
+                        checked.countDown();
+                    }
+                });
+                if (!checked.await(1, TimeUnit.SECONDS) || !local.get()) return "";
+
+                ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+                if (manager != null) {
+                    Network[] networks = manager.getAllNetworks();
+                    for (int transport : new int[] {NetworkCapabilities.TRANSPORT_WIFI,
+                            NetworkCapabilities.TRANSPORT_ETHERNET}) {
+                        for (Network network : networks) {
+                            NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+                            if (caps == null || !caps.hasTransport(transport)) continue;
+                            LinkProperties links = manager.getLinkProperties(network);
+                            if (links == null) continue;
+                            for (LinkAddress link : links.getLinkAddresses()) {
+                                InetAddress ip = link.getAddress();
+                                if (isLocalIpv4(ip)) return ip.getHostAddress() + "/" + link.getPrefixLength();
+                            }
+                        }
+                    }
+                }
+
+                String fallback = "";
+                Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+                while (interfaces != null && interfaces.hasMoreElements()) {
+                    NetworkInterface iface = interfaces.nextElement();
+                    if (!iface.isUp()) continue;
+                    for (InterfaceAddress address : iface.getInterfaceAddresses()) {
+                        InetAddress ip = address.getAddress();
+                        if (!isLocalIpv4(ip)) continue;
+                        String cidr = ip.getHostAddress() + "/" + address.getNetworkPrefixLength();
+                        if (iface.getName().startsWith("wlan")) return cidr;
+                        if (fallback.isEmpty()) fallback = cidr;
+                    }
+                }
+                return fallback;
+            } catch (Exception ignored) {
+                return "";
+            }
+        }
+    }
+
+    private static boolean isLocalIpv4(InetAddress ip) {
+        return ip instanceof Inet4Address && !ip.isLoopbackAddress() && ip.isSiteLocalAddress();
     }
 }

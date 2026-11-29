@@ -36,9 +36,10 @@
         </provider>
     </application>
 
-    <!-- Permissions -->
-
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 扫描服务器：读取手机的 Wi-Fi 网络和网段，无需弹窗授权 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- 任务拍照：网页里的 <input capture> 调相机 -->
     <uses-permission android:name="android.permission.CAMERA" />
 </manifest>
