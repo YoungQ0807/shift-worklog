@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import app_settings, audit, departments, permissions, translation_service
 from ..departments import get_dept
+from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
 from ..db import get_db
 from ..images import InvalidImage, parse_exif_datetime, process_upload
@@ -127,7 +128,7 @@ def photo_delete_ok(w: "permissions.Who | None", task: Task, a: Attachment) -> b
 
 
 def _aware(d: datetime) -> datetime:
-    return d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d
+    return d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)
 
 
 @dataclass
@@ -225,18 +226,19 @@ def make_ctx(db: Session, tasks: list[Task], user: User | None = None) -> OutCtx
 
 
 def visible_now(now: datetime | None = None):
-    """有计划开始时间、还没到出现时间的项目子项目不显示（待办、人员状态忙碌）。"""
+    """还没到显示时间的预订和计划子项目不显示（待办、人员状态忙碌）。"""
     from sqlalchemy import or_
 
     return or_(Task.visible_from.is_(None), Task.visible_from <= (now or utcnow()))
 
 
 def overdue_clause(db: Session, now: datetime):
-    """SQL 条件：未完成且（从第一次录入起超过 N 小时 或 已移交 N 次及以上）。"""
+    """SQL 条件：未完成且达到时长、移交次数或计划开工警示。"""
     cfg = app_settings.get_all(db)
     return (Task.status.in_(OPEN)) & or_(
         Task.chain_started_at <= now - timedelta(hours=cfg["overdue_hours"]),
         Task.handover_count >= cfg["overdue_handovers"],
+        (Task.status == "not_started") & Task.visible_from.is_not(None) & (Task.chain_started_at <= now),
     )
 
 
@@ -255,7 +257,8 @@ def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
     names = ctx.names
     perms = task_perms(ctx.who, task)
     age = (ctx.now - _aware(task.chain_started_at)).total_seconds() / 3600
-    overdue = task.status in OPEN and (age >= ctx.overdue_hours or task.handover_count >= ctx.overdue_handovers)
+    late_start = task.status == "not_started" and task.visible_from is not None and age >= 0
+    overdue = late_start or task.status in OPEN and (age >= ctx.overdue_hours or task.handover_count >= ctx.overdue_handovers)
     return TaskOut(
         id=task.id, client_id=task.client_id,
         content=Trilingual(zh=task.content_zh, sr=task.content_sr, en=task.content_en),
@@ -285,7 +288,7 @@ def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
         equipment=ctx.equipment.get(task.equipment_id), transferable=can_transfer(task), kind=task.kind or "other",
         log_count=(ctx.log_counts or {}).get(task.id, 0),
         chain_started_at=task.chain_started_at, visible_from=task.visible_from, handover_count=task.handover_count,
-        age_hours=round(age, 1), overdue=overdue,
+        age_hours=round(age, 1), overdue=overdue, late_start=late_start, plan_auto=task.plan_auto,
         handover_in=_ho_info(ctx.ho_to.get(task.id), True, names),
         handover_out=_ho_info(ctx.ho_from.get(task.id), False, names),
         discard_reason=Trilingual(zh=task.discard_reason_zh, sr=task.discard_reason_sr, en=task.discard_reason_en),
@@ -304,8 +307,9 @@ def one_out(db: Session, task: Task, user: User) -> TaskOut:
     return tasks_out(db, [task], user)[0]
 
 
-def _get_task(db: Session, task_id: int) -> Task:
-    task = db.get(Task, task_id, options=[selectinload(Task.workers), selectinload(Task.attachments)])
+def _get_task(db: Session, task_id: int, *, lock: bool = False) -> Task:
+    task = db.get(Task, task_id, options=[selectinload(Task.workers), selectinload(Task.attachments)],
+                  with_for_update={"of": Task} if lock else None)
     if task is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     return task
@@ -424,12 +428,19 @@ class AssignableOut(BaseModel):
 
 
 @router.get("/assignable", response_model=AssignableOut)
-def assignable(team_id: int | None = None, task_id: int | None = None, db: Session = Depends(get_db),
+def assignable(team_id: int | None = None, task_id: int | None = None, at: datetime | None = None, db: Session = Depends(get_db),
                user: User = Depends(get_current_user)):
     """新建 / 编辑任务时可以分配的人：同一班次在岗的人（本班组 + 合并显示的班组 + 来支援的人）。"""
     sched = load_schedule(db)
     w = permissions.who(db, user)
-    if task_id:
+    if at is not None:
+        team_id = team_id if team_id is not None else user.team_id
+        if team_id is None:
+            raise HTTPException(400, "team_id required")
+        _check_plan_permission(w, team_id, None)
+        slot = plan_slot(sched, to_utc(at), team_id, None)
+        d, k = slot.shift_date, slot.shift_kind
+    elif task_id:
         task = _get_task(db, task_id)
         team_id, d, k = task.team_id, task.shift_date, task.shift_kind
     else:
@@ -496,6 +507,39 @@ def list_tasks(
     return TaskPage(items=tasks_out(db, list(rows), user), total=total)
 
 
+def _check_plan_time(at: datetime, now: datetime) -> None:
+    if not now < at <= now + timedelta(days=60):
+        raise HTTPException(400, "planned time must be within the next 60 days")
+
+
+def _check_plan_permission(w: permissions.Who, team_id: int | None, dept: int | None) -> None:
+    if team_id is None:
+        permissions.require(w.scope("task.create") in ("dept", "all") and w.dept_ok("task.create", dept),
+                            "automatic booking requires department task creation permission")
+    else:
+        permissions.require(w.team_ok("task.create", team_id))
+
+
+def _booking_slot(sched, w: permissions.Who, at: datetime, team_id: int | None, dept: int | None) -> PlanSlot:
+    _check_plan_permission(w, team_id, dept)
+    slot = plan_slot(sched, at, team_id, dept)
+    if slot.team_id is None:
+        raise HTTPException(400, "no main team at planned time; select a fixed team")
+    return slot
+
+
+def _check_booking_times(status_: str, start_at, end_at) -> None:
+    if status_ != "not_started" or start_at is not None or end_at is not None:
+        raise HTTPException(400, "booked task must be not started without start or end times")
+
+
+@router.get("/tasks/plan-preview", response_model=PlanSlot)
+def plan_preview(at: datetime, team_id: int | None = None, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
+    _check_plan_permission(permissions.who(db, user), team_id, dept)
+    return plan_slot(load_schedule(db), to_utc(at), team_id, dept)
+
+
 @router.get("/tasks/{task_id}", response_model=TaskOut)
 def get_task(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     task = _get_task(db, task_id)
@@ -505,7 +549,7 @@ def get_task(task_id: int, db: Session = Depends(get_db), user: User = Depends(g
 
 @router.post("/tasks", response_model=TaskOut, status_code=201)
 def create_task(body: TaskCreate, db: Session = Depends(get_db),
-                user: User = Depends(get_current_user)):
+                user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     # 离线草稿可能重复提交：同一个 client_id 直接返回已有任务
     existing = db.scalar(select(Task).where(Task.client_id == body.client_id))
     if existing is not None:
@@ -519,24 +563,35 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
 
     w = permissions.who(db, user)
     permissions.require(w.has("task.create"))
-    if body.team_id is not None and w.team_ok("task.create", body.team_id):
-        if db.get(Team, body.team_id) is None:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "team_id required")
-        team_id = body.team_id
-    elif user.role == "admin" or user.team_id is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "team_id required")
-    else:
-        team_id = user.team_id
-
     now = utcnow()
-    recorded = to_utc(body.recorded_at) or now
+    planned = to_utc(body.planned_at)
+    recorded = now if planned is not None else (to_utc(body.recorded_at) or now)
     if not (now - timedelta(days=30) <= recorded <= now + timedelta(minutes=5)):
         recorded = now
-    local = recorded.astimezone(get_settings().tz).replace(tzinfo=None)
-    # 归属班次按「录入的班组」算：在班 → 当前班；刚下班 2 小时内 → 刚结束的班；否则 → 它的下一个班
     sched = load_schedule(db)
-    team_info = next((x for x in sched.teams if x.id == team_id), None)
-    shift_date, shift_kind = sched.recording_slot(team_info, local) if team_info else sched.shift_at(local)
+    plan_auto = planned is not None and body.plan_auto
+    if planned is not None:
+        _check_plan_time(planned, now)
+        _check_booking_times(body.status, body.start_at, body.end_at)
+        fixed = None if plan_auto else (body.team_id if body.team_id is not None else user.team_id)
+        if not plan_auto and fixed is None:
+            raise HTTPException(400, "team_id required")
+        slot = _booking_slot(sched, w, planned, fixed, dept)
+        if plan_auto and (body.worker_ids or body.lead_worker_id is not None):
+            raise HTTPException(400, "automatic booking cannot have assigned workers")
+        team_id, shift_date, shift_kind = slot.team_id, slot.shift_date, slot.shift_kind
+    else:
+        if body.team_id is not None and w.team_ok("task.create", body.team_id):
+            if db.get(Team, body.team_id) is None:
+                raise HTTPException(400, "team_id required")
+            team_id = body.team_id
+        elif w.is_admin or user.team_id is None:
+            raise HTTPException(400, "team_id required")
+        else:
+            team_id = user.team_id
+        local = recorded.astimezone(get_settings().tz).replace(tzinfo=None)
+        team = sched.team(team_id)
+        shift_date, shift_kind = sched.recording_slot(team, local) if team else sched.shift_at(local)
 
     _check_times(body.start_at, body.end_at)
     start_at, end_at = to_utc(body.start_at), to_utc(body.end_at)
@@ -552,7 +607,9 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
         confirmed_by=user.id if body.status == "done" else None,
         confirmed_at=now if body.status == "done" else None,
         created_by=user.id, updated_by=user.id, recorded_at=recorded, created_at=now, updated_at=now,
-        translation_status="pending", chain_started_at=recorded, handover_count=0, kind=body.kind,
+        translation_status="pending", chain_started_at=planned or recorded, handover_count=0, kind=body.kind,
+        visible_from=planned - timedelta(minutes=body.lead_minutes) if planned is not None else None,
+        plan_auto=plan_auto,
     )
     setattr(task, f"content_{body.lang}", body.content.strip())
     if body.leftover and body.leftover.strip():
@@ -575,6 +632,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
         "transferable": body.transferable,
         "start_at": start_at, "end_at": end_at, "leftover": task.leftover_source_lang and body.leftover.strip(),
         "recorded_at": recorded, "shift": f"{shift_date} {shift_kind}",
+        **({"planned_at": planned, "lead_minutes": body.lead_minutes, "plan_auto": plan_auto} if planned else {}),
     })
     task.manual_fields = []
     db.commit()
@@ -584,10 +642,16 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
 
 @router.patch("/tasks/{task_id}", response_model=TaskOut)
 def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
-                user: User = Depends(get_current_user)):
-    task = _get_task(db, task_id)
-    w = _require(db, task, user, "edit")
+                user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
+    task = _get_task(db, task_id, lock=True)
     data = body.model_dump(exclude_unset=True)
+    editing_plan = bool(data.keys() & {"planned_at", "lead_minutes", "plan_auto"})
+    if editing_plan:
+        permissions.require(_visible(permissions.who(db, user), task))
+    if editing_plan and (task.status != "not_started" or task.handover_count or
+                         task.project_id is not None or task.inspection_id is not None):
+        raise HTTPException(400, "this task cannot change its booking")
+    w = _require(db, task, user, "edit")
     lang = body.lang or user.lang
     changes: dict = {}
     text_changed: dict[str, bool] = {}  # 字段 → 是否重新翻译
@@ -613,6 +677,41 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
         changes["transferable"] = data["transferable"]
     if data.get("kind") is not None:
         changes["kind"] = data["kind"]
+    planned = _aware(task.chain_started_at) if task.visible_from is not None else None
+    plan_auto = task.plan_auto
+    if editing_plan:
+        previous_plan = planned
+        if "planned_at" in data:
+            planned = to_utc(body.planned_at)
+        sched = load_schedule(db)
+        team = sched.team(task.team_id)
+        if planned is None:
+            _check_plan_permission(w, task.team_id, team.dept)
+            local = _aware(task.recorded_at).astimezone(get_settings().tz).replace(tzinfo=None)
+            day, kind = sched.recording_slot(team, local)
+            plan_auto = False
+            changes.update(visible_from=None, chain_started_at=task.recorded_at, plan_auto=False,
+                           shift_date=day, shift_kind=kind)
+        else:
+            if "planned_at" in data:
+                _check_plan_time(planned, utcnow())
+            plan_auto = data.get("plan_auto", task.plan_auto)
+            slot = _booking_slot(sched, w, planned, None if plan_auto else task.team_id, dept)
+            lead = data.get("lead_minutes", (previous_plan - _aware(task.visible_from)) // timedelta(minutes=1)
+                            if previous_plan else body.lead_minutes)
+            changes.update(visible_from=planned - timedelta(minutes=lead), chain_started_at=planned,
+                           plan_auto=plan_auto, team_id=slot.team_id, origin_team_id=slot.team_id,
+                           shift_date=slot.shift_date, shift_kind=slot.shift_kind)
+
+    if (planned is not None and task.status == "not_started" and
+            task.project_id is None and task.inspection_id is None):
+        _check_booking_times(task.status, changes.get("start_at", task.start_at),
+                             changes.get("end_at", task.end_at))
+        members = task.workers if body.worker_ids is None else body.worker_ids
+        if plan_auto and (members or
+                          data.get("lead_worker_id", task.lead_worker_id) is not None):
+            raise HTTPException(400, "automatic booking cannot have assigned workers")
+
     _check_times(changes.get("start_at", task.start_at), changes.get("end_at", task.end_at))
 
     changed = audit.log_changes(db, task, changes, user_id=user.id, entity="task", entity_id=task.id)
@@ -620,14 +719,16 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
         translation_service.mark_text_changed(task, field, retranslate=rt)
 
     # 带队人员 / 参与人员（带队人也放进 workers，按「参与」统计时自动算上）
-    if ("worker_ids" in data and data["worker_ids"] is not None) or "lead_worker_id" in data:
+    if editing_plan or data.get("worker_ids") is not None or "lead_worker_id" in data:
         old_lead = task.lead_worker_id
         old_members = [w.id for w in task.workers if w.id != old_lead]
         new_lead = data["lead_worker_id"] if "lead_worker_id" in data else old_lead
         new_members = data["worker_ids"] if data.get("worker_ids") is not None else old_members
         new_members = [i for i in dict.fromkeys(new_members) if i != new_lead]
         new_workers = _load_workers(db, new_members + ([new_lead] if new_lead else []))
-        added = {x.id for x in new_workers} - {x.id for x in task.workers}
+        added = {x.id for x in new_workers}
+        if not editing_plan or planned is None:
+            added -= {x.id for x in task.workers}
         _check_assignable(db, w, task.team_id, task.shift_date, task.shift_kind, added)
         names = dict(db.execute(select(Worker.id, Worker.name)).all())
         if new_lead != old_lead:
@@ -656,7 +757,7 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
 @router.post("/tasks/{task_id}/status", response_model=TaskOut)
 def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
-    task = _get_task(db, task_id)
+    task = _get_task(db, task_id, lock=True)
     new = body.status
     if new == task.status and body.expect is not None:
         return one_out(db, task, user)  # 离线发件箱重发（上次其实已经成功，只是没收到回应）

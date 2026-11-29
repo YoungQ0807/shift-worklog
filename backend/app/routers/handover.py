@@ -55,7 +55,9 @@ def handover(body: HandoverRequest, db: Session = Depends(get_db),
     if body.to_team_id is not None and db.get(Team, body.to_team_id) is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "team not found")
 
-    tasks = [_get_task(db, tid) for tid in dict.fromkeys(body.task_ids)]
+    task_ids = dict.fromkeys(body.task_ids)
+    locked_tasks = {tid: _get_task(db, tid, lock=True) for tid in sorted(task_ids)}
+    tasks = [locked_tasks[tid] for tid in task_ids]
     for t in tasks:
         if t.status not in OPEN:
             raise HTTPException(status.HTTP_409_CONFLICT, f"task {t.id} is {t.status}")
@@ -146,7 +148,7 @@ def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, not
 @router.post("/tasks/{task_id}/discard", response_model=TaskOut)
 def discard(task_id: int, body: DiscardRequest, db: Session = Depends(get_db),
             user: User = Depends(get_current_user)):
-    task = _get_task(db, task_id)
+    task = _get_task(db, task_id, lock=True)
     if task.status not in OPEN:
         raise HTTPException(status.HTTP_409_CONFLICT, f"task is {task.status}")
     _require(db, task, user, "discard")
@@ -213,7 +215,8 @@ def board(team_id: int | None = None, db: Session = Depends(get_db), user: User 
     nxt = sched.default_handover_target(main, now_local)
 
     opts = [selectinload(Task.workers), selectinload(Task.attachments), selectinload(Task.lead)]
-    open_tasks = db.scalars(select(Task).options(*opts).where(Task.team_id.in_(ids), Task.status.in_(OPEN), visible_now())
+    now = utcnow()
+    open_tasks = db.scalars(select(Task).options(*opts).where(Task.team_id.in_(ids), Task.status.in_(OPEN), visible_now(now))
                             .order_by(Task.chain_started_at)).all()
     # 本班完成：在班 → 这个班次开始以来；不在班 → 它最近一个已经上过的班次
     dd, dk = d, k
@@ -229,10 +232,13 @@ def board(team_id: int | None = None, db: Session = Depends(get_db), user: User 
         Task.confirmed_at >= inspection_service.to_utc(w0), Task.confirmed_at < inspection_service.to_utc(w1))
         .order_by(Task.confirmed_at.desc())).all()
 
-    all_out = tasks_out(db, [*open_tasks, *done], user)
+    planned = db.scalars(select(Task).options(*opts).where(
+        Task.team_id.in_(ids), Task.status == "not_started", Task.visible_from > now,
+    ).order_by(Task.chain_started_at, Task.id).limit(50)).all()
+    all_out = tasks_out(db, [*open_tasks, *done, *planned], user)
     by_id = {t.id: t for t in all_out}
     open_out = [by_id[t.id] for t in open_tasks]
-    key = lambda t: (not t.overdue, t.chain_started_at)  # 超时的排最前
+    key = lambda t: (not t.late_start, not t.overdue, t.chain_started_at)  # 超时的排最前
     # 「小项目由当班自己添加」的项目（例如停送电）：这个班的，本班往里加小项目
     from .. import project_service
     from ..models import Project
@@ -263,6 +269,7 @@ def board(team_id: int | None = None, db: Session = Depends(get_db), user: User 
         prev_team_ids=prev_ids, next_team_id=nxt.id if nxt else None,
         received=sorted([t for t in open_out if t.handover_in and t.handover_in.team_id not in ids], key=key),
         todo=sorted([t for t in open_out if not (t.handover_in and t.handover_in.team_id not in ids)], key=key),
+        planned=[by_id[t.id] for t in planned],
         done_recent=done_out, done_shift_date=dd, done_shift_kind=dk,
     )
 

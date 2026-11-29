@@ -24,6 +24,7 @@ const router = useRouter()
 const props = defineProps({ teamId: { type: Number, default: 0 } })
 const teamId = computed(() => props.teamId)
 const board = ref(null)
+const plannedOpen = ref(false)
 const noTeams = ref(false) // 车间里还没有班组（刚装好的系统）：显示怎么开始，不弹错误
 const loading = ref(false)
 const selected = ref([])
@@ -44,17 +45,17 @@ async function load() {
     noTeams.value = false
     board.value = r.data
     if (!r.headers['x-from-cache']) { // 联网时顺便缓存任务详情，离线也能打开
-      const ids = [...board.value.received, ...board.value.todo].filter((x) => ['not_started', 'in_progress'].includes(x.status)).map((x) => x.id)
+      const ids = [...board.value.received, ...board.value.todo, ...(board.value.planned || [])].filter((x) => ['not_started', 'in_progress'].includes(x.status)).map((x) => x.id)
       setTimeout(() => warmTasks(api, ids), 1500)
     }
     const openIds = new Set(openTasks.value.filter((x) => x.perms?.handover).map((x) => x.id))
     selected.value = selected.value.filter((id) => openIds.has(id))
-    watchTranslations([...board.value.received, ...board.value.todo, ...board.value.done_recent])
+    watchTranslations([...board.value.received, ...board.value.todo, ...board.value.done_recent, ...(board.value.planned || [])])
   } finally {
     loading.value = false
   }
 }
-watch(teamId, () => { selected.value = []; load() })
+watch(teamId, () => { selected.value = []; plannedOpen.value = false; load() })
 watch(() => outbox.lastSyncedTaskIds.length, () => load()) // 离线草稿 / 状态同步上去了
 onMounted(load)
 defineExpose({ load })
@@ -148,6 +149,16 @@ const sections = computed(() => board.value && [
     </el-empty>
     <div v-else v-loading="loading">
       <template v-for="sec in sections" :key="sec.key">
+        <details v-if="sec.key === 'done' && board?.planned?.length" class="hb-planned"
+                 :open="plannedOpen" @toggle="plannedOpen = $event.target.open">
+          <summary>{{ t('booking.upcoming', { n: board.planned.length }) }}</summary>
+          <div v-if="plannedOpen" class="list">
+            <div v-for="task in board.planned" :key="task.id" class="row">
+              <span class="pick"><el-checkbox disabled /></span>
+              <TaskCard :task="task" class="grow" @click="open(task)" />
+            </div>
+          </div>
+        </details>
         <h3 class="sec">{{ sec.title }} <el-tag size="small" round>{{ sec.list.length + sec.folders.length }}</el-tag></h3>
         <div class="list">
           <!-- 项目文件夹（「当班自己加小项目」的项目）：左边点开看详情，右边加小项目；它的小项目不再一条条列出来 -->
@@ -194,6 +205,9 @@ const sections = computed(() => board.value && [
 </template>
 
 <style scoped>
+.hb-planned { margin-top: 14px; }
+.hb-planned summary { cursor: pointer; font-size: 15px; font-weight: 600; }
+.hb-planned .list { margin-top: 8px; }
 .hb { margin-top: 16px; }
 .title { font-size: 17px; margin: 0; }
 .viewing { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; color: #606266; font-size: 13px; }

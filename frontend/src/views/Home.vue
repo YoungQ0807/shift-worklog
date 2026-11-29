@@ -55,7 +55,7 @@ let timer
 onMounted(() => {
   load()
   loadAlerts()
-  timer = setInterval(() => { load(); loadAlerts() }, 60_000)
+  timer = setInterval(() => { refreshAll(); loadAlerts() }, 60_000)
 })
 onUnmounted(() => clearInterval(timer))
 
@@ -129,7 +129,10 @@ function open(id) {
                :class="['shift-card', c.key, { mine: c.s.team_ids.includes(auth.user?.team_id) }]" @click="openDuty(c.key)">
         <div class="label">{{ t(`shift.${c.key}`) }}</div>
         <div class="teams">{{ mainTeam(c.s) }}</div>
-        <div class="meta"><ShiftTag :kind="c.s.kind" /> {{ fmt(c.s.start) }} – {{ fmt(c.s.end) }}</div>
+        <div class="meta"><ShiftTag :kind="c.s.kind" /> {{ fmt(c.s.start) }} – {{ fmt(c.s.end) }}
+          <!-- 下一个接班有预订任务：放在时间这一行末尾，不另占一行（两张卡片的人数行要对齐） -->
+          <span v-if="c.key === 'next' && c.d?.planned_count" class="home-booked-count">⏰ {{ t('booking.count', { n: c.d.planned_count }) }}</span>
+        </div>
         <!-- 两行：管理人员、电工（班组里的人），各自在岗 / 忙碌 / 空闲 -->
         <div v-if="c.d" class="counts">
           <!-- 网格：标签一列、在岗 / 忙碌 / 空闲各一列，两行上下对齐（塞语标签长短差很多）；手机上标签单独一行 -->
@@ -186,8 +189,9 @@ function open(id) {
 .shift-card { cursor: pointer; }
 .shift-card .label { color: #888; font-size: 13px; }
 .shift-card .teams { font-size: 26px; font-weight: 600; margin: 6px 0; }
-.shift-card .meta { color: #555; display: flex; gap: 8px; align-items: center; }
+.shift-card .meta { color: #555; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .shift-card.current { border-left: 4px solid #67c23a; }
+.home-booked-count { font-size: 12px; color: #e6a23c; white-space: nowrap; }
 .shift-card.next { border-left: 4px solid #409eff; }
 .mine .teams, .today-item.mine span { color: #409eff; }
 .counts { display: grid; grid-template-columns: max-content max-content max-content max-content 1fr; gap: 4px 12px;

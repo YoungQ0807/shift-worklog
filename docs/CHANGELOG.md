@@ -464,3 +464,5 @@
 - 2026-11-28 **修：手机「更多」菜单里点任务、出勤会跳回首页**（上一条 `backClose.js` 带出来的）：抽屉打开时压了一条历史，点菜单跳到新页面后抽屉关闭，`sync` 以为是点 × 关的，`history.go(-1)` 退回了原来的页面。现在记下压历史时的地址，关闭时地址变了（= 在抽屉 / 弹窗里点了别的页面）就不后退。Playwright 模拟 App：「更多」→ 项目 / 出勤 / 设备都停在那一页；详情按返回、点 × 后返回照旧
 - 2026-11-29 **App 1.0.2：自动扫描局域网服务器**：首次打开或修改服务器地址时，按手机实际网段扫描（工厂是 `192.168.0.0/22`，最大扫手机所在的一个 /22，优先同一 /24）。找到后立即列出，点一下连接，扫不到可手动填写。关键文件：`mobile/www/index.html`、`common.js`、`style.css` 和安卓 `MainActivity.java`；后端在 `backend/app/main.py` 提供 `GET /api/discover`，测试在 `backend/tests/test_mobile_app.py`。
   - 扫描按 IP 访问 HTTPS。「访问地址」里只有电脑名、没有服务器 IP 时，证书对不上，扫不到，只能手动填电脑名。安卓 `JavascriptInterface` 的 `WorkRecordNative.wifiIpv4()` 只给 localhost 页面返回手机 IPv4 和前缀长度。
+- 2026-11-29 **预订任务**：新建和编辑任务支持固定班组或到时在班的主班组、计划开工、提前显示和班次预览。交接班增加默认收起的「即将开始的预订」，下一班卡片显示预订数，到计划时间仍未开始的任务标红置顶。关键文件：`routers/tasks.py`、`task_plan_service.py`、`routers/handover.py`、`routers/duty.py`、`TaskForm.vue`、`HandoverBoard.vue`；迁移 **0025**。
+  - 计划时间和提前显示沿用 `chain_started_at` / `visible_from`，用 UTC 算提前分钟数。自动预订在显示时按最新排班重算主班组，找不到主班组时保留原班组并清除标记，操作写系统留痕。离线发件箱保留预订字段，同步时仍校验计划开工时间。

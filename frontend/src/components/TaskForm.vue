@@ -28,10 +28,51 @@ const workers = ref([])
 const form = reactive({})
 const photos = ref([])
 const saving = ref(false)
-let original = {}
+const original = ref({})
 
 const DT = 'YYYY-MM-DDTHH:mm:ssZ'
 const toLocal = (iso) => (iso ? dayjs(iso).format(DT) : null)
+
+const canAuto = computed(() => auth.deptOk('task.create'))
+const canBook = computed(() => auth.can('task.create') && (!props.task || (
+  props.task.status === 'not_started' && !props.task.handover_count &&
+  !props.task.project && !props.task.inspection_id &&
+  (auth.teamOk('task.create', props.task.team_id) || canAuto.value)
+)))
+const autoBooking = computed(() => form.booked && form.plan_auto)
+const preview = ref(null)
+const previewFailed = ref(false)
+const fixedTeam = computed(() => form.team_id ?? auth.user?.team_id)
+const planLimit = (now) => now.add(60 * 24, 'hour')
+const disablePlanDay = (d) => {
+  const now = dayjs()
+  return dayjs(d).isBefore(now, 'day') || dayjs(d).isAfter(planLimit(now), 'day')
+}
+const planChanged = computed(() => form.booked !== original.value.booked || (form.booked && (
+  form.planned_at !== original.value.planned_at || form.lead_minutes !== original.value.lead_minutes ||
+  form.plan_auto !== original.value.plan_auto
+)))
+const planError = computed(() => {
+  if (!form.booked || (props.task && !planChanged.value)) return ''
+  const at = dayjs(form.planned_at)
+  const now = dayjs()
+  if (!form.planned_at || !at.isValid() || (form.planned_at !== original.value.planned_at &&
+      (!at.isAfter(now) || at.isAfter(planLimit(now))))) return t('booking.timeRange')
+  if (!Number.isInteger(form.lead_minutes)) return t('booking.leadRange')
+  if (!form.plan_auto && !fixedTeam.value) return t('task.team')
+  return ''
+})
+const previewText = computed(() => {
+  if (planError.value) return planError.value
+  const slot = preview.value
+  if (!slot) return previewFailed.value ? t('booking.previewUnavailable') : ''
+  if (slot.note_code === 'no_main_team') return t('booking.noMain')
+  const values = {
+    at: dayjs(form.planned_at).format('MM-DD HH:mm'), team: localName(auth.teamById(slot.team_id)),
+    date: slot.shift_date.slice(5), shift: t('shift.' + slot.shift_kind),
+  }
+  return t(slot.on_duty ? 'booking.preview' : 'booking.offDuty', values)
+})
 
 /** 编辑时显示当前语言的文字（有译文用译文，否则原文），并记住这段文字属于哪种语言 */
 function pick(tri, src) {
@@ -42,25 +83,31 @@ function pick(tri, src) {
 async function init() {
   // 先重置表单（新的 client_id），再加载员工名单；断网时用本机缓存的名单
   photos.value = []
+  preview.value = null
   const tk = props.task
   if (tk) {
     const c = pick(tk.content, tk.source_lang)
     const l = pick(tk.leftover, tk.leftover_source_lang)
-    original = {
+    original.value = {
       content: c.text, contentLang: c.lang, leftover: l.text, leftoverLang: l.lang,
       worker_ids: tk.workers.map((w) => w.id), lead_worker_id: tk.lead?.id ?? null, equipment_id: tk.equipment?.id ?? null, kind: tk.kind || 'other', transferable: tk.transferable !== false,
       start_at: toLocal(tk.start_at), end_at: toLocal(tk.end_at),
+      team_id: tk.team_id, booked: canBook.value && !!tk.visible_from,
+      planned_at: tk.visible_from ? toLocal(tk.chain_started_at) : null,
+      lead_minutes: tk.visible_from ? dayjs(tk.chain_started_at).diff(tk.visible_from, 'minute') : 30,
+      plan_auto: !!tk.plan_auto,
     }
-    Object.assign(form, { ...original, worker_ids: [...original.worker_ids] })
+    Object.assign(form, { ...original.value, worker_ids: [...original.value.worker_ids] })
   } else {
+    original.value = {}
     Object.assign(form, {
+      booked: false, planned_at: null, lead_minutes: 30, plan_auto: canAuto.value,
       client_id: uuid(), content: '', leftover: '', status: 'not_started',
       worker_ids: [...(props.preset?.worker_ids || [])], lead_worker_id: props.preset?.lead_worker_id ?? null,
       equipment_id: props.preset?.equipment_id ?? null, kind: props.preset?.kind || 'other', transferable: true, start_at: null, end_at: null, team_id: props.preset?.team_id ?? (auth.hasOwnTeamHere ? auth.user.team_id : auth.teams[0]?.id),
     })
   }
   workers.value = await loadWorkers()
-  loadAssignable()
   loadEquipment()
 }
 
@@ -77,14 +124,28 @@ const eqLabel = (e) => `${e.code} ${localText(e.name, e.source_lang).text}`
 
 // 能分配的人：同一班次在岗的人（班长只能选这些；管理员不限，但「本班在岗」排在最前）
 const assignable = ref(null) // { shift_date, shift_kind, restricted, worker_ids }
-async function loadAssignable() {
-  assignable.value = null
-  try {
-    const params = props.task ? { task_id: props.task.id } : { team_id: form.team_id }
-    assignable.value = (await api.get('/assignable', { params, silent: true })).data
-  } catch { /* 断网时不限制（服务器会再检查） */ }
-}
-watch(() => form.team_id, (v, old) => { if (visible.value && !props.task && old !== undefined && v !== old) loadAssignable() })
+watch(() => [visible.value, form.booked, form.planned_at, form.plan_auto, fixedTeam.value],
+  async ([open, booked, at, auto, team], _, onCleanup) => {
+    let current = true
+    onCleanup(() => { current = false })
+    preview.value = null
+    previewFailed.value = false
+    assignable.value = null
+    if (!open) return
+    if (booked && at && (auto || team)) {
+      api.get('/tasks/plan-preview', { params: { at, team_id: auto ? undefined : team }, silent: true })
+        .then(({ data }) => { if (current) preview.value = data })
+        .catch(() => { if (current) previewFailed.value = true })
+    }
+    if (booked && (auto || !at || !team)) return
+    if (!booked && !props.task && !team) return // 表单还没初始化（管理员没有自己的班组）：等选了班组再查
+    try {
+      const params = booked ? { at, team_id: team } : props.task && !original.value.booked
+        ? { task_id: props.task.id } : { team_id: team }
+      const { data } = await api.get('/assignable', { params, silent: true })
+      if (current) assignable.value = data
+    } catch { /* 断网时服务器会再检查 */ }
+  }, { immediate: true })
 
 async function loadWorkers() {
   try {
@@ -150,7 +211,8 @@ async function addPhotos(files) {
 
 async function save() {
   if (!form.content?.trim()) return
-  if (form.start_at && form.end_at && form.end_at < form.start_at) return
+  if (planError.value || (form.booked && planChanged.value && preview.value?.note_code)) return
+  if (!form.booked && form.start_at && form.end_at && form.end_at < form.start_at) return
   saving.value = true
   try {
     if (props.task) await saveEdit()
@@ -168,6 +230,11 @@ async function saveNew() {
     end_at: form.end_at || null, leftover: form.leftover?.trim() || null,
     recorded_at: new Date().toISOString(),
     ...(chooseTeam.value ? { team_id: form.team_id } : {}),
+    ...(form.booked ? {
+      planned_at: form.planned_at, lead_minutes: form.lead_minutes, plan_auto: form.plan_auto,
+      status: 'not_started', start_at: null, end_at: null,
+      ...(autoBooking.value ? { worker_ids: [], lead_worker_id: null } : { team_id: fixedTeam.value }),
+    } : {}),
   }
   const task = await outbox.submitTask(body, photos.value)
   visible.value = false
@@ -180,7 +247,7 @@ async function saveNew() {
 }
 
 async function saveEdit() {
-  const o = original
+  const o = original.value
   const patch = {}
   if (form.content.trim() !== o.content) Object.assign(patch, { content: form.content.trim(), lang: o.contentLang })
   if ((form.leftover || '').trim() !== (o.leftover || '')) {
@@ -194,6 +261,19 @@ async function saveEdit() {
   if (form.kind !== o.kind) patch.kind = form.kind
   if (form.start_at !== o.start_at) patch.start_at = form.start_at || null
   if (form.end_at !== o.end_at) patch.end_at = form.end_at || null
+  if (canBook.value && planChanged.value) {
+    if (!form.booked) patch.planned_at = null
+    else {
+      if (form.planned_at !== o.planned_at) patch.planned_at = form.planned_at
+      if (form.lead_minutes !== o.lead_minutes) patch.lead_minutes = form.lead_minutes
+      if (form.plan_auto !== o.plan_auto) patch.plan_auto = form.plan_auto
+      patch.start_at = patch.end_at = null
+      if (autoBooking.value) {
+        patch.worker_ids = []
+        patch.lead_worker_id = null
+      }
+    }
+  }
   // 改了原文、且这段有人工校对过的译文：问是重新翻译还是保留
   // 只有改的是原文时才有「保留译文」的选项；改的是某种译文的话，它成为新原文，另外两种必须重翻
   const srcLangOf = { content: props.task.source_lang, leftover: props.task.leftover_source_lang }
@@ -222,7 +302,7 @@ async function saveEdit() {
   <el-dialog v-model="visible" :title="task ? t('task.edit') : t('task.new')" :fullscreen="fullscreen"
              width="min(640px, 96vw)" :close-on-click-modal="false" append-to-body>
     <el-form label-position="top" @submit.prevent>
-      <el-form-item v-if="!task && chooseTeam" :label="t('task.team')">
+      <el-form-item v-if="!task && chooseTeam" :class="{ 'booking-team-hidden': autoBooking }" :label="t('task.team')">
         <el-select v-model="form.team_id">
           <el-option v-for="tm in auth.teams" :key="tm.id" :label="localName(tm)" :value="tm.id" />
         </el-select>
@@ -241,29 +321,56 @@ async function saveEdit() {
           <el-option v-for="e in equipment" :key="e.id" :label="eqLabel(e)" :value="e.id" />
         </el-select>
       </el-form-item>
-      <div v-if="assignable?.restricted" class="muted small hint">
-        {{ t('assign.hint', { d: assignable.shift_date.slice(5), s: t('shift.' + assignable.shift_kind) }) }}
+      <el-form-item v-if="canBook">
+        <el-switch v-model="form.booked" class="booking-switch" :active-text="t('booking.switch')" />
+      </el-form-item>
+      <template v-if="form.booked">
+        <div class="two">
+          <el-form-item :label="t('booking.start')" required>
+            <el-date-picker v-model="form.planned_at" type="datetime" :value-format="DT" format="MM-DD HH:mm"
+                            :disabled-date="disablePlanDay" style="width: 100%" />
+          </el-form-item>
+          <el-form-item :label="t('booking.lead')">
+            <el-input-number v-model="form.lead_minutes" :min="0" :max="720" :precision="0" />
+          </el-form-item>
+        </div>
+        <el-form-item :label="t('booking.receiver')">
+          <div>
+            <el-radio-group v-model="form.plan_auto" size="small">
+              <el-radio-button v-if="canAuto" :value="true">{{ t('booking.auto') }}</el-radio-button>
+              <el-radio-button :value="false">{{ t('booking.fixed') }}</el-radio-button>
+            </el-radio-group>
+            <small v-if="task && !autoBooking" class="booking-team">{{ localName(auth.teamById(fixedTeam)) }}</small>
+          </div>
+        </el-form-item>
+        <div class="booking-preview muted small" aria-live="polite" :title="previewText">{{ previewText }}</div>
+      </template>
+      <div class="hint muted small" aria-live="polite">
+        <template v-if="autoBooking">{{ t('booking.assignLater') }}</template>
+        <template v-else-if="assignable?.restricted">
+          {{ t('assign.hint', { d: assignable.shift_date.slice(5), s: t('shift.' + assignable.shift_kind) }) }}
+        </template>
       </div>
-      <el-form-item :label="t('lead.title')">
+      <el-form-item v-if="!autoBooking" :label="t('lead.title')">
         <el-select v-model="form.lead_worker_id" filterable clearable :placeholder="t('lead.pick')" style="width: 100%">
           <el-option-group v-for="g in workerGroups" :key="g.label" :label="g.label">
             <el-option v-for="w in g.list" :key="w.id" :label="w.name" :value="w.id" />
           </el-option-group>
         </el-select>
       </el-form-item>
-      <el-form-item :label="t('lead.members')">
+      <el-form-item v-if="!autoBooking" :label="t('lead.members')">
         <el-select v-model="form.worker_ids" multiple filterable :placeholder="t('task.noWorkers')" style="width: 100%">
           <el-option-group v-for="g in workerGroups" :key="g.label" :label="g.label">
             <el-option v-for="w in g.list" :key="w.id" :label="w.name" :value="w.id" :disabled="w.id === form.lead_worker_id" />
           </el-option-group>
         </el-select>
       </el-form-item>
-      <el-form-item v-if="!task" :label="t('task.status')">
+      <el-form-item v-if="!task && !form.booked" :label="t('task.status')">
         <el-radio-group v-model="form.status">
           <el-radio-button v-for="s in ['not_started', 'in_progress', 'done']" :key="s" :value="s">{{ t(`status.${s}`) }}</el-radio-button>
         </el-radio-group>
       </el-form-item>
-      <div class="two">
+      <div v-if="!form.booked" class="two">
         <el-form-item :label="t('task.start')">
           <el-date-picker v-model="form.start_at" type="datetime" :value-format="DT" format="MM-DD HH:mm" style="width: 100%" />
         </el-form-item>
@@ -288,13 +395,19 @@ async function saveEdit() {
     </el-form>
     <template #footer>
       <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" :loading="saving || preparing" :disabled="!form.content?.trim()" @click="save">{{ t('common.save') }}</el-button>
+      <el-button type="primary" :loading="saving || preparing" :disabled="!form.content?.trim() || !!planError || (form.booked && planChanged && !!preview?.note_code)" @click="save">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
 </template>
 
 <style scoped>
-.hint { margin: -6px 0 8px; }
+.hint { margin: -6px 0 8px; min-height: 32px; }
+.booking-preview { height: 52px; line-height: 16px; overflow: auto; margin-bottom: 8px; }
+.booking-team { display: block; }
+.booking-team-hidden { visibility: hidden; }
+.booking-switch { height: auto; min-height: 32px; white-space: normal; }
+.booking-switch :deep(.el-switch__label) { height: auto; line-height: 1.4; }
+.booking-switch :deep(.el-switch__core) { flex: none; }
 .muted { color: #909399; }
 .small { font-size: 12px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }

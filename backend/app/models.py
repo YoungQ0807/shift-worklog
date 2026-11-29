@@ -339,8 +339,9 @@ class Task(Base):
 
     # 移交链：第一次录入的时间、已经移交过几次（用于未闭环警示）
     chain_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    # 有计划开始时间的项目子项目：这个时间之前不在待办 / 人员状态里出现（空 = 一直显示）
+    # 预订和计划子项目：这个时间之前不在待办 / 人员状态里出现（空 = 一直显示）
     visible_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    plan_auto: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     handover_count: Mapped[int] = mapped_column(Integer, default=0)
 
     # 废弃原因（三语）

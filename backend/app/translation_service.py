@@ -480,6 +480,10 @@ def start_scheduler() -> None:
     # 员工提前登记的换班组（例如「下周一起调到 2 班」）：到那天自动生效
     _scheduler.add_job(_sync_workers, "interval", seconds=60, id="worker_sync",
                        max_instances=1, coalesce=True, next_run_time=utcnow())
+    from .task_plan_service import activation_job
+
+    _scheduler.add_job(activation_job, "interval", seconds=60, id="task_plan_activation",
+                       max_instances=1, coalesce=True, next_run_time=utcnow())
     _scheduler.start()
 
 

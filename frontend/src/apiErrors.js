@@ -1,5 +1,12 @@
 // 把服务器返回的英文错误说明翻译成界面语言（只翻用户操作会碰到的；其他的原样显示）
 const T = {
+  booking_lead: ['请输入 0 到 720 之间的整分钟数', 'Unesite ceo broj minuta od 0 do 720', 'Enter a whole number of minutes from 0 to 720'],
+  booking_time: ["请选择未来 60 天内的计划开工时间", "Izaberite planirani početak u narednih 60 dana", "Choose a planned start within the next 60 days"],
+  booking_scope: ["预订给到时在班的主班组需要车间或全厂的新建任务权限", "Za zakazivanje glavnoj ekipi potrebna je dozvola za kreiranje zadataka u pogonu ili fabrici", "Booking for the main team requires workshop-wide or plant-wide task creation permission"],
+  booking_workers: ["到时在班的主班组预订由接班班长安排人员，请清空带队人和参与人员", "Vođa smene raspoređuje radnike. Uklonite vođu zadatka i učesnike", "The shift leader assigns workers. Remove the task lead and participants"],
+  booking_status: ["预订任务必须是未开始，且不能填写实际开始或完成时间", "Zakazani zadatak mora biti nezapočet, bez stvarnog vremena početka i završetka", "Booked tasks must be not started and have no actual start or end time"],
+  booking_locked: ["这条任务不能修改预订", "Zakazivanje ovog zadatka se ne može menjati", "This task’s booking cannot be changed"],
+  booking_main: ["计划开工时没有主班组在班，请选固定班组", "Nema glavne ekipe u planiranom terminu. Izaberite fiksnu ekipu", "No main team is on duty at the planned time. Choose a fixed team"],
   no_transfer: ['这条任务设为「不可移交」，不能移交', 'Ovaj zadatak je označen „bez predaje”', 'This task is set as not transferable'],
   dept_name: ['请填车间名称', 'Unesite naziv pogona', 'Workshop name is required'],
   not_dept: ['只能管理本车间', 'Samo za vaš pogon', 'Your own workshop only'],
@@ -95,6 +102,12 @@ const T = {
   self: ['不能降级或停用自己', 'Ne možete sebi oduzeti prava', 'You cannot demote or disable yourself'],
 }
 const RULES = [
+  [/^planned time must be within the next 60 days$/, 'booking_time'],
+  [/^automatic booking requires department task creation permission$/, 'booking_scope'],
+  [/^automatic booking cannot have assigned workers$/, 'booking_workers'],
+  [/^booked task must be not started without start or end times$/, 'booking_status'],
+  [/^this task cannot change its booking$/, 'booking_locked'],
+  [/^no main team at planned time; select a fixed team$/, 'booking_main'],
   [/^bad address: (.+)/, 'addr_bad'],
   [/^address required/, 'addr_empty'],
   [/^address: only on the Windows server/, 'addr_win'],
@@ -209,6 +222,8 @@ export function translateValidation(detail, locale) {
   const e = detail[0] || {}
   const field = String((e.loc || []).slice(-1)[0] ?? '')
   if (/password|secret|pin/.test(field) && e.type === 'string_too_short') return T.pw_short[i].replace('{x}', e.ctx?.min_length ?? '')
+  if (field === 'planned_at') return T.booking_time[i]
+  if (field === 'lead_minutes') return T.booking_lead[i]
   if (field === 'username') return T.bad_username[i]
   return T.bad_input[i].replace('{x}', `${field} ${e.msg || ''}`.trim())
 }

@@ -117,6 +117,7 @@ deploy/Caddyfile, deploy/install/install.html
 - 三语列 `content_zh/sr/en` + `source_lang`；遗留问题 `leftover_*`、废弃原因 `discard_reason_*` 各自翻译；`translation_status`、`manual_fields`（人工校对过的列，机器不覆盖）。
 - 状态：`not_started ⇄ in_progress → done →(重新打开) in_progress`；`handed_over`、`discarded` 为终态。
 - 归属班次 `shift_date / shift_kind`（按录入班组的 `recording_slot`）。
+- **预订任务**：复用项目计划开工的 `visible_from`（UTC 计划开工时间减提前分钟数）和 `chain_started_at`（UTC 计划开工时间），录入时间仍是创建时刻。固定班组用 `receiving_slot`，自动班组用当前车间在计划班次的主班组；`tasks.plan_auto`（迁移 0025）表示待激活时重新选主班组。只有未开始、未移交且没有项目或巡查关联的任务能修改预订；取消后用原录入时间和 `recording_slot` 恢复普通归属。可分配人员按归属班次检查。迟开工进入待办置顶和未闭环警示（`TaskOut.late_start` / `overdue_clause`）。
 - **移交** = 原任务标 `handed_over` + 接收班组新建一条（`source_task_id` 指回），带内容、译文、图片（指向同一文件）、`project_id`、`inspection_id`、`equipment_id`；逻辑在 `routers/handover.py:perform_handover`（手动、自动共用）。
 - 带队人 `lead_worker_id` **同时也在** `task_workers` 里。
 - **可移交** `tasks.transferable`（迁移 0018）：能不能移交看 `tasks.can_transfer(task)` = 任务自己可移交且（子项目时）项目也可移交；`TaskOut.transferable` 返回的就是它。巡查项的 `transferable` 在没有小项目时写到生成的任务上。
@@ -217,9 +218,9 @@ npm run build    # 输出到 backend/static
 |---|---|
 | 车间 | `GET /departments`（导航页，不需要登录，含此刻在班班组）、`POST/PUT/DELETE /departments/{id}`（系统管理员） |
 | 登录 | `POST /auth/login`（表单）、`GET /auth/teams?department_id=`、`GET /auth/teams/{id}/people`、`POST /auth/pin`、`GET/PATCH /auth/me`、`POST /auth/change-password` |
-| 任务 | `GET/POST /tasks`、`GET/PATCH /tasks/{id}`、`POST /tasks/{id}/status`、`POST /tasks/{id}/attachments`、`DELETE /attachments/{id}`、`GET /files/{id}/{thumb\|view\|original}?t=`、`GET /tasks/{id}/history`、`GET /assignable` |
+| 任务 | `GET/POST /tasks`、`GET/PATCH /tasks/{id}`、`POST /tasks/{id}/status`、`POST /tasks/{id}/attachments`、`DELETE /attachments/{id}`、`GET /files/{id}/{thumb\|view\|original}?t=`、`GET /tasks/{id}/history`、`GET /assignable`（预订可传 `at` / `team_id`）；`GET /tasks/plan-preview?at=&team_id=`（省略班组则预览当时在班的主班组）；`TaskCreate` / `TaskUpdate` 增 `planned_at`、`lead_minutes`、`plan_auto`，PATCH 显式传 `planned_at: null` 取消预订 |
 | 安卓 App | `GET /api/app-info`（不用登录：服务器上 App 的版本）、`GET /api/discover`（不用登录：局域网发现，返回系统标识、三语名称和协议版本；只对 `https://localhost` 和 `http://localhost` 允许跨域）、`GET /app.apk`（安装包，Caddy 80 端口也转到这里） |
-| 交接班 | `GET /board`（含 `projects` = 本班「当班自己加小项目」的项目卡片；有 `visible_from` 还没到的子项目不返回）、`GET /handover/default`、`POST /handover`、`POST /tasks/{id}/discard`、`GET /overdue`、`GET /duty?which=current\|next` |
+| 交接班 | `GET /board`（含 `projects` = 本班「当班自己加小项目」的项目卡片；`BoardOut.planned` 为还没到显示时间的预订和计划子项目，最多 50 条）、`GET /handover/default`、`POST /handover`、`POST /tasks/{id}/discard`、`GET /overdue`、`GET /duty?which=current\|next`（`DutyOut.planned_count` 为下一班未到显示时间的预订和计划子项目数） |
 | 翻译 | `PUT /tasks/{id}/translation`、`POST /tasks/{id}/retranslate`、`POST /translate`、`GET /translation/status`、`POST /translation/retry-failed`、术语表 `/glossary*` |
 | 排班 | `GET /shifts/now`、`GET /shifts/calendar`、`GET /shifts/coverage`、`GET/PUT /shifts/config`（班次时间）、`/teams`（增删改）、`/team-shifts`（调班、`/swap` 互换、`/unaffected` 不受调班影响的人）、`/holidays/{day}` |
 | 为什么？ | `GET /explain/worker/{id}?day=`、`GET /explain/team/{id}?day=`：`{day, result, steps[]}`（权限 `schedule.why`，迁移 0021 给已有角色按以前的规则补默认值；按目标的班组判断范围，没有班组的人按车间；成员默认 403）。前端每一步的「去修改」链接（`WhyPanel.vue` 的 `link()`）靠页面 query 打开弹窗：`/attendance?worker=&day=`、`/attendance?team=&month=`、`/schedule?tab=teams&team=`、`/schedule?tab=calendar&shift=班组&day=`、`/schedule?tab=holidays`、`/workers?schedule=员工`；打开后 `router.replace` 去掉 query |
@@ -243,6 +244,7 @@ npm run build    # 输出到 backend/static
 |---|---|
 | 翻译重试（任务、项目、设备） | 每 2 分钟 |
 | 定期巡查派发 | 每分钟 |
+| 自动预订激活（`task_plan_service.activate_due`）：按最新排班重新归属主班组、清除 `plan_auto`，系统留痕 `auto_update` | 每分钟 |
 | 项目子项目下班后自动移交；「当班自己加小项目」的空项目下班 30 分钟后关闭为「本班无」 | 每分钟 |
 | 员工班组变更到日子生效（`_sync_workers`） | 每分钟 |
 | 原图归档 | 每天 02:50 |

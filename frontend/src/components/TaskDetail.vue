@@ -23,7 +23,7 @@ import TranslationEditor from './TranslationEditor.vue'
 const props = defineProps({ taskId: { type: Number, default: null } })
 const visible = defineModel({ type: Boolean })
 const emit = defineEmits(['changed'])
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const auth = useAuth()
 const outbox = useOutbox()
 
@@ -188,13 +188,18 @@ function parse(v) {
 function fieldLabel(f) {
   const m = /^(content|leftover|discard_reason)_(zh|sr|en)$/.exec(f)
   if (m) return `${t('tr.fields.' + m[1])} (${m[2]})`
-  return { start_at: t('task.start'), end_at: t('task.end'), workers: t('lead.members'), lead_worker: t('lead.title') }[f] || f
+  if (f === 'kind') return t('task.kind') // 审计字段表里的 kind 是巡查的「周期」，任务这里是任务类型
+  return te(`log.field.${f}`) ? t(`log.field.${f}`) : f
 }
 function fmtVal(f, v) {
   v = parse(v)
   if (v == null || v === '') return '∅'
   if (Array.isArray(v)) return v.join('、') || '∅'
-  if (f === 'start_at' || f === 'end_at') return fmtFull(String(v).replace(' ', 'T'))
+  if (['start_at', 'end_at', 'chain_started_at', 'visible_from'].includes(f)) return fmtFull(String(v).replace(' ', 'T'))
+  if (f === 'team_id' || f === 'origin_team_id') return teamLabel(v)
+  if (f === 'shift_kind') return t('shift.' + v)
+  if (f === 'plan_auto') return t('common.' + (v ? 'yes' : 'no'))
+  if (f === 'kind') return te('task.kinds.' + v) ? t('task.kinds.' + v) : String(v)
   const str = String(v)
   return str.length > 60 ? str.slice(0, 60) + '…' : str
 }
