@@ -2,11 +2,13 @@
 // 选「日期 + 时间」：
 // - 手机（触屏）：手机自带的选择器（<input type="datetime-local">，点了弹系统的日历和表盘，不弹键盘）+「现在」按钮
 //   （以前 Element Plus 的选择框在手机上一点就弹键盘，键盘挡住时间滚轮滑不动；用户 2026-11-29 试过演示页选的这种）
-// - 电脑：原样用 Element Plus 的 el-date-picker（用户要求电脑页面先不改）
+// - 电脑：原样用 Element Plus 的 el-date-picker（用户要求电脑页面先不改），另外能「只打数字」：11300810 → 11-30 08:10
+//   （dtParse.js；打字时框下面显示会认成什么，回车或离开框就填上；不是这种写法的照旧交给 Element 自己认）
 // v-model 的值和原来一样：给了 valueFormat 就是那个格式的字符串，没给就是 Date
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
+import { parseQuick } from '../dtParse'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
@@ -23,7 +25,7 @@ const props = defineProps({
   showNow: { type: Boolean, default: true }, // 手机上的「现在」按钮（预订只能选将来的时间，不给）
 })
 const emit = defineEmits(['update:modelValue'])
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 // 触屏设备（手机、平板）用手机自带的选择器；有鼠标的电脑照旧
 const mobile = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
@@ -43,6 +45,35 @@ function onNative(e) {
 function setNow() {
   emit('update:modelValue', out(dayjs().second(0)))
 }
+
+// ---------- 电脑：数字快速输入 ----------
+const picker = ref(null)
+const hint = ref('') // 框下面的小字：会认成什么 / 没看懂
+const hintErr = ref(false)
+const quick = (text) => parseQuick(text, { dayFirst: locale.value === 'sr' }) // 塞语习惯「日.月.」
+const isInput = (e) => e.target?.tagName === 'INPUT'
+function onTyping(e) {
+  if (!isInput(e)) return
+  const r = quick(e.target.value)
+  hintErr.value = false
+  hint.value = r?.date ? `→ ${r.date.format('YYYY-MM-DD HH:mm')}` : ''
+}
+// 回车 / 离开框：是快速写法就自己填，不让 Element 再去按它的格式认（认不出会把字清掉）
+function tryApply(e) {
+  if (!isInput(e)) return
+  const r = quick(e.target.value)
+  if (!r) return
+  e.stopPropagation()
+  if (r.error || (props.disabledDate && props.disabledDate(r.date.toDate()))) {
+    hintErr.value = true
+    hint.value = r.error ? t('dtf.bad') : t('dtf.notAllowed')
+    return
+  }
+  hint.value = ''
+  emit('update:modelValue', out(r.date.second(0)))
+  picker.value?.handleClose?.()
+}
+const onKeydown = (e) => { if (e.key === 'Enter') tryApply(e) }
 </script>
 
 <template>
@@ -55,12 +86,22 @@ function setNow() {
     </span>
     <button v-if="showNow && !disabled" type="button" class="dtf-now" @click="setNow">{{ t('shift.now') }}</button>
   </div>
-  <el-date-picker v-else v-bind="$attrs" :model-value="modelValue" type="datetime" :value-format="valueFormat || undefined"
-                  :format="format" :placeholder="placeholder || undefined" :disabled-date="disabledDate" :disabled="disabled"
-                  :clearable="clearable" :size="size" @update:model-value="(v) => emit('update:modelValue', v)" />
+  <span v-else :class="['dtf-desk', $attrs.class]" :style="$attrs.style"
+        @input.capture="onTyping" @keydown.capture="onKeydown" @change.capture="tryApply">
+    <el-date-picker ref="picker" :model-value="modelValue" type="datetime" :value-format="valueFormat || undefined"
+                    :format="format" :placeholder="placeholder || undefined" :disabled-date="disabledDate" :disabled="disabled"
+                    :clearable="clearable" :size="size" :style="$attrs.style ? { width: '100%' } : undefined"
+                    @update:model-value="(v) => { hint = ''; emit('update:modelValue', v) }" />
+    <!-- 浮在框下面（表单项本来留着的提示位置），出现 / 消失不挤动别的东西 -->
+    <span v-if="hint" :class="['dtf-hint', { err: hintErr }]">{{ hint }}</span>
+  </span>
 </template>
 
 <style scoped>
+.dtf-desk { position: relative; display: inline-flex; vertical-align: middle; }
+.dtf-hint { position: absolute; left: 0; top: 100%; margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--el-color-primary, #409eff);
+  white-space: nowrap; pointer-events: none; z-index: 1; }
+.dtf-hint.err { color: var(--el-color-danger, #f56c6c); }
 .dtf-mobile { display: flex; align-items: stretch; gap: 6px; width: 100%; max-width: 100%; }
 .dtf-box { position: relative; flex: 1; min-width: 0; display: flex; }
 .dtf-input { flex: 1; min-width: 0; width: 100%; height: 36px; padding: 0 30px 0 10px; font: inherit; font-size: 15px; color: var(--el-text-color-regular, #606266);
