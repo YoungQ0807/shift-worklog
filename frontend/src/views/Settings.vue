@@ -85,9 +85,18 @@ const nameForm = reactive({ zh: '', sr: '', en: '' })
 const defaultName = (l) => i18n.global.t('app.title', {}, { locale: l })
 // 新员工默认密码（只有管理员能看、能改）
 const dp = ref('')
-async function loadDp() { try { dp.value = (await api.get('/users/default-password', { silent: true })).data.password } catch { /* 不是管理员 */ } }
+const dpShow = ref(true) // 登录页写出默认密码
+async function loadDp() {
+  try {
+    const d = (await api.get('/users/default-password', { silent: true })).data
+    dp.value = d.password
+    dpShow.value = d.show_on_login
+  } catch { /* 不是管理员 */ }
+}
 async function saveDp() {
-  dp.value = (await api.put('/users/default-password', { password: dp.value.trim() })).data.password
+  const d = (await api.put('/users/default-password', { password: dp.value.trim(), show_on_login: dpShow.value })).data
+  dp.value = d.password
+  dpShow.value = d.show_on_login
   ElMessage.success(t('common.saved'))
 }
 async function saveName() {
@@ -135,6 +144,10 @@ onMounted(async () => {
           <el-input v-model="dp" maxlength="50" style="width: 220px" />
         </el-form-item>
         <el-form-item><span class="muted">{{ t('dp.hint') }}</span></el-form-item>
+        <el-form-item>
+          <el-checkbox v-model="dpShow">{{ t('dp.showOnLogin') }}</el-checkbox>
+          <span class="muted dp-show-hint">{{ t('dp.showHint') }}</span>
+        </el-form-item>
         <el-form-item><el-button type="primary" :disabled="dp.trim().length < 6" @click="saveDp">{{ t('common.save') }}</el-button></el-form-item>
       </el-form>
     </el-card>
@@ -215,6 +228,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.dp-show-hint { display: block; width: 100%; line-height: 1.5; }
 .mb { margin-bottom: 12px; }
 .hdr { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .muted { color: #909399; font-size: 13px; }

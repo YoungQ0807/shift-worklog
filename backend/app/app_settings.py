@@ -12,11 +12,18 @@ DEFAULTS: dict = {
 # 新员工默认密码（不在 DEFAULTS 里，避免通过 GET /api/settings 给所有人看到；只有管理员能读写）
 DEFAULT_PASSWORD_KEY = "default_password"
 DEFAULT_PASSWORD = "123456"
+# 登录页要不要写出默认密码（用户 2026-11-29 要求显示；管理员可以关掉：网络上谁都能看到，没改过密码的新账号可能被别人先登录）
+SHOW_DEFAULT_PASSWORD_KEY = "show_default_password"
 
 
 def default_password(db: Session) -> str:
     row = db.get(AppSetting, DEFAULT_PASSWORD_KEY)
     return row.value if row is not None and isinstance(row.value, str) and row.value else DEFAULT_PASSWORD
+
+
+def show_default_password(db: Session) -> bool:
+    row = db.get(AppSetting, SHOW_DEFAULT_PASSWORD_KEY)
+    return row.value if row is not None and isinstance(row.value, bool) else True
 
 
 def get_all(db: Session) -> dict:

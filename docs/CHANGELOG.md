@@ -473,4 +473,7 @@
   - 数据库不用 `pg_restore --clean`（中途出错会停在一半）：先 `ALTER SCHEMA public RENAME TO public_before_restore; CREATE SCHEMA public`，再 `--single-transaction --exit-on-error --no-owner` 恢复，成功删旧的、失败改名回来。在容器的 PostgreSQL 16 上用普通账号（和服务器一样的库属主，不是超级用户）实际演练过：恢复后数据回到备份时、audit_log 触发器还在、程序能直接启动；截断的坏备份恢复失败后自动回到恢复前、没有残留。前提是 PG15+（public schema 属 pg_database_owner），安装用的是 PG17。
   - 坑：所选备份先复制到临时目录再恢复——安全备份可能和它同一分钟（同名覆盖），backup.ps1 还会清理 30 天前的旧备份；恢复会把 audit_log 换成备份里的，所以恢复记录先写 `restore-status.json`，启动后再补进操作记录；vue-i18n 会吃反斜杠，提示里不写 Windows 路径。
   - 顺带改正部署指南 10.4：以前让人把旧服务器的 `backend.env` 整个覆盖到新电脑，会把新电脑的数据库密码换掉、连不上库；现在 `-NewServer` 只换 SECRET_KEY。
-  - PowerShell 脚本在容器里跑不了（只检查了编码格式），要在服务器上实际运行一次确认。
+  - PowerShell 脚本在容器里跑不了（只检查了编码格式）。**2026-11-29 用户在服务器上实际演练过一次恢复（立即备份 → 加一条测试任务 → 用刚才的备份恢复），没有问题。**
+- 2026-11-29 **登录页写出默认密码；第一次登录不再切成中文**（用户反馈）：
+  - 登录页最下面「新账号的初始密码是 …」（`GET /api/auth/login-hint`，不用登录）。放在卡片最下面，加载出来时不挤动输入框和按钮。「系统设置 → 新员工默认密码」加「在登录页显示默认密码」开关（`app_settings.SHOW_DEFAULT_PASSWORD_KEY`，默认开；`PUT /api/users/default-password` 多了 `show_on_login`），说明里写了风险：网络上谁都能看到，没改过密码的新账号可能被别人先登录。顺带修了 PUT 不管改没改都写操作记录的问题。
+  - 切成中文的原因：新账号的语言默认 `zh`，登录后界面换成账号的语言。现在第一次登录（`must_change_password`）时保持登录页的语言并 PATCH 进账号（`stores/auth.js` 的 `applyLoginLang`，管理账号和个人账号都走这里）。测试 `tests/test_roles.py::test_login_hint_and_first_login_language`；Playwright 塞语手机上用默认密码登录，改密码页是塞语。
