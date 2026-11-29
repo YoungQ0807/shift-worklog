@@ -157,10 +157,6 @@ const messages = {
       unknownIp: '这台服务器上现在没有 {ip}。如果还没改电脑 IP，请把旧地址也留着（填「旧地址, 新地址」），不然保存后大家都打不开，要到服务器电脑上打开 http://127.0.0.1:8000 改回来。',
       confirm: '保存后 HTTPS 服务会重启（大约 10 秒），旧地址就打不开了，之后请用 {url} 打开。已经装过证书的手机不用重装；手机桌面上的旧图标要用新地址重新「添加到主屏幕」。记得告诉大家新地址。',
       working: '正在修改，大约 10 秒后用新地址打开：', done: '已改好，请用新地址打开：', failed: '没有改成', ok: '成功', last: '上次在网页上修改：{at} → {hosts}' },
-    share: { button: '分享到微信', title: '分享到微信群', send: '分享', download: '下载图片', afterDone: '完成后分享到微信群',
-      hint: '点「分享」后在弹出的菜单里选「微信」，再选群。图片里已经有任务内容，不用再打字。',
-      hintDesktop: '电脑上不能直接分享：点「下载图片」，再把图片拖进微信。',
-      downloaded: '图片已下载', failed: '分享失败', buildFailed: '生成图片失败', oldApp: '这个版本的 App 还不能分享，请先更新 App（菜单里会提示下载新版本）' },
     stor: {
       restore: '从备份恢复', restorePick: '选择一个备份', restoreBtn: '恢复…', restoreEmpty: '备份位置里还没有数据库备份',
       restoreHint: '用选中的备份整体覆盖现在的数据库和照片，回到备份那一刻。恢复前会自动先备份一次现在的数据，恢复错了可以用它恢复回来。只能在 Windows 服务器上用；系统打不开时在服务器上运行 restore.ps1。',
@@ -435,10 +431,6 @@ const messages = {
       unknownIp: 'Ovaj server trenutno nema adresu {ip}. Ako IP računara još nije promenjen, zadržite i staru adresu („stara, nova”), inače posle čuvanja niko neće moći da otvori sistem; tada na serveru otvorite http://127.0.0.1:8000 i vratite.',
       confirm: 'Posle čuvanja HTTPS servis se ponovo pokreće (oko 10 sekundi) i stara adresa prestaje da radi; otvorite {url}. Telefoni sa instaliranim sertifikatom ne moraju ponovo da ga instaliraju; staru ikonicu na ekranu telefona treba ponovo dodati sa novom adresom. Javite svima novu adresu.',
       working: 'Menja se, za oko 10 sekundi otvorite novu adresu: ', done: 'Promenjeno, otvorite novu adresu: ', failed: 'Nije promenjeno', ok: 'uspešno', last: 'Poslednja promena preko veba: {at} → {hosts}' },
-    share: { button: 'Podeli na WeChat', title: 'Podeli u WeChat grupu', send: 'Podeli', download: 'Preuzmi sliku', afterDone: 'Posle završetka podeli u WeChat grupu',
-      hint: 'Posle „Podeli” u meniju izaberite WeChat, pa grupu. Slika već sadrži opis zadatka, ne morate ništa da kucate.',
-      hintDesktop: 'Na računaru ne može direktno: kliknite „Preuzmi sliku” i prevucite je u WeChat.',
-      downloaded: 'Slika je preuzeta', failed: 'Deljenje nije uspelo', buildFailed: 'Slika nije napravljena', oldApp: 'Ova verzija aplikacije još ne može da deli; prvo ažurirajte aplikaciju (u meniju se nudi nova verzija)' },
     stor: {
       restore: 'Vraćanje iz kopije', restorePick: 'Izaberite kopiju', restoreBtn: 'Vrati…', restoreEmpty: 'U folderu za kopije još nema kopija baze',
       restoreHint: 'Izabrana kopija zamenjuje celu sadašnju bazu i fotografije – sve se vraća na trenutak kopije. Pre vraćanja se automatski pravi kopija sadašnjih podataka, pa se greška može ispraviti. Samo na Windows serveru; ako sistem ne radi, pokrenite restore.ps1 na serveru.',
@@ -713,10 +705,6 @@ const messages = {
       unknownIp: 'This server does not have {ip} right now. If the computer’s IP is not changed yet, keep the old address too (“old, new”); otherwise nobody can open the system after saving — then open http://127.0.0.1:8000 on the server itself to change it back.',
       confirm: 'After saving, the HTTPS service restarts (about 10 seconds) and the old address stops working; then open {url}. Phones that already have the certificate do not need it again; the old home-screen icon must be added again with the new address. Tell everyone the new address.',
       working: 'Changing; in about 10 seconds open the new address: ', done: 'Changed; open the new address: ', failed: 'Not changed', ok: 'OK', last: 'Last change from the web: {at} → {hosts}' },
-    share: { button: 'Share to WeChat', title: 'Share to a WeChat group', send: 'Share', download: 'Download image', afterDone: 'Share to the WeChat group after finishing',
-      hint: 'After “Share”, choose WeChat in the menu, then the group. The image already contains the task text, nothing to type.',
-      hintDesktop: 'Sharing is not available on a computer: click “Download image” and drag it into WeChat.',
-      downloaded: 'Image downloaded', failed: 'Sharing failed', buildFailed: 'Could not create the image', oldApp: 'This app version cannot share yet; update the app first (the menu offers the new version)' },
     stor: {
       restore: 'Restore from backup', restorePick: 'Choose a backup', restoreBtn: 'Restore…', restoreEmpty: 'No database backups in the backup folder yet',
       restoreHint: 'Replaces the whole current database and photos with the chosen backup – everything goes back to that moment. The current data is backed up automatically first, so a mistake can be undone. Windows server only; if the system does not open, run restore.ps1 on the server.',

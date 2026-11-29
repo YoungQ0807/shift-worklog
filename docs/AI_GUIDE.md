@@ -71,14 +71,13 @@ frontend/src/
   offline.js + stores/outbox.js  ★ 离线发件箱（IndexedDB）
   sw.js                   Service Worker（预缓存 + API 网络优先）
   photo.js                手机端压缩、读 EXIF
-  shareCard.js            「分享到微信」：任务画成一张图（照片 + 文字，canvas），App 走 WorkRecordNative.shareImage、浏览器走 navigator.share、电脑下载（components/ShareDialog.vue）
   cycle.js                排班写法显示（「7-12 14-17」、休息时间）
   branding.js             系统名称
   stores/auth.js          当前用户、权限、班组列表（allTeams = 全厂，teams = 当前车间）、车间（dept / departments）
   dept.js                 本机记住的当前车间（api.js 每个请求带 X-Department）
   views/                  页面
   components/             组件
-deploy/windows/           install / update / backup / restore / uninstall / set-address / common .ps1 + 三语部署指南
+deploy/windows/           install / update / backup / uninstall / set-address / common .ps1 + 三语部署指南
 deploy/Caddyfile, deploy/install/install.html
 ```
 
