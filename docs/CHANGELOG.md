@@ -466,3 +466,4 @@
   - 扫描按 IP 访问 HTTPS。「访问地址」里只有电脑名、没有服务器 IP 时，证书对不上，扫不到，只能手动填电脑名。安卓 `JavascriptInterface` 的 `WorkRecordNative.wifiIpv4()` 只给 localhost 页面返回手机 IPv4 和前缀长度。
 - 2026-11-29 **预订任务**：新建和编辑任务支持固定班组或到时在班的主班组、计划开工、提前显示和班次预览。交接班增加默认收起的「即将开始的预订」，下一班卡片显示预订数，到计划时间仍未开始的任务标红置顶。关键文件：`routers/tasks.py`、`task_plan_service.py`、`routers/handover.py`、`routers/duty.py`、`TaskForm.vue`、`HandoverBoard.vue`；迁移 **0025**。
   - 计划时间和提前显示沿用 `chain_started_at` / `visible_from`，用 UTC 算提前分钟数。自动预订在显示时按最新排班重算主班组，找不到主班组时保留原班组并清除标记，操作写系统留痕。离线发件箱保留预订字段，同步时仍校验计划开工时间。
+- 2026-11-29 **预订表单小改**：选「到时在班的主班组」时，「班组」不再隐藏留空白，改成灰掉的「到时自动决定」输入框（`TaskForm.vue` 的 `booking-team-auto`，i18n `booking.autoTeam`），和下拉框一样高，切换时不跳。
