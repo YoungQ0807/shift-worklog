@@ -145,11 +145,12 @@ def test_leader_manages_own_team(client, admin_h, leader_h, teams):
 
 
 def test_yearly(client, admin_h, teams):
-    base = {"name": "x", "content": "x", "kind": "yearly", "at_time": "09:00", "start_date": "2026-01-01"}
+    # 起算日期放在将来（以前写 2026-01-01，到 2026-11-30 09:00 以后第一条就过去了，测试跟着真实日期失败）
+    base = {"name": "x", "content": "x", "kind": "yearly", "at_time": "09:00", "start_date": "2030-01-01"}
     assert client.post("/api/inspections/preview", headers=admin_h, json=base).status_code == 400  # 没选日期
     assert client.post("/api/inspections/preview", headers=admin_h, json=base | {"year_dates": ["02-30"]}).status_code == 400
     r = client.post("/api/inspections/preview", headers=admin_h, json=base | {"year_dates": ["3-15", "11-30"]}).json()
-    assert [o["at"][:10] for o in r] == ["2026-11-30", "2027-03-15", "2027-11-30", "2028-03-15", "2028-11-30"]
+    assert [o["at"][:10] for o in r] == ["2030-03-15", "2030-11-30", "2031-03-15", "2031-11-30", "2032-03-15"]
     # 每 2 年一次（从起算日期的年份算），02-29 在平年按 02-28
     r = client.post("/api/inspections/preview", headers=admin_h,
                     json=base | {"year_dates": ["02-29"], "every_n": 2, "start_date": "2027-01-01"}).json()

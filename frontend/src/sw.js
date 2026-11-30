@@ -1,12 +1,12 @@
 /* Service Worker：离线也能打开页面，并显示最后一次联网时的数据。
  * - 页面和静态文件：预缓存，断网直接打开
- * - 数据接口 GET /api/*：优先联网（5 秒超时），失败时用缓存，并加上 X-From-Cache 头让页面提示「离线数据」
+ * - 数据接口 GET /api/*：优先联网（5 秒超时），最近失败时直接用缓存并在后台联网，缓存响应加上 X-From-Cache 头让页面提示「离线数据」
  * - 图片 /api/files/*：按文件路径缓存（忽略每次都会变的签名参数），图片本身不会变
  * - 所有写操作（POST/PUT/PATCH/DELETE）一律不缓存；离线新建由页面的发件箱（IndexedDB）负责
  */
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
-import { CacheFirst, NetworkFirst } from 'workbox-strategies'
+import { CacheFirst, Strategy } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
 
@@ -37,14 +37,59 @@ const markFromCache = {
   },
 }
 
+const NETWORK_TIMEOUT_SECONDS = 5
+const RECENT_FAILURE_MS = 60_000
+let lastApiFailure = -Infinity
+
+class ApiNetworkFirst extends Strategy {
+  async _handle(request, handler) {
+    const recent = Date.now() - lastApiFailure < RECENT_FAILURE_MS
+    const cached = recent && await handler.cacheMatch(request)
+
+    let timer
+    const network = handler.fetch(request).then((response) => {
+      clearTimeout(timer)
+      if (response.ok) {
+        const recovered = Number.isFinite(lastApiFailure)
+        lastApiFailure = -Infinity
+        handler.waitUntil((async () => {
+          if (response.status === 200) await handler.cachePut(request, response.clone())
+          if (recovered) {
+            const clients = await self.clients.matchAll({ includeUncontrolled: true })
+            for (const client of clients) client.postMessage({ type: 'API_ONLINE' })
+          }
+        })())
+      }
+      return response
+    }, () => {
+      clearTimeout(timer)
+      lastApiFailure = Date.now()
+    })
+
+    handler.waitUntil(network)
+    if (cached) return cached
+
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        lastApiFailure = Date.now()
+        resolve(handler.cacheMatch(request))
+      }, NETWORK_TIMEOUT_SECONDS * 1000)
+    })
+    const response = await Promise.race([network, timeout])
+    // 超时且没有缓存时，继续等同一个网络请求。
+    return response || await network || await handler.cacheMatch(request)
+  }
+}
+
+const apiStrategy = new ApiNetworkFirst({
+  cacheName: 'api',
+  plugins: [markFromCache, new ExpirationPlugin({ maxEntries: 300, maxAgeSeconds: 7 * 24 * 3600 })],
+})
+
 registerRoute(
   ({ url, request }) => request.method === 'GET' && url.pathname.startsWith('/api/')
     && !url.pathname.startsWith('/api/files/') && !NO_CACHE.some((r) => r.test(url.pathname)),
-  new NetworkFirst({
-    cacheName: 'api',
-    networkTimeoutSeconds: 5,
-    plugins: [markFromCache, new ExpirationPlugin({ maxEntries: 300, maxAgeSeconds: 7 * 24 * 3600 })],
-  }),
+  apiStrategy,
 )
 
 registerRoute(

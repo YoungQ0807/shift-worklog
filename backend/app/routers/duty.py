@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import attendance_service as att, permissions, work_hours
+from .. import attendance_service as att, permissions, roster, work_hours
 from ..config import get_settings
 from ..db import get_db
 from ..models import Role, Task, User, Worker, utcnow
@@ -142,8 +142,10 @@ def _place(db: Session, slot: _Slot, workers: list[Worker], eff: dict, ot: dict,
             out.add(team, w, "on", team != w.team_id)
             continue
         a = eff[w.id][d]
-        if a.status == "present" and a.shift_kind == k:
-            team = a.team_id or w.team_id
+        # 算不算这个班次在岗：和能分配任务、录任务归哪个班同一套（app/roster.py）
+        p = roster.presence(sched, eff[w.id], w, d, k, slot.start, slot.end, now if slot.current else None)
+        if p is not None and p.how == "shift":
+            team = p.team_id
             st = "on"
             if slot.current and a.hours and not work_hours.in_hours(sched, a.hours, d, now):
                 st = "off_hours"  # 自定义上班时间：现在不在时间段里（例如午休、还没到点）
@@ -151,26 +153,22 @@ def _place(db: Session, slot: _Slot, workers: list[Worker], eff: dict, ot: dict,
                     out.back[w.id] = nx
             out.hours[w.id] = a.hours
             out.add(team, w, st, team != w.team_id)
-        elif slot.current and (x := work_hours.working_now(sched, eff[w.id], d, now)) is not None:
+        elif p is not None and p.how == "now":
             # 自定义上班时间跨过了班次分界（例如白班组 14:00-17:00，16:00 已经是中班时段）：现在在上班，也算在岗
-            out.hours[w.id] = x.hours
-            team = x.team_id or w.team_id
-            out.add(team, w, "on", team != w.team_id)
+            out.hours[w.id] = p.row.hours
+            out.add(p.team_id, w, "on", p.team_id != w.team_id)
         elif w.team_id in slot_ids and a.status in ("leave", "sick", "absent", "off") and a.source != "default":
             out.add(w.team_id, w, a.status, False)  # 本该上这个班，但请假 / 调走了
-        elif (x := work_hours.overlap(sched, eff[w.id], d, k, slot.start, slot.end,
-                                      now if slot.current else None)) is not None:
+        elif p is not None:
             # 算在别的班（例如白班 07-12、14-17），但有一段时间落在这个班次里：也列出来、计入在岗，写明到几点。
             # 当前班次里还没到点（例如 06:00-11:00 的人，夜班 04:00 时）→ 休息中，写几点上班，不算在岗
-            a2, ov_from, ov_until = x
-            team = a2.team_id or w.team_id
-            out.hours[w.id] = a2.hours
-            out.overlap[w.id] = (ov_from, ov_until)
+            out.hours[w.id] = p.row.hours
+            out.overlap[w.id] = (p.start, p.until)
             st = "on"
-            if slot.current and now < ov_from:
+            if slot.current and now < p.start:
                 st = "off_hours"
-                out.back[w.id] = ov_from
-            out.add(team, w, st, team != w.team_id)
+                out.back[w.id] = p.start
+            out.add(p.team_id, w, st, p.team_id != w.team_id)
     return out
 
 
@@ -210,7 +208,8 @@ def _row(w: Worker, st: str, support: bool, tid, placed: _Placed, ot: dict, mine
 def _can_add(db: Session, user: User, slot_ids: set) -> bool:
     """能不能在首页这个班次快捷添加任务。"""
     w = permissions.who(db, user)
-    return w.has("task.create") and (w.is_admin or w.scope("task.create") in ("dept", "all")
+    # 这个班在岗的人也算这个班那一组（permissions.on_duty_group），能新建任务就能在这里加
+    return w.has("task.create") and (w.is_admin or w.scope("task.create") in ("dept", "all", "team")
                                      and any(w.team_ok("task.create", t) for t in slot_ids)
                                      or user.team_id in slot_ids)
 

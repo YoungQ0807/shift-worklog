@@ -7,9 +7,9 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import app_settings, permissions
+from . import app_settings, permissions, roster
 from .config import get_settings
-from .models import Attachment, InspectionTemplate, Task, TaskHandover, User, Worker, utcnow
+from .models import Attachment, InspectionTemplate, Task, TaskHandover, User, utcnow
 from .schemas import AttachmentOut, EquipmentBrief, HandoverInfo, ProjectBrief, TaskOut, Trilingual, WorkerOut
 from .security import file_token
 
@@ -288,35 +288,11 @@ def visible(w: "permissions.Who", task: Task) -> bool:
 
 
 def assignable_ids(db: Session, sched, team_id: int, d, k: str) -> set[int]:
-    """这个班次（d, k）里可以分配的人：本班组和合并显示的班组当班在岗的人（按出勤，含调班、来支援的人）。"""
-    from . import attendance_service as att
-
+    """班次 (d, k) 里可以分配的人 = 本车间这个班次所有在岗的人，不分班组（统一规则，见 app/roster.py）。
+    team_id 只用来定车间（任务所属班组的车间）。"""
     team = sched.team(team_id)
-    group = {t.id for t in sched.group_of(team, d, k)} if team else {team_id}
-    group.add(team_id)
-    # 这个班次的主班组那一组，还要算上「班组自己今天不上这个班、但人被单独安排来上」的人
-    # （例如 4 班休息、人被叫来上白班却没写顶哪个班组）
     dept = team.dept if team else sched.depts()[0]
-    main = sched.main_team_on(d, k, dept)
-    slot_group = {t.id for t in sched.group_of(main, d, k)} if main else set()
-    on_ids = {t.id for t in sched.teams_on(d, k)}  # 所有车间此刻在班的班组（被单独叫来的人不能是这些班组的）
-    workers = list(db.scalars(select(Worker).where(Worker.is_active.is_(True))))
-    eff = att.effective(db, workers, d - timedelta(days=1), d + timedelta(days=1), sched)
-    out = {w.id for w in workers
-           if (a := eff[w.id][d]).status == "present" and a.shift_kind == k
-           and (a.team_id in group or (team_id in slot_group and a.team_id not in on_ids))}
-    # 算在别的班、但自定义上班时间有一段落在这个班次里的人（例如白班 07-12、14-17 的人在中班的前两小时），
-    # 这个班次的主班组那一组也能给他安排任务（首页中班名单里也列着他）
-    if team_id in slot_group:
-        from .work_hours import overlap as _overlap
-
-        start, end = sched.shift_window(d, k)
-        for w in workers:
-            if w.id not in out and (x := _overlap(sched, eff[w.id], d, k, start, end, None)) is not None \
-                    and sched.team(x[0].team_id or w.team_id) is not None \
-                    and sched.team(x[0].team_id or w.team_id).dept == dept:
-                out.add(w.id)
-    return out
+    return set(roster.on_duty(db, sched, d, k, dept))
 
 
 def unrestricted(w: "permissions.Who") -> bool:

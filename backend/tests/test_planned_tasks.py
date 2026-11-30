@@ -95,8 +95,12 @@ def test_fixed_team_off_duty_and_preview(client, admin_h, clock):
 
 def test_auto_permissions_and_participants(client, admin_h, leader_h, clock):
     at = clock[0] + timedelta(days=3)
-    assert create(client, leader_h, at, plan_auto=True).status_code == 403
-    assert client.get("/api/tasks/plan-preview", headers=leader_h, params={"at": at.isoformat()}).status_code == 403
+    # 班长（新建范围是本班组）也能用「到时在班的主班组」（2026-11-30 起），只是不能先选人
+    assert create(client, leader_h, at, plan_auto=True, lead_worker_id=1).status_code == 400
+    r = create(client, leader_h, at, plan_auto=True)
+    assert r.status_code == 201, r.text
+    assert r.json()["plan_auto"]
+    assert client.get("/api/tasks/plan-preview", headers=leader_h, params={"at": at.isoformat()}).status_code == 200
     team_id = preview(client, admin_h, at)["team_id"]
     with SessionLocal() as db:
         role = db.scalar(select(Role).where(Role.code == "dept_admin"))

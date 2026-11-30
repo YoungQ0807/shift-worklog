@@ -11,6 +11,7 @@ import { uuid } from '../offline'
 import { preparePhotos } from '../photo'
 import { useAuth } from '../stores/auth'
 import { useOutbox } from '../stores/outbox'
+import { translateError, translateValidation } from '../apiErrors'
 import DateTimeField from './DateTimeField.vue'
 import LocalPhotos from './LocalPhotos.vue'
 import PhotoPicker from './PhotoPicker.vue'
@@ -34,7 +35,9 @@ const original = ref({})
 const DT = 'YYYY-MM-DDTHH:mm:ssZ'
 const toLocal = (iso) => (iso ? dayjs(iso).format(DT) : null)
 
-const canAuto = computed(() => auth.deptOk('task.create'))
+// 「到时在班的主班组」：能给全车间新建任务的人，以及新建范围是「本班组」的人（班长、在班能新建任务的人；2026-11-30 起）
+const canAuto = computed(() => auth.deptOk('task.create') || (auth.user?.perms?.['task.create'] === 'team'
+  && (auth.departments.length <= 1 || auth.user?.department_id === auth.dept)))
 const canBook = computed(() => auth.can('task.create') && (!props.task || (
   props.task.status === 'not_started' && !props.task.handover_count &&
   !props.task.project && !props.task.inspection_id &&
@@ -102,7 +105,7 @@ async function init() {
   } else {
     original.value = {}
     Object.assign(form, {
-      booked: false, planned_at: null, lead_minutes: 30, plan_auto: canAuto.value,
+      booked: false, planned_at: null, lead_minutes: 30, plan_auto: auth.deptOk('task.create'), // 班长默认「固定班组」（本班组），车间管理员默认自动
       client_id: uuid(), content: '', leftover: '', status: 'not_started',
       worker_ids: [...(props.preset?.worker_ids || [])], lead_worker_id: props.preset?.lead_worker_id ?? null,
       equipment_id: props.preset?.equipment_id ?? null, kind: props.preset?.kind || 'other', transferable: true, start_at: null, end_at: null, team_id: props.preset?.team_id ?? (auth.hasOwnTeamHere ? auth.user.team_id : auth.teams[0]?.id),
@@ -218,6 +221,11 @@ async function save() {
   try {
     if (props.task) await saveEdit()
     else await saveNew()
+  } catch (err) {
+    if (props.task) throw err // 编辑表单的错误由 API 拦截器显示
+    const detail = err.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? translateError(detail, locale.value, t)
+      : Array.isArray(detail) && detail.length ? translateValidation(detail, locale.value, t) : t('common.requestFailed'))
   } finally {
     saving.value = false
   }
@@ -243,7 +251,7 @@ async function saveNew() {
     ElMessage.success(t('task.created'))
     emit('saved', task)
   } else {
-    ElMessage.warning({ message: t('outbox.savedOffline'), duration: 5000 })
+    ElMessage.warning({ message: t(outbox.queuedMsg()), duration: 5000 })
   }
 }
 
@@ -352,6 +360,8 @@ async function saveEdit() {
         <template v-if="autoBooking">{{ t('booking.assignLater') }}</template>
         <template v-else-if="assignable?.restricted">
           {{ t('assign.hint', { d: assignable.shift_date.slice(5), s: t('shift.' + assignable.shift_kind) }) }}
+          <!-- 录的人此刻在别的班组的班上（例如常白班的人时间段跨进中班）：任务放进那个班的主班组 -->
+          <template v-if="!task && !form.booked && assignable.team_id && assignable.team_id !== fixedTeam">{{ t('assign.toTeam', { team: auth.teamLabel(assignable.team_id) }) }}</template>
         </template>
       </div>
       <el-form-item v-if="!autoBooking" :label="t('lead.title')">

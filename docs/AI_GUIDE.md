@@ -46,7 +46,8 @@ backend/
     task_service.py       任务查询、权限、可分配人员、可见性和响应数据
     worker_history.py     员工班组 / 个人排班变更记录（Timelines）、账号同步
     attendance_service.py 出勤：默认按排班推算 + 例外记录（effective()）
-    work_hours.py         自定义上班时间的「实际时间」：午休 / 跨班次分界 / 落在别的班次里（首页在岗、能分配任务共用）
+    work_hours.py         自定义上班时间的「实际时间」：午休 / 跨班次分界 / 落在别的班次里
+    roster.py             某个班次谁算在岗（统一规则）：presence / on_duty / current / entry_slot；首页在岗、能分配任务、录任务和预订归属、班组权限共用
     overtime_service.py   加班展开
     translator.py         ★ 只负责调翻译接口、校验 JSON（换模型只改这里）
     translation_service.py 翻译队列（2 个线程）、写回、定时重试、名称翻译；调度器也在这里启动
@@ -121,8 +122,8 @@ deploy/Caddyfile, deploy/install/install.html
 ### 3.4 任务
 - 三语列 `content_zh/sr/en` + `source_lang`；遗留问题 `leftover_*`、废弃原因 `discard_reason_*` 各自翻译；`translation_status`、`manual_fields`（人工校对过的列，机器不覆盖）。
 - 状态：`not_started ⇄ in_progress → done →(重新打开) in_progress`；`handed_over`、`discarded` 为终态。
-- 归属班次 `shift_date / shift_kind`（按录入班组的 `recording_slot`）。
-- **预订任务**：复用项目计划开工的 `visible_from`（UTC 计划开工时间减提前分钟数）和 `chain_started_at`（UTC 计划开工时间），录入时间仍是创建时刻。固定班组用 `receiving_slot`，自动班组用当前车间在计划班次的主班组；`tasks.plan_auto`（迁移 0025）表示待激活时重新选主班组。只有未开始、未移交且没有项目或巡查关联的任务能修改预订；取消后用原录入时间和 `recording_slot` 恢复普通归属。可分配人员按归属班次检查。迟开工进入待办置顶和未闭环警示（`TaskOut.late_start` / `overdue_clause`）。
+- 归属班次 `shift_date / shift_kind`：`roster.entry_slot`（录的人此刻在岗 → 当前班，班组不上这个班就给主班组；否则按班组的 `recording_slot`）。能分配的人 `task_service.assignable_ids` = `roster.on_duty`（本车间这个班次在岗的人，不分班组）。**新代码要判断「谁在某个班在岗」一律调 `roster`，不要再自己拼 present / shift_kind / overlap。**
+- **预订任务**：复用项目计划开工的 `visible_from`（UTC 计划开工时间减提前分钟数）和 `chain_started_at`（UTC 计划开工时间），录入时间仍是创建时刻。固定班组：那时上这个班 → 这个班；那时班组还在上班（时间段跨进来）或预订的人自己在这个班在岗 → 这个班的主班组；否则 `receiving_slot`。自动班组用当前车间在计划班次的主班组（新建范围 dept / all / team 都能用）；`tasks.plan_auto`（迁移 0025）表示待激活时重新选主班组。只有未开始、未移交且没有项目或巡查关联的任务能修改预订；取消后用原录入时间和 `recording_slot` 恢复普通归属。可分配人员按归属班次检查。迟开工进入待办置顶和未闭环警示（`TaskOut.late_start` / `overdue_clause`）。
 - **移交** = 原任务标 `handed_over` + 接收班组新建一条（`source_task_id` 指回），带内容、译文、图片（指向同一文件）、`project_id`、`inspection_id`、`equipment_id`；逻辑在 `routers/handover.py:perform_handover`（手动、自动共用）。
 - 带队人 `lead_worker_id` **同时也在** `task_workers` 里。
 - **可移交** `tasks.transferable`（迁移 0018）：能不能移交看 `task_service.can_transfer(task)` = 任务自己可移交且（子项目时）项目也可移交；`TaskOut.transferable` 返回的就是它。巡查项的 `transferable` 在没有小项目时写到生成的任务上。
@@ -169,7 +170,7 @@ deploy/Caddyfile, deploy/install/install.html
     - 列表里一部分行有勾选框时，其他行也要留同样宽的位置（首页交接班的 `.pick`）。
     - 手机上表格单元格里的班次用 `<ShiftTag short>`。
     - 检查脚本思路：Playwright 逐页打开，找单元格里按钮 `top` 不同（换行）、`scrollWidth > clientWidth`（溢出）、同一列表卡片 `left` 不同；中文和塞语、电脑和手机各跑一遍。
-12. **离线**：新的「手机上常用的写操作」要考虑走发件箱（`stores/outbox.js`，带 `client_id` 或 `expect` 防重复 / 防覆盖）。`GET /api/*` 自动有离线缓存。
+12. **离线**：新的「手机上常用的写操作」要考虑走发件箱（`stores/outbox.js`，带 `client_id` 或 `expect` 防重复 / 防覆盖）。发件箱先写 IndexedDB，最多等 4 秒；超时返回 `null`，同一个 `entry.key` 共用一次后台同步，服务器拒绝留在条目的 `error` 中。可缓存的 `GET /api/*` 平时最多等网络 5 秒再查缓存；网络失败后的 60 秒内，有缓存就先返回（`X-From-Cache`），同时后台更新。网络恢复时 SW 发 `API_ONLINE`，页面原地刷新数据并同步发件箱。
 
 ## 5. 加一个功能的标准步骤
 
@@ -223,7 +224,7 @@ npm run build    # 输出到 backend/static
 |---|---|
 | 车间 | `GET /departments`（导航页，不需要登录，含此刻在班班组）、`POST/PUT/DELETE /departments/{id}`（系统管理员） |
 | 登录 | `POST /auth/login`（表单）、`GET /auth/teams?department_id=`、`GET /auth/teams/{id}/people`、`POST /auth/pin`、`GET/PATCH /auth/me`（还没改默认密码时也能 PATCH，第一次登录存登录页的语言）、`POST /auth/change-password`、`GET /auth/login-hint`（不用登录：`{default_password}`，关了是 null） |
-| 任务 | `GET/POST /tasks`、`GET/PATCH /tasks/{id}`、`POST /tasks/{id}/status`、`POST /tasks/{id}/attachments`、`DELETE /attachments/{id}`、`GET /files/{id}/{thumb\|view\|original}?t=`、`GET /tasks/{id}/history`、`GET /assignable`（预订可传 `at` / `team_id`）；`GET /tasks/plan-preview?at=&team_id=`（省略班组则预览当时在班的主班组）；`TaskCreate` / `TaskUpdate` 增 `planned_at`、`lead_minutes`、`plan_auto`，PATCH 显式传 `planned_at: null` 取消预订 |
+| 任务 | `GET/POST /tasks`、`GET/PATCH /tasks/{id}`、`POST /tasks/{id}/status`、`POST /tasks/{id}/attachments`、`DELETE /attachments/{id}`、`GET /files/{id}/{thumb\|view\|original}?t=`、`GET /tasks/{id}/history`、`GET /assignable`（预订可传 `at` / `team_id`；返回 `team_id` = 任务会放进的班组）；`GET /tasks/plan-preview?at=&team_id=`（省略班组则预览当时在班的主班组）；`TaskCreate` / `TaskUpdate` 增 `planned_at`、`lead_minutes`、`plan_auto`，PATCH 显式传 `planned_at: null` 取消预订 |
 | 安卓 App | `GET /api/app-info`（不用登录：服务器上 App 的版本）、`GET /api/discover`（不用登录：局域网发现，返回系统标识、三语名称和协议版本；只对 `https://localhost` 和 `http://localhost` 允许跨域）、`GET /app.apk`（安装包，Caddy 80 端口也转到这里） |
 | 交接班 | `GET /board`（含 `projects` = 本班「当班自己加小项目」的项目卡片；`BoardOut.planned` 为还没到显示时间的预订和计划子项目，最多 50 条）、`GET /handover/default`、`POST /handover`、`POST /tasks/{id}/discard`、`GET /overdue`、`GET /duty?which=current\|next`（`DutyOut.planned_count` 为下一班未到显示时间的预订和计划子项目数） |
 | 翻译 | `PUT /tasks/{id}/translation`、`POST /tasks/{id}/retranslate`、`POST /translate`、`GET /translation/status`、`POST /translation/retry-failed`、术语表 `/glossary*` |
