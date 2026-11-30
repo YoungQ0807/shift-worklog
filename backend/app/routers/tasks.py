@@ -4,7 +4,6 @@
 已移交 / 已废弃的任务不可再修改（移交、废弃见 handover.py）。
 """
 
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -14,36 +13,28 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import app_settings, audit, departments, permissions, roster, translation_service
+from .. import audit, departments, permissions, roster, task_service, translation_service
 from ..departments import get_dept
 from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
 from ..db import get_db
 from ..images import InvalidImage, parse_exif_datetime, process_upload
-from ..models import Attachment, AuditLog, InspectionTemplate, Task, TaskHandover, Team, User, Worker, utcnow
+from ..models import Attachment, AuditLog, Task, Team, User, Worker, utcnow
 from ..schedule_service import load_schedule, local_now
 from ..schemas import (
     AttachmentOut,
     AuditOut,
-    HandoverInfo,
     HistoryOut,
-    EquipmentBrief,
-    ProjectBrief,
     TaskCreate,
     TaskOut,
     TaskPage,
     TaskStatusChange,
     TaskUpdate,
-    Trilingual,
-    WorkerOut,
 )
-from ..security import file_token, get_current_user, verify_file_token
+from ..security import get_current_user, verify_file_token
 
 router = APIRouter(prefix="/api", tags=["tasks"])
 
-LANGS = ("zh", "sr", "en")
-TERMINAL = {"handed_over", "discarded"}
-OPEN = ("not_started", "in_progress")
 TRANSITIONS = {
     "not_started": {"in_progress", "done"},
     "in_progress": {"not_started", "done"},
@@ -52,147 +43,8 @@ TRANSITIONS = {
 
 
 # ---------------- 工具 ----------------
-def to_utc(d: datetime | None) -> datetime | None:
-    """无时区的输入按工厂时区理解，统一转成 UTC。"""
-    if d is None:
-        return None
-    if d.tzinfo is None:
-        d = d.replace(tzinfo=get_settings().tz)
-    return d.astimezone(timezone.utc)
-
-
 def _upload_root() -> Path:
     return Path(get_settings().upload_dir)
-
-
-def _names(db: Session) -> dict[int, str]:
-    return dict(db.execute(select(User.id, User.full_name)).all())
-
-
-def _att_out(a: Attachment, names: dict[int, str], can_delete: bool = False) -> AttachmentOut:
-    t = file_token(a.id)
-    base = f"/api/files/{a.id}"
-    return AttachmentOut(
-        id=a.id, client_id=a.client_id, filename=a.filename, width=a.width, height=a.height,
-        taken_at=a.taken_at, taken_at_source=a.taken_at_source, uploaded_by=a.uploaded_by,
-        uploaded_by_name=names.get(a.uploaded_by, ""), uploaded_at=a.uploaded_at,
-        url_thumb=f"{base}/thumb?t={t}", url_view=f"{base}/view?t={t}",
-        url_original=f"{base}/original?t={t}", can_delete=can_delete,
-    )
-
-
-def editable_team_ids(db: Session, user: User) -> set[int] | None:
-    """本班组 + 合并显示的班组。None = 管理员（全部）。"""
-    if user.role == "admin":
-        return None
-    team_id = permissions.who(db, user).group
-    return set(team_id or set())
-
-
-def task_perms(w: "permissions.Who | None", task: Task) -> dict[str, bool]:
-    """当前用户对这条任务能做什么（按角色权限）。已完成的任务要有「改已完成的任务」权限；已移交 / 已废弃的不能再改
-    （校对译文除外）。"""
-    keys = ("edit", "status", "handover", "discard", "photo", "correct", "log")
-    if w is None:
-        return dict.fromkeys(keys, False)
-    live = task.status not in TERMINAL
-    open_ = task.status in OPEN
-    done_ok = task.status != "done" or w.task_ok("task.edit_done", task)
-    return {
-        "edit": live and done_ok and w.task_ok("task.edit", task),
-        "status": live and done_ok and w.task_ok("task.status", task),
-        # 不可移交的任务、不可移交的项目的子项目不能移交
-        "handover": open_ and w.task_ok("task.handover", task) and can_transfer(task),
-        "discard": open_ and w.task_ok("task.discard", task),
-        "photo": live and done_ok and w.task_ok("photo.upload", task),
-        "correct": done_ok and w.task_ok("translation.correct", task),
-        # 班次日志：能开始 / 完成或修改这条任务的人
-        "log": live and done_ok and (w.task_ok("task.status", task) or w.task_ok("task.edit", task)),
-    }
-
-
-def can_transfer(task: Task) -> bool:
-    """任务自己可移交，并且（是项目子项目时）项目也可移交。"""
-    return bool(task.transferable) and not (task.project_id and task.project and not task.project.transferable)
-
-
-def photo_delete_ok(w: "permissions.Who | None", task: Task, a: Attachment) -> bool:
-    if w is None or task.status in TERMINAL:
-        return False
-    if task.status == "done" and not w.task_ok("task.edit_done", task):
-        return False
-    s = w.scope("photo.delete")
-    if s == "self":
-        return a.uploaded_by == w.user.id
-    return w.task_ok("photo.delete", task)
-
-
-def _aware(d: datetime) -> datetime:
-    return d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)
-
-
-@dataclass
-class OutCtx:
-    """把一批任务转成 TaskOut 时需要的附加数据（一次查询，避免逐条查）。"""
-
-    names: dict[int, str]
-    ho_from: dict[int, TaskHandover]  # from_task_id → 移交记录
-    ho_to: dict[int, TaskHandover]  # to_task_id → 移交记录
-    overdue_hours: int
-    overdue_handovers: int
-    now: datetime
-    inspections: dict[int, str]  # 巡查项 id → 名称
-    who: "permissions.Who | None"  # 当前用户的权限
-    projects: dict  # 项目 id → ProjectBrief
-    equipment: dict  # 设备 id → EquipmentBrief
-    log_counts: dict = None  # 任务 id → 整条移交链上的班次日志条数
-
-
-def _project_briefs(db: Session, ids: set[int]) -> dict:
-    from .. import project_service
-    from ..models import Project
-
-    if not ids:
-        return {}
-    prog = project_service.progress(db, list(ids))
-    return {p.id: ProjectBrief(id=p.id, name=Trilingual(zh=p.name_zh, sr=p.name_sr, en=p.name_en),
-                               source_lang=p.source_lang, transferable=p.transferable,
-                               done=prog[p.id].done + prog[p.id].discarded, total=prog[p.id].total)
-            for p in db.scalars(select(Project).where(Project.id.in_(ids)))}
-
-
-def _equipment_briefs(db: Session, ids: set[int]) -> dict:
-    from ..models import Equipment
-
-    if not ids:
-        return {}
-    return {e.id: EquipmentBrief(id=e.id, code=e.code, name=Trilingual(zh=e.name_zh, sr=e.name_sr, en=e.name_en),
-                                 source_lang=e.source_lang)
-            for e in db.scalars(select(Equipment).where(Equipment.id.in_(ids)))}
-
-
-def _log_counts(db: Session, tasks: list[Task]) -> dict[int, int]:
-    """每条任务整条移交链（自己 + 移交前的各条）上的班次日志条数（卡片上的「📝 N」，接班的人能看出上一班写了日志）。
-    往上找祖先是一层一层批量查，日志按任务一次分组计数，不会每条任务查一次。"""
-    from ..models import TaskLog
-
-    parent = {t.id: t.source_task_id for t in tasks}
-    todo = {p for p in parent.values() if p and p not in parent}
-    while todo:
-        rows = db.execute(select(Task.id, Task.source_task_id).where(Task.id.in_(todo))).all()
-        parent.update(dict(rows))
-        todo = {s for _i, s in rows if s and s not in parent}
-    cnt = dict(db.execute(select(TaskLog.task_id, func.count()).where(
-        TaskLog.task_id.in_(list(parent)), TaskLog.deleted_at.is_(None)).group_by(TaskLog.task_id)).all()) if parent else {}
-    out = {}
-    for t in tasks:
-        n, cur, seen = 0, t.id, set()
-        while cur and cur not in seen:
-            seen.add(cur)
-            n += cnt.get(cur, 0)
-            cur = parent.get(cur)
-        out[t.id] = n
-    return out
 
 
 def _check_equipment(db: Session, eid: int | None) -> None:
@@ -202,159 +54,11 @@ def _check_equipment(db: Session, eid: int | None) -> None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown equipment")
 
 
-def make_ctx(db: Session, tasks: list[Task], user: User | None = None) -> OutCtx:
-    ids = [t.id for t in tasks]
-    hos = db.scalars(select(TaskHandover).where(
-        or_(TaskHandover.from_task_id.in_(ids), TaskHandover.to_task_id.in_(ids)))).all() if ids else []
-    cfg = app_settings.get_all(db)
-    insp_ids = {t.inspection_id for t in tasks if t.inspection_id}
-    inspections = dict(db.execute(select(InspectionTemplate.id, InspectionTemplate.name)
-                                  .where(InspectionTemplate.id.in_(insp_ids))).all()) if insp_ids else {}
-    return OutCtx(
-        inspections=inspections,
-        who=permissions.who(db, user) if user is not None else None,
-        projects=_project_briefs(db, {t.project_id for t in tasks if t.project_id}),
-        equipment=_equipment_briefs(db, {t.equipment_id for t in tasks if t.equipment_id}),
-        log_counts=_log_counts(db, tasks),
-        names=_names(db),
-        ho_from={h.from_task_id: h for h in hos},
-        ho_to={h.to_task_id: h for h in hos},
-        overdue_hours=cfg["overdue_hours"],
-        overdue_handovers=cfg["overdue_handovers"],
-        now=utcnow(),
-    )
-
-
-def visible_now(now: datetime | None = None):
-    """还没到显示时间的预订和计划子项目不显示（待办、人员状态忙碌）。"""
-    from sqlalchemy import or_
-
-    return or_(Task.visible_from.is_(None), Task.visible_from <= (now or utcnow()))
-
-
-def overdue_clause(db: Session, now: datetime):
-    """SQL 条件：未完成且达到时长、移交次数或计划开工警示。"""
-    cfg = app_settings.get_all(db)
-    return (Task.status.in_(OPEN)) & or_(
-        Task.chain_started_at <= now - timedelta(hours=cfg["overdue_hours"]),
-        Task.handover_count >= cfg["overdue_handovers"],
-        (Task.status == "not_started") & Task.visible_from.is_not(None) & (Task.chain_started_at <= now),
-    )
-
-
-def _ho_info(h: TaskHandover | None, incoming: bool, names: dict[int, str]) -> HandoverInfo | None:
-    if h is None:
-        return None
-    return HandoverInfo(
-        team_id=h.from_team_id if incoming else h.to_team_id,
-        task_id=h.from_task_id if incoming else h.to_task_id,
-        default_team_id=h.default_team_id, note=h.note, note_lang=h.note_lang,
-        by_name=names.get(h.by_user_id, ""), at=h.at,
-    )
-
-
-def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
-    names = ctx.names
-    perms = task_perms(ctx.who, task)
-    age = (ctx.now - _aware(task.chain_started_at)).total_seconds() / 3600
-    late_start = task.status == "not_started" and task.visible_from is not None and age >= 0
-    overdue = late_start or task.status in OPEN and (age >= ctx.overdue_hours or task.handover_count >= ctx.overdue_handovers)
-    return TaskOut(
-        id=task.id, client_id=task.client_id,
-        content=Trilingual(zh=task.content_zh, sr=task.content_sr, en=task.content_en),
-        source_lang=task.source_lang,
-        leftover=Trilingual(zh=task.leftover_zh, sr=task.leftover_sr, en=task.leftover_en),
-        leftover_source_lang=task.leftover_source_lang,
-        translation_status=task.translation_status,
-        translation_error=task.translation_error if user.role == "admin" else None,
-        manual_fields=list(task.manual_fields or []),
-        team_id=task.team_id, origin_team_id=task.origin_team_id, source_task_id=task.source_task_id,
-        inspection_id=task.inspection_id, inspection_name=ctx.inspections.get(task.inspection_id),
-        status=task.status, shift_date=task.shift_date, shift_kind=task.shift_kind,
-        start_at=task.start_at, end_at=task.end_at,
-        confirmed_by=task.confirmed_by,
-        confirmed_by_name=names.get(task.confirmed_by) if task.confirmed_by else None,
-        confirmed_at=task.confirmed_at,
-        created_by=task.created_by, created_by_name=names.get(task.created_by, ""),
-        updated_by=task.updated_by, updated_by_name=names.get(task.updated_by, ""),
-        recorded_at=task.recorded_at, created_at=task.created_at, updated_at=task.updated_at,
-        lead=WorkerOut.model_validate(task.lead) if task.lead_worker_id and task.lead else None,
-        workers=[WorkerOut.model_validate(w) for w in task.workers if w.id != task.lead_worker_id],
-        attachments=[_att_out(a, names, photo_delete_ok(ctx.who, task, a)) for a in task.attachments],
-        can_edit=perms["edit"],
-        can_correct=perms["correct"],
-        perms=perms,
-        project=ctx.projects.get(task.project_id),
-        equipment=ctx.equipment.get(task.equipment_id), transferable=can_transfer(task), kind=task.kind or "other",
-        log_count=(ctx.log_counts or {}).get(task.id, 0),
-        chain_started_at=task.chain_started_at, visible_from=task.visible_from, handover_count=task.handover_count,
-        age_hours=round(age, 1), overdue=overdue, late_start=late_start, plan_auto=task.plan_auto,
-        handover_in=_ho_info(ctx.ho_to.get(task.id), True, names),
-        handover_out=_ho_info(ctx.ho_from.get(task.id), False, names),
-        discard_reason=Trilingual(zh=task.discard_reason_zh, sr=task.discard_reason_sr, en=task.discard_reason_en),
-        discard_reason_lang=task.discard_reason_lang,
-        discarded_by_name=names.get(task.discarded_by) if task.discarded_by else None,
-        discarded_at=task.discarded_at,
-    )
-
-
-def tasks_out(db: Session, tasks: list[Task], user: User) -> list[TaskOut]:
-    ctx = make_ctx(db, tasks, user)
-    return [task_out(t, user, ctx) for t in tasks]
-
-
-def one_out(db: Session, task: Task, user: User) -> TaskOut:
-    return tasks_out(db, [task], user)[0]
-
-
-def _get_task(db: Session, task_id: int, *, lock: bool = False) -> Task:
-    task = db.get(Task, task_id, options=[selectinload(Task.workers), selectinload(Task.attachments)],
-                  with_for_update={"of": Task} if lock else None)
-    if task is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND)
-    return task
-
-
-def _require(db: Session, task: Task, user: User, key: str = "edit") -> "permissions.Who":
-    """检查对这条任务能不能做 key（edit / status / handover / discard / photo / correct），不能就抛错。"""
-    if task.status in TERMINAL and key != "correct":
-        raise HTTPException(status.HTTP_409_CONFLICT, f"task is {task.status}")
-    w = permissions.who(db, user)
-    if not task_perms(w, task)[key]:
-        if task.status == "done" and not w.task_ok("task.edit_done", task):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "task is done; only admin can edit it")
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "not your team's task")
-    return w
-
-
-def _require_edit(db: Session, task: Task, user: User) -> None:  # 旧名字
-    _require(db, task, user, "edit")
-
-
-def _visible(w: "permissions.Who", task: Task) -> bool:
-    vis = w.visible_team_ids()
-    return vis is None or task.team_id in vis or w.task_ok("task.view", task) or (
-        w.worker_id is not None and (task.lead_worker_id == w.worker_id or any(x.id == w.worker_id for x in task.workers)))
-
-
-def assignable_ids(db: Session, sched, team_id: int, d, k: str) -> set[int]:
-    """班次 (d, k) 里可以分配的人 = 本车间这个班次所有在岗的人，不分班组（统一规则，见 app/roster.py）。
-    team_id 只用来定车间（任务所属班组的车间）。"""
-    team = sched.team(team_id)
-    dept = team.dept if team else sched.depts()[0]
-    return set(roster.on_duty(db, sched, d, k, dept))
-
-
-def unrestricted(w: "permissions.Who") -> bool:
-    """管理员、车间管理员（新建和修改任务的范围都是本车间或全厂）可以把任务分给任何人。"""
-    return w.scope("task.edit") in ("dept", "all") and w.scope("task.create") in ("dept", "all")
-
-
 def _check_assignable(db: Session, w: "permissions.Who", team_id: int, d, k: str, new_ids: set[int]) -> None:
     """班长只能把任务分给同一班次在岗的人（管理员 / 车间管理员不限）。"""
-    if not new_ids or unrestricted(w):
+    if not new_ids or task_service.unrestricted(w):
         return
-    bad = new_ids - assignable_ids(db, load_schedule(db), team_id, d, k)
+    bad = new_ids - task_service.assignable_ids(db, load_schedule(db), team_id, d, k)
     if bad:
         names = ", ".join(n for (n,) in db.execute(select(Worker.name).where(Worker.id.in_(bad))).all())
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{names} is not on duty in this shift")
@@ -372,7 +76,7 @@ def _load_workers(db: Session, ids: list[int]) -> list[Worker]:
 
 
 def _check_times(start: datetime | None, end: datetime | None) -> None:
-    if start and end and to_utc(end) < to_utc(start):
+    if start and end and task_service.to_utc(end) < task_service.to_utc(start):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "end_at before start_at")
 
 
@@ -385,12 +89,12 @@ def _text_changes(prefix: str, task: Task, text: str | None, lang: str, retransl
     src_field = "source_lang" if prefix == "content" else "leftover_source_lang"
     text = (text or "").strip() or None
     if text is None:  # 只有遗留问题允许清空
-        return {f"{prefix}_{l}": None for l in LANGS} | {src_field: None}, False
+        return {f"{prefix}_{l}": None for l in task_service.LANGS} | {src_field: None}, False
     if getattr(task, f"{prefix}_{lang}") == text and getattr(task, src_field) == lang:
         return {}, False
     if not retranslate and getattr(task, src_field) == lang:
         return {f"{prefix}_{lang}": text}, False
-    changes = {f"{prefix}_{l}": None for l in LANGS if l != lang}
+    changes = {f"{prefix}_{l}": None for l in task_service.LANGS if l != lang}
     changes[f"{prefix}_{lang}"] = text
     changes[src_field] = lang
     return changes, True
@@ -428,10 +132,10 @@ def assignable(team_id: int | None = None, task_id: int | None = None, at: datet
         if team_id is None:
             raise HTTPException(400, "team_id required")
         _check_plan_permission(w, team_id, None)
-        slot = plan_slot(sched, to_utc(at), team_id, None, db, _worker(db, user))
+        slot = plan_slot(sched, task_service.to_utc(at), team_id, None, db, _worker(db, user))
         team_id, d, k = slot.team_id, slot.shift_date, slot.shift_kind
     elif task_id:
-        task = _get_task(db, task_id)
+        task = task_service.get_task_or_404(db, task_id)
         team_id, d, k = task.team_id, task.shift_date, task.shift_kind
     else:
         team_id = team_id or user.team_id
@@ -439,9 +143,9 @@ def assignable(team_id: int | None = None, task_id: int | None = None, at: datet
         if team is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "team not found")
         team_id, d, k = _entry_slot(db, sched, user, team, local_now())
-    restricted = not unrestricted(w)
+    restricted = not task_service.unrestricted(w)
     return AssignableOut(team_id=team_id, shift_date=d, shift_kind=k, restricted=restricted,
-                         worker_ids=sorted(assignable_ids(db, sched, team_id, d, k)))
+                         worker_ids=sorted(task_service.assignable_ids(db, sched, team_id, d, k)))
 
 
 # ---------------- 任务 ----------------
@@ -483,18 +187,18 @@ def list_tasks(
     if equipment_id:
         query = query.where(Task.equipment_id == equipment_id)
     if overdue:
-        query = query.where(overdue_clause(db, utcnow()))
+        query = query.where(task_service.overdue_clause(db, utcnow()))
     if q:
         like = f"%{q}%"
         query = query.where(or_(*[getattr(Task, f"{p}_{l}").ilike(like)
-                                  for p in ("content", "leftover") for l in LANGS]))
+                                  for p in ("content", "leftover") for l in task_service.LANGS]))
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     rows = db.scalars(
         query.options(selectinload(Task.workers), selectinload(Task.attachments))
         .order_by(Task.shift_date.desc(), Task.created_at.desc())
         .limit(limit).offset(offset)
     ).all()
-    return TaskPage(items=tasks_out(db, list(rows), user), total=total)
+    return TaskPage(items=task_service.tasks_out(db, list(rows), user), total=total)
 
 
 def _check_plan_time(at: datetime, now: datetime) -> None:
@@ -534,15 +238,15 @@ def plan_preview(at: datetime, team_id: int | None = None, db: Session = Depends
                  user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     w = permissions.who(db, user)
     _check_plan_permission(w, team_id, dept)
-    return plan_slot(load_schedule(db), to_utc(at), team_id, dept if dept is not None or team_id is not None else w.dept_id,
+    return plan_slot(load_schedule(db), task_service.to_utc(at), team_id, dept if dept is not None or team_id is not None else w.dept_id,
                      db, _worker(db, user))
 
 
 @router.get("/tasks/{task_id}", response_model=TaskOut)
 def get_task(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    task = _get_task(db, task_id)
-    permissions.require(_visible(permissions.who(db, user), task), "not your team's task")
-    return one_out(db, task, user)
+    task = task_service.get_task_or_404(db, task_id)
+    permissions.require(task_service.visible(permissions.who(db, user), task), "not your team's task")
+    return task_service.one_out(db, task, user)
 
 
 @router.post("/tasks", response_model=TaskOut, status_code=201)
@@ -557,13 +261,13 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
             {existing.content_zh, existing.content_sr, existing.content_en}
         if not same:
             raise HTTPException(status.HTTP_409_CONFLICT, "client_id already used")
-        return one_out(db, _get_task(db, existing.id), user)
+        return task_service.one_out(db, task_service.get_task_or_404(db, existing.id), user)
 
     w = permissions.who(db, user)
     permissions.require(w.has("task.create"))
     now = utcnow()
-    planned = to_utc(body.planned_at)
-    recorded = now if planned is not None else (to_utc(body.recorded_at) or now)
+    planned = task_service.to_utc(body.planned_at)
+    recorded = now if planned is not None else (task_service.to_utc(body.recorded_at) or now)
     if not (now - timedelta(days=30) <= recorded <= now + timedelta(minutes=5)):
         recorded = now
     sched = load_schedule(db)
@@ -591,7 +295,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
         team_id, shift_date, shift_kind = _entry_slot(db, sched, user, sched.team(team_id), local)
 
     _check_times(body.start_at, body.end_at)
-    start_at, end_at = to_utc(body.start_at), to_utc(body.end_at)
+    start_at, end_at = task_service.to_utc(body.start_at), task_service.to_utc(body.end_at)
     if body.status in ("in_progress", "done") and start_at is None:
         start_at = recorded
     if body.status == "done" and end_at is None:
@@ -634,21 +338,21 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
     task.manual_fields = []
     db.commit()
     translation_service.enqueue(task.id)  # 放进翻译队列，由后台线程翻译
-    return one_out(db, _get_task(db, task.id), user)
+    return task_service.one_out(db, task_service.get_task_or_404(db, task.id), user)
 
 
 @router.patch("/tasks/{task_id}", response_model=TaskOut)
 def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
                 user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
-    task = _get_task(db, task_id, lock=True)
+    task = task_service.get_task_or_404(db, task_id, lock=True)
     data = body.model_dump(exclude_unset=True)
     editing_plan = bool(data.keys() & {"planned_at", "lead_minutes", "plan_auto"})
     if editing_plan:
-        permissions.require(_visible(permissions.who(db, user), task))
+        permissions.require(task_service.visible(permissions.who(db, user), task))
     if editing_plan and (task.status != "not_started" or task.handover_count or
                          task.project_id is not None or task.inspection_id is not None):
         raise HTTPException(400, "this task cannot change its booking")
-    w = _require(db, task, user, "edit")
+    w = task_service.require(db, task, user, "edit")
     lang = body.lang or user.lang
     changes: dict = {}
     text_changed: dict[str, bool] = {}  # 字段 → 是否重新翻译
@@ -666,7 +370,7 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
             text_changed["leftover"] = rt
     for f in ("start_at", "end_at"):
         if f in data:
-            changes[f] = to_utc(data[f])
+            changes[f] = task_service.to_utc(data[f])
     if "equipment_id" in data:
         _check_equipment(db, data["equipment_id"])
         changes["equipment_id"] = data["equipment_id"]
@@ -674,17 +378,17 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
         changes["transferable"] = data["transferable"]
     if data.get("kind") is not None:
         changes["kind"] = data["kind"]
-    planned = _aware(task.chain_started_at) if task.visible_from is not None else None
+    planned = task_service.aware(task.chain_started_at) if task.visible_from is not None else None
     plan_auto = task.plan_auto
     if editing_plan:
         previous_plan = planned
         if "planned_at" in data:
-            planned = to_utc(body.planned_at)
+            planned = task_service.to_utc(body.planned_at)
         sched = load_schedule(db)
         team = sched.team(task.team_id)
         if planned is None:
             _check_plan_permission(w, task.team_id, team.dept)
-            local = _aware(task.recorded_at).astimezone(get_settings().tz).replace(tzinfo=None)
+            local = task_service.aware(task.recorded_at).astimezone(get_settings().tz).replace(tzinfo=None)
             day, kind = sched.recording_slot(team, local)
             plan_auto = False
             changes.update(visible_from=None, chain_started_at=task.recorded_at, plan_auto=False,
@@ -694,7 +398,7 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
                 _check_plan_time(planned, utcnow())
             plan_auto = data.get("plan_auto", task.plan_auto)
             slot = _booking_slot(db, sched, w, planned, None if plan_auto else task.team_id, dept)
-            lead = data.get("lead_minutes", (previous_plan - _aware(task.visible_from)) // timedelta(minutes=1)
+            lead = data.get("lead_minutes", (previous_plan - task_service.aware(task.visible_from)) // timedelta(minutes=1)
                             if previous_plan else body.lead_minutes)
             changes.update(visible_from=planned - timedelta(minutes=lead), chain_started_at=planned,
                            plan_auto=plan_auto, team_id=slot.team_id, origin_team_id=slot.team_id,
@@ -748,19 +452,19 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
     db.commit()
     if task.translation_status == "pending":
         translation_service.enqueue(task.id)
-    return one_out(db, _get_task(db, task.id), user)
+    return task_service.one_out(db, task_service.get_task_or_404(db, task.id), user)
 
 
 @router.post("/tasks/{task_id}/status", response_model=TaskOut)
 def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
-    task = _get_task(db, task_id, lock=True)
+    task = task_service.get_task_or_404(db, task_id, lock=True)
     new = body.status
     if new == task.status and body.expect is not None:
-        return one_out(db, task, user)  # 离线发件箱重发（上次其实已经成功，只是没收到回应）
-    _require(db, task, user, "status")
+        return task_service.one_out(db, task, user)  # 离线发件箱重发（上次其实已经成功，只是没收到回应）
+    task_service.require(db, task, user, "status")
     if new == task.status:
-        return one_out(db, task, user)
+        return task_service.one_out(db, task, user)
     if body.expect is not None and body.expect != task.status:
         # 离线期间别人已经改了这条任务的状态
         raise HTTPException(status.HTTP_409_CONFLICT, f"task status changed meanwhile ({task.status})")
@@ -768,7 +472,7 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
         raise HTTPException(status.HTTP_409_CONFLICT, f"cannot go from {task.status} to {new}")
     now = utcnow()
     if body.at is not None:  # 离线时点的：按点的时间记，但不能晚于现在、不早于 3 天前 / 任务录入时间
-        at = to_utc(body.at)
+        at = task_service.to_utc(body.at)
         created = task.created_at
         if created is not None and created.tzinfo is None:  # SQLite 读出来没有时区，存的是 UTC
             created = created.replace(tzinfo=timezone.utc)
@@ -793,13 +497,13 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
     task.updated_by = user.id
     task.updated_at = now
     db.commit()
-    return one_out(db, _get_task(db, task.id), user)
+    return task_service.one_out(db, task_service.get_task_or_404(db, task.id), user)
 
 
 @router.get("/tasks/{task_id}/history", response_model=list[HistoryOut])
 def task_history(task_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
-    _get_task(db, task_id)
-    names = _names(db)
+    task_service.get_task_or_404(db, task_id)
+    names = task_service.names(db)
     rows = db.scalars(select(AuditLog).where(AuditLog.entity == "task", AuditLog.entity_id == str(task_id))
                       .order_by(AuditLog.id)).all()
     return [HistoryOut(**AuditOut.model_validate(r).model_dump(), user_name=names.get(r.user_id))
@@ -819,15 +523,15 @@ async def upload_attachment(
     user: User = Depends(get_current_user),
 ):
     s = get_settings()
-    names = _names(db)
+    names = task_service.names(db)
     existing = db.scalar(select(Attachment).where(Attachment.client_id == client_id))
     if existing is not None:
         if existing.task_id != task_id:
             raise HTTPException(status.HTTP_409_CONFLICT, "client_id already used")
-        return _att_out(existing, names)
+        return task_service.att_out(existing, names)
 
-    task = _get_task(db, task_id)
-    _require(db, task, user, "photo")
+    task = task_service.get_task_or_404(db, task_id)
+    task_service.require(db, task, user, "photo")
     if len(task.attachments) >= s.max_photos_per_task:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "too many photos")
     data = await file.read(s.max_upload_mb * 1024 * 1024 + 1)
@@ -858,7 +562,7 @@ async def upload_attachment(
     task.updated_by = user.id
     task.updated_at = now
     db.commit()
-    return _att_out(a, names)
+    return task_service.att_out(a, names)
 
 
 @router.delete("/attachments/{att_id}", status_code=204)
@@ -866,8 +570,8 @@ def delete_attachment(att_id: int, db: Session = Depends(get_db), user: User = D
     a = db.get(Attachment, att_id)
     if a is None or a.deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    task = _get_task(db, a.task_id)
-    permissions.require(photo_delete_ok(permissions.who(db, user), task, a), "not your team's task")
+    task = task_service.get_task_or_404(db, a.task_id)
+    permissions.require(task_service.photo_delete_ok(permissions.who(db, user), task, a), "not your team's task")
     a.deleted_at = utcnow()
     a.deleted_by = user.id
     audit.log(db, user_id=user.id, action="detach", entity="task", entity_id=task.id,

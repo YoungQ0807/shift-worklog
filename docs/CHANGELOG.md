@@ -496,3 +496,6 @@
   - `sw.js` 对可缓存的 API GET 保留 5 秒回退；超时或网络失败后的 60 秒内优先返回有标记的缓存，同时后台联网。恢复后发 `API_ONLINE`，页面刷新数据、同步发件箱，不重载页面。同步更新三语说明书第 13 节。
   - 审查时改的：4 秒还没发完时，网络看起来正常（例如照片大还在传）提示「已存到手机，正在后台发送」（`outbox.sending`，`outbox.queuedMsg()`），确实不通才提示「网络不通，已存为草稿」；撤掉了初稿里「离线提示条联网时也占位」和「待同步按钮没东西时也占位」两处（联网时每页顶上会多一条空白）。Playwright 模拟：正常 0.8 秒关表单；POST 延迟 10 秒 → 4.9 秒关、发完自动出现；6 秒后 400 → 发件箱留着标红；断网 0.9 秒；所有 GET 挂起 → 第一次 5.4 秒，之后 0.2 秒，恢复后提示条消失
   - 坑：任何一个 API 读取成功都会清掉「最近失败」并通知页面刷新；信号时好时坏时可能隔几秒刷新一次（每次都有网络成功才触发，不会空转）
+- 2026-11-30 **重构**：新增 `app/task_service.py`，从任务路由迁出常量 `LANGS`、`OPEN`、`TERMINAL`，任务查询与权限函数 `get_task_or_404`、`require`、`visible`、`task_perms`、`can_transfer`、`editable_team_ids`、`assignable_ids`、`unrestricted`、`photo_delete_ok`，响应构造 `OutCtx`、`make_ctx`、`tasks_out`、`one_out`、`task_out`、`names`、`att_out`、`project_briefs`、`equipment_briefs`、`log_counts`、`ho_info`、`aware`，以及 `visible_now`、`overdue_clause`、`to_utc`。排班路由的 `check_cycle` 和 `night_start` 移入 `app/schedule_service.py`，由排班和员工路由共用。行为、接口和数据库均不变。
+  - 坑：`visible_now()`、`make_ctx()` 现在读的是 `task_service.utcnow`，测试里冻结时间要 monkeypatch `app.task_service`（只改 `routers.tasks` 不够，见 `tests/test_planned_tasks.py` 的 `clock`）。路由之间不再互相 import，共用的东西放 service。
+  - 合并 #41（统一在岗规则）时：`task_service.assignable_ids` 改为调 `roster.on_duty`；`tests/test_unified_duty.py` 改引 `task_service`，冻结时间也 patch `task_service.utcnow`。

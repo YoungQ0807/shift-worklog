@@ -181,7 +181,7 @@ def test_team_override_beats_members(client, admin_h):
     assert [p["name"] for p in ig["workers"]] == ["Still Works"]
     # 人照样上白班，白班主班组那一组能分配到他
     from app.db import SessionLocal
-    from app.routers.tasks import assignable_ids
+    from app.task_service import assignable_ids
     from app.schedule_service import load_schedule
     with SessionLocal() as db:
         sched = load_schedule(db)

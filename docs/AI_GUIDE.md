@@ -42,7 +42,8 @@ backend/
     departments.py        ★ 车间：当前车间（get_dept 依赖，X-Department 头）、员工车间跟班组同步（before_flush）
     audit.py              ★ 留痕：log() / log_changes()
     shifts.py             ★ 排班引擎（纯函数）：Cycle、TeamInfo、Schedule
-    schedule_service.py   从库里构造 Schedule（含「成员带出来的班次」）、local_now()
+    schedule_service.py   从库里构造 Schedule（含「成员带出来的班次」）、local_now()、循环校验
+    task_service.py       任务查询、权限、可分配人员、可见性和响应数据
     worker_history.py     员工班组 / 个人排班变更记录（Timelines）、账号同步
     attendance_service.py 出勤：默认按排班推算 + 例外记录（effective()）
     work_hours.py         自定义上班时间的「实际时间」：午休 / 跨班次分界 / 落在别的班次里
@@ -121,11 +122,11 @@ deploy/Caddyfile, deploy/install/install.html
 ### 3.4 任务
 - 三语列 `content_zh/sr/en` + `source_lang`；遗留问题 `leftover_*`、废弃原因 `discard_reason_*` 各自翻译；`translation_status`、`manual_fields`（人工校对过的列，机器不覆盖）。
 - 状态：`not_started ⇄ in_progress → done →(重新打开) in_progress`；`handed_over`、`discarded` 为终态。
-- 归属班次 `shift_date / shift_kind`：`roster.entry_slot`（录的人此刻在岗 → 当前班，班组不上这个班就给主班组；否则按班组的 `recording_slot`）。能分配的人 `tasks.assignable_ids` = `roster.on_duty`（本车间这个班次在岗的人，不分班组）。**新代码要判断「谁在某个班在岗」一律调 `roster`，不要再自己拼 present / shift_kind / overlap。**
+- 归属班次 `shift_date / shift_kind`：`roster.entry_slot`（录的人此刻在岗 → 当前班，班组不上这个班就给主班组；否则按班组的 `recording_slot`）。能分配的人 `task_service.assignable_ids` = `roster.on_duty`（本车间这个班次在岗的人，不分班组）。**新代码要判断「谁在某个班在岗」一律调 `roster`，不要再自己拼 present / shift_kind / overlap。**
 - **预订任务**：复用项目计划开工的 `visible_from`（UTC 计划开工时间减提前分钟数）和 `chain_started_at`（UTC 计划开工时间），录入时间仍是创建时刻。固定班组：那时上这个班 → 这个班；那时班组还在上班（时间段跨进来）或预订的人自己在这个班在岗 → 这个班的主班组；否则 `receiving_slot`。自动班组用当前车间在计划班次的主班组（新建范围 dept / all / team 都能用）；`tasks.plan_auto`（迁移 0025）表示待激活时重新选主班组。只有未开始、未移交且没有项目或巡查关联的任务能修改预订；取消后用原录入时间和 `recording_slot` 恢复普通归属。可分配人员按归属班次检查。迟开工进入待办置顶和未闭环警示（`TaskOut.late_start` / `overdue_clause`）。
 - **移交** = 原任务标 `handed_over` + 接收班组新建一条（`source_task_id` 指回），带内容、译文、图片（指向同一文件）、`project_id`、`inspection_id`、`equipment_id`；逻辑在 `routers/handover.py:perform_handover`（手动、自动共用）。
 - 带队人 `lead_worker_id` **同时也在** `task_workers` 里。
-- **可移交** `tasks.transferable`（迁移 0018）：能不能移交看 `tasks.can_transfer(task)` = 任务自己可移交且（子项目时）项目也可移交；`TaskOut.transferable` 返回的就是它。巡查项的 `transferable` 在没有小项目时写到生成的任务上。
+- **可移交** `tasks.transferable`（迁移 0018）：能不能移交看 `task_service.can_transfer(task)` = 任务自己可移交且（子项目时）项目也可移交；`TaskOut.transferable` 返回的就是它。巡查项的 `transferable` 在没有小项目时写到生成的任务上。
 - 离线：`client_id`（UUID）去重；`recorded_at` 决定班次；状态修改带 `expect` / `at`。
 - 关联：`project_id`（子项目）、`inspection_id`（巡查生成）、`equipment_id`（设备）。
 - **任务类型** `tasks.kind`（迁移 0020）：fault / maintenance / inspection / other；巡查生成的为 inspection（`inspection_service`、`project_service`），移交时带过去；任务表单里选，导出有「类型」列。
@@ -133,7 +134,7 @@ deploy/Caddyfile, deploy/install/install.html
 - **班次日志** `task_logs`（迁移 0019，`routers/task_logs.py`）：一条任务多条自由记录，三语列 + `source_lang`，翻译队列项 `("log", id)`（`translation_service.translate_log`，定时重试也包括）；班次按写的时间 `recorded_at` 算（离线最多往前 3 天）；`GET /tasks/{id}/logs` 列整条移交链（`chain_ids`）；写需要 `task_perms` 的 `log`（= 能开始 / 完成或修改，已完成的要 `task.edit_done`）；删 = 写的人或能修改任务的人，软删除；留痕在任务上（action `log` / `log_delete`）。前端 `TaskLogs.vue`，离线走发件箱（type `log`，`client_id` 去重）。导出多一张「班次日志」表。i18n 用 `tlog`（`log` 已被操作记录页占用）
 
 ### 3.5 项目与定期巡查
-- **项目** `projects`：多个子项目（子项目就是任务）；全部完成或废弃才闭合（只看每条移交链的最新一条）；可移交的子项目下班 30 分钟后自动移交给在班主班组。计划开始（`start_at` / `lead_minutes`）的子项目带 `tasks.visible_from`，到时间前待办和人员忙碌不算（`tasks.visible_now()`）；`open_items` 项目属于一个班（`shift_date / shift_kind`）。
+- **项目** `projects`：多个子项目（子项目就是任务）；全部完成或废弃才闭合（只看每条移交链的最新一条）；可移交的子项目下班 30 分钟后自动移交给在班主班组。计划开始（`start_at` / `lead_minutes`）的子项目带 `tasks.visible_from`，到时间前待办和人员忙碌不算（`task_service.visible_now()`）；`open_items` 项目属于一个班（`shift_date / shift_kind`）。
 - **定期巡查** `inspection_templates`：周期（每天 / 每 N 天 / 每周几 / 每月几号 / 每年某天 / 每 N 个班）+ 派给谁；每分钟检查，`(巡查项, 触发时间)` 唯一不重复派；有小项目时每次派发生成一个项目。
 
 ### 3.6 其他

@@ -28,7 +28,7 @@ from ..schemas import (
 from ..security import get_current_user, require_admin
 from ..shifts import TeamInfo
 from .. import permissions
-from .tasks import LANGS, OPEN, _get_task, _require, can_transfer, overdue_clause, tasks_out, visible_now
+from ..task_service import LANGS, OPEN, can_transfer, get_task_or_404, overdue_clause, require, tasks_out, visible_now
 
 router = APIRouter(prefix="/api", tags=["handover"])
 
@@ -56,21 +56,21 @@ def handover(body: HandoverRequest, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "team not found")
 
     task_ids = dict.fromkeys(body.task_ids)
-    locked_tasks = {tid: _get_task(db, tid, lock=True) for tid in sorted(task_ids)}
+    locked_tasks = {tid: get_task_or_404(db, tid, lock=True) for tid in sorted(task_ids)}
     tasks = [locked_tasks[tid] for tid in task_ids]
     for t in tasks:
         if t.status not in OPEN:
             raise HTTPException(status.HTTP_409_CONFLICT, f"task {t.id} is {t.status}")
         if not can_transfer(t):
             raise HTTPException(status.HTTP_409_CONFLICT, "this task cannot be handed over")
-        _require(db, t, user, "handover")
+        require(db, t, user, "handover")
 
     created = perform_handover(db, tasks, body.to_team_id, note, lang, user.id)
     db.commit()
     for t in created:
         if t.translation_status == "pending":
             translation_service.enqueue(t.id)
-    return tasks_out(db, [_get_task(db, t.id) for t in created], user)
+    return tasks_out(db, [get_task_or_404(db, t.id) for t in created], user)
 
 
 def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, note: str | None, lang: str,
@@ -148,10 +148,10 @@ def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, not
 @router.post("/tasks/{task_id}/discard", response_model=TaskOut)
 def discard(task_id: int, body: DiscardRequest, db: Session = Depends(get_db),
             user: User = Depends(get_current_user)):
-    task = _get_task(db, task_id, lock=True)
+    task = get_task_or_404(db, task_id, lock=True)
     if task.status not in OPEN:
         raise HTTPException(status.HTTP_409_CONFLICT, f"task is {task.status}")
-    _require(db, task, user, "discard")
+    require(db, task, user, "discard")
     if task.status not in OPEN:
         raise HTTPException(status.HTTP_409_CONFLICT, f"task is {task.status}")
     reason = body.reason.strip()
@@ -167,7 +167,7 @@ def discard(task_id: int, body: DiscardRequest, db: Session = Depends(get_db),
     task.updated_at = now
     db.commit()
     translation_service.enqueue(task.id)
-    return tasks_out(db, [_get_task(db, task.id)], user)[0]
+    return tasks_out(db, [get_task_or_404(db, task.id)], user)[0]
 
 
 def board_teams(sched, team, d, kind=None) -> list:

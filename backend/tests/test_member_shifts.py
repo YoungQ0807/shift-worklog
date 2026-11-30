@@ -39,7 +39,7 @@ def test_manual_team_member_scheduled(client, admin_h, monkeypatch):
         sched = load_schedule(db)
         main = sched.main_team_on(D, "day")
         assert t["id"] in {x.id for x in sched.group_of(main, D, "day")}
-    from app.routers.tasks import assignable_ids
+    from app.task_service import assignable_ids
     with SessionLocal() as db:
         ids = assignable_ids(db, load_schedule(db), main.id, D, "day")
     assert a["id"] in ids and b["id"] not in ids
@@ -107,7 +107,7 @@ def test_early_start_in_night_shift(client, admin_h, monkeypatch):
 
 def test_split_hours_assignable_in_next_shift(client, admin_h, monkeypatch):
     """白班 07-12、14-17 的人：中班的主班组也能给他安排任务（他 15-17 还在）。"""
-    from app.routers import tasks as tasks_router
+    from app.task_service import assignable_ids
 
     with SessionLocal() as db:
         s = load_schedule(db)
@@ -120,8 +120,8 @@ def test_split_hours_assignable_in_next_shift(client, admin_h, monkeypatch):
         "pattern": ["07:00-12:00,14:00-17:00"] * 7, "cycle_start": str(start)}).status_code == 200
     with SessionLocal() as db:
         s = load_schedule(db)
-        assert w["id"] in tasks_router.assignable_ids(db, s, mid.id, D, "middle")
-        assert w["id"] in tasks_router.assignable_ids(db, s, main.id, D, "day")  # 白班本来就能
+        assert w["id"] in assignable_ids(db, s, mid.id, D, "middle")
+        assert w["id"] in assignable_ids(db, s, main.id, D, "day")  # 白班本来就能
 
 
 PATTERNS = ["06:00-11:00,14:00-17:00", "07:00-12:00,14:00-17:00", "22:00-06:00", "13:00-21:00",

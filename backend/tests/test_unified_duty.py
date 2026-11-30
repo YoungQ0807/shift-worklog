@@ -16,6 +16,7 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Role, User, Worker
 from app.permissions import MEMBER_PERMS
+from app import task_service
 from app.routers import duty as duty_router, tasks as tasks_router
 from app.schedule_service import load_schedule
 from app.security import hash_password
@@ -32,7 +33,8 @@ def at(monkeypatch):
         utc = local.replace(tzinfo=get_settings().tz).astimezone(timezone.utc)
         for m in (schedule_service, tasks_router, duty_router):
             monkeypatch.setattr(m, "local_now", lambda: local)
-        monkeypatch.setattr(tasks_router, "utcnow", lambda: utc)
+        for m in (tasks_router, task_service):
+            monkeypatch.setattr(m, "utcnow", lambda: utc)
         return local
     return set_
 
@@ -126,7 +128,7 @@ def test_lunch_break_still_assignable_and_dept_wide(client, admin_h, at):
     assert split in ids
     with SessionLocal() as db:  # 从常白班那边看也是同一批人
         sch = load_schedule(db)
-        assert tasks_router.assignable_ids(db, sch, day.id, D, "day") == tasks_router.assignable_ids(db, sch, other.id, D, "day")
+        assert task_service.assignable_ids(db, sch, day.id, D, "day") == task_service.assignable_ids(db, sch, other.id, D, "day")
 
 
 def test_booking_own_later_part_goes_to_that_shift(client, admin_h, at):
