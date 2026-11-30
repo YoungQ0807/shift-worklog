@@ -247,6 +247,8 @@ npm run build    # 输出到 backend/static
 | 报警 | `GET /alerts`（管理员：备份失败 / 太久没备份 / 磁盘快满，`app/alerts.py`）；服务停了由 `deploy/windows/watchdog.ps1` 检查 |
 | 设置 | `GET/PUT /settings`（警示阈值）、`/branding`、`/settings/llm`（AI 接口，含 `/test`、`/models`）、`/users/default-password`（`{password, show_on_login}`）、`/storage`（`/check`、`/backup-now`、`/archive-now`、`GET/POST /restore`：列备份 + 上次恢复结果；POST 要 `{file, password}`，重新校验管理员密码，只认备份位置 `db` 里的 `workrecord-YYYYMMDD-HHMM.dump` → 写 `data\restore-request.json` → `schtasks /Run /TN WorkRecordRestore`（`common.ps1` 的 `Register-RestoreTask`，install / update 注册）；`restore.ps1` 把进度和结果写进 `data\restore-status.json`，程序启动时和查状态时 `restore_service.audit_finished` 补一条 `restore` 操作记录（恢复会把 audit_log 也换成备份里的））、`/audit` |
 
+人员状态接口 `GET /duty`：`DutyWorker.tasks` 为人员在本卡片班次及适用的加班／跨班出勤班次中的可见未完成任务（最多 5 条）。有进行中的任务为 `busy`，只有未开始的任务为 `assigned`，没有为 `idle`。`off_hours` 等出勤状态优先。`leftover_count` 是早于最早在上班次的可见未完成任务总数，`leftover` 返回其中最多 5 条。未来班次及在上班次之间的其他班次忽略。`DutyCounts` 增加 `assigned` 和 `managers_assigned`，员工和管理人员各自的在岗人数均为忙碌、已安排、空闲之和。
+
 准确的参数以 `backend/app/routers/*.py` 为准（FastAPI 自动文档：开发时 `http://localhost:8000/docs`）。
 
 ## 8. 后台任务（APScheduler，`translation_service.start_scheduler`）

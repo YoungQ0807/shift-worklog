@@ -1,5 +1,5 @@
 <script setup>
-// 首页点「当前在班 / 下一个接班」弹出：这个班次各班组在岗的人和状态（忙碌 / 空闲 / 请假），可勾选后快捷添加任务
+// 首页点「当前在班 / 下一个接班」弹出：这个班次各班组在岗的人和状态（忙碌 / 已安排 / 空闲 / 请假），可勾选后快捷添加任务
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
@@ -10,6 +10,7 @@ import ShiftTag from './ShiftTag.vue'
 import WorkerAvatar from './WorkerAvatar.vue'
 import OvertimeDialog from './OvertimeDialog.vue'
 import WhyDialog from './WhyDialog.vue'
+import DutyLeftovers from './DutyLeftovers.vue'
 import { breaks, fullHours, splitHours } from '../cycle'
 import dayjs from 'dayjs'
 
@@ -47,9 +48,10 @@ function openWhy(w) {
 }
 
 const teamName = (id) => localName(auth.teamById(id))
-const ST_TYPE = { busy: 'warning', idle: 'success', leave: 'info', sick: 'info', absent: 'danger', off: 'info', off_hours: 'info' }
+const ST_TYPE = { busy: 'warning', assigned: 'primary', idle: 'success', leave: 'info', sick: 'info', absent: 'danger', off: 'info', off_hours: 'info' }
 // 休息中的人（午休、还没到点）也能勾选、安排任务，只是不算在岗
-const canPick = (r) => data.value?.can_add && ['busy', 'idle', 'off_hours'].includes(r.status)
+const isOnDuty = (r) => ['busy', 'assigned', 'idle'].includes(r.status)
+const canPick = (r) => data.value?.can_add && (isOnDuty(r) || r.status === 'off_hours')
 function toggle(id, v) {
   picked.value = v ? [...picked.value, id] : picked.value.filter((x) => x !== id)
 }
@@ -89,8 +91,11 @@ function addTask() {
           <ShiftTag :kind="data.shift_kind" />
           <el-tag v-if="data.managers?.length" type="primary" effect="dark">{{ t('duty.managers', { n: data.counts.managers ?? 0 }) }}</el-tag>
           <el-tag type="primary">{{ t('duty.onDuty', { n: data.counts.on_duty }) }}</el-tag>
-          <el-tag type="warning">{{ t('duty.busy', { n: data.counts.busy }) }}</el-tag>
-          <el-tag type="success">{{ t('duty.idle', { n: data.counts.idle }) }}</el-tag>
+          <div class="work-counts">
+            <el-tag type="warning">{{ t('duty.busy', { n: data.counts.busy }) }}</el-tag>
+            <el-tag type="primary">{{ t('duty.assigned', { n: data.counts.assigned ?? 0 }) }}</el-tag>
+            <el-tag type="success">{{ t('duty.idle', { n: data.counts.idle }) }}</el-tag>
+          </div>
           <el-tag v-if="data.counts.absent" type="info">{{ t('duty.absent', { n: data.counts.absent }) }}</el-tag>
           <el-tag v-if="data.counts.off_hours" type="info" effect="plain">{{ t('duty.offHours', { n: data.counts.off_hours }) }}</el-tag>
         </div>
@@ -123,6 +128,7 @@ function addTask() {
                 <span v-if="task.is_lead" class="lead">★</span>
                 <span class="tt">{{ localText(task.content, task.source_lang).text }}</span>
               </div>
+              <DutyLeftovers :count="r.leftover_count" :tasks="r.leftover" @open-task="emit('open-task', $event)" />
             </div>
           </div>
         </section>
@@ -150,12 +156,13 @@ function addTask() {
                 <span v-if="task.is_lead" class="lead">★</span>
                 <span class="tt">{{ localText(task.content, task.source_lang).text }}</span>
               </div>
+              <DutyLeftovers :count="r.leftover_count" :tasks="r.leftover" @open-task="emit('open-task', $event)" />
             </div>
           </div>
         </section>
 
         <section v-for="team in data.teams.filter((x) => x.workers.length)" :key="team.team_id" class="team">
-          <h4>{{ teamName(team.team_id) }} <el-tag size="small" round>{{ team.workers.filter((w) => w.status === 'busy' || w.status === 'idle').length }}</el-tag></h4>
+          <h4>{{ teamName(team.team_id) }} <el-tag size="small" round>{{ team.workers.filter(isOnDuty).length }}</el-tag></h4>
           <div v-for="r in team.workers" :key="r.worker.id" :class="['person', `s-${r.status}`]">
             <el-checkbox v-if="canPick(r)" :model-value="picked.includes(r.worker.id)" @change="(v) => toggle(r.worker.id, v)" />
             <span v-else class="nocheck" />
@@ -176,6 +183,7 @@ function addTask() {
                 <span v-if="task.is_lead" class="lead">★</span>
                 <span class="tt">{{ localText(task.content, task.source_lang).text }}</span>
               </div>
+              <DutyLeftovers :count="r.leftover_count" :tasks="r.leftover" @open-task="emit('open-task', $event)" />
             </div>
           </div>
         </section>
@@ -201,6 +209,14 @@ function addTask() {
 .why { font-size: 12px; padding: 0; height: auto; }
 .foot .grow { flex: 1; }
 .counts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.work-counts { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 639px) {
+  .work-counts { flex-basis: 100%; }
+}
+@media (max-width: 380px) {
+  .work-counts { gap: 4px; }
+  .work-counts .el-tag { padding-inline: 3px; font-size: 11px; }
+}
 .muted { color: #909399; }
 .small { font-size: 12px; margin-bottom: 8px; }
 .team.top { background: #f5f9ff; border-radius: 8px; padding: 2px 10px 6px; }

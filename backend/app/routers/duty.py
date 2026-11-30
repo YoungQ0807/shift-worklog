@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import attendance_service as att, permissions, roster, work_hours
@@ -17,10 +17,11 @@ from ..schedule_service import load_schedule, local_now
 from ..departments import get_dept
 from ..schemas import Trilingual, WorkerOut
 from ..security import get_current_user
-from ..task_service import visible_now
+from ..shifts import ORDER
+from ..task_service import OPEN, visible_now
 
 router = APIRouter(prefix="/api", tags=["duty"])
-OPEN = ("not_started", "in_progress")
+ON_DUTY = ("busy", "assigned", "idle")
 
 
 class DutyTask(BaseModel):
@@ -36,12 +37,14 @@ class DutyWorker(BaseModel):
     worker: WorkerOut
     team_id: int | None = None  # 这个班次在哪个班组上（支援的人是被支援的班组）
     role_id: int | None = None
-    status: str  # busy（手上有未完成的任务：未开始或进行中）/ idle（空闲）/ leave / sick / absent / off（本该上班但请假等）
+    status: str  # busy（进行中）/ assigned（已安排）/ idle（空闲）/ leave / sick / absent / off（本该上班但请假等）
     #            / off_hours（有自定义上班时间，现在不在上班时间里，例如午休）
     #  算在别的班、但自定义上班时间有一段落在这个班次里的人（例如白班 07-12、14-17 的人在中班的前两小时）也列出来，
-    #  照常算忙碌 / 空闲、计入在岗，另外给出 overlap_from / overlap_until（到几点）
+    #  照常算忙碌 / 已安排 / 空闲、计入在岗，另外给出 overlap_from / overlap_until（到几点）
     support: bool  # 是不是从其他班组来支援的
     tasks: list[DutyTask]
+    leftover: list[DutyTask]
+    leftover_count: int
     overtime_until: datetime | None = None  # 加班到几点（本地时间）
     overtime_prev: bool = False  # 上一个班留下来加班的
     hours: str | None = None  # 自定义上班时间，例如 "07:00-12:00,14:00-17:00"
@@ -57,11 +60,13 @@ class DutyTeam(BaseModel):
 
 
 class DutyCounts(BaseModel):
-    managers: int = 0  # 管理人员在班（忙碌 + 空闲）；下面 on_duty 起不含管理人员
+    managers: int = 0  # 管理人员在班（忙碌 + 已安排 + 空闲）；下面 on_duty 起不含管理人员
     managers_busy: int = 0
+    managers_assigned: int = 0
     managers_idle: int = 0
     on_duty: int
     busy: int
+    assigned: int
     idle: int
     absent: int
     off_hours: int = 0
@@ -86,7 +91,7 @@ class DutyOut(BaseModel):
 
 
 def _status_order(s: str) -> int:
-    return {"busy": 0, "idle": 1, "off_hours": 2}.get(s, 3)
+    return {"busy": 0, "assigned": 1, "idle": 2, "off_hours": 3}.get(s, 4)
 
 
 @dataclass
@@ -112,6 +117,7 @@ class _Placed:
     hours: dict = field(default_factory=dict)  # 员工 id → 自定义上班时间
     back: dict = field(default_factory=dict)  # 员工 id → 午休后几点回来
     overlap: dict = field(default_factory=dict)  # 员工 id → (从, 到)：算在别的班、这段时间落在本班次
+    extra_slots: dict[int, set[tuple[date, str]]] = field(default_factory=dict)  # 加班、跨班的任务归属
 
     def add(self, team_id, w: Worker, status: str, support: bool) -> None:
         self.rows.setdefault(team_id, []).append((w, status, support))
@@ -133,17 +139,22 @@ def _place(db: Session, slot: _Slot, workers: list[Worker], eff: dict, ot: dict,
     """按出勤把每个人放进这个班次的班组（顶班、支援的放进被支援的班组），不在这个班的不放。"""
     sched, d, k, now = slot.sched, slot.d, slot.k, slot.now
     out = _Placed()
-    pd, _pk = sched.prev_shift(d, k)
+    pd, pk = sched.prev_shift(d, k)
     prev_eff = att.effective(db, workers, pd, pd) if any(p for _u, p in ot.values()) else {}
     for w in workers:
+        days = eff[w.id]
+        a = days[d]
+        # 算不算这个班次在岗：和能分配任务、录任务归哪个班同一套（app/roster.py）
+        p = roster.presence(sched, days, w, d, k, slot.start, slot.end, now if slot.current else None)
+        if p is not None and p.how in ("now", "overlap"):
+            own_day = next(day for day, row in days.items() if row is p.row)
+            out.extra_slots[w.id] = {(own_day, p.row.shift_kind)}
         if w.id in ot and ot[w.id][1]:  # 上个班留下来加班
+            out.extra_slots.setdefault(w.id, set()).add((pd, pk))
             a = prev_eff[w.id][pd]
             team = a.team_id or w.team_id
             out.add(team, w, "on", team != w.team_id)
             continue
-        a = eff[w.id][d]
-        # 算不算这个班次在岗：和能分配任务、录任务归哪个班同一套（app/roster.py）
-        p = roster.presence(sched, eff[w.id], w, d, k, slot.start, slot.end, now if slot.current else None)
         if p is not None and p.how == "shift":
             team = p.team_id
             st = "on"
@@ -174,12 +185,19 @@ def _place(db: Session, slot: _Slot, workers: list[Worker], eff: dict, ot: dict,
 
 def _open_tasks(db: Session, ids: list[int]) -> dict[int, list[Task]]:
     """员工 id → 手上未完成的任务（未开始也算，进行中的排前面）。"""
-    tasks = list(db.scalars(select(Task).options(selectinload(Task.workers))
-                            .where(Task.status.in_(OPEN), Task.workers.any(Worker.id.in_(ids)), visible_now()))) if ids else []
+    if not ids:
+        return {}
+    tasks = db.scalars(select(Task).options(selectinload(Task.workers)).where(
+        Task.status.in_(OPEN), visible_now(),
+        or_(Task.lead_worker_id.in_(ids), Task.workers.any(Worker.id.in_(ids))),
+    ))
     out: dict[int, list[Task]] = {}
     for t in tasks:
-        for w in t.workers:
-            out.setdefault(w.id, []).append(t)
+        people = {w.id for w in t.workers}
+        if t.lead_worker_id is not None:
+            people.add(t.lead_worker_id)
+        for worker_id in people:
+            out.setdefault(worker_id, []).append(t)
     for lst in out.values():
         lst.sort(key=lambda t: (t.status != "in_progress", t.id))
     return out
@@ -189,20 +207,41 @@ def _local(dt: datetime | None) -> datetime | None:
     return dt.replace(tzinfo=get_settings().tz) if dt is not None else None
 
 
+def _slot_order(slot: tuple[date, str]) -> tuple[date, int]:
+    return slot[0], ORDER.index(slot[1])
+
+
+def _task_links(tasks: list[Task], worker_id: int) -> list[DutyTask]:
+    return [DutyTask(id=t.id, content=Trilingual(zh=t.content_zh, sr=t.content_sr, en=t.content_en),
+                     source_lang=t.source_lang, status=t.status, is_lead=t.lead_worker_id == worker_id,
+                     team_id=t.team_id) for t in tasks[:5]]
+
+
 def _row(w: Worker, st: str, support: bool, tid, placed: _Placed, ot: dict, mine: list[Task],
-         member_role: int | None) -> DutyWorker:
-    """首页人员状态里的一行。在班的：手上有任务（未开始也算）= 忙碌，否则空闲。"""
+         member_role: int | None, slot: _Slot) -> DutyWorker:
+    slots = {(slot.d, slot.k)} | placed.extra_slots.get(w.id, set())
+    earliest = min(map(_slot_order, slots))
+    current, leftover = [], []
+    for t in mine:
+        task_slot = (t.shift_date, t.shift_kind)
+        if task_slot in slots:
+            current.append(t)
+        elif _slot_order(task_slot) < earliest:
+            leftover.append(t)
+        # Future slots and gaps between worked slots are ignored.
     if st == "on":
-        st = "busy" if mine else "idle"
+        if any(t.status == "in_progress" for t in current):
+            st = "busy"
+        else:
+            st = "assigned" if current else "idle"
     ov = placed.overlap.get(w.id, (None, None))
     return DutyWorker(
         worker=WorkerOut.model_validate(w), status=st, support=support, team_id=tid, role_id=w.role_id or member_role,
         hours=placed.hours.get(w.id), back_at=_local(placed.back.get(w.id)), overlap_from=_local(ov[0]),
         overlap_until=_local(ov[1]), overtime_until=_local(ot[w.id][0]) if w.id in ot else None,
         overtime_prev=ot.get(w.id, (None, False))[1],
-        tasks=[DutyTask(id=t.id, content=Trilingual(zh=t.content_zh, sr=t.content_sr, en=t.content_en),
-                        source_lang=t.source_lang, status=t.status, is_lead=t.lead_worker_id == w.id,
-                        team_id=t.team_id) for t in mine[:5]])
+        tasks=_task_links(current, w.id), leftover=_task_links(leftover, w.id), leftover_count=len(leftover),
+    )
 
 
 def _can_add(db: Session, user: User, slot_ids: set) -> bool:
@@ -217,7 +256,7 @@ def _can_add(db: Session, user: User, slot_ids: set) -> bool:
 @router.get("/duty", response_model=DutyOut)
 def duty(which: str = Query(default="current", pattern="^(current|next)$"), db: Session = Depends(get_db),
          user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
-    """当前车间某个班次在岗的人：按出勤（含调班、顶班）算；忙碌 = 手上有未完成的任务（未开始或进行中）。
+    """当前车间某个班次在岗的人：按出勤（含调班、顶班）算；按正在上的班次的任务区分忙碌、已安排、空闲。
     别的车间借调来支援本车间班组的人也算在内（按他顶的班组）。管理人员（能给全车间派活的人）单独一块；
     「首页单独显示」的角色（班长等）列在最上面。"""
     sched = load_schedule(db)
@@ -249,18 +288,18 @@ def duty(which: str = Query(default="current", pattern="^(current|next)$"), db: 
     rows = {tid: [r for r in rs if not is_mgr(r[0])] for tid, rs in placed.rows.items() if tid in dept_ids}
     unscheduled = sorted(w.name for w in workers if is_mgr(w) and eff[w.id][d].status is None)
     by_worker = _open_tasks(db, [w.id for rs in rows.values() for w, _s, _x in rs] + [w.id for w, *_ in mgr_rows])
-    row = lambda w, st, sup, tid: _row(w, st, sup, tid, placed, ot, by_worker.get(w.id, []), member)
+    row = lambda w, st, sup, tid: _row(w, st, sup, tid, placed, ot, by_worker.get(w.id, []), member, slot)
 
     order = [t.id for t in sorted(slot_teams, key=lambda t: not t.is_main)]
     order += [tid for tid in rows if tid not in order]
     top: list[DutyWorker] = []
     teams = []
-    counts = {"on_duty": 0, "busy": 0, "idle": 0, "absent": 0, "off_hours": 0}
+    counts = {"on_duty": 0, "busy": 0, "assigned": 0, "idle": 0, "absent": 0, "off_hours": 0}
     for tid in order:
         out = []
         for w, st, support in rows.get(tid, []):
             r = row(w, st, support, tid)
-            if r.status in ("busy", "idle"):
+            if r.status in ON_DUTY:
                 counts["on_duty"] += 1
                 counts[r.status] += 1
             elif r.status == "off_hours":
@@ -272,9 +311,9 @@ def duty(which: str = Query(default="current", pattern="^(current|next)$"), db: 
         teams.append(DutyTeam(team_id=tid, workers=out))
     managers = sorted((row(w, st, sup, tid) for w, st, sup, tid in mgr_rows),
                       key=lambda r: (_status_order(r.status), r.worker.name))
-    counts["managers_busy"] = sum(r.status == "busy" for r in managers)
-    counts["managers_idle"] = sum(r.status == "idle" for r in managers)
-    counts["managers"] = counts["managers_busy"] + counts["managers_idle"]
+    for status in ON_DUTY:
+        counts[f"managers_{status}"] = sum(r.status == status for r in managers)
+    counts["managers"] = sum(counts[f"managers_{status}"] for status in ON_DUTY)
     top.sort(key=lambda r: (roles[r.role_id].sort_order if r.role_id in roles else 99,
                             order.index(r.team_id) if r.team_id in order else 99, r.worker.name))
 
