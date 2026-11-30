@@ -2,15 +2,38 @@
 
 import dataclasses
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .models import Holiday, ShiftConfig, Team, TeamShiftOverride
 from .schemas import ShiftSlot
-from .shifts import ALL, ORDER, Cycle, Schedule, TeamInfo
+from .shifts import ALL, KINDS, MAX_CYCLE, OFF, ORDER, Cycle, Schedule, TeamInfo, check_hours
+
+
+def night_start(db: Session):
+    cfg = db.get(ShiftConfig, 1)
+    return cfg.night_start if cfg else time(23)
+
+
+def check_cycle(pattern: list[str] | None, start: date | None, night_start: time = time(23)) -> list[str]:
+    """校验循环设置（班组和个人排班共用）。"""
+    if not pattern or start is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "cycle pattern and start date required")
+    if not 1 <= len(pattern) <= MAX_CYCLE:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"pattern must be 1..{MAX_CYCLE} days of day/middle/night/off")
+    out = []
+    for k in pattern:  # 班次，或自定义上班时间段（例如 07:00-12:00,14:00-17:00）
+        try:
+            out.append(k if k in KINDS else check_hours(str(k), night_start))
+        except ValueError as e:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"bad hours {k!r}: {e}")
+    if all(k == OFF for k in out):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "pattern has no working day")
+    return out
 
 
 def load_schedule(db: Session) -> Schedule:

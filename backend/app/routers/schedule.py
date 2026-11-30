@@ -1,6 +1,6 @@
 """班组、排班、节假日。"""
 
-from datetime import date, time, timedelta
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -11,7 +11,7 @@ from ..departments import get_dept
 from ..db import get_db
 from ..db import Base
 from ..models import Department, Holiday, ShiftConfig, Team, TeamShiftOverride, User, Worker, utcnow
-from ..schedule_service import load_schedule, local_now, slot
+from ..schedule_service import check_cycle, load_schedule, local_now, night_start, slot
 from ..schemas import (
     CalendarDay,
     HolidayIO,
@@ -23,7 +23,7 @@ from ..schemas import (
 from pydantic import BaseModel, Field
 
 from ..security import get_current_user, require_admin
-from ..shifts import KINDS, MAX_CYCLE, OFF, check_hours, coverage_problems, parse_hours
+from ..shifts import check_hours, coverage_problems, parse_hours
 
 router = APIRouter(prefix="/api", tags=["schedule"])
 
@@ -171,7 +171,7 @@ def set_team_shift(body: TeamShiftIn, db: Session = Depends(get_db), admin: User
     entry = body.shift_kind
     if body.hours and body.hours.strip():
         try:
-            entry = check_hours(body.hours.replace(" ", "").replace("，", ","), _night_start(db))
+            entry = check_hours(body.hours.replace(" ", "").replace("，", ","), night_start(db))
         except ValueError as e:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"bad hours: {e}") from e
         if parse_hours(entry) is None:
@@ -310,28 +310,6 @@ class TeamIn(BaseModel):
     active_to: date | None = None
 
 
-def _night_start(db: Session):
-    cfg = db.get(ShiftConfig, 1)
-    return cfg.night_start if cfg else time(23)
-
-
-def check_cycle(pattern: list[str] | None, start: date | None, night_start: time = time(23)) -> list[str]:
-    """校验循环设置（班组和个人排班共用）。"""
-    if not pattern or start is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "cycle pattern and start date required")
-    if not 1 <= len(pattern) <= MAX_CYCLE:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"pattern must be 1..{MAX_CYCLE} days of day/middle/night/off")
-    out = []
-    for k in pattern:  # 班次，或自定义上班时间段（例如 07:00-12:00,14:00-17:00）
-        try:
-            out.append(k if k in KINDS else check_hours(str(k), night_start))
-        except ValueError as e:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"bad hours {k!r}: {e}")
-    if all(k == OFF for k in out):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "pattern has no working day")
-    return out
-
-
 def _team_fields(db: Session, body: TeamIn) -> dict:
     names = {k: getattr(body, k).strip() for k in ("name_zh", "name_sr", "name_en")}
     first = next((v for v in names.values() if v), "")
@@ -343,7 +321,7 @@ def _team_fields(db: Session, body: TeamIn) -> dict:
     if body.active_from and body.active_to and body.active_to < body.active_from:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "active_to before active_from")
     if body.kind == "cycle":
-        cyc = dict(pattern=check_cycle(body.pattern, body.cycle_start, _night_start(db)), cycle_start=body.cycle_start,
+        cyc = dict(pattern=check_cycle(body.pattern, body.cycle_start, night_start(db)), cycle_start=body.cycle_start,
                    holiday_off=body.holiday_off)
     else:
         cyc = dict(pattern=None, cycle_start=None, holiday_off=False)

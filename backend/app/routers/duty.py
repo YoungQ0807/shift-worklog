@@ -17,7 +17,7 @@ from ..schedule_service import load_schedule, local_now
 from ..departments import get_dept
 from ..schemas import Trilingual, WorkerOut
 from ..security import get_current_user
-from .tasks import visible_now
+from ..task_service import visible_now
 
 router = APIRouter(prefix="/api", tags=["duty"])
 OPEN = ("not_started", "in_progress")

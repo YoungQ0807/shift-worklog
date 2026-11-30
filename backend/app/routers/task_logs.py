@@ -19,7 +19,7 @@ from ..models import Task, TaskLog, User, Worker, utcnow
 from ..schedule_service import load_schedule
 from ..schemas import Lang, Trilingual, UTCDateTime
 from ..security import get_current_user
-from .tasks import TERMINAL, _get_task, _visible, task_perms, to_utc
+from ..task_service import TERMINAL, get_task_or_404, task_perms, to_utc, visible
 
 router = APIRouter(prefix="/api", tags=["task-logs"])
 UUID = r"^[0-9a-fA-F-]{36}$"
@@ -84,9 +84,9 @@ def _names(db: Session, rows: list[TaskLog]) -> dict:
 
 @router.get("/tasks/{task_id}/logs", response_model=list[LogOut])
 def list_logs(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    task = _get_task(db, task_id)
+    task = get_task_or_404(db, task_id)
     w = permissions.who(db, user)
-    if not _visible(w, task):
+    if not visible(w, task):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not your team's task")
     ids = chain_ids(db, task)
     rows = list(db.scalars(select(TaskLog).where(TaskLog.task_id.in_(ids), TaskLog.deleted_at.is_(None))
@@ -98,7 +98,7 @@ def list_logs(task_id: int, db: Session = Depends(get_db), user: User = Depends(
 
 @router.post("/tasks/{task_id}/logs", response_model=LogOut, status_code=201)
 def add_log(task_id: int, body: LogIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    task = _get_task(db, task_id)
+    task = get_task_or_404(db, task_id)
     w = permissions.who(db, user)
     text = body.content.strip()
     if not text:
@@ -144,7 +144,7 @@ def delete_log(log_id: int, db: Session = Depends(get_db), user: User = Depends(
     x = db.get(TaskLog, log_id)
     if x is None or x.deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    task = _get_task(db, x.task_id)
+    task = get_task_or_404(db, x.task_id)
     if not _can_delete(permissions.who(db, user), task, x):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not your team's task")
     x.deleted_at, x.deleted_by = utcnow(), user.id

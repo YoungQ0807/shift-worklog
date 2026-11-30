@@ -19,7 +19,7 @@ from ..models import Attendance, Task, Team, User, Worker, utcnow
 from ..schemas import TaskOut, WorkerOut
 from ..security import get_current_user, require_admin
 from ..departments import get_dept
-from .tasks import tasks_out
+from ..task_service import tasks_out
 
 router = APIRouter(prefix="/api", tags=["attendance"])
 

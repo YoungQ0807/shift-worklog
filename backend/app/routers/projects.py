@@ -21,7 +21,7 @@ from .. import departments
 from ..schemas import Lang, TaskOut, Trilingual, UTCDateTime
 from ..security import get_current_user
 from ..worker_history import Timelines
-from .tasks import LANGS, OPEN, _get_task, tasks_out
+from ..task_service import LANGS, OPEN, get_task_or_404, tasks_out
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -306,7 +306,7 @@ def assign_sub(pid: int, task_id: int, body: AssignIn, db: Session = Depends(get
                user: User = Depends(get_current_user)):
     """改派子项目：换班组（清掉原来的人，班长重新安排），或换成某个人（例如原来的人休息）。"""
     p = _get(db, pid)
-    t = _get_task(db, task_id)
+    t = get_task_or_404(db, task_id)
     if t.project_id != p.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     if t.status not in OPEN:
@@ -334,4 +334,4 @@ def assign_sub(pid: int, task_id: int, body: AssignIn, db: Session = Depends(get
     audit.log(db, user_id=user.id, action="assign", entity="task", entity_id=t.id, field="assign", old=old,
               new={"team_id": team_id, "lead": worker.name if worker else None, "shift": f"{slot[0]} {slot[1]}"})
     db.commit()
-    return tasks_out(db, [_get_task(db, t.id)], user)[0]
+    return tasks_out(db, [get_task_or_404(db, t.id)], user)[0]

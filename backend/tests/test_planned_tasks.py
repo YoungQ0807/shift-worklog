@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import delete, select
 
+from app import task_service
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Role, TeamShiftOverride, User, Worker
@@ -25,6 +26,7 @@ def clock(client, monkeypatch):
     for module in (tasks, handover, duty):
         monkeypatch.setattr(module, "utcnow", lambda: now[0])
         monkeypatch.setattr(module, "local_now", local_now)
+    monkeypatch.setattr(task_service, "utcnow", lambda: now[0])
     return now
 
 

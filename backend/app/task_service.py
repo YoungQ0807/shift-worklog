@@ -1,0 +1,324 @@
+"""任务查询、权限、可分配人员和响应数据。"""
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from fastapi import HTTPException, status
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from . import app_settings, permissions
+from .config import get_settings
+from .models import Attachment, InspectionTemplate, Task, TaskHandover, User, Worker, utcnow
+from .schemas import AttachmentOut, EquipmentBrief, HandoverInfo, ProjectBrief, TaskOut, Trilingual, WorkerOut
+from .security import file_token
+
+
+LANGS = ("zh", "sr", "en")
+TERMINAL = {"handed_over", "discarded"}
+OPEN = ("not_started", "in_progress")
+
+
+def to_utc(d: datetime | None) -> datetime | None:
+    """无时区的输入按工厂时区理解，统一转成 UTC。"""
+    if d is None:
+        return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=get_settings().tz)
+    return d.astimezone(timezone.utc)
+
+
+def names(db: Session) -> dict[int, str]:
+    return dict(db.execute(select(User.id, User.full_name)).all())
+
+
+def att_out(a: Attachment, names: dict[int, str], can_delete: bool = False) -> AttachmentOut:
+    t = file_token(a.id)
+    base = f"/api/files/{a.id}"
+    return AttachmentOut(
+        id=a.id, client_id=a.client_id, filename=a.filename, width=a.width, height=a.height,
+        taken_at=a.taken_at, taken_at_source=a.taken_at_source, uploaded_by=a.uploaded_by,
+        uploaded_by_name=names.get(a.uploaded_by, ""), uploaded_at=a.uploaded_at,
+        url_thumb=f"{base}/thumb?t={t}", url_view=f"{base}/view?t={t}",
+        url_original=f"{base}/original?t={t}", can_delete=can_delete,
+    )
+
+
+def editable_team_ids(db: Session, user: User) -> set[int] | None:
+    """本班组 + 合并显示的班组。None = 管理员（全部）。"""
+    if user.role == "admin":
+        return None
+    team_id = permissions.who(db, user).group
+    return set(team_id or set())
+
+
+def task_perms(w: "permissions.Who | None", task: Task) -> dict[str, bool]:
+    """当前用户对这条任务能做什么（按角色权限）。已完成的任务要有「改已完成的任务」权限；已移交 / 已废弃的不能再改
+    （校对译文除外）。"""
+    keys = ("edit", "status", "handover", "discard", "photo", "correct", "log")
+    if w is None:
+        return dict.fromkeys(keys, False)
+    live = task.status not in TERMINAL
+    open_ = task.status in OPEN
+    done_ok = task.status != "done" or w.task_ok("task.edit_done", task)
+    return {
+        "edit": live and done_ok and w.task_ok("task.edit", task),
+        "status": live and done_ok and w.task_ok("task.status", task),
+        # 不可移交的任务、不可移交的项目的子项目不能移交
+        "handover": open_ and w.task_ok("task.handover", task) and can_transfer(task),
+        "discard": open_ and w.task_ok("task.discard", task),
+        "photo": live and done_ok and w.task_ok("photo.upload", task),
+        "correct": done_ok and w.task_ok("translation.correct", task),
+        # 班次日志：能开始 / 完成或修改这条任务的人
+        "log": live and done_ok and (w.task_ok("task.status", task) or w.task_ok("task.edit", task)),
+    }
+
+
+def can_transfer(task: Task) -> bool:
+    """任务自己可移交，并且（是项目子项目时）项目也可移交。"""
+    return bool(task.transferable) and not (task.project_id and task.project and not task.project.transferable)
+
+
+def photo_delete_ok(w: "permissions.Who | None", task: Task, a: Attachment) -> bool:
+    if w is None or task.status in TERMINAL:
+        return False
+    if task.status == "done" and not w.task_ok("task.edit_done", task):
+        return False
+    s = w.scope("photo.delete")
+    if s == "self":
+        return a.uploaded_by == w.user.id
+    return w.task_ok("photo.delete", task)
+
+
+def aware(d: datetime) -> datetime:
+    return d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)
+
+
+@dataclass
+class OutCtx:
+    """把一批任务转成 TaskOut 时需要的附加数据（一次查询，避免逐条查）。"""
+
+    names: dict[int, str]
+    ho_from: dict[int, TaskHandover]  # from_task_id → 移交记录
+    ho_to: dict[int, TaskHandover]  # to_task_id → 移交记录
+    overdue_hours: int
+    overdue_handovers: int
+    now: datetime
+    inspections: dict[int, str]  # 巡查项 id → 名称
+    who: "permissions.Who | None"  # 当前用户的权限
+    projects: dict  # 项目 id → ProjectBrief
+    equipment: dict  # 设备 id → EquipmentBrief
+    log_counts: dict = None  # 任务 id → 整条移交链上的班次日志条数
+
+
+def project_briefs(db: Session, ids: set[int]) -> dict:
+    from . import project_service
+    from .models import Project
+
+    if not ids:
+        return {}
+    prog = project_service.progress(db, list(ids))
+    return {p.id: ProjectBrief(id=p.id, name=Trilingual(zh=p.name_zh, sr=p.name_sr, en=p.name_en),
+                               source_lang=p.source_lang, transferable=p.transferable,
+                               done=prog[p.id].done + prog[p.id].discarded, total=prog[p.id].total)
+            for p in db.scalars(select(Project).where(Project.id.in_(ids)))}
+
+
+def equipment_briefs(db: Session, ids: set[int]) -> dict:
+    from .models import Equipment
+
+    if not ids:
+        return {}
+    return {e.id: EquipmentBrief(id=e.id, code=e.code, name=Trilingual(zh=e.name_zh, sr=e.name_sr, en=e.name_en),
+                                 source_lang=e.source_lang)
+            for e in db.scalars(select(Equipment).where(Equipment.id.in_(ids)))}
+
+
+def log_counts(db: Session, tasks: list[Task]) -> dict[int, int]:
+    """每条任务整条移交链（自己 + 移交前的各条）上的班次日志条数（卡片上的「📝 N」，接班的人能看出上一班写了日志）。
+    往上找祖先是一层一层批量查，日志按任务一次分组计数，不会每条任务查一次。"""
+    from .models import TaskLog
+
+    parent = {t.id: t.source_task_id for t in tasks}
+    todo = {p for p in parent.values() if p and p not in parent}
+    while todo:
+        rows = db.execute(select(Task.id, Task.source_task_id).where(Task.id.in_(todo))).all()
+        parent.update(dict(rows))
+        todo = {s for _i, s in rows if s and s not in parent}
+    cnt = dict(db.execute(select(TaskLog.task_id, func.count()).where(
+        TaskLog.task_id.in_(list(parent)), TaskLog.deleted_at.is_(None)).group_by(TaskLog.task_id)).all()) if parent else {}
+    out = {}
+    for t in tasks:
+        n, cur, seen = 0, t.id, set()
+        while cur and cur not in seen:
+            seen.add(cur)
+            n += cnt.get(cur, 0)
+            cur = parent.get(cur)
+        out[t.id] = n
+    return out
+
+
+def make_ctx(db: Session, tasks: list[Task], user: User | None = None) -> OutCtx:
+    ids = [t.id for t in tasks]
+    hos = db.scalars(select(TaskHandover).where(
+        or_(TaskHandover.from_task_id.in_(ids), TaskHandover.to_task_id.in_(ids)))).all() if ids else []
+    cfg = app_settings.get_all(db)
+    insp_ids = {t.inspection_id for t in tasks if t.inspection_id}
+    inspections = dict(db.execute(select(InspectionTemplate.id, InspectionTemplate.name)
+                                  .where(InspectionTemplate.id.in_(insp_ids))).all()) if insp_ids else {}
+    return OutCtx(
+        inspections=inspections,
+        who=permissions.who(db, user) if user is not None else None,
+        projects=project_briefs(db, {t.project_id for t in tasks if t.project_id}),
+        equipment=equipment_briefs(db, {t.equipment_id for t in tasks if t.equipment_id}),
+        log_counts=log_counts(db, tasks),
+        names=names(db),
+        ho_from={h.from_task_id: h for h in hos},
+        ho_to={h.to_task_id: h for h in hos},
+        overdue_hours=cfg["overdue_hours"],
+        overdue_handovers=cfg["overdue_handovers"],
+        now=utcnow(),
+    )
+
+
+def visible_now(now: datetime | None = None):
+    """还没到显示时间的预订和计划子项目不显示（待办、人员状态忙碌）。"""
+    return or_(Task.visible_from.is_(None), Task.visible_from <= (now or utcnow()))
+
+
+def overdue_clause(db: Session, now: datetime):
+    """SQL 条件：未完成且达到时长、移交次数或计划开工警示。"""
+    cfg = app_settings.get_all(db)
+    return (Task.status.in_(OPEN)) & or_(
+        Task.chain_started_at <= now - timedelta(hours=cfg["overdue_hours"]),
+        Task.handover_count >= cfg["overdue_handovers"],
+        (Task.status == "not_started") & Task.visible_from.is_not(None) & (Task.chain_started_at <= now),
+    )
+
+
+def ho_info(h: TaskHandover | None, incoming: bool, names: dict[int, str]) -> HandoverInfo | None:
+    if h is None:
+        return None
+    return HandoverInfo(
+        team_id=h.from_team_id if incoming else h.to_team_id,
+        task_id=h.from_task_id if incoming else h.to_task_id,
+        default_team_id=h.default_team_id, note=h.note, note_lang=h.note_lang,
+        by_name=names.get(h.by_user_id, ""), at=h.at,
+    )
+
+
+def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
+    names = ctx.names
+    perms = task_perms(ctx.who, task)
+    age = (ctx.now - aware(task.chain_started_at)).total_seconds() / 3600
+    late_start = task.status == "not_started" and task.visible_from is not None and age >= 0
+    overdue = late_start or task.status in OPEN and (age >= ctx.overdue_hours or task.handover_count >= ctx.overdue_handovers)
+    return TaskOut(
+        id=task.id, client_id=task.client_id,
+        content=Trilingual(zh=task.content_zh, sr=task.content_sr, en=task.content_en),
+        source_lang=task.source_lang,
+        leftover=Trilingual(zh=task.leftover_zh, sr=task.leftover_sr, en=task.leftover_en),
+        leftover_source_lang=task.leftover_source_lang,
+        translation_status=task.translation_status,
+        translation_error=task.translation_error if user.role == "admin" else None,
+        manual_fields=list(task.manual_fields or []),
+        team_id=task.team_id, origin_team_id=task.origin_team_id, source_task_id=task.source_task_id,
+        inspection_id=task.inspection_id, inspection_name=ctx.inspections.get(task.inspection_id),
+        status=task.status, shift_date=task.shift_date, shift_kind=task.shift_kind,
+        start_at=task.start_at, end_at=task.end_at,
+        confirmed_by=task.confirmed_by,
+        confirmed_by_name=names.get(task.confirmed_by) if task.confirmed_by else None,
+        confirmed_at=task.confirmed_at,
+        created_by=task.created_by, created_by_name=names.get(task.created_by, ""),
+        updated_by=task.updated_by, updated_by_name=names.get(task.updated_by, ""),
+        recorded_at=task.recorded_at, created_at=task.created_at, updated_at=task.updated_at,
+        lead=WorkerOut.model_validate(task.lead) if task.lead_worker_id and task.lead else None,
+        workers=[WorkerOut.model_validate(w) for w in task.workers if w.id != task.lead_worker_id],
+        attachments=[att_out(a, names, photo_delete_ok(ctx.who, task, a)) for a in task.attachments],
+        can_edit=perms["edit"],
+        can_correct=perms["correct"],
+        perms=perms,
+        project=ctx.projects.get(task.project_id),
+        equipment=ctx.equipment.get(task.equipment_id), transferable=can_transfer(task), kind=task.kind or "other",
+        log_count=(ctx.log_counts or {}).get(task.id, 0),
+        chain_started_at=task.chain_started_at, visible_from=task.visible_from, handover_count=task.handover_count,
+        age_hours=round(age, 1), overdue=overdue, late_start=late_start, plan_auto=task.plan_auto,
+        handover_in=ho_info(ctx.ho_to.get(task.id), True, names),
+        handover_out=ho_info(ctx.ho_from.get(task.id), False, names),
+        discard_reason=Trilingual(zh=task.discard_reason_zh, sr=task.discard_reason_sr, en=task.discard_reason_en),
+        discard_reason_lang=task.discard_reason_lang,
+        discarded_by_name=names.get(task.discarded_by) if task.discarded_by else None,
+        discarded_at=task.discarded_at,
+    )
+
+
+def tasks_out(db: Session, tasks: list[Task], user: User) -> list[TaskOut]:
+    ctx = make_ctx(db, tasks, user)
+    return [task_out(t, user, ctx) for t in tasks]
+
+
+def one_out(db: Session, task: Task, user: User) -> TaskOut:
+    return tasks_out(db, [task], user)[0]
+
+
+def get_task_or_404(db: Session, task_id: int, *, lock: bool = False) -> Task:
+    task = db.get(Task, task_id, options=[selectinload(Task.workers), selectinload(Task.attachments)],
+                  with_for_update={"of": Task} if lock else None)
+    if task is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return task
+
+
+def require(db: Session, task: Task, user: User, key: str = "edit") -> "permissions.Who":
+    """检查对这条任务能不能做 key（edit / status / handover / discard / photo / correct），不能就抛错。"""
+    if task.status in TERMINAL and key != "correct":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"task is {task.status}")
+    w = permissions.who(db, user)
+    if not task_perms(w, task)[key]:
+        if task.status == "done" and not w.task_ok("task.edit_done", task):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "task is done; only admin can edit it")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "not your team's task")
+    return w
+
+
+def visible(w: "permissions.Who", task: Task) -> bool:
+    vis = w.visible_team_ids()
+    return vis is None or task.team_id in vis or w.task_ok("task.view", task) or (
+        w.worker_id is not None and (task.lead_worker_id == w.worker_id or any(x.id == w.worker_id for x in task.workers)))
+
+
+def assignable_ids(db: Session, sched, team_id: int, d, k: str) -> set[int]:
+    """这个班次（d, k）里可以分配的人：本班组和合并显示的班组当班在岗的人（按出勤，含调班、来支援的人）。"""
+    from . import attendance_service as att
+
+    team = sched.team(team_id)
+    group = {t.id for t in sched.group_of(team, d, k)} if team else {team_id}
+    group.add(team_id)
+    # 这个班次的主班组那一组，还要算上「班组自己今天不上这个班、但人被单独安排来上」的人
+    # （例如 4 班休息、人被叫来上白班却没写顶哪个班组）
+    dept = team.dept if team else sched.depts()[0]
+    main = sched.main_team_on(d, k, dept)
+    slot_group = {t.id for t in sched.group_of(main, d, k)} if main else set()
+    on_ids = {t.id for t in sched.teams_on(d, k)}  # 所有车间此刻在班的班组（被单独叫来的人不能是这些班组的）
+    workers = list(db.scalars(select(Worker).where(Worker.is_active.is_(True))))
+    eff = att.effective(db, workers, d - timedelta(days=1), d + timedelta(days=1), sched)
+    out = {w.id for w in workers
+           if (a := eff[w.id][d]).status == "present" and a.shift_kind == k
+           and (a.team_id in group or (team_id in slot_group and a.team_id not in on_ids))}
+    # 算在别的班、但自定义上班时间有一段落在这个班次里的人（例如白班 07-12、14-17 的人在中班的前两小时），
+    # 这个班次的主班组那一组也能给他安排任务（首页中班名单里也列着他）
+    if team_id in slot_group:
+        from .work_hours import overlap as _overlap
+
+        start, end = sched.shift_window(d, k)
+        for w in workers:
+            if w.id not in out and (x := _overlap(sched, eff[w.id], d, k, start, end, None)) is not None \
+                    and sched.team(x[0].team_id or w.team_id) is not None \
+                    and sched.team(x[0].team_id or w.team_id).dept == dept:
+                out.add(w.id)
+    return out
+
+
+def unrestricted(w: "permissions.Who") -> bool:
+    """管理员、车间管理员（新建和修改任务的范围都是本车间或全厂）可以把任务分给任何人。"""
+    return w.scope("task.edit") in ("dept", "all") and w.scope("task.create") in ("dept", "all")

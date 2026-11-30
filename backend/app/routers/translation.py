@@ -23,7 +23,7 @@ from ..schemas import (
 )
 from ..security import get_current_user, require_admin
 from .. import permissions
-from .tasks import _get_task, one_out, task_perms
+from ..task_service import get_task_or_404, one_out, task_perms
 
 router = APIRouter(prefix="/api", tags=["translation"])
 
@@ -37,7 +37,7 @@ def _can_correct(db: Session, task: Task, user: User) -> bool:
 def correct_translation(task_id: int, body: ManualTranslation, db: Session = Depends(get_db),
                         user: User = Depends(get_current_user)):
     """人工修正某段文字的某种语言译文，标记为人工校对，之后机器翻译不会覆盖它。"""
-    task = _get_task(db, task_id)
+    task = get_task_or_404(db, task_id)
     if not _can_correct(db, task, user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not your team's task")
     src_lang, src_text = translation_service.source_text(task, body.field)
@@ -57,14 +57,14 @@ def correct_translation(task_id: int, body: ManualTranslation, db: Session = Dep
     task.updated_by = user.id
     task.updated_at = utcnow()
     db.commit()
-    return one_out(db, _get_task(db, task.id), user)
+    return one_out(db, get_task_or_404(db, task.id), user)
 
 
 @router.post("/tasks/{task_id}/retranslate", response_model=TaskOut)
 def retranslate(task_id: int, keep_manual: bool = True, db: Session = Depends(get_db),
                 user: User = Depends(get_current_user)):
     """立即重新翻译这条任务（同步执行，最多十几秒）。keep_manual=False 时连人工校对的也重翻。"""
-    task = _get_task(db, task_id)
+    task = get_task_or_404(db, task_id)
     if not _can_correct(db, task, user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not your team's task")
     if not translator.is_configured():
@@ -88,7 +88,7 @@ def retranslate(task_id: int, keep_manual: bool = True, db: Session = Depends(ge
     db.commit()
     translation_service.translate_task(task.id)
     db.expire_all()
-    return one_out(db, _get_task(db, task.id), user)
+    return one_out(db, get_task_or_404(db, task.id), user)
 
 
 @router.get("/translation/status", response_model=TranslationStatus)
