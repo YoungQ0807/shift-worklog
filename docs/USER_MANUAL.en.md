@@ -1,0 +1,507 @@
+# Work Log · User manual
+[中文](USER_MANUAL.md) · [Srpski](USER_MANUAL.sr.md) · [English](USER_MANUAL.en.md)
+
+> For people who use the system in the workshop: members, team leaders, deputy leaders and administrators.
+> For installation, updates, backup and recovery, see the deployment guide: [中文](../deploy/windows/README.md) · [Srpski](../deploy/windows/README.sr.md) · [English](../deploy/windows/README.en.md).
+> For developers (and AI), see [AI_GUIDE.md](AI_GUIDE.md).
+
+---
+
+## Contents
+
+1. [What the system does](#1-what-the-system-does)
+2. [Open the system and install it on your phone](#2-open-the-system-and-install-it-on-your-phone)
+3. [Sign in](#3-sign-in)
+4. [Pages at a glance](#4-pages-at-a-glance)
+5. [Members: everyday use](#5-members-everyday-use)
+6. [Team leaders and deputy leaders: assign and hand over work](#6-team-leaders-and-deputy-leaders-assign-and-hand-over-work)
+7. [Projects and scheduled inspections](#7-projects-and-scheduled-inspections)
+8. [Attendance, shift changes and overtime](#8-attendance-shift-changes-and-overtime)
+9. [Schedule](#9-schedule)
+10. [Equipment](#10-equipment)
+11. [Administrators](#11-administrators)
+12. [Multiple workshops (plant-wide use)](#12-multiple-workshops-plant-wide-use)
+13. [When there is no network](#13-when-there-is-no-network)
+14. [Frequently asked questions](#14-frequently-asked-questions)
+
+---
+
+## 1. What the system does
+
+- **Record work from each shift.** Enter each job as a task. Write what was done, who did it, when it started and finished, and take photos as evidence.
+- **Hand over work.** Use "Hand over" to pass unfinished tasks to the next shift in one step. The next shift can see what it received as soon as it opens "Home".
+- **Use three languages.** Write in Chinese, Serbian or English. The system translates into the other two and displays all three.
+- **See who is on shift.** The schedule tells the system which team is working, which team is next and who is busy.
+- **Manage projects and scheduled inspections.** Split large jobs into sub-tasks and assign them to different teams. Regular inspections are dispatched automatically when due.
+- **Use your phone, even offline.** You can enter, start and finish tasks where Wi-Fi is weak. The system uploads them automatically when you reconnect.
+- **Keep a record of every change.** Administrators can see who changed what and when. The records cannot be edited or deleted.
+
+## 2. Open the system and install it on your phone
+
+- On a workshop computer or phone, open the address your administrator gave you in a browser (for example, `https://192.168.1.10`).
+- **On Android, install the app.** Open `http://server/app.apk` in your browser, download it and install it. When you first open the app, it scans the factory Wi-Fi for servers. Tap a server to connect. If the scan finds nothing, enter the address you use on the computer under "Or enter the address manually" and tap "Connect". **You do not need to install a certificate.** System updates do not require reinstalling the app. When a new app version is available, tap "Update" in the prompt. The app downloads it. Tap "Install" in the installer. The first time, follow the prompt to allow "Install unknown apps". If you tap "Later", the app stops prompting you about that version. You can use "Check for updates" in the menu at any time. If the server address changes, open the menu → "Server address (app)". Your phone's Back button first closes any open full-size photo, task details, project details or pop-up. With nothing open, it goes back a page. At the first page you see "Press back again to exit". Press Back again within 2 seconds to return to the home screen. On a full-size photo, spread two fingers to zoom in, pinch to zoom out and drag with one finger. There are also buttons below to zoom in, zoom out and rotate. Excel exports do not download in the app. Use a computer to export.
+- **First use in a browser (iPhone or computer).** Follow your administrator's instructions to install the root certificate once. Open `http://server/install` for illustrated instructions in Chinese, Serbian and English. After that, the browser stops showing "Not secure".
+- **Add to your home screen.**
+  - Android Chrome: menu → "Add to home screen".
+  - iPhone Safari: Share button → "Add to home screen".
+  - Once installed, open it from your home screen like any other app.
+- **Switch languages.** Choose 中文 / Srpski / English in the top right. On a phone, open "More".
+- When a new version is available, a notice appears in the top right. Tap "Reload". The page waits for you to reload so you can finish what you are entering.
+
+## 3. Sign in
+
+**If the factory has more than one workshop**, the address opens "Plant overview". Each workshop has a card showing which team is on shift. Tap your workshop → "Enter" to go to the sign-in page. The workshop name appears at the top. Tap "Switch workshop" to return to the overview. Your phone remembers the last workshop and goes straight to its sign-in page next time. With one workshop, this step is skipped.
+
+There are two ways to sign in.
+
+| Method | Who uses it | How to sign in |
+|---|---|---|
+| **"Management account"** | Administrators, team leaders, deputy leaders and similar roles | Enter "Username / employee no." and your password. Either the username or employee number works. If an employee number was entered when the person was added, it is also the default username. You can change the username under "Account" in the roster to something easy to remember (for example, dejan). The employee number still works. |
+| **"Personal account"** | Members | Choose your team → tap your photo → enter your personal password. Only teams from the current workshop are listed. |
+
+- **First sign-in.** Use the "Default password" set by your administrator. It appears at the bottom of the sign-in page unless the administrator hides it. You must **change your password first** before you can continue. The new password must differ from the default password.
+- **Language.** Choose one in the top right of the sign-in page. The system uses and remembers the language you choose on your first sign-in. It uses that language automatically next time. To change it after sign-in, use the right side of the top bar on a computer, or the first row of "More" on a phone.
+  - Management account passwords must be at least 6 characters long.
+  - Personal account passwords must be at least 4 characters long. Digits are allowed.
+- After 5 wrong passwords in a row, the person's account is locked for 10 minutes. Other accounts are unaffected. Ask an administrator to unlock it if you need it urgently.
+- If you forget your password, ask your team leader or an administrator to reset it. You must change it the next time you sign in.
+- **Personal accounts** sign out automatically after 30 minutes of inactivity. If several people share a phone, use "Switch person" in the menu.
+- To change your password, open the top-right menu (under "More" on a phone) → "Change password".
+
+## 4. Pages at a glance
+
+On a computer, use the top navigation bar. On a phone, the bottom tabs are "Home" / "Tasks" / "Attendance" / "Schedule". The other pages are in "More".
+
+| Page | What it shows | Who can see it |
+|---|---|---|
+| "Home" | Overdue warnings, current and next shifts, who's on shift and handover | Everyone |
+| "Tasks" | Task list, search, filters and task creation | Everyone (members only see their team's tasks and tasks they take part in) |
+| "Attendance" | Each person's shift by day, leave, shift changes and overtime | Everyone |
+| "Schedule" | "Shift calendar", "Team shift change", "Teams", "Shift times", holidays | Everyone (permissions determine what you can change) |
+| "Projects" | Two tabs: "Projects" / "Scheduled inspections" | Everyone |
+| "Equipment" | Equipment list and tasks for each piece of equipment | Everyone |
+| "Admin" (drop-down) | "Workers", "Glossary", "Roles & permissions", "Accounts", "Audit log", "Settings" | System administrators (workshop administrators have access to the roster; team leaders can open the roster to reset members' passwords) |
+
+> With multiple workshops, the current workshop appears beside the system name in the top bar. Home, handover, tasks, attendance, schedule, projects, inspections and equipment show only the current workshop (see section 12).
+
+> "Roles & permissions" determines what each person can do (see [11.2](#112-roles--permissions)). The descriptions below use the default settings.
+
+### 4.1 How the interface works
+- The "Actions" column is on the far right of tables. On a computer, all buttons fit in one row. On a phone, the one or two most common buttons are visible. Tap "⋯" for the rest. The red "Delete" button always comes last.
+- On phones, buttons at the top of the page have the same width and appear two to a row.
+- On a phone, the shift calendar uses one character per shift (in Chinese: 白 / 中 / 夜 / 休; in Serbian: 1 / 2 / 3 / /, as on the factory attendance sheet). Press and hold to see the full name.
+
+## 5. Members: everyday use
+
+By default, members can see their team's tasks, **start and finish tasks they take part in**, and **take photos** for those tasks.
+
+### 5.1 Find your tasks
+- The bottom half of "Home" shows "Handover": "Received from previous shift", "Team to-do" and "Done this shift".
+- Tap a shift card near the top of "Home". The panel shows who is on shift and the tasks you are working on. Its title includes the date and shift, for example "11-25 Night – people".
+- At the top of "Tasks", switch between **"My tasks" / "Team tasks"**. "My tasks" shows tasks you lead or take part in and is the default for members. "Team tasks" shows your team's tasks. Under "Team tasks", use "Person (all)" to see only the tasks someone led or took part in. You can type their name to find them. You can also search and filter by status or date.
+
+### 5.2 Start and finish work
+1. Tap a task card to open its details.
+2. When you start work, tap **"Start"**. The status changes to "In progress", and the system records the start time.
+3. When you finish, tap **"Done"**. In the "Confirm this work is done?" window, you can also write an optional **shift log** entry (for example, "Replaced 3 idlers. Another 2 are still noisy"). It is translated automatically and included in the export. Tap "Done" to record the finish time and who confirmed it.
+4. If you tapped by mistake, use "Back to not started" while the task is in progress.
+
+> Once a task is "Done", only an administrator can edit it.
+
+> **Choosing a time on a phone.** Tap the time field to open the phone's calendar and time picker. It works like setting an alarm and does not bring up a keyboard. Tap "Now" beside it to fill in the current time. The date format follows your phone's language and region settings.
+>
+> **On a computer, typing numbers is faster.** Type in the time field. The system shows how it read the date and time below the field. Press Enter or click elsewhere to apply it:
+> - `11300810` → November 30 at 08:10 (month, day, hours, minutes; the current year is used if omitted). `202611300810` includes the year. `0810` means today at 08:10.
+> - Formats with punctuation also work, including `11-30 8:10` and `30.11. 8:10`. In Serbian, `05110810` uses day-month order and means November 5. In Chinese, it means May 11.
+> - The year adjusts automatically when you log a December job in early January or book a job for next January in December.
+> - If the input is not understood (for example, hour 25), a red message appears below the field and the previous value stays. You can still choose a time with the mouse.
+
+### 5.3 Take photos
+- In task details, tap "Take photo" to open the camera, or use "From gallery". On a computer, choose a file.
+- Photos are compressed automatically before upload. The system keeps the time from the original photo's metadata.
+- You can select several photos at once.
+
+### 5.4 Shift log
+Below the task details, use **"Shift log"** to write notes while you work. Examples: "Oil pump pressure 0.15 MPa, low. Replaced filter element" and "One seal missing. Waiting for stores".
+- Write in any of the three languages. The system **translates automatically** into the other two and records who wrote each entry, at what time and on which shift.
+- You can write as many entries as needed. After **handover**, the next shift can see all earlier entries in its new task and add more.
+- **📝 N** on a task card is the total number of log entries for the task, including earlier shifts. You can see at a glance whether the previous shift left notes.
+- If you made a mistake, you can delete your own entries. The deletion is recorded.
+- You can write entries offline. They are stored on the phone and uploaded automatically when you reconnect. The shift is based on when you wrote the entry.
+- You cannot write entries on finished or handed-over tasks. After handover, continue writing on the new task.
+- In an Excel export, the entries are on a separate sheet, "Shift log".
+
+### 5.5 Can't read the other languages?
+The large text on each task is in your current interface language. The smaller text below is in the other two. "Original" shows what the person entered.
+
+## 6. Team leaders and deputy leaders: assign and hand over work
+
+By default, team leaders and deputies manage work for **their own team** and any teams shown together with it that day, such as the day team on the Day shift.
+
+### 6.1 Home
+- **Red overdue warning.** Open tasks more than 24 hours old from their first entry, or handed over 3 or more times, appear at the top in red. The administrator can change both limits.
+- **Shift cards.** See the team working now (all teams working together are listed, for example, "Team 3 + Day team") and the team taking over next. Two rows show the counts on shift, busy and free: **👔 "Managers"** (managers working now, see below) and **👷 "Electricians"** (team members, with counts for those on leave and on break).
+  - **Managers** can assign tasks to all teams in the workshop. Their role has "Create tasks" set to "own workshop" or "whole plant", as with workshop administrators. They do not follow a team schedule. **Set a personal cycle for each under "Workers" → "Long-term schedule"**. For example, use a 7-day cycle of Day Day Day Day Day Off Off and offset day 1 so their days off differ. The system uses this to tell whether they are on shift. The list of people warns you if anyone has no schedule.
+  - Tap a card to see **who is on shift**. The **managers on shift** appear first, then the team leaders and deputies, then each person grouped by team, with their photo, status and open tasks.
+  - Statuses include **"Busy"** (has unfinished tasks), **"Free"**, **"Leave" / "Absent"** and **"On break"**. A person with custom hours, for example a lunch break, can show "On break, back at 14:00". They are not counted as on shift during the break, but you can still select them and assign tasks.
+  - A person whose hours run into the next shift (for example, Day 7–12, 14–17) also appears on the next shift's card (Middle), with "until 17:00". They count as on duty on Middle and can be assigned tasks. After 17:00, they no longer count.
+  - Tick people to use "Add a task for selected (N)" or "Add overtime".
+  - Tap "Why?" by a name to see why the person is working that shift today (see 9.6).
+- **"Handover".** See "Received from previous shift", "Team to-do" and "Done this shift". By default, you see your own team, while administrators see the team working now. If you are viewing a shift that is not on duty (for example, your team is off and you see its next shift), a label appears beside "Handover", for example "Viewing: Team 1 Night 11-25 · next shift".
+- **"Today's schedule"** is below the shift cards. It starts collapsed and remembers whether you left it expanded. It shows each team's shift today. **Tap a team to see its handover below.** Tap "Back to current" when you are done.
+
+### 6.2 Create a task
+Open "Tasks" or "Home" → "New task".
+- **"Work".** Write in any of the three languages. The other two translations appear a few seconds after saving.
+- **"Type".** Choose "Breakdown repair" / "Planned maintenance" / "Inspection" / "Other". The default is "Other". Tasks from scheduled inspections are automatically set to "Inspection". Equipment statistics use this type. **Choose "Breakdown repair" when fixing equipment that broke down.** Task cards show breakdown repair and planned maintenance labels.
+- **"Equipment"** (optional) links the task to a piece of equipment.
+- **"Lead" and "Workers".** You can choose anyone on duty in this workshop on this shift, from any team. That includes people "On break" at lunch and people whose hours overlap this shift (for example, members of the day team working 06:00-18:00 can be selected on Middle from 15:00-18:00). For anyone on leave, off or on another shift, arrange for them to work this shift in "Attendance" first. System and workshop administrators can select anyone within their scope.
+- **Who can create tasks.** The main team's leader and anyone working this shift whose role allows "Create tasks".
+- **"Status".** You can create a task as "In progress" or "Done" to record work that has already happened.
+- Fill in "Start", "Finish", "Open issues" and "Photos" as needed.
+- The system assigns the task to a shift automatically:
+  - If you are working now, the task appears in this shift's handover. If your team does not work this shift (for example, a day team member working at 16:00 during Middle), it goes to the main team's handover on Middle. The form shows this.
+  - If you enter it within 2 hours of finishing your shift, it goes to the shift that just ended.
+  - After that, it goes to your team's next shift.
+  - If a job must be done on a certain shift (for example, Day), use the booking option below and enter a planned start during that shift.
+
+**Plan work ahead** (for example, maintenance with the power switched off tomorrow at 08:00)
+
+1. Turn on "Book for later (show on handover when due)". Fill in "Planned start" (within the next 60 days) and "Show early (min)". For example, enter 30 minutes to make it appear in the to-do list at 07:30.
+2. Under "Assigned team", choose "Fixed team" and check the shift preview. The planned start determines the shift. If the team works then, the task goes to that shift. If the team does not work that shift but you or the team are still on duty (for example, a day team member booking work for themselves at 16:00 during Middle), it goes to that shift's main team. If the team is off, it goes to its next shift. Team leaders, people on shift allowed to create tasks, and workshop administrators can also choose "Main team on duty then". That shift's leader assigns the workers. If the preview shows "No main team is on duty then. Choose a fixed team.", choose "Fixed team".
+3. After saving, expand "Upcoming bookings (N)" in the relevant team's handover to see the booking. At the display time, it moves to "Team to-do" automatically. If it has not started by the planned start, it appears at the top in red. The next shift's card shows how many bookings have yet to reach its to-do list.
+4. For an ordinary task that has not started or been handed over, open its details and tap "Edit" to change the booking. Turn off the booking switch to make it an ordinary task again. Use "Discard" to cancel the whole task.
+
+### 6.3 Edit tasks and correct translations
+- In task details, tap "Edit" to change the work, people, times or open issues.
+- If you change the original text, the system asks whether to "Translate again" or "Keep translations".
+- If a translation is inaccurate, use "Correct translation" to edit it. Edited translations are marked "Corrected". Machine translation will not overwrite them.
+
+### 6.4 Hand over work between shifts
+Pass work your shift could not finish to the next shift:
+1. Open task details → "Hand over", or tick several tasks under "Handover" on the home page → "Hand over selected".
+2. The system picks a **default receiving team** in handover order: Night → Day → Middle → Night. The day team hands over to the same day's Middle shift. You can choose another team. To hand over to **another workshop**, choose its team under "Other workshops".
+3. Fill in "Handover note" if needed. It appears as the open issue on the new task.
+- The original task becomes "Handed over". The receiving team gets a new task with the work, translations and photos. The receiving team assigns its own workers.
+- The system records how often a task was handed over and how long it has been open. When it crosses either limit, it appears in the red overdue warning.
+
+- **Tasks that cannot be handed over.** Turn off "Can be handed over" when you create or edit a task to keep it with your team. It has no "Hand over" button. On the home page handover, its checkbox is grey and cannot be ticked. The card shows "🔒 not transferable", and it is never handed over automatically. A project's sub-tasks follow its setting.
+
+### 6.5 Discard tasks
+If a task no longer needs doing, use "Discard". **Enter a reason.** Once discarded, the task cannot be edited.
+
+### 6.6 Other things team leaders can do
+- Attendance: record leave, change shifts, batch assign and add overtime for their team (see section 8).
+- Schedule: use "Team shift change" for their team or swap with another team (see section 9).
+- Projects and scheduled inspections: create them for their team (see section 7).
+- Equipment: add or edit equipment.
+- Worker roster: **reset personal passwords** for members of their team who use personal accounts.
+- Export to Excel: export their team's tasks and attendance.
+
+## 7. Projects and scheduled inspections
+
+Both are tabs on the "Projects" page.
+
+| | "Projects" | "Scheduled inspections" |
+|---|---|---|
+| Used for | A large one-off job with several steps, for example "1# ball mill overhaul" | Routine work on a fixed cycle, for example "Check conveyor idlers every Monday" |
+| When tasks are created | Immediately when you create the project | Automatically when due |
+| When the work is finished | When all sub-tasks are done or discarded | Each dispatch is completed separately. The inspection stays enabled. |
+
+### 7.1 Projects
+1. Open "Projects" → "New project". Enter "Project name" in any of the three languages (it is translated automatically), set "Due" and choose whether "Can be handed over" applies. Projects with it off are marked "no handover".
+2. Add sub-tasks and choose who gets each one:
+   - **"To a team".** Its leader assigns the workers.
+   - **"To a person".** This person leads the task. It belongs to their team from the next shift they work. The picker shows each person's next shift.
+3. Sub-tasks are ordinary tasks in the relevant team's handover. The task card shows "📁 Project name Done/Total".
+4. If someone is off or on leave, use "Reassign" to send the sub-task to another person or team.
+5. For projects that can be handed over, unfinished sub-tasks go automatically to the team on duty 30 minutes after the shift ends. For other projects they stay with their original team and cannot be handed over manually.
+6. When every sub-task is "Done" or "Discarded", the project closes automatically. Adding a new sub-task reopens it.
+7. **"Planned start".** When creating a project, you can set the start time (for example, next Monday at 08:00) and "Show early" (30 minutes by default). Until the show time, sub-tasks stay out of the handover to-do list and do not count toward people being busy. The project page and task card show "⏰ Starts 12-01 08:00". Sub-tasks belong to the shift that covers the start time. Changing the start time in project details also changes sub-tasks that have not started. If you leave it empty, they appear immediately.
+
+Team leaders can only assign sub-tasks to their own team and teams shown together with it. Administrators can assign any team.
+
+### 7.2 Scheduled inspections
+1. Open "Projects" → "Scheduled inspections" tab → "New inspection".
+2. Enter the work and choose the **"Schedule"**:
+   - Daily or every N days.
+   - One or more weekdays.
+   - One or more days of the month. For 29–31 in a shorter month, the last day is used.
+   - One or more dates in the year. You can repeat every N years.
+   - "By shift" (Day / Middle / Night, every N shifts).
+3. Choose **"Assign to"**:
+   - "The team on shift at that time".
+   - Or "A fixed team". If the team is off, the inspection goes to its next shift. You can select workers in advance.
+4. While editing, check the "Next 5 times" preview below to make sure the times are right.
+5. You can add **"Sub-items"**. Each dispatch creates a project automatically, with a sub-task for each item. You can choose a different team or person for each. This works for jobs such as a monthly equipment inspection with 5 items.
+   - **For work with no fixed count (for example, switching power off and on):** turn on "Shift adds items itself", choose "By shift" and set it to every 1 shift. At the start of each shift, a folder 📁 Switching power off and on · "Done 0/0, 0 left" appears in "Team to-do" under handover on the home page. Tap "+ Add item" on the right each time you switch power off or on and write what you did. Tap the left side of the folder to see project details and all items added this shift. Open an item to start or finish it, assign people or write a log, just as for any other task. Items are grouped in the folder in the to-do list. When all are done, the folder moves to "Done this shift". If the shift ends with no items, the folder closes automatically as "None this shift". Unfinished work goes to the next shift if handover is enabled. Team leaders and people allowed to create tasks on the shift can add items.
+   - **"Starting".** You can set a start date for any schedule. Nothing is dispatched before that date.
+6. Use "Dispatch now" to dispatch once immediately. The dispatch history shows who got each dispatch. If it had sub-items, use "Open project".
+7. Once an inspection has been dispatched, it cannot be deleted. Turn off "Enabled" when it is no longer needed.
+
+Team leaders can only manage inspections assigned to their own team as a fixed team. They can view the rest.
+- **"Can be handed over" switch.** Turn it off to keep generated tasks (or projects, if there are sub-items) with the assigned team. They cannot be handed over. The inspection list shows "not transferable" below the name of these inspections.
+
+## 8. Attendance, shift changes and overtime
+
+"Attendance" is a table with one row per person and one cell per day. It shows the shift (Day / Middle / Night / Off), leave and other statuses.
+
+- **Everyone follows the schedule by default.** You only need to record exceptions.
+- Tap a cell to change it to "Present" (choose "Actual shift"), "Leave", "Sick", "Absent" or "Off", or use "Reset to schedule". The cell also shows **which tasks the person worked on that day**.
+- **If you choose a team to cover and leave the shift empty, the person follows that team's schedule.** They work its shifts and take its days off. For example, use "Batch assign" to set someone to cover Team 4 for several weeks with no shift selected. If you choose a shift, that shift applies.
+- When marking someone present on their day off without assigning them to cover another team, you must choose a shift. Otherwise, the system displays "Name is not on duty that day; choose a shift" (with the worker’s name) and does not save.
+- Tap "Why?" in the top right of the cell pop-up to see how the result was worked out (see 9.6).
+- **"Batch assign".** Set attendance for several people across consecutive days at once. To cover Team 2 on the Night shift over a weekend, select the people and dates, then "Present" and Team 2 under "Covering team".
+- **Swap two people's shifts.** Use "Swap this day's shift with" and "Swap" to swap on a specific day, including across teams or with someone who is off.
+- People helping another team appear as "Support" in that team's table.
+- **"Add overtime".** Set when overtime ends after a shift for selected people or the whole team. The home page's list of people shows "overtime until HH:mm". The attendance table and export show the overtime hours.
+- The ⏱ in a cell means custom hours (for example, 7–12, 14–17). Hover to see the exact times.
+- **Monthly attendance sheet** (administrators). It uses the same format as the factory HR sheet (Year / Month, dates and weekdays, name in column A and Sap No. in column B, one row per person, one cell per day, grouped by team).
+  - **"Download monthly sheet".** Choose the month in the top left first. The downloaded sheet already contains each person's attendance for each day from the schedule and any edits. Change only cells for leave, shift changes or other exceptions, then import it.
+  - The attendance in "Export to Excel" uses the same format, with one sheet per month.
+- **"Import attendance"** (administrators). Import the **factory's monthly attendance sheet** directly (one row per person and one column per day).
+  - If the sheet has a year and month (Year / Month) or dates, the system uses them. For older sheets without a year or month, it uses the month selected at the top left and the order of the columns, even if the date numbers in the headers are wrong. It checks the weekdays against the sheet. A mismatch means the wrong month was selected.
+  - Sap No. is matched to the employee number in the roster. Without Sap No., the name is used. People with the same name need Sap No.
+  - Entries such as `1-8h`, `1-10h` and `1-12h` are read as shifts only (1 = Day). The number of hours is ignored.
+  - Fill in each person's **employee number** in the roster first (= Sap No. in the sheet).
+  - `1 / 2 / 3` = Day / Middle / Night (**Night counts on the day it ends**, as on the factory sheet), `/` = Off. AL, UL, BT and all PL codes… = Leave, SL, SLI, SLP = Sick, PH, RH, SH = Off, EH = Present, RW = Absent. The attendance cells show codes such as AL and SL as written.
+  - Cells matching the schedule are not stored. Differences (leave, coverage, shift changes and so on) are saved as edits. Empty cells change nothing. Importing the same sheet twice gives the same result.
+  - An unrecognized cell (for example, a typo) or an employee number missing from the roster blocks the whole import. The system gives the row, employee number and day. Fix the sheet and import it again.
+  - The old system template still works (one entry per row with date, employee number, name, status, shift and note).
+
+Team leaders can edit attendance for their own team and arrange for people from other teams to work with them. Administrators can edit anyone's attendance. All changes are recorded.
+
+## 9. Schedule
+
+> **Night counts on the day it ends**, as on the factory attendance sheet. The shift from 11-21 23:00 to 11-22 07:00 is the **11-22** Night shift. The order within a day is Night → Day → Middle.
+> After 23:00, "On shift now" on the home page already shows the next day's date. The calendar, attendance, exports and statistics all use this rule.
+
+### How to change the schedule? (Four ways)
+Expand "How to change the schedule?" at the top of "Schedule" or "Attendance" to see the four ways to change the schedule. Use "Open" to go there directly.
+
+| | Long-term (continues to apply) | On specific days (applies only to those days) |
+|---|---|---|
+| **Team** | Team cycle: "Schedule" → "Teams" | Change a whole team's shift or swap two teams: "Schedule" → "Shift calendar" → "Team shift change" |
+| **Person** | Move to another team or set a personal cycle: "Workers" → "Long-term schedule" | Leave, cover another team, change shift, batch assign or swap two people: "Attendance" |
+
+**Priority:** person on a day > personal long-term schedule > team on a day > team long-term schedule. For example, if the day team is changed to Off, people on personal cycles still work their own schedules. If a person's attendance is edited, that record takes priority.
+
+On "Schedule":
+
+### 9.1 Shift calendar
+See which shift each team works each day. Warnings for the month appear at the top, for example if a shift has no team or two main teams are on the same shift.
+
+- Small text below a cell:
+  - "was: Middle" means the shift was changed.
+  - "7-12 14-17" means custom hours.
+  - "by members" means the team itself is off but some members were assigned individually, so the team counts as working this shift. **If the team has a "Team shift change" that day, it takes priority.** If the team was set to Off, it stays off. People assigned individually still work and appear with the main team on the shift.
+- Tap a cell to open "Team shift change" if you have permission. Expand "Why?" at the top of the pop-up. If you cannot change shifts, tapping the cell opens the explanation directly (see 9.6).
+
+### 9.2 Team shift changes (temporary)
+- **Move the whole team to a different shift on selected days.** Choose Day / Middle / Night / Off or "⏱ Custom hours" (for example, 07:00–12:00, 14:00–17:00).
+- **Swap two teams** for selected days. Swap again to switch them back.
+- Use "Back to schedule" to undo a change.
+- After saving, the system lists **anyone unaffected** on those days. Their personal cycle or attendance record takes priority. It also shows if any shifts have no team.
+- The home page, handover, default attendance and inspection dispatch follow the new schedule. After you save, the system warns you if any shift is uncovered.
+- Team leaders can change their own team. For a swap, one of the two teams must be their own.
+
+### 9.3 Teams (administrators)
+- **Set a cycle for each team.** Set its length in days, the shift for each day and which date is day 1.
+  - Quick fill options: "Four-team rotation (8 days)" (Day Day Middle Middle Off Night Night Off, with a day off after Middle and Night counted on the day it ends), "Mon–Fri day shift" and "One day off per week".
+  - Use ⏱ in the top right of any day to set specific hours. Split them into periods if needed (for example, morning 7–12, afternoon 14–17). A period crossing midnight (for example, 22:00–06:00) counts as the Night shift that starts the previous evening. Put it first.
+  - Tick "Off on holidays (working weekends use the main shift)" to take holidays off and work as usual on make-up workdays.
+- **"Type".** Choose "By cycle" or "No fixed schedule (only by team shift changes)". Teams without a fixed schedule are normally off and work through shift changes or individual assignments.
+- **"Main team".** These are teams like 1–4, shown separately on the home page. Other teams (day team or temporary teams) are shown with the main team on the same shift. Leaders on both sides can manage each other's tasks.
+- **"Temporary team".** Set when the team is valid. It is off outside that period.
+- A name in any of the three languages is enough. The system translates it automatically.
+- You can delete teams that have never been used. For teams that have been used, set an end date.
+
+### 9.4 Personal long-term schedule
+Some people work a different schedule from their team (for example, their days off differ). Go to "Workers" → "Long-term schedule" for that person. Set a "Personal cycle" or move the person to another team from a chosen date. Earlier attendance stays the same. Team shift changes do not affect people on a personal cycle.
+
+### 9.5 Shift times and holidays (administrators)
+- "Shift times" sets the starting times for the three shifts (default 07:00 / 15:00 / 23:00). Night runs from the previous day's "Night shift starts" to the current day's "Day shift starts".
+- "Holidays / make-up workdays (day team)" applies to teams that take holidays off, such as the day team.
+
+### 9.6 Why? (How a shift was worked out)
+Access to "Why?" comes from **"See why a shift is scheduled (“Why?”)"** under "Admin" → "Roles & permissions". Choose "own team" / "own workshop" / "whole plant" / "no". By default, team leaders, deputy leaders and workshop administrators have workshop access. Members do not have access.
+
+Several things can affect the shift a person works on a given day: team cycle, holidays, team shift changes, personal schedules, moving teams and edits in Attendance (leave or covering a team).
+
+If a result is unclear, tap "Why?". It lists each step **in the order it applies**, for example:
+
+1. Roster: in "Team 1"
+2. Follows the schedule of "Team 1"
+3. Day 5 / 8 in the cycle: Night
+4. Attendance record (edited by hand): Present · covering "Team 4" — Set by Administrator at 11-25 14:18, Note: Team 4 is short-staffed
+5. Covering "Team 4" with no shift given → Team 4's shift that day: Middle
+6. Middle: "Team 4" shown on its own
+
+- **Yellow steps** changed the previous result (shift change, leave, coverage, holiday and so on). These usually show the reason you are looking for. Each lists who set it, when and any note.
+- To make a change, use a link after the step, such as "Edit attendance", "Edit this change", "Edit long-term schedule", "Edit team schedule" or "Edit holidays". It opens the edit window for that person, team or day. Links appear only if you have permission. To undo the change, use the reset button in the window ("Reset to schedule" for attendance, "Back to schedule" for a team shift change).
+- Find the explanation in three places: a cell in Attendance, a cell in the shift calendar or a name in the home page's list of people.
+
+## 10. Equipment
+
+"Equipment" lists "Equipment code", "Name", "Area", "Model" and "Note".
+
+- **"Add equipment".** Equipment codes must be unique. Name, area and note can be entered in just one language. The system translates the other two after saving. Editing a translation keeps your edit. Editing the original triggers translation again.
+- When you create or edit a task, you can select equipment. The task card shows "⚙ Code Name".
+- Click the **task count** to see that equipment's tasks (open / all).
+- **"Export Excel".** Each language has its own column so Serbian colleagues can check the entries.
+- **"Import Excel".** Rows are matched by equipment code. Existing codes are updated and new codes are added. Check the file, then confirm. One bad row blocks the whole import.
+  - Headers can be in Chinese, Serbian or English.
+  - To specify a language, use a header such as "Name sr". A column with no language uses the current interface language.
+- Equipment linked to tasks cannot be deleted. If it is no longer used, untick "Active (untick = inactive, can no longer be chosen in tasks)". It will no longer be available when creating tasks.
+
+Administrators, team leaders and deputy leaders can manage equipment by default. Everyone can view it.
+
+### 10.1 Equipment statistics
+Next to the "Equipment" page title, switch to **"Statistics"**. Administrators, workshop administrators, team leaders and deputy leaders can view it.
+- Choose a period. The default is the last 90 days. Use "Last 30 days", "Last 90 days" or "Last 365 days".
+- The four counts at the top are "Breakdowns", "Equipment with recurring breakdowns", "Open" and "Equipment without tasks" for the selected period.
+- **"Most breakdowns"** shows the top 10. Longer bars mean more breakdowns. Pay attention to equipment marked "⚠ Recurring". It had 3 or more breakdowns within 30 days.
+- **"All equipment".** For each piece of equipment, see the counts of breakdown repairs, planned maintenance, inspections and other tasks, open tasks (and overdue tasks), average time to fix (from entry to completion), work hours, handovers, shift log entries and the last task. Click a column heading to sort.
+- **Click any piece of equipment** to see its jobs in time order. Each shows type, status, which shifts handled it, time to fix and each shift's logs (what they changed or found). Click the number to open the task.
+- A job counts once even if it was handed over several times.
+- **"Export Excel"** uses the current interface language.
+
+## 11. Administrators
+
+Open "Admin".
+
+### 11.1 Worker roster
+- **Click a cell to edit it**, as in a spreadsheet. Press Enter or click elsewhere to save.
+- Use "Add row" to add a person. New people get **an account automatically**:
+  - Roles with personal accounts sign in with the default password.
+  - For management accounts, the username is the employee number.
+- "Open accounts for people without one" creates accounts for everyone in the roster who still needs one.
+- Use "Add column" to add custom columns, such as phone or certificate. You can rename or delete them.
+- "Import Excel" / "Export Excel". Rows are matched by employee number. Check then confirm. People missing from the sheet are kept. Unrecognized headers become new columns.
+- Buttons on each row:
+  - "Photo": uploaded photos are cropped to a square automatically.
+  - "Account": open an account, reset the password, disable or unlock it.
+  - "Long-term schedule": set a personal cycle or change teams.
+  - **"Delete"** (red and last): deletes only people **whose records have never been used**, such as test entries or mistakes, along with their accounts. If the person has tasks, attendance, overtime, sign-ins or audit records, the system tells you where the record was used. Turn off "Active" to keep their history.
+- In the "Role" column, choose "Shift leader", "Deputy leader", "Team member" or a custom role.
+
+### 11.2 Roles & permissions
+- Each column is a role. Team leader, deputy leader and member are built in. You can add more. Choose the scope of each permission:
+  - **"no"**.
+  - **"own only"**: tasks the person leads or works on, and photos they uploaded.
+  - **"own team"**: includes teams shown together that day.
+  - **"own workshop"**: all teams in the person's workshop.
+  - **"whole plant"**: all workshops. People with "View tasks" at this scope (for example, a plant manager) can switch workshops in the top bar.
+- Also set the **sign-in method** ("Management account (username + password)" / "Personal account (photo + personal password)") and **"Show on its own on home page"**, which lists the role separately at the top of the shift's people list.
+- Click "Save" in the column you changed. System administrators are unrestricted.
+- The built-in "Workshop manager" role can manage everything in its workshop, including the roster and teams. See [12.3](#123-workshop-administrators).
+
+### 11.3 Accounts
+This page lists all sign-in accounts. Create **system administrator** accounts here. Open other accounts in the worker roster. You can reset passwords, unlock and disable accounts. Use "Relink" to link an account to the right person in the roster. For example, link an old team leader account such as t1_leader1 to the actual team leader. The username, password and history stay the same. If the account automatically opened when that person became a team leader has never been used to sign in, it is automatically deleted. Then delete or disable the old roster entry (the person with the same name as the account). You can **delete** administrator accounts that have never signed in. Accounts linked to roster entries are deleted together with the person in the roster.
+
+### 11.4 Settings
+- **"System name".** Shown in the top bar, on the sign-in page and in the browser tab. Enter it in any language and the system translates it automatically.
+- **"Alert settings".** Set "Open longer than (hours)" and "Still open after N handovers".
+- **"Default password for new workers"** (at least 6 characters). Change `123456` before going live. "Show the default password on the sign-in page" helps new workers sign in for the first time. Anyone on the factory network can see it. Turn it off once everyone has changed their password.
+- **"AI API".** Set "Base URL", "API key" (only the last 4 characters are shown) and "Translation model". Use "Test connection".
+- **"Access address (server IP)".** If the server IP changes, update it here. After you click "Save and apply", wait about 10 seconds and open the new address. Phones can keep the same certificate. If you have yet to change the computer's IP, enter both addresses first: "old address, new address". If the IP has changed and the old address no longer opens, use `http://127.0.0.1:8000` on the server computer to edit it. See deployment guide 9.4.
+- **"Storage & backup".**
+  - "Backup folder" (another disk is recommended).
+  - **"Second copy (optional)".** Use a USB drive, a local network share or the sync folder of a cloud drive such as OneDrive, Nutstore or Baidu Netdisk. The cloud client uploads it automatically.
+  - Check the last backup result or use "Back up now".
+  - **"Restore from backup".** Choose a backup by time and click "Restore…". Enter your administrator password and "RESTORE" to confirm. The system pauses for a few minutes, then reloads automatically. Restoring **replaces the whole current database and all photos** with the backup. Entries made after that backup are lost. The system **automatically backs up the current data before restoring**. If you chose the wrong backup, restore that new copy to get back to where you were. Restore works for the entire system at a point in time. You cannot restore individual entries. It only works on a Windows server. If the system will not open, run `restore.ps1` on the server (see deployment guide 10.3).
+  - **"Server alert language".** Choose Chinese, Serbian or English for watchdog pop-ups and event logs on the server. This is for whoever looks after the server and is independent of the page language.
+  - **"Archive original photos".** Original photos older than N months are moved to another disk automatically. They still display in the system.
+
+  The system backs up automatically every day at 03:40. Check once a week that the latest backup succeeded.
+
+- **Alerts.** Administrators see a **red warning at the top of the home page** if a backup fails, there has been no successful backup for more than a day, or the disk has less than 5 GB or 10% free. If the service stops, the page will not open. The server watchdog checks every 5 minutes, restarts a stopped service automatically and shows a pop-up on the server computer (see deployment guide 9.5).
+
+### 11.5 Glossary
+The glossary lists technical terms such as ball mill, flotation machine and conveyor in all three languages. Translations use the terms in this list. You can add, edit or delete entries, and use "Import CSV" / "Export CSV" so Serbian colleagues can check them. Use "Retry failed" for tasks whose translations failed.
+
+### 11.6 Audit log
+Every change, sign-in, handover and export is recorded here as "who did what to which item: old → new". Filter by account, type or date. Records cannot be edited or deleted.
+
+### 11.7 Export to Excel
+In the task list or Attendance, click "Export to Excel". Choose "Period", "Team", "Worker" and "Sheet language". The export includes three sheets:
+- Task details.
+- Workload by person (hours and overtime).
+- Attendance.
+
+When several people take part in a task, each gets the full hours.
+
+## 12. Multiple workshops (plant-wide use)
+
+The whole factory uses one system. Each workshop (for example, electrical, mineral processing or mechanical repair) uses it like its own system. Workshops can hand over tasks and lend staff to one another.
+
+### 12.1 Workshops (system administrators)
+Open "Settings" → "Workshops". Add a workshop (enter its name in one language and the system translates it), rename, disable or delete it.
+- With one workshop, workshop names and controls stay hidden, just as before. After you add a second workshop, the entry page becomes "Plant overview".
+- Existing teams, workers and equipment stay in the original workshop. After an upgrade it is called "Default workshop". Rename it to its actual name.
+- Disabled workshops are hidden from the overview. Only empty workshops can be deleted (no teams, workers, equipment and so on).
+
+### 12.2 Add teams and workers to a new workshop
+1. Click the workshop name in the top bar and switch to the new workshop. System administrators can switch. "Plant overview" is also in this menu.
+2. Add that workshop's teams under "Schedule" → "Teams" (for example, four rotating main teams and a day team). Each workshop has its own main teams, handover order and schedule checks.
+3. Add people under "Admin" → "Workers". New people belong to the current workshop. Set the person in charge to "Workshop manager".
+
+### 12.3 Workshop administrators
+The built-in "Workshop manager" role has all permissions set to "own workshop". It uses a management account.
+- Within the workshop, the role can manage all tasks, handovers, attendance, shift changes, overtime, projects, inspections, equipment and exports. It also has access to **"Workers"** (add people, edit details, change teams, set roles, open accounts, set personal schedules, import and export) and **"Teams"**. When creating a task, the administrator can choose a team and assign anyone in the workshop.
+- The role cannot manage other workshops or assign roles with "whole plant" access. Workshop management, roles and permissions, accounts, glossary, settings and the audit log are for system administrators.
+- Only system administrators can add or remove custom columns in the roster.
+
+### 12.4 Work between workshops
+- **Hand over to another workshop.** Choose a team under "Other workshops" during handover. The receiving workshop sees the task under "Received from previous shift" on the home page. The card shows its origin, for example "← Electrical workshop · Team 3". After handover, team leaders in the original workshop cannot see the new task unless they take part in it.
+- **Borrow staff.** In Attendance, use "Batch assign" to assign people from another workshop to cover a team in yours. They appear among your workshop's people on duty and can be assigned tasks. Hours are credited to the people who worked them.
+- **Move someone to another workshop.** Change their team in the worker roster to a team in the other workshop. System administrators and anyone who can manage both workshops can do this. Earlier attendance stays the same.
+
+### 12.5 View the whole plant
+- System administrators and roles with "View tasks" set to "whole plant" can switch workshops in the top bar. They can see each workshop's home page, handover, attendance and schedule. You can add a role like "Plant manager" in "Roles & permissions".
+- Other people can see only their own workshop.
+
+## 13. When there is no network
+
+The system works in Wi-Fi dead spots if you have already opened it once while online.
+
+| Action | What happens offline |
+|---|---|
+| Open the system and view tasks | Shows the data from the last time you were online. The top of the page shows "Offline: showing data from MM-DD HH:mm; new tasks and photos upload when back online". |
+| Open task details | Unfinished tasks on the home page and task list were saved while online and can be opened. |
+| Create a task (with photos) | Saved on the phone. |
+| Start or finish a task | Saved on the phone with the time you tapped. |
+| Add photos to a task | Saved on the phone. |
+| Write a shift log | Saved on the phone. The shift is based on when you wrote it. |
+| Hand over, discard, change attendance and similar actions | Needs a network connection. |
+
+- Items stored on the phone count toward the number at the top right under "Pending sync". Task cards show "⏳ pending".
+- **Uploads run automatically when you reconnect.** You can also tap "Pending sync" → "Sync now".
+- If someone else changed the same task's status while you were offline, their change stays in place and the system tells you.
+- Signing out clears the cached pages on your phone. **Items waiting to upload stay on the phone** and resume uploading when **the same person signs in again**. On a shared phone, wait for the "Pending sync" count to reach zero before using "Switch person".
+
+## 14. Frequently asked questions
+
+**Can't find someone when creating a task?**
+You can choose anyone on duty on this shift from any team, including people on a lunch break. If they are off, on leave or on another shift, arrange for them to work this shift in "Attendance" first. Set "Present", select "Actual shift" and choose your team under "Covering team". Then create the task.
+
+**Translation still shows "Translating…"?**
+It usually takes a few seconds. If the server cannot reach the internet or the AI API has a problem, the original is saved first and the system retries every 2 minutes. If it keeps happening, ask an administrator to check "Settings" → "AI API".
+
+**Can't tap "Edit" on a task?**
+Only administrators can edit completed tasks. Handed-over or discarded tasks cannot be edited. Members can only start or finish tasks they take part in.
+
+**Does the home page show the wrong team?**
+Check that day's entry in "Schedule" → "Shift calendar" for a shift change or holiday setting. Administrators should check the cycle and "First day of cycle" under "Teams".
+
+**Does someone who works in separate morning and afternoon periods appear on both shifts?**
+The shift with the most overlap applies (7–12 and 14–17 count as Day). Attendance and handover are recorded on Day. During the break, the system shows "On break" and the return time. They do not count as on duty during the break, but you can assign tasks to them. They still work from 15–17, so they also appear in the preview for the next shift (Middle) with "until 17:00" and count as on duty there.
+
+**Someone from a team without a fixed schedule was assigned today but doesn't show on the home page?**
+After you assign a shift in "Attendance" or set a personal cycle, that team normally counts as working the shift. It appears with the other teams on the shift, and the calendar shows "by members". If the team has a "Team shift change" that day, that change takes priority and the team does not count as on shift. The person still works, appears with the main team on that shift and can be assigned tasks.
+
+**Does your phone say the connection is not secure?**
+Install the root certificate once using the instructions at `http://server/install`.
+
+**Forgot your password or got locked out?**
+Ask your team leader (for a member's personal password) or an administrator to reset or unlock it.

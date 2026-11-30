@@ -1,6 +1,6 @@
 # 工作记录系统
 
-- **使用说明书**（给使用者）：[docs/USER_MANUAL.md](docs/USER_MANUAL.md)
+- **使用说明书**（给使用者）：[中文](docs/USER_MANUAL.md) · [Srpski](docs/USER_MANUAL.sr.md) · [English](docs/USER_MANUAL.en.md)
 - **开发说明**（给 AI 和开发者）：[docs/AI_GUIDE.md](docs/AI_GUIDE.md)
 - **现在的业务规则**（按领域）：[CLAUDE.md](CLAUDE.md)
 - **排班场景表**（某种情况系统怎么排，同时是测试）：[docs/SCHEDULE_SCENARIOS.md](docs/SCHEDULE_SCENARIOS.md)
