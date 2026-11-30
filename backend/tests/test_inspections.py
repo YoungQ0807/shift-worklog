@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app import inspection_service, translation_service
+from app.routers import inspections as inspections_router
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import InspectionRun, InspectionTemplate, Task
@@ -14,6 +15,16 @@ from app.models import InspectionRun, InspectionTemplate, Task
 @pytest.fixture(scope="module")
 def teams(client, admin_h):
     return {t["code"]: t["id"] for t in client.get("/api/teams", headers=admin_h).json()}
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """把「现在」固定在 2026-11-01 08:00（当地时间），预览和创建时算下一次触发都从这里起，不跟真实日期走。"""
+    local = datetime(2026, 11, 1, 8, 0)
+    now = local.replace(tzinfo=get_settings().tz).astimezone(timezone.utc)
+    for module in (inspections_router, inspection_service):
+        monkeypatch.setattr(module, "utcnow", lambda: now)
+    return now
 
 
 def _mk(client, h, **kw):
@@ -144,13 +155,13 @@ def test_leader_manages_own_team(client, admin_h, leader_h, teams):
     assert client.delete(f"/api/inspections/{iid}", headers=leader_h).status_code == 204
 
 
-def test_yearly(client, admin_h, teams):
-    # 起算日期放在将来（以前写 2026-01-01，到 2026-11-30 09:00 以后第一条就过去了，测试跟着真实日期失败）
-    base = {"name": "x", "content": "x", "kind": "yearly", "at_time": "09:00", "start_date": "2030-01-01"}
+def test_yearly(client, admin_h, teams, clock):
+    # 时间固定在 2026-11-01 08:00（clock），结果不随运行日期变
+    base = {"name": "x", "content": "x", "kind": "yearly", "at_time": "09:00", "start_date": "2026-01-01"}
     assert client.post("/api/inspections/preview", headers=admin_h, json=base).status_code == 400  # 没选日期
     assert client.post("/api/inspections/preview", headers=admin_h, json=base | {"year_dates": ["02-30"]}).status_code == 400
     r = client.post("/api/inspections/preview", headers=admin_h, json=base | {"year_dates": ["3-15", "11-30"]}).json()
-    assert [o["at"][:10] for o in r] == ["2030-03-15", "2030-11-30", "2031-03-15", "2031-11-30", "2032-03-15"]
+    assert [o["at"][:10] for o in r] == ["2026-11-30", "2027-03-15", "2027-11-30", "2028-03-15", "2028-11-30"]
     # 每 2 年一次（从起算日期的年份算），02-29 在平年按 02-28
     r = client.post("/api/inspections/preview", headers=admin_h,
                     json=base | {"year_dates": ["02-29"], "every_n": 2, "start_date": "2027-01-01"}).json()
