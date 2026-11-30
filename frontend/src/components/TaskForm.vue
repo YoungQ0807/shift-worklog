@@ -11,6 +11,7 @@ import { uuid } from '../offline'
 import { preparePhotos } from '../photo'
 import { useAuth } from '../stores/auth'
 import { useOutbox } from '../stores/outbox'
+import { translateError, translateValidation } from '../apiErrors'
 import DateTimeField from './DateTimeField.vue'
 import LocalPhotos from './LocalPhotos.vue'
 import PhotoPicker from './PhotoPicker.vue'
@@ -220,6 +221,11 @@ async function save() {
   try {
     if (props.task) await saveEdit()
     else await saveNew()
+  } catch (err) {
+    if (props.task) throw err // 编辑表单的错误由 API 拦截器显示
+    const detail = err.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? translateError(detail, locale.value, t)
+      : Array.isArray(detail) && detail.length ? translateValidation(detail, locale.value, t) : t('common.requestFailed'))
   } finally {
     saving.value = false
   }
@@ -245,7 +251,7 @@ async function saveNew() {
     ElMessage.success(t('task.created'))
     emit('saved', task)
   } else {
-    ElMessage.warning({ message: t('outbox.savedOffline'), duration: 5000 })
+    ElMessage.warning({ message: t(outbox.queuedMsg()), duration: 5000 })
   }
 }
 

@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
 import api from '../api'
+import { onNetworkRecovery } from '../net'
 import { localName } from '../i18n'
 import { useAuth } from '../stores/auth'
 import { warmTasks } from '../offline'
@@ -52,6 +53,7 @@ function alertText(a) {
 }
 
 let timer
+onNetworkRecovery(() => { refreshAll(); return loadAlerts() })
 onMounted(() => {
   load()
   loadAlerts()

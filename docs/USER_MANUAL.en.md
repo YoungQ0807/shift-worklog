@@ -475,6 +475,8 @@ The system works in Wi-Fi dead spots if you have already opened it once while on
 | Write a shift log | Saved on the phone. The shift is based on when you wrote it. |
 | Hand over, discard, change attendance and similar actions | Needs a network connection. |
 
+- On a weak connection, entries are saved to the phone first. Saving waits up to about 4 seconds for the server, then you can carry on while sending continues in the background. If the server rejects an entry, the reason appears in red under "Pending sync".
+- For one minute after a failed load, available cached data appears immediately while the app tries to reach the server in the background. When the connection returns, data refreshes and open forms keep your input.
 - Items stored on the phone count toward the number at the top right under "Pending sync". Task cards show "⏳ pending".
 - **Uploads run automatically when you reconnect.** You can also tap "Pending sync" → "Sync now".
 - If someone else changed the same task's status while you were offline, their change stays in place and the system tells you.
