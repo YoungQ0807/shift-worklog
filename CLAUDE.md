@@ -10,14 +10,14 @@
 |---|---|
 | [docs/AI_GUIDE.md](docs/AI_GUIDE.md) | 代码结构、领域模型、**不变量（必须遵守）**、加功能步骤、运行与测试、接口一览、常见坑 |
 | [docs/SCHEDULE_SCENARIOS.md](docs/SCHEDULE_SCENARIOS.md) | 排班场景表：某种情况系统怎么排。**同时是测试**（`tests/test_scenarios.py`） |
-| [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | 给使用者的说明书（按角色），菜单名、按钮名和界面一致 |
+| [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | 给使用者的说明书（按角色），菜单名、按钮名和界面一致；另有塞语 `USER_MANUAL.sr.md`、英语 `USER_MANUAL.en.md`（按钮名照 `i18n.js` 的 sr / en 写；班长 = Šef smene / Team leader，带队人 = Vođa ekipe / Lead）。**说明书里不写 AI 工作量分析**（用户 2026-11-30 要求） |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 历史：最初的需求原文、每一轮修改的经过和当时的决定 |
 | `deploy/windows/README*.md` | 三语部署指南（面向初学者） |
 
 **改完东西要同步的地方：**
 - 每次修改在 `docs/CHANGELOG.md` 末尾记一条（日期、做了什么、关键文件 / 迁移号、坑）
 - 规则变了 → 改本文件对应的段落（写现在是什么，不写经过）
-- 用户能看到的功能、菜单名变了 → `USER_MANUAL.md`
+- 用户能看到的功能、菜单名变了 → `USER_MANUAL.md`，以及塞语、英语两份（`USER_MANUAL.sr.md` / `.en.md`，章节一一对应）
 - 结构、接口、不变量变了 → `AI_GUIDE.md`
 - 排班 / 出勤的判定变了 → `SCHEDULE_SCENARIOS.md` 加 / 改场景，并给新步骤加「为什么？」记录（见「排班」最后）
 - 部署脚本的提示文字、步骤或网页菜单名变了 → 三份部署指南
