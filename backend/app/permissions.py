@@ -183,7 +183,28 @@ def who(db: Session, user: User) -> Who:
     perms = normalize(role.permissions if role else MEMBER_PERMS)
     team_id = worker.team_id if worker else user.team_id
     dept = (worker.department_id if worker else None) or departments.dept_of_team(db, team_id)
-    return Who(user, perms, user.worker_id, group_ids(db, team_id), dept, departments.team_ids(db, dept))
+    return Who(user, perms, user.worker_id, group_ids(db, team_id) | on_duty_group(db, worker), dept,
+               departments.team_ids(db, dept))
+
+
+def on_duty_group(db: Session, worker: Worker | None) -> set[int]:
+    """此刻在当前班次在岗的人，也算这个班那一组（这个班的主班组 + 合并显示的班组；统一规则，见 app/roster.py）：
+    例如常白班的人时间段跨进中班，中班时能看、能操作中班那一组的任务（权限范围是「本班组」的那些）。"""
+    if worker is None:
+        return set()
+    from . import roster
+    from .schedule_service import load_schedule, local_now
+
+    sched = load_schedule(db)
+    cur = roster.current(db, sched, worker, local_now())
+    if cur is None:
+        return set()
+    d, k, p = cur
+    main = sched.main_team_on(d, k, roster.dept_of(sched, p, worker))
+    out = {p.team_id} if p.team_id is not None else set()
+    if main is not None:
+        out |= {t.id for t in sched.group_of(main, d, k)}
+    return out
 
 
 def require(ok: bool, msg: str = "permission denied") -> None:

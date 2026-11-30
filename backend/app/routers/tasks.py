@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import app_settings, audit, departments, permissions, translation_service
+from .. import app_settings, audit, departments, permissions, roster, translation_service
 from ..departments import get_dept
 from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
@@ -338,35 +338,11 @@ def _visible(w: "permissions.Who", task: Task) -> bool:
 
 
 def assignable_ids(db: Session, sched, team_id: int, d, k: str) -> set[int]:
-    """这个班次（d, k）里可以分配的人：本班组和合并显示的班组当班在岗的人（按出勤，含调班、来支援的人）。"""
-    from .. import attendance_service as att
-
+    """班次 (d, k) 里可以分配的人 = 本车间这个班次所有在岗的人，不分班组（统一规则，见 app/roster.py）。
+    team_id 只用来定车间（任务所属班组的车间）。"""
     team = sched.team(team_id)
-    group = {t.id for t in sched.group_of(team, d, k)} if team else {team_id}
-    group.add(team_id)
-    # 这个班次的主班组那一组，还要算上「班组自己今天不上这个班、但人被单独安排来上」的人
-    # （例如 4 班休息、人被叫来上白班却没写顶哪个班组）
     dept = team.dept if team else sched.depts()[0]
-    main = sched.main_team_on(d, k, dept)
-    slot_group = {t.id for t in sched.group_of(main, d, k)} if main else set()
-    on_ids = {t.id for t in sched.teams_on(d, k)}  # 所有车间此刻在班的班组（被单独叫来的人不能是这些班组的）
-    workers = list(db.scalars(select(Worker).where(Worker.is_active.is_(True))))
-    eff = att.effective(db, workers, d - timedelta(days=1), d + timedelta(days=1), sched)
-    out = {w.id for w in workers
-           if (a := eff[w.id][d]).status == "present" and a.shift_kind == k
-           and (a.team_id in group or (team_id in slot_group and a.team_id not in on_ids))}
-    # 算在别的班、但自定义上班时间有一段落在这个班次里的人（例如白班 07-12、14-17 的人在中班的前两小时），
-    # 这个班次的主班组那一组也能给他安排任务（首页中班名单里也列着他）
-    if team_id in slot_group:
-        from ..work_hours import overlap as _overlap
-
-        start, end = sched.shift_window(d, k)
-        for w in workers:
-            if w.id not in out and (x := _overlap(sched, eff[w.id], d, k, start, end, None)) is not None \
-                    and sched.team(x[0].team_id or w.team_id) is not None \
-                    and sched.team(x[0].team_id or w.team_id).dept == dept:
-                out.add(w.id)
-    return out
+    return set(roster.on_duty(db, sched, d, k, dept))
 
 
 def unrestricted(w: "permissions.Who") -> bool:
@@ -420,7 +396,21 @@ def _text_changes(prefix: str, task: Task, text: str | None, lang: str, retransl
     return changes, True
 
 
+def _worker(db: Session, user: User) -> Worker | None:
+    return db.get(Worker, user.worker_id) if user.worker_id else None
+
+
+def _entry_slot(db: Session, sched, user: User, team, local: datetime) -> tuple[int, date, str]:
+    """录任务（不是预订）归哪个班组、哪个班。录的是自己的班组（或没指定班组）→ 按录的人算（roster.entry_slot：
+    他此刻在哪个班在岗就归哪个班）；指定了别的班组（管理员、车间管理员）→ 按那个班组算。"""
+    w = _worker(db, user)
+    if w is not None and team is not None and w.team_id != team.id:
+        w = None
+    return roster.entry_slot(db, sched, w, team, local)
+
+
 class AssignableOut(BaseModel):
+    team_id: int | None = None  # 任务会放进哪个班组（录的人在当前班在岗时可能是这个班的主班组）
     shift_date: date
     shift_kind: str
     restricted: bool  # True = 只能选 worker_ids 里的人（班长）；False = 谁都能选（管理员等）
@@ -438,8 +428,8 @@ def assignable(team_id: int | None = None, task_id: int | None = None, at: datet
         if team_id is None:
             raise HTTPException(400, "team_id required")
         _check_plan_permission(w, team_id, None)
-        slot = plan_slot(sched, to_utc(at), team_id, None)
-        d, k = slot.shift_date, slot.shift_kind
+        slot = plan_slot(sched, to_utc(at), team_id, None, db, _worker(db, user))
+        team_id, d, k = slot.team_id, slot.shift_date, slot.shift_kind
     elif task_id:
         task = _get_task(db, task_id)
         team_id, d, k = task.team_id, task.shift_date, task.shift_kind
@@ -448,9 +438,9 @@ def assignable(team_id: int | None = None, task_id: int | None = None, at: datet
         team = sched.team(team_id)
         if team is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "team not found")
-        d, k = sched.recording_slot(team, local_now())
+        team_id, d, k = _entry_slot(db, sched, user, team, local_now())
     restricted = not unrestricted(w)
-    return AssignableOut(shift_date=d, shift_kind=k, restricted=restricted,
+    return AssignableOut(team_id=team_id, shift_date=d, shift_kind=k, restricted=restricted,
                          worker_ids=sorted(assignable_ids(db, sched, team_id, d, k)))
 
 
@@ -514,15 +504,21 @@ def _check_plan_time(at: datetime, now: datetime) -> None:
 
 def _check_plan_permission(w: permissions.Who, team_id: int | None, dept: int | None) -> None:
     if team_id is None:
-        permissions.require(w.scope("task.create") in ("dept", "all") and w.dept_ok("task.create", dept),
-                            "automatic booking requires department task creation permission")
+        # 「到时在班的主班组」：能给全车间新建任务的人，以及班长、在班能新建任务的人（新建范围是本班组）
+        # 都能用，只能预订自己车间的（用户 2026-11-30 要求）
+        sc = w.scope("task.create")
+        ok = (sc in ("dept", "all") and w.dept_ok("task.create", dept)) or (
+            sc == "team" and (dept is None or w.dept_id is None or dept == w.dept_id))
+        permissions.require(ok, "automatic booking requires task creation permission")
     else:
         permissions.require(w.team_ok("task.create", team_id))
 
 
-def _booking_slot(sched, w: permissions.Who, at: datetime, team_id: int | None, dept: int | None) -> PlanSlot:
+def _booking_slot(db: Session, sched, w: permissions.Who, at: datetime, team_id: int | None, dept: int | None) -> PlanSlot:
     _check_plan_permission(w, team_id, dept)
-    slot = plan_slot(sched, at, team_id, dept)
+    if team_id is None and dept is None:
+        dept = w.dept_id
+    slot = plan_slot(sched, at, team_id, dept, db, _worker(db, w.user))
     if slot.team_id is None:
         raise HTTPException(400, "no main team at planned time; select a fixed team")
     return slot
@@ -536,8 +532,10 @@ def _check_booking_times(status_: str, start_at, end_at) -> None:
 @router.get("/tasks/plan-preview", response_model=PlanSlot)
 def plan_preview(at: datetime, team_id: int | None = None, db: Session = Depends(get_db),
                  user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
-    _check_plan_permission(permissions.who(db, user), team_id, dept)
-    return plan_slot(load_schedule(db), to_utc(at), team_id, dept)
+    w = permissions.who(db, user)
+    _check_plan_permission(w, team_id, dept)
+    return plan_slot(load_schedule(db), to_utc(at), team_id, dept if dept is not None or team_id is not None else w.dept_id,
+                     db, _worker(db, user))
 
 
 @router.get("/tasks/{task_id}", response_model=TaskOut)
@@ -576,7 +574,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
         fixed = None if plan_auto else (body.team_id if body.team_id is not None else user.team_id)
         if not plan_auto and fixed is None:
             raise HTTPException(400, "team_id required")
-        slot = _booking_slot(sched, w, planned, fixed, dept)
+        slot = _booking_slot(db, sched, w, planned, fixed, dept)
         if plan_auto and (body.worker_ids or body.lead_worker_id is not None):
             raise HTTPException(400, "automatic booking cannot have assigned workers")
         team_id, shift_date, shift_kind = slot.team_id, slot.shift_date, slot.shift_kind
@@ -590,8 +588,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
         else:
             team_id = user.team_id
         local = recorded.astimezone(get_settings().tz).replace(tzinfo=None)
-        team = sched.team(team_id)
-        shift_date, shift_kind = sched.recording_slot(team, local) if team else sched.shift_at(local)
+        team_id, shift_date, shift_kind = _entry_slot(db, sched, user, sched.team(team_id), local)
 
     _check_times(body.start_at, body.end_at)
     start_at, end_at = to_utc(body.start_at), to_utc(body.end_at)
@@ -696,7 +693,7 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
             if "planned_at" in data:
                 _check_plan_time(planned, utcnow())
             plan_auto = data.get("plan_auto", task.plan_auto)
-            slot = _booking_slot(sched, w, planned, None if plan_auto else task.team_id, dept)
+            slot = _booking_slot(db, sched, w, planned, None if plan_auto else task.team_id, dept)
             lead = data.get("lead_minutes", (previous_plan - _aware(task.visible_from)) // timedelta(minutes=1)
                             if previous_plan else body.lead_minutes)
             changes.update(visible_from=planned - timedelta(minutes=lead), chain_started_at=planned,
