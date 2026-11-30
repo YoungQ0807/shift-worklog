@@ -4,8 +4,12 @@ import uuid
 import httpx
 import pytest
 
+from sqlalchemy import func, select
+
 from app import analysis, translation_service
 from app.config import get_settings
+from app.db import SessionLocal
+from app.models import AiReport, AuditLog
 
 from .conftest import login
 
@@ -21,7 +25,7 @@ class FakeLLM:
         self.bodies.append(body)
         if self.status != 200:
             return httpx.Response(self.status, text="boom")
-        content = self.reply(body) if self.reply else "## 1. Summary\n- ok"
+        content = self.reply(body) if self.reply else json.dumps({"summary": "OK", "points": [{"level": "good", "text": "Two tasks done"}]})
         return httpx.Response(200, json={"choices": [{"message": {"content": content}}],
                                          "usage": {"prompt_tokens": 1200, "completion_tokens": 300}})
 
@@ -44,12 +48,16 @@ def data(client, admin_h):
     h3 = login(client, "t3_leader1", "t3_leader1")
     mk = lambda **kw: client.post("/api/tasks", headers=h3, json={"client_id": str(uuid.uuid4()), "lang": "en",
                                                                  "recorded_at": "2026-11-21T10:00:00+01:00"} | kw).json()
-    mk(content="Replace idler", worker_ids=[ws[0]["id"]], status="done",
+    first = mk(kind="fault", content="Replace idler", worker_ids=[ws[0]["id"]], status="done",
        start_at="2026-11-21T08:00:00+01:00", end_at="2026-11-21T11:00:00+01:00")
-    mk(content="Check pump seal", worker_ids=[ws[0]["id"]], status="done",
+    mk(kind="inspection", content="Check pump seal", worker_ids=[ws[0]["id"]], status="done",
        start_at="2026-11-21T11:00:00+01:00", end_at="2026-11-21T12:30:00+01:00")
     mk(content="Clean thickener launder")
-    return {"team": teams["T3"], "busy": ws[0]["name"], "idle": ws[1]["name"]}
+    added = client.post("/api/overtime", headers=admin_h, json={
+        "day": first["shift_date"], "shift_kind": "day", "worker_ids": [ws[0]["id"]], "until": "17:00",
+    })
+    assert added.status_code == 201, added.text
+    return {"team": teams["T3"], "busy": ws[0]["name"], "idle": ws[1]["name"], "shift_day": first["shift_date"]}
 
 
 def test_permissions(client, leader_h):
@@ -62,7 +70,7 @@ def test_report_flow(client, admin_h, llm, data):
                     json={"start": "2026-11-01", "end": "2026-11-30", "team_id": data["team"], "lang": "sr"})
     assert r.status_code == 201
     rep = client.get(f"/api/analysis/{r.json()['id']}", headers=admin_h).json()
-    assert rep["status"] == "done" and rep["report_md"].startswith("## 1.")
+    assert rep["status"] == "done" and rep["has_html"] and rep["report_md"].startswith("## Rezime")
     assert rep["usage"] == {"prompt_tokens": 1200, "completion_tokens": 300}
     # 统计由程序算
     people = {p["name"]: p for p in rep["stats"]["people"]}
@@ -70,14 +78,25 @@ def test_report_flow(client, admin_h, llm, data):
     assert busy["tasks"] == 2 and busy["done"] == 2 and busy["task_hours"] == 4.5
     # 3 班 11 月：3 个完整循环 18 天 + 余下 6 天（位置 0~5，第 5 个是休）5 天
     assert busy["present_shifts"] == busy["scheduled_shifts"] == 23
+    assert busy["overtime_hours"] == 2
     assert busy["hours_per_present_shift"] == round(4.5 / 23, 2)
     assert idle["tasks"] == 0 and idle["task_hours"] == 0
     team = rep["stats"]["teams"][0]
+    daily = rep["stats"]["daily"]
+    assert len(daily) == 30
+    shift_day = data["shift_day"]
+    assert next(row for row in daily if row["date"] == shift_day) == {
+        "date": shift_day, "tasks": 3, "done": 2, "task_hours": 4.5, "overtime_hours": 2,
+    }
+    assert daily[0]["tasks"] == 0
+    assert rep["stats"]["kinds"]["fault"] >= 1 and rep["stats"]["kinds"]["inspection"] >= 1
+    assert sum(rep["stats"]["kinds"].values()) == rep["stats"]["totals"]["tasks"]
     assert team["tasks"] >= 3 and team["tasks_without_workers"] >= 1
     assert data["idle"] in team["members_present_but_no_tasks"]
     # 发给模型的请求：分析模型、不带关闭思考参数、塞语、统计 JSON
     body = llm.bodies[-1]
     assert body["model"] == "deepseek-v4-pro" and "thinking" not in body
+    assert body["response_format"] == {"type": "json_object"}
     assert "srpski" in body["messages"][0]["content"]
     sent = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
     # 假名化：发出去的只有代号，数字和本地统计一样；本地存的统计照样是真名
@@ -130,7 +149,17 @@ def test_names_pseudonymized_and_restored(client, admin_h, llm, data):
 
     def answer(body):  # 模型「写」的报告：只会用到它看到的代号
         sent = json.loads(body["messages"][1]["content"].split("\n", 1)[1])
-        return "## 1. Summary\n- " + " ".join(p["name"] for p in sent["people"]) + " PERSON_99"
+        codes = [p["name"] for p in sent["people"]]
+        return json.dumps({
+            "summary": " ".join(codes) + " PERSON_99",
+            "attention": [
+                {"kind": "person", "who": p["name"], "reason": f"{p['name']} has {p['tasks']} tasks"}
+                for p in sent["people"]
+            ][:8] + [{"kind": "person", "who": "PERSON_99", "reason": "2 tasks"}],
+            "points": [{"level": "good", "text": codes[0]}],
+            "recommendations": [{"priority": "high", "text": codes[0]}],
+            "limitations": [codes[0]],
+        })
 
     llm.reply = answer
     r = client.post("/api/analysis", headers=admin_h,
@@ -145,6 +174,14 @@ def test_names_pseudonymized_and_restored(client, admin_h, llm, data):
     md = rep["report_md"]
     assert "张伟 (Zhang Wei)" in md and "欧阳娜娜 (Ouyang Nana)" in md and "An Busy" in md
     assert "PERSON_99" in md  # 对照表里没有的代号不乱换
+    with SessionLocal() as db:
+        structured = db.get(AiReport, rep["id"]).report_json
+    attention = {item["who"]: item["reason"] for item in structured["attention"]}
+    assert "张伟 (Zhang Wei) has 1 tasks" in attention.values()
+    assert "PERSON_99" not in attention
+    for key in ("points", "recommendations"):
+        assert "PERSON_" not in structured[key][0]["text"]
+    assert "PERSON_" not in structured["limitations"][0]
     assert "张伟" in {p["name"] for p in rep["stats"]["people"]}  # 本地统计是真名
 
 
@@ -158,3 +195,53 @@ def test_pinyin_and_display():
     # 长名字先换；拉丁名按整词（Banana 里的 ana 不算）；单字名不在文字里找
     assert ps.text("张伟明和张伟检查 Banana，Ana 记录，王师傅") == "PERSON_01和PERSON_02检查 Banana，PERSON_03 记录，王师傅"
     assert ps.restore("PERSON_02 / PERSON_01", "zh") == "张伟 / 张伟明"
+
+
+def test_invalid_json_retried(client, admin_h, llm, data):
+    llm.reply = lambda body: "bad JSON" if len(llm.bodies) == 1 else "{}"
+    r = client.post("/api/analysis", headers=admin_h, json={
+        "start": "2026-11-01", "end": "2026-11-30", "team_id": data["team"],
+    }).json()
+    rep = client.get(f"/api/analysis/{r['id']}", headers=admin_h).json()
+    assert rep["status"] == "failed"
+    assert rep["error"] == "failed after 2 tries: invalid JSON report or missing summary"
+    assert len(llm.bodies) == 2
+    assert client.get(f"/api/analysis/{r['id']}/html", headers=admin_h).status_code == 409
+
+
+def test_html_export(client, admin_h, leader_h, llm, data):
+    report = client.post("/api/analysis", headers=admin_h, json={
+        "start": "2026-11-01", "end": "2026-11-30", "team_id": data["team"], "lang": "en",
+    }).json()
+    rid = report["id"]
+    path = f"/api/analysis/{rid}/html"
+    assert client.get(path, headers=leader_h).status_code == 403
+    assert client.get(path, headers=leader_h, params={"download": 1}).status_code == 403
+    audit_count = select(func.count()).select_from(AuditLog).where(
+        AuditLog.action == "export", AuditLog.entity == "ai_report", AuditLog.entity_id == str(rid),
+    )
+    view = client.get(path, headers=admin_h)
+    assert view.status_code == 200
+    assert view.headers["Content-Type"] == "text/html; charset=utf-8"
+    assert view.headers["Content-Security-Policy"] == "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+    assert "Content-Disposition" not in view.headers
+    subset = client.get(path, headers=admin_h, params={"sections": "team_table, unknown, kpi"})
+    assert subset.status_code == 200
+    assert subset.text.count("<section data-section=") == 2
+    assert subset.text.index('data-section="team_table"') < subset.text.index('data-section="kpi"')
+    assert 'data-section="ai_points"' not in subset.text
+    assert "<section data-section=" not in client.get(path, headers=admin_h, params={"sections": ""}).text
+    with SessionLocal() as db:
+        assert db.scalar(audit_count) == 0
+    exported = client.get(path, headers=admin_h, params={"download": 1})
+    assert exported.status_code == 200 and exported.content == view.content
+    assert exported.headers["Content-Disposition"] == 'attachment; filename="ai-report-2026-11-01-2026-11-30.html"'
+    with SessionLocal() as db:
+        assert db.scalar(audit_count) == 1
+        old = db.get(AiReport, rid)
+        old.report_json = None
+        old.report_md = "## Legacy report"
+        db.commit()
+    assert client.get(path, headers=admin_h).status_code == 409
+    legacy = client.get(f"/api/analysis/{rid}", headers=admin_h).json()
+    assert not legacy["has_html"] and legacy["report_md"] == "## Legacy report"

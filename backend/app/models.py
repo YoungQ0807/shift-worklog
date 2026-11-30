@@ -490,7 +490,7 @@ class Attendance(Base):
 
 
 class AiReport(Base):
-    """AI 工作量分析报告。统计数据由程序算好（stats），模型只负责据此写报告（report_md）。"""
+    """AI 工作量分析报告。统计数据由程序算好（stats），模型只负责据此写报告内容（report_json）。"""
 
     __tablename__ = "ai_reports"
 
@@ -505,6 +505,7 @@ class AiReport(Base):
     status: Mapped[str] = mapped_column(String(10), default="pending")  # pending / running / done / failed
     model: Mapped[str] = mapped_column(String(100), default="")
     stats: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    report_json: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     report_md: Mapped[str | None] = mapped_column(Text, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     usage: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # token 用量
