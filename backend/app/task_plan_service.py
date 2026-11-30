@@ -26,8 +26,14 @@ class PlanSlot:
     note_code: Literal["no_main_team"] | None = None
 
 
-def plan_slot(sched: Schedule, at: datetime, team_id: int | None, dept: int | None) -> PlanSlot:
-    """计划时间 at（UTC）归哪个班。team_id 为空 = 那一刻在班的主班组；固定班组那时不在班 → 它之后的第一个班（和项目计划开始一样）。"""
+def plan_slot(sched: Schedule, at: datetime, team_id: int | None, dept: int | None,
+              db: Session | None = None, worker=None) -> PlanSlot:
+    """计划时间 at（UTC）归哪个班（统一规则：归计划开工那个班，见 app/roster.py）。
+    team_id 为空 = 那一刻在班的主班组。固定班组：
+      - 那一刻班组在上这个班 → 这个班
+      - 班组没上这个班，但那时还在上班（自定义时间段跨进这个班，例如常白班 14:00-19:00 的 16:00），
+        或者预订的人自己那时在这个班在岗（worker 给了、是这个班组的人）→ 这个班，交给这个班的主班组
+      - 都不是 → 班组之后的第一个班（和项目计划开始一样）"""
     local = at.astimezone(get_settings().tz).replace(tzinfo=None)
     day, kind = sched.shift_at(local)
     if team_id is None:
@@ -37,10 +43,20 @@ def plan_slot(sched: Schedule, at: datetime, team_id: int | None, dept: int | No
     team = sched.team(team_id)
     if team is None:
         raise HTTPException(400, "team not found")
+    if sched.is_on(team, day, kind):
+        return PlanSlot(team_id, day, kind, True)
     nearby_days = (day - timedelta(days=1), day, day + timedelta(days=1))
-    on_duty = any(in_hours(sched, sched.team_entry(team, d), d, local) for d in nearby_days)
+    working = any(in_hours(sched, sched.team_entry(team, d), d, local) for d in nearby_days)
+    if not working and db is not None and worker is not None and worker.team_id == team_id:
+        from . import roster
+        cur = roster.current(db, sched, worker, local)
+        working = cur is not None and cur[:2] == (day, kind)
+    if working:
+        main = sched.main_team_on(day, kind, dept=team.dept)
+        if main is not None:
+            return PlanSlot(main.id, day, kind, True)
     day, kind = sched.receiving_slot(team, local)
-    return PlanSlot(team_id, day, kind, on_duty)
+    return PlanSlot(team_id, day, kind, False)
 
 
 def activate_due(db: Session, now: datetime | None = None) -> int:

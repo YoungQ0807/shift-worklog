@@ -111,7 +111,13 @@ def create_sub(db: Session, project: Project, content: str, lang: str, user_id: 
         slot = (project.shift_date, project.shift_kind)
     if worker is not None:
         team_id = Timelines(db, [worker]).on(worker.id, now_local.date()).team_id or worker.team_id
-        slot = next_slot_of_worker(db, sched, worker, now_local) or slot
+        from . import roster
+        if (cur := roster.current(db, sched, worker, now_local)) is not None:
+            # 他此刻在当前班次在岗（含时间段跨进这个班的）：归这个班，和录任务同一个规则（app/roster.py）
+            d, k, p = cur
+            team_id, slot = roster.slot_team(sched, p, worker, d, k) or team_id, (d, k)
+        else:
+            slot = next_slot_of_worker(db, sched, worker, now_local) or slot
     team = sched.team(team_id)
     if slot is None:
         try:
