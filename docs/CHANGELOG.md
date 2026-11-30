@@ -501,3 +501,10 @@
   - 合并 #41（统一在岗规则）时：`task_service.assignable_ids` 改为调 `roster.on_duty`；`tests/test_unified_duty.py` 改引 `task_service`，冻结时间也 patch `task_service.utcnow`。
 - 2026-11-30 **修测试**：`tests/test_inspections.py::test_yearly` 跟着真实日期失败（下次派发断言 `2026-12-31`，2026-12-31 09:00 以后变 2027；「每 2 年」那段起算 2027-01-01，2027-02-28 以后也会错）。现在测试里把 `inspection_service.utcnow` 和巡查路由的 `utcnow` 固定在 2026-06-01，起算日期改到 2030 / 2031 年；把时钟故意改成 2040 年测试会失败，说明确实走了固定的时钟。只改测试。
   - 坑：巡查的预览 / 下次派发都从「现在」往后算，写巡查测试要么固定时钟，要么起算日期放在将来。
+
+### 2026-11-30 · AI 工作量分析可视化报告
+
+- `app/analysis.py` 新增按班次日汇总和任务类型统计，校验模型 JSON 后在本地还原人名。迁移 0026 添加可空的 `ai_reports.report_json`，同时保留 Markdown。
+- `app/analysis_html.py` 按固定模板渲染三语报表（指标、SVG 图表、分析和明细）。`GET /api/analysis/{id}/html` 支持预览和下载，下载留痕。`Analysis.vue` 在固定高度沙箱中预览，支持打印，历史报告继续使用 Markdown。
+- HTML 报表区块在 `app/analysis_html.py` 的 `SECTIONS` 中独立注册；接口预览和下载可用 `?sections=kpi,ai_points,team_table` 按顺序选取区块，忽略未知 ID，默认显示全部区块。
+  - 审查时改的：生成时间显示成 `2026-11-30 16:48`（原来是 ISO 带时区）；整段时间没有加班时不画全是 0 的图，写「这段时间没有登记加班」。Playwright：电脑 / 手机、中文 / 塞语打开报告，iframe 显示正常、控制台无报错；HTML 里没有 `<script>`、没有外部链接，AI 文字里的 `<script>` 原样显示成文字

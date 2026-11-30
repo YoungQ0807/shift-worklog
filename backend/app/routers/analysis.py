@@ -1,16 +1,19 @@
 """AI 工作量分析：系统管理员（全厂）、有「AI 工作量分析」权限的车间管理员（本车间）。"""
 
-from datetime import date
+from datetime import date, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import analysis, audit, departments, llm_config, permissions
+from ..analysis_html import CSP, render_html
+from ..config import get_settings
 from ..departments import get_dept
 from ..db import get_db
-from ..models import AiReport, Team, User
+from ..models import AiReport, Department, Team, User
 from ..schemas import UTCDateTime
 from ..security import get_current_user
 
@@ -40,6 +43,7 @@ class ReportBrief(BaseModel):
 
 
 class ReportOut(ReportBrief):
+    has_html: bool = False
     stats: dict | None
     report_md: str | None
     error: str | None
@@ -109,7 +113,31 @@ def list_reports(limit: int = Query(default=30, le=200), db: Session = Depends(g
 @router.get("/{report_id}", response_model=ReportOut)
 def get_report(report_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     r = _get(db, user, report_id)
-    return ReportOut(**_brief(r, _names(db)), stats=r.stats, report_md=r.report_md, error=r.error, usage=r.usage)
+    return ReportOut(**_brief(r, _names(db)), has_html=r.report_json is not None,
+                     stats=r.stats, report_md=r.report_md, error=r.error, usage=r.usage)
+
+
+@router.get("/{report_id}/html", response_class=HTMLResponse)
+def get_report_html(report_id: int, download: bool = False, sections: str | None = None,
+                    db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    r = _get(db, user, report_id)
+    if r.status != "done" or r.report_json is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "HTML report unavailable")
+    department = db.get(Department, r.department_id) if r.department_id is not None else None
+    generated = r.finished_at or r.created_at
+    if generated.tzinfo is None:
+        generated = generated.replace(tzinfo=timezone.utc)
+    html = render_html(r.report_json, r.stats, r.lang,
+                       department_name=getattr(department, f"name_{r.lang}", None),
+                       generated_at=generated.astimezone(get_settings().tz).strftime("%Y-%m-%d %H:%M"),
+                       sections=[key.strip() for key in sections.split(",")] if sections is not None else None)
+    headers = {"Content-Security-Policy": CSP, "Cache-Control": "no-store"}
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="ai-report-{r.start}-{r.end}.html"'
+        audit.log(db, user_id=user.id, action="export", entity="ai_report", entity_id=r.id)
+        db.commit()
+    return HTMLResponse(html, headers=headers)
 
 
 @router.post("/{report_id}/retry", response_model=ReportBrief)

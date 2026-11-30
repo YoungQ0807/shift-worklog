@@ -9,6 +9,7 @@ import logging
 import statistics
 import threading
 import time
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 
 import httpx
@@ -17,11 +18,12 @@ from sqlalchemy.orm import Session, selectinload
 
 from . import attendance_service as att
 from . import app_settings, llm_config, overtime_service, translation_service
-from .config import get_settings
+from .analysis_html import KINDS, LABELS, PRIORITIES
 from .db import SessionLocal
 from .models import AiReport, Task, TaskHandover, Team, Worker, utcnow
 from .pseudonym import Pseudonyms
 from .schedule_service import load_schedule
+from .translator import to_latin
 
 log = logging.getLogger("analysis")
 OPEN = ("not_started", "in_progress")
@@ -77,7 +79,22 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
     eff = att.effective(db, list(workers.values()), start, end)
     sched = load_schedule(db)
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
-    ot_hours = overtime_service.hours_by_worker(db, start, end, list(workers.values()))
+    daily = {day: dict(date=day.isoformat(), tasks=0, done=0, task_hours=0, overtime_hours=0)
+             for day in days}
+    kinds = dict.fromkeys(KINDS, 0)
+    for task in tasks:
+        day = daily[task.shift_date]
+        day["tasks"] += 1
+        day["done"] += task.status == "done"
+        day["task_hours"] += _hours(task) or 0
+        kinds[task.kind if task.kind in kinds else "other"] += 1
+    ot_hours = defaultdict(float)
+    for entry in overtime_service.expand(db, start, end, list(workers.values())):
+        ot_hours[entry.worker_id] += entry.hours
+        daily[entry.day]["overtime_hours"] += entry.hours
+    for day in daily.values():
+        for key in ("task_hours", "overtime_hours"):
+            day[key] = round(day[key], 2)
     planned = att.scheduled_counts(db, list(workers.values()), start, end, sched)
 
     def overdue(t: Task) -> bool:
@@ -109,7 +126,7 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
             "handed_over": sum(1 for t in mine if t.status == "handed_over"),
             "discarded": sum(1 for t in mine if t.status == "discarded"),
             "task_hours": hours,
-            "overtime_hours": ot_hours.get(w.id, 0),  # 登记的加班时长（班次结束后）
+            "overtime_hours": round(ot_hours.get(w.id, 0), 2),  # 登记的加班时长（班次结束后）
             "hours_per_present_shift": round(hours / present, 2) if present else None,
             "open_overdue": sum(1 for t in mine if overdue(t)),
             "sample_tasks": [_text(t, lang) for t in sorted(mine, key=lambda t: t.created_at)[:SAMPLES_PER_PERSON]],
@@ -146,6 +163,7 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
         "rules": {
             "shift_hours": 8,
             "task_hours": "end - start; a task with several workers counts its full hours for each worker",
+            "daily_task_hours": "end - start counted once per task, regardless of number of workers",
             "attendance": "default from the shift schedule; only leave/sick/absent/swaps are recorded explicitly",
             "overdue": f"open and (older than {cfg_overdue['overdue_hours']} h since first entry or handed over >= {cfg_overdue['overdue_handovers']} times)",
             "tasks_without_times": "tasks without start/end time contribute 0 hours",
@@ -155,6 +173,8 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
             "with_hours": sum(1 for t in tasks if _hours(t) is not None),
             "people": len(people),
         },
+        "daily": list(daily.values()),
+        "kinds": kinds,
         "teams": team_rows,
         "people": people,
     }
@@ -166,45 +186,116 @@ SYSTEM_PROMPT = """You are an experienced maintenance and production manager in 
 
 Rules:
 - Use ONLY the statistics provided. Quote the concrete numbers you rely on. Never invent data, names or events.
-- The numbers are already computed; do not recalculate them differently. Respect the counting rules given in "rules".
+- The numbers are already computed; do not calculate new figures. Respect the counting rules given in "rules".
 - Judge the arrangement of work (balance between people and teams, handovers, overdue items, unassigned tasks, attendance), not people's character. Be constructive and specific.
 - When the data is too thin to conclude (few tasks, many tasks without times, short period), say so explicitly instead of guessing.
 - "overtime_hours" is registered overtime after the end of the person's shift (hours).
 - "lead_tasks" counts tasks where the person was the designated team lead (they are also counted in "tasks").
 - Task hours are counted in full for every participant, so a high number can mean many joint tasks rather than overload; take that into account.
 - Never say a threshold or condition was reached (e.g. the overdue rules) unless the statistics show it; "max_handover_count" gives the highest handover count per team.
-- Write the whole report in {lang_name}, including all headings and table headers. Use Markdown with exactly these sections:
-  {sections}
-  In the people table the columns are: name, team, present shifts, tasks, done, open, task hours, hours per shift, assessment ({assess}); after the table comment only on people who stand out. Each problem must give its evidence numbers; recommendations must be concrete, actionable and prioritized.
-- For privacy, people are identified only by codes such as PERSON_01 (also inside task texts). Always refer to a person by their code exactly as given (including in tables); never guess, invent or translate real names. Keep it under about 900 words, excluding tables."""
+- For privacy, people are identified only by codes such as PERSON_01 (also inside task texts). Always use the code exactly as given; never guess, invent or translate real names.
+- Return only a JSON object, with no Markdown or HTML. Write all prose in {lang_name}. Use these keys:
+  "summary": a string of 1–2 sentences.
+  "points": 3–6 objects with "level" ("good", "warn" or "bad") and "text" (string).
+  "attention": 0–8 objects with "who" (a PERSON code from people or a team name exactly as in the statistics), "kind" ("person" or "team") and "reason" (string with evidence numbers).
+  "recommendations": 2–6 objects with "priority" ("high", "medium" or "low") and "text" (string). Make them concrete and actionable.
+  "limitations": 0–4 strings.
+  Keep each string at most 600 characters. Each problem must give its evidence numbers.
+  JSON shape: {"summary":"…","points":[{"level":"good","text":"…"}],"attention":[{"who":"PERSON_01","kind":"person","reason":"…"}],"recommendations":[{"priority":"high","text":"…"}],"limitations":["…"]}"""
 
 
-SECTIONS = {
-    "zh": ["## 1. 总体情况（3~5 条要点）", "## 2. 各班组（表格 + 简短说明）", "## 3. 人员（表格 + 需要关注的人）",
-           "## 4. 发现的问题", "## 5. 改进建议（按优先级）", "## 6. 数据局限"],
-    "sr": ["## 1. Rezime (3–5 tačaka)", "## 2. Ekipe (tabela + kratak komentar)", "## 3. Radnici (tabela + ko se izdvaja)",
-           "## 4. Uočeni problemi", "## 5. Preporuke (po prioritetu)", "## 6. Ograničenja podataka"],
-    "en": ["## 1. Summary (3-5 bullet points)", "## 2. Teams (table + short comments)", "## 3. People (table + who stands out)",
-           "## 4. Problems found", "## 5. Recommendations (prioritized)", "## 6. Data limitations"],
-}
-ASSESS = {"zh": "均衡 / 偏高 / 偏低 / 数据不足", "sr": "ujednačeno / visoko / nisko / nedovoljno podataka",
-          "en": "balanced / high / low / insufficient data"}
+def parse_report(text: str) -> dict:
+    """Validate the JSON response and retain only fields used in the report."""
+    payload = json.loads(text)
+
+    def clean(value):
+        if isinstance(value, str):
+            # PostgreSQL JSON rejects null characters and unpaired surrogates.
+            return value.replace("\x00", "").encode("utf-8", "replace").decode().strip()[:600].rstrip()
+        return ""
+
+    if not isinstance(payload, dict) or not (summary := clean(payload.get("summary"))):
+        raise ValueError("missing report summary")
+
+    def items(key, limit, fields=None, enums=None):
+        source = payload.get(key)
+        if not isinstance(source, list):
+            return []
+        result = []
+        for item in source:
+            if fields is None:
+                entry = clean(item)
+                if not entry:
+                    continue
+            else:
+                if not isinstance(item, dict):
+                    continue
+                entry = {field: clean(item.get(field)) for field in fields}
+                if not all(entry.values()) or any(entry[field] not in allowed for field, allowed in enums.items()):
+                    continue
+            result.append(entry)
+            if len(result) == limit:
+                break
+        return result
+
+    return {
+        "summary": summary,
+        "points": items("points", 6, ("level", "text"), {"level": ("good", "warn", "bad")}),
+        "attention": items("attention", 8, ("who", "kind", "reason"), {"kind": ("person", "team")}),
+        "recommendations": items("recommendations", 6, ("priority", "text"),
+                                 {"priority": PRIORITIES}),
+        "limitations": items("limitations", 4),
+    }
+
+
+def restore_report(report: dict, ps: Pseudonyms, masked: dict, lang: str) -> dict:
+    people = {p["name"] for p in masked["people"]}
+    teams = {t["team"] for t in masked["teams"]}
+
+    def restore(value):
+        text = ps.restore(value, lang)
+        return to_latin(text) if lang == "sr" else text
+
+    return {
+        "summary": restore(report["summary"]),
+        "points": [{k: restore(v) for k, v in item.items()} for item in report["points"]],
+        "attention": [{k: restore(v) for k, v in item.items()} for item in report["attention"]
+                      if item["who"] in (people if item["kind"] == "person" else teams)],
+        "recommendations": [{k: restore(v) for k, v in item.items()}
+                            for item in sorted(report["recommendations"],
+                                               key=lambda x: PRIORITIES.index(x["priority"]))],
+        "limitations": [restore(text) for text in report["limitations"]],
+    }
+
+
+def render_markdown(report: dict, lang: str) -> str:
+    labels = LABELS[lang]
+    return "\n\n".join([
+        f"## {labels['summary']}\n\n{report['summary']}",
+        *[f"## {labels[key]}\n\n" + "\n".join(f"- {text}" for text in entries)
+          for key, entries in (
+              ("points", [f"**{labels[i['level']]}** · {i['text']}" for i in report["points"]]),
+              ("attention", [f"**{i['who']}** ({labels[i['kind']]}) · {i['reason']}" for i in report["attention"]]),
+              ("recommendations", [f"**{labels[i['priority']]}** · {i['text']}" for i in report["recommendations"]]),
+              ("limitations", report["limitations"]),
+          ) if entries],
+    ])
 
 
 def mask_stats(stats: dict, roster: list[str]) -> tuple[dict, Pseudonyms]:
     """发给模型的那份统计：人名换成代号（人员表、「在岗但没有任务」名单、任务内容里出现的名册人名）。
     本地存的 stats 不变（页面上照样显示真名）。"""
     ps = Pseudonyms(roster)
-    people = [p | {"name": ps.code(p["name"]), "sample_tasks": [ps.text(x) for x in p["sample_tasks"]]}
+    people = [p | {"name": ps.code(p["name"]), "team": ps.text(p["team"]), "sample_tasks": [ps.text(x) for x in p["sample_tasks"]]}
               for p in stats["people"]]
-    teams = [t | {"members_present_but_no_tasks": [ps.code(n) for n in t["members_present_but_no_tasks"]]}
+    teams = [t | {"team": ps.text(t["team"]), "members_present_but_no_tasks": [ps.code(n) for n in t["members_present_but_no_tasks"]]}
              for t in stats["teams"]]
-    return stats | {"people": people, "teams": teams}, ps
+    return stats | {"people": people, "teams": teams,
+                    "scope_team": ps.text(stats["scope_team"])}, ps
 
 
 def build_messages(stats: dict, lang: str) -> list[dict]:
-    system = (SYSTEM_PROMPT.replace("{lang_name}", LANG_NAME[lang])
-              .replace("{sections}", "\n  ".join(SECTIONS[lang])).replace("{assess}", ASSESS[lang]))
+    system = SYSTEM_PROMPT.replace("{lang_name}", LANG_NAME[lang])
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": "Statistics (JSON):\n" + json.dumps(stats, ensure_ascii=False)},
@@ -215,14 +306,14 @@ class AnalysisError(Exception):
     pass
 
 
-def call_model(messages: list[dict]) -> tuple[str, dict, str]:
-    """调用分析模型，返回 (报告文本, token 用量, 模型名)。超时 / 5xx / 429 重试 1 次。"""
+def call_model(messages: list[dict]) -> tuple[dict, dict, str]:
+    """调用分析模型，返回 (报告内容, token 用量, 模型名)。网络错误、5xx、429、无效 JSON 重试 1 次。"""
     cfg = llm_config.current()
     if not cfg.configured:
         raise AnalysisError("AI API not configured")
     model = cfg.analysis_model or cfg.translate_model
     # 分析允许模型思考（质量更好），所以不带翻译用的「关闭思考」参数
-    body = {"model": model, "messages": messages, "stream": False}
+    body = {"model": model, "messages": messages, "stream": False, "response_format": {"type": "json_object"}}
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
     url = cfg.base_url.rstrip("/") + "/chat/completions"
     last = None
@@ -242,14 +333,12 @@ def call_model(messages: list[dict]) -> tuple[str, dict, str]:
                 raise AnalysisError(f"HTTP {r.status_code}: {r.text[:300]}")
             try:
                 j = r.json()
-                text = (j["choices"][0]["message"]["content"] or "").strip()
-            except (ValueError, KeyError, IndexError, TypeError):
-                raise AnalysisError(f"unexpected response: {r.text[:300]}")
-            if not text:
-                last = "empty report"
+                report = parse_report(j["choices"][0]["message"]["content"])
+            except (ValueError, KeyError, IndexError, TypeError, RecursionError):
+                last = "invalid JSON report or missing summary"
                 continue
             usage = {k: v for k, v in (j.get("usage") or {}).items() if isinstance(v, (int, float))}
-            return text, usage, model
+            return report, usage, model
     raise AnalysisError(f"failed after 2 tries: {last}")
 
 
@@ -269,8 +358,10 @@ def run_report(report_id: int) -> None:
                 raise AnalysisError("no tasks in the selected period")
             roster = list(db.scalars(select(Worker.name)))
             masked, ps = mask_stats(stats, roster)  # 发出去的只有代号，不带真名（pseudonym.py）
-            text, usage, model = call_model(build_messages(masked, rep.lang))
-            rep.report_md, rep.usage, rep.model = ps.restore(text, rep.lang), usage, model
+            report, usage, model = call_model(build_messages(masked, rep.lang))
+            rep.report_json = restore_report(report, ps, masked, rep.lang)
+            rep.report_md = render_markdown(rep.report_json, rep.lang)
+            rep.usage, rep.model = usage, model
             rep.status = "done"
         except Exception as e:  # noqa: BLE001  记录任何失败原因，页面上显示
             log.warning("analysis %s failed: %s", report_id, e)

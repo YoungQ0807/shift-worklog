@@ -16,8 +16,8 @@ precacheAndRoute(self.__WB_MANIFEST)
 // 单页应用：所有页面地址都返回 index.html（接口地址除外）
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//] }))
 
-// 不缓存的接口：登录、导出、模板下载
-const NO_CACHE = [/^\/api\/auth\/login/, /^\/api\/export\//, /^\/api\/attendance\/template/, /^\/api\/glossary\/export/]
+// 不缓存的接口：登录、导出、模板下载、HTML 分析报告
+const NO_CACHE = [/^\/api\/analysis\/\d+\/html$/, /^\/api\/auth\/login/, /^\/api\/export\//, /^\/api\/attendance\/template/, /^\/api\/glossary\/export/]
 
 const markFromCache = {
   // 从缓存拿出来的响应加个标记头（带上缓存时间）

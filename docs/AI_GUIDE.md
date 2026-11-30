@@ -52,7 +52,8 @@ backend/
     translator.py         ★ 只负责调翻译接口、校验 JSON（换模型只改这里）
     translation_service.py 翻译队列（2 个线程）、写回、定时重试、名称翻译；调度器也在这里启动
     llm_config.py / secretbox.py  AI 接口设置（库里加密存 Key）
-    analysis.py           AI 工作量分析：程序算统计，模型只写报告（发出去前 mask_stats 把人名换成代号）
+    analysis.py           AI 工作量分析：程序算统计（含每日趋势、任务类型），模型只写 JSON 内容（发出去前 mask_stats 把人名换成代号）
+    analysis_html.py      三语 HTML 模板、独立报表区块、内联 SVG 图表、打印样式
     pseudonym.py          姓名假名化：人名 ↔ PERSON_01 代号、中文名本地转拼音（pypinyin）
     inspection_schedule.py 定期巡查周期计算（纯函数）
     inspection_service.py  巡查到点派发
@@ -172,6 +173,10 @@ deploy/Caddyfile, deploy/install/install.html
     - 检查脚本思路：Playwright 逐页打开，找单元格里按钮 `top` 不同（换行）、`scrollWidth > clientWidth`（溢出）、同一列表卡片 `left` 不同；中文和塞语、电脑和手机各跑一遍。
 12. **离线**：新的「手机上常用的写操作」要考虑走发件箱（`stores/outbox.js`，带 `client_id` 或 `expect` 防重复 / 防覆盖）。发件箱先写 IndexedDB，最多等 4 秒；超时返回 `null`，同一个 `entry.key` 共用一次后台同步，服务器拒绝留在条目的 `error` 中。可缓存的 `GET /api/*` 平时最多等网络 5 秒再查缓存；网络失败后的 60 秒内，有缓存就先返回（`X-From-Cache`），同时后台更新。网络恢复时 SW 发 `API_ONLINE`，页面原地刷新数据并同步发件箱。
 
+**AI 报告存储（迁移 0026）**：`ai_reports.report_json` 保存校验并还原人名后的结构化内容，同时生成 `report_md`。旧记录的 JSON 列为空，前端继续显示 Markdown。HTML 由 `app/analysis_html.py` 根据统计快照生成，全部文本转义，无外部资源或脚本。每日总任务工时每条任务计一次，人员明细为每位参与者计入完整时长。
+
+**HTML 报告区块**：`app/analysis_html.py` 的 `SECTIONS` 将区块 ID 映射到独立渲染函数。默认按注册顺序渲染全部区块：`kpi`、`daily_chart`、`people_chart`、`team_chart`、`kind_chart`、`ai_points`（含摘要）、`attention`、`recommendations`、`limitations`、`people_table`、`team_table`。接口可用 `?sections=kpi,ai_points,team_table` 按指定顺序选取区块，忽略未知 ID；空值只显示标题和页脚。该参数也适用于下载。
+
 ## 5. 加一个功能的标准步骤
 
 1. `models.py` 加表 / 列 → 写迁移 → `schemas.py` 加入出模型。
@@ -236,7 +241,7 @@ npm run build    # 输出到 backend/static
 | 员工 / 账号 | `/workers`（增改、Excel 导入导出、自定义列、头像、`/{id}/schedule`、`/{id}/account`、`/accounts/open-all`）、`/users`、`/roles` |
 | 项目 / 巡查 | `/projects`（`/subs`、`/subs/{id}/assign`、`/people`）、`/inspections`（`/preview`、`/{id}/run-now`、`/{id}/runs`） |
 | 设备 | `/equipment`、`/equipment/export/xlsx`、`/equipment/import/xlsx` |
-| 导出 / 分析 | `GET /export/tasks`、`/analysis`（`/{id}`、`/{id}/retry`） |
+| 导出 / 分析 | `GET /export/tasks`、`/analysis`（`/{id}` 返回 `has_html`，`/{id}/retry`，`GET /{id}/html` 按原报告权限返回 HTML，可传逗号分隔的 `sections`，`?download=1` 下载并写导出日志；未完成或历史 Markdown 报告返回 409） |
 | 班次日志 | `GET/POST /tasks/{id}/logs`、`DELETE /task-logs/{id}` |
 | 设备统计 | `GET /equipment-stats?start&end`、`GET /equipment-stats/{id}/timeline`、`GET /equipment-stats/xlsx` |
 | 报警 | `GET /alerts`（管理员：备份失败 / 太久没备份 / 磁盘快满，`app/alerts.py`）；服务停了由 `deploy/windows/watchdog.ps1` 检查 |
