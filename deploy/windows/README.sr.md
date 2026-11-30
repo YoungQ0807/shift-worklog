@@ -248,7 +248,7 @@ Aplikacija već sadrži sertifikat ovog sistema, pa se možete povezati odmah na
 1. Telefon na fabričkom Wi-Fi-ju; u pregledaču otvorite `http://VAŠA-IP/app.apk` (dugme „Preuzmi Android aplikaciju” je i na stranici `http://VAŠA-IP/install`).
 2. Otvorite preuzetu datoteku i instalirajte. Prvi put telefon traži da **dozvolite instalaciju iz nepoznatih izvora** — dozvolite jednom.
 3. Otvorite aplikaciju „Radni dnevnik”. Ona automatski traži servere na fabričkoj Wi-Fi mreži. Dodirnite pronađeni server da se povežete. Ako ga aplikacija ne pronađe, ručno unesite adresu koju koristite u pregledaču na računaru (npr. `192.168.1.50`) i dodirnite „Poveži”.
-4. Ažuriranja sistema **ne traže novu instalaciju aplikacije**; kad postoji nova verzija same aplikacije, sistem prikaže obaveštenje — dodirnite „Preuzmi” i instalirajte preko postojeće.
+4. Ažuriranja sistema **ne traže novu instalaciju aplikacije**; kad postoji nova verzija same aplikacije, otvara se prozor „Nova verzija Android aplikacije” — dodirnite „Ažuriraj”, aplikacija sama preuzme novu verziju, zatim u prozoru za instalaciju dodirnite „Instaliraj” (preko postojeće). Prvi put treba dozvoliti aplikaciji „Instaliranje nepoznatih aplikacija”: uključite to u podešavanjima koja se otvore i vratite se na „Pokušaj ponovo”. Možete izabrati i „Kasnije”, pa kasnije u meniju „Proveri ažuriranje”. (Aplikacija 1.0.2 i starije: „Preuzmi”, preuzimanje u pregledaču.)
 5. Ako se IP servera promeni: u aplikaciji meni → „Adresa servera (aplikacija)”; kad nema veze, aplikacija sama nudi „Promeni adresu servera”.
 
 > Da bi aplikacija pronašla server, u „Podešavanja → Adresa pristupa” navedite IP adresu servera, kako bi HTTPS sertifikat važio i za tu adresu. Ako je podešeno samo ime računara, unesite ga ručno.

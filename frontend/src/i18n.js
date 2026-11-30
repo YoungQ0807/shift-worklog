@@ -197,7 +197,8 @@ const messages = {
       impPreview: '检查通过：新增 {c} 台，更新 {u} 台，{s} 台没有变化。', impConfirm: '确认导入',
       impHint: '按设备编号合并：编号已有就更新填了的格子，没有就新增。表头：设备编号、名称、区域、型号规格、备注、在用；名称等可以写成「名称 zh」「名称 sr」「名称 en」指定语言，不写语言 = 当前界面语言。',
     },
-    mapp: { newVersion: '安卓 App 有新版本 {v}', newVersionHint: '点「下载」，在浏览器里下载后安装（覆盖安装，不用卸载）。', download: '下载', server: '服务器地址（App）' },
+    mapp: { newVersion: '安卓 App 有新版本 {v}', newVersionHint: '点「下载」，在浏览器里下载后安装（覆盖安装，不用卸载）。', download: '下载', server: '服务器地址（App）', checkUpdate: '检查更新', current: '现在的版本：{v}', update: '更新', later: '以后再说', retry: '再试一次', upToDate: '已经是最新版本（{v}）', checkFailed: '检查更新失败，请确认连着服务器',
+      updateHint: '点「更新」在 App 里下载新版本，下载完会弹出安装界面，点「安装」就行（覆盖安装，数据和设置都在）。', downloading: '正在下载… {p}%', installing: '下载完成，请在弹出的安装界面点「安装」。', needPermission: '请在打开的设置里允许本 App「安装未知应用」，然后回来点「再试一次」（只需要设一次）。', updateFailed: '更新失败：{m}。请检查网络后再试，或在浏览器打开 http://服务器地址/app.apk 下载。' },
     booking: {
       switch: "预订（到时间才出现在交接班）",
       start: "计划开工",
@@ -472,7 +473,8 @@ const messages = {
       impPreview: 'Provera u redu: novih {c}, izmenjenih {u}, bez promene {s}.', impConfirm: 'Potvrdi uvoz',
       impHint: 'Spaja se po šifri: postojeća šifra se ažurira popunjenim poljima, nova se dodaje. Zaglavlja: Šifra opreme, Naziv, Lokacija, Model / tip, Napomena, Aktivna; jezik se može navesti („Naziv sr”), bez jezika = jezik interfejsa.',
     },
-    mapp: { newVersion: 'Nova verzija Android aplikacije {v}', newVersionHint: 'Kliknite „Preuzmi”, pa instalirajte preko postojeće (bez deinstalacije).', download: 'Preuzmi', server: 'Adresa servera (aplikacija)' },
+    mapp: { newVersion: 'Nova verzija Android aplikacije {v}', newVersionHint: 'Kliknite „Preuzmi”, pa instalirajte preko postojeće (bez deinstalacije).', download: 'Preuzmi', server: 'Adresa servera (aplikacija)', checkUpdate: 'Proveri ažuriranje', current: 'Trenutna verzija: {v}', update: 'Ažuriraj', later: 'Kasnije', retry: 'Pokušaj ponovo', upToDate: 'Imate najnoviju verziju ({v})', checkFailed: 'Provera nije uspela; proverite vezu sa serverom',
+      updateHint: 'Kliknite „Ažuriraj” da preuzmete novu verziju u aplikaciji; zatim se otvara instalacija – dodirnite „Instaliraj” (podaci i podešavanja ostaju).', downloading: 'Preuzimanje… {p}%', installing: 'Preuzeto. U prozoru za instalaciju dodirnite „Instaliraj”.', needPermission: 'U otvorenim podešavanjima dozvolite ovoj aplikaciji „Instaliranje nepoznatih aplikacija”, pa se vratite i kliknite „Pokušaj ponovo” (samo jednom).', updateFailed: 'Ažuriranje nije uspelo: {m}. Proverite mrežu i pokušajte ponovo, ili u pregledaču otvorite http://adresa-servera/app.apk.' },
     booking: {
       switch: "Zakazano (u primopredaji od zakazanog vremena)",
       start: "Planirani početak",
@@ -747,7 +749,8 @@ const messages = {
       impPreview: 'Check passed: {c} new, {u} updated, {s} unchanged.', impConfirm: 'Import',
       impHint: 'Merged by equipment code: an existing code is updated with the filled cells, a new one is added. Headers: Equipment code, Name, Area, Model, Note, Active; you can give a language (“Name en”), without one = interface language.',
     },
-    mapp: { newVersion: 'New Android app version {v}', newVersionHint: 'Tap “Download” and install it over the current app (no need to uninstall).', download: 'Download', server: 'Server address (app)' },
+    mapp: { newVersion: 'New Android app version {v}', newVersionHint: 'Tap “Download” and install it over the current app (no need to uninstall).', download: 'Download', server: 'Server address (app)', checkUpdate: 'Check for updates', current: 'Current version: {v}', update: 'Update', later: 'Later', retry: 'Try again', upToDate: 'You have the latest version ({v})', checkFailed: 'Could not check for updates; make sure you are connected to the server',
+      updateHint: 'Tap “Update” to download the new version in the app; the installer then opens – tap “Install” (data and settings stay).', downloading: 'Downloading… {p}%', installing: 'Downloaded. Tap “Install” in the installer window.', needPermission: 'In the settings that opened, allow this app to “Install unknown apps”, then come back and tap “Try again” (only once).', updateFailed: 'Update failed: {m}. Check the network and try again, or open http://server-address/app.apk in the browser.' },
     booking: {
       switch: "Book for later (show on handover when due)",
       start: "Planned start",
