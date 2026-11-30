@@ -144,8 +144,14 @@ def test_leader_manages_own_team(client, admin_h, leader_h, teams):
     assert client.delete(f"/api/inspections/{iid}", headers=leader_h).status_code == 204
 
 
-def test_yearly(client, admin_h, teams):
-    # 起算日期放在将来（以前写 2026-01-01，到 2026-11-30 09:00 以后第一条就过去了，测试跟着真实日期失败）
+def test_yearly(client, admin_h, teams, monkeypatch):
+    # 把「现在」固定在 2026-06-01：预览和下次派发都从「现在」往后算，不固定的话测试会跟着真实日期失败
+    # （以前起算日期写 2026-01-01，到 2026-11-30 09:00 以后第一条就过去了）
+    from app.routers import inspections as inspections_router
+
+    fixed = lambda: datetime(2026, 6, 1, 12, tzinfo=timezone.utc)
+    for m in (inspection_service, inspections_router):
+        monkeypatch.setattr(m, "utcnow", fixed)
     base = {"name": "x", "content": "x", "kind": "yearly", "at_time": "09:00", "start_date": "2030-01-01"}
     assert client.post("/api/inspections/preview", headers=admin_h, json=base).status_code == 400  # 没选日期
     assert client.post("/api/inspections/preview", headers=admin_h, json=base | {"year_dates": ["02-30"]}).status_code == 400
@@ -153,10 +159,10 @@ def test_yearly(client, admin_h, teams):
     assert [o["at"][:10] for o in r] == ["2030-03-15", "2030-11-30", "2031-03-15", "2031-11-30", "2032-03-15"]
     # 每 2 年一次（从起算日期的年份算），02-29 在平年按 02-28
     r = client.post("/api/inspections/preview", headers=admin_h,
-                    json=base | {"year_dates": ["02-29"], "every_n": 2, "start_date": "2027-01-01"}).json()
-    assert [o["at"][:10] for o in r][:3] == ["2027-02-28", "2029-02-28", "2031-02-28"]
-    t = _mk(client, admin_h, kind="yearly", year_dates=["12-31"]).json()
-    assert t["year_dates"] == ["12-31"] and t["next_run_at"].startswith("2026-12-31")
+                    json=base | {"year_dates": ["02-29"], "every_n": 2, "start_date": "2031-01-01"}).json()
+    assert [o["at"][:10] for o in r][:3] == ["2031-02-28", "2033-02-28", "2035-02-28"]
+    t = _mk(client, admin_h, kind="yearly", year_dates=["12-31"], start_date="2030-01-01").json()
+    assert t["year_dates"] == ["12-31"] and t["next_run_at"].startswith("2030-12-31")
 
 
 def test_inspection_with_sub_items_creates_project(client, admin_h, leader_h, teams):
