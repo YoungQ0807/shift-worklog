@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus } from '@element-plus/icons-vue'
 import api from '../api'
+import { onNetworkRecovery } from '../net'
 import { warmTasks } from '../offline'
 import { localName } from '../i18n'
 import { useAuth } from '../stores/auth'
@@ -83,6 +84,7 @@ const peopleGroups = computed(() => {
 })
 // 离线草稿同步成功后刷新列表
 watch(() => outbox.lastSyncedTaskIds.length, () => load())
+onNetworkRecovery(load)
 onMounted(load)
 
 // 有任务还在后台翻译时，每 4 秒刷新一次（最多 1 分钟），翻译好后列表自动显示译文

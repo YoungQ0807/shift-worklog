@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Upload } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
-import { useOutbox } from '../stores/outbox'
+import { onNetworkRecovery } from '../net'
+import { useOutbox, waitForSync } from '../stores/outbox'
 import { translateError } from '../apiErrors'
 
 const { t, locale } = useI18n()
@@ -13,8 +14,10 @@ const outbox = useOutbox()
 
 async function sync(manual = false) {
   if (!outbox.count) return
-  const n = await outbox.syncAll()
-  if (n) ElMessage.success(t('outbox.synced', { n }))
+  const run = outbox.syncAll()
+  const n = manual ? await waitForSync(run) : await run
+  if (n === null) ElMessage.warning(t(outbox.queuedMsg()))
+  else if (n) ElMessage.success(t('outbox.synced', { n }))
   else if (manual && !outbox.online) ElMessage.warning(t('outbox.offline'))
 }
 async function discard(e) {
@@ -22,18 +25,19 @@ async function discard(e) {
   await outbox.discard(e.key)
 }
 
-const onOnline = () => { outbox.online = true; sync() }
+onNetworkRecovery(() => {
+  outbox.online = true
+  return sync()
+})
 const onOffline = () => { outbox.online = false }
 let timer
 onMounted(async () => {
   await outbox.refresh()
   sync()
-  window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
   timer = setInterval(() => outbox.count && sync(), 60_000) // Wi-Fi 恢复时不一定触发 online 事件
 })
 onUnmounted(() => {
-  window.removeEventListener('online', onOnline)
   window.removeEventListener('offline', onOffline)
   clearInterval(timer)
 })

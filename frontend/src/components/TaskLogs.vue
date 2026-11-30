@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import api from '../api'
+import { onNetworkRecovery } from '../net'
 import { useAuth } from '../stores/auth'
 import { useOutbox } from '../stores/outbox'
 import { translateError } from '../apiErrors'
@@ -34,6 +35,7 @@ async function load() {
 }
 watch(() => props.task.id, () => { polls = 0; logs.value = []; load() }, { immediate: true })
 watch(() => outbox.lastSyncedTaskIds.length, load) // 离线写的同步上去了
+onNetworkRecovery(load)
 onUnmounted(() => clearTimeout(timer))
 
 // 还没同步的（离线写的）
@@ -46,7 +48,7 @@ async function submit() {
   try {
     const res = await outbox.submitLog(props.task, v, locale.value)
     text.value = ''
-    if (res) { polls = 0; await load() } else ElMessage.warning({ message: t('outbox.savedOffline'), duration: 5000 })
+    if (res) { polls = 0; await load() } else ElMessage.warning({ message: t(outbox.queuedMsg()), duration: 5000 })
   } catch (err) {
     const d = err.response?.data?.detail
     ElMessage.error(typeof d === 'string' ? translateError(d, locale.value, t) : t('common.requestFailed'))

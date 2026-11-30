@@ -475,6 +475,8 @@ Sistem radi i tamo gde ne dopire Wi-Fi ako ste ga već jednom otvorili dok ste i
 | Upis u dnevnik smene | Čuva se na telefonu. Smena se određuje prema vremenu upisa. |
 | Predaja, odbacivanje, promena prisustva i slične radnje | Potrebna je veza. |
 
+- I kada je veza slaba, unos se prvo čuva na telefonu. Na odgovor servera čeka se do oko 4 sekunde, a zatim možete da nastavite s radom dok slanje traje u pozadini. Ako server odbije unos, razlog je crveno označen pod „Čeka sinhronizaciju".
+- Tokom prvog minuta posle neuspelog učitavanja, privremeno sačuvani podaci se odmah prikazuju, dok sistem u pozadini pokušava da se poveže. Po povratku veze podaci se osvežavaju, a otvoreni obrasci i uneti podaci ostaju sačuvani.
 - Broj gore desno pod „Čeka sinhronizaciju" pokazuje koliko je stavki sačuvano na telefonu. Na kartici zadatka piše „⏳ čeka slanje".
 - **Slanje počinje automatski kada se veza vrati.** Možete i da dodirnete „Čeka sinhronizaciju" → „Sinhronizuj".
 - Ako je neko već promenio stanje istog zadatka dok niste imali vezu, njegova izmena ostaje, a sistem vas obaveštava.

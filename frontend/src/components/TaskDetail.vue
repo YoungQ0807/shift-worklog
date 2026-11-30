@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import api from '../api'
+import { onNetworkRecovery } from '../net'
 import { localName, localText } from '../i18n'
 import { fmtFull, isNarrow, STATUS_TYPE } from '../format'
 import { preparePhotos } from '../photo'
@@ -43,7 +44,7 @@ function schedulePoll() {
     pollCount++
     const id = currentId.value
     const fresh = (await api.get(`/tasks/${id}`)).data
-    if (id === currentId.value) task.value = fresh
+    if (id === currentId.value) task.value = overlay(fresh)
     if (fresh.translation_status !== 'pending') emit('changed') // 翻译好了，让列表也刷新
     schedulePoll()
   }, 3000)
@@ -91,6 +92,7 @@ function goTo(id) {
   showHistory.value = false
   load()
 }
+onNetworkRecovery(() => visible.value && load())
 watch(showHistory, (v) => v && loadHistory())
 
 const leftover = computed(() => task.value && localText(task.value.leftover, task.value.leftover_source_lang))
@@ -111,7 +113,10 @@ async function confirmDone() {
   const text = doneLog.value.trim()
   busy.value = true
   try {
-    if (text && task.value.perms?.log) await outbox.submitLog(task.value, text, locale.value) // 断网时存手机，按顺序同步
+    if (text && task.value.perms?.log) {
+      const log = await outbox.submitLog(task.value, text, locale.value)
+      if (!log) ElMessage.warning({ message: t(outbox.queuedMsg()), duration: 5000 })
+    }
   } catch (err) {
     const d = err.response?.data?.detail
     ElMessage.error(typeof d === 'string' ? translateError(d, locale.value, t) : t('common.requestFailed'))
@@ -131,7 +136,7 @@ async function setStatus(status) {
       await changed()
     } else { // 断网：存在手机上，联网后自动提交
       task.value = { ...task.value, status, pendingSync: true }
-      ElMessage.warning({ message: t('outbox.statusSaved'), duration: 5000 })
+      ElMessage.warning({ message: t(outbox.queuedMsg('outbox.statusSaved')), duration: 5000 })
       emit('changed')
     }
   } catch (err) {
@@ -149,8 +154,11 @@ async function addPhotos(files) {
   busy.value = true
   try {
     const ok = await outbox.submitPhotos(task.value.id, await preparePhotos(files))
-    if (!ok) ElMessage.warning({ message: t('outbox.savedOffline'), duration: 5000 })
-    await changed()
+    if (ok) await changed()
+    else ElMessage.warning({ message: t(outbox.queuedMsg()), duration: 5000 })
+  } catch (err) {
+    const d = err.response?.data?.detail
+    ElMessage.error(typeof d === 'string' ? translateError(d, locale.value, t) : t('common.requestFailed'))
   } finally {
     busy.value = false
   }

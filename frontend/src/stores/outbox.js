@@ -3,11 +3,28 @@ import api from '../api'
 import { deleteEntry, getEntries, isNetworkError, putEntry, uuid } from '../offline'
 import { useAuth } from './auth'
 
+const QUICK_MS = 4000
+const inFlight = new Map()
+
+// 超时后 race 仍会接收后台请求的拒绝，错误由发件箱保留。
+export async function waitForSync(sync) {
+  let timer
+  try {
+    return await Promise.race([sync, new Promise((resolve) => {
+      timer = setTimeout(() => resolve(null), QUICK_MS)
+    })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export const useOutbox = defineStore('outbox', {
   state: () => ({ entries: [], syncing: false, online: navigator.onLine, lastSyncedTaskIds: [] }),
   getters: {
     count: (s) => s.entries.length,
     /** 某条任务还没同步的状态（最后一次点的），没有返回 null */
+    // 保存后 4 秒还没发完时的提示：网络不通 → 「已存为草稿」；网络看起来正常（例如照片大、还在传）→ 「正在后台发送」
+    queuedMsg: (s) => (offlineKey = 'outbox.savedOffline') => (s.online ? 'outbox.sending' : offlineKey),
     pendingStatus: (s) => (taskId) => {
       const e = s.entries.filter((x) => x.type === 'status' && x.task_id === taskId).at(-1)
       return e ? e.status : null
@@ -19,16 +36,14 @@ export const useOutbox = defineStore('outbox', {
       this.entries = auth.user ? await getEntries(auth.user.id) : []
     },
 
-    /** 新建任务（含图片）：先存本地再同步。返回同步后的任务；离线时返回 null */
+    /** 新建任务（含图片）：先存本地再同步。返回同步后的任务；仍在发送或离线时返回 null */
     async submitTask(body, photos) {
       const auth = useAuth()
       const entry = {
         key: body.client_id, user_id: auth.user.id, type: 'task', task: body, task_id: null,
         photos, saved_at: Date.now(), error: null,
       }
-      await putEntry(entry)
-      await this.refresh()
-      return this.syncEntry(entry)
+      return this.saveEntry(entry)
     },
 
     /** 给已有任务补充图片 */
@@ -38,13 +53,11 @@ export const useOutbox = defineStore('outbox', {
         key: uuid(), user_id: auth.user.id, type: 'photos', task: null, task_id: taskId,
         photos, saved_at: Date.now(), error: null,
       }
-      await putEntry(entry)
-      await this.refresh()
-      return this.syncEntry(entry)
+      return this.saveEntry(entry)
     },
 
     /** 开始 / 完成任务（离线也能点）：expect = 点的时候看到的状态，at = 点的时间。
-     *  联网时直接提交并返回新任务；断网时存本地返回 null；服务器拒绝则抛出 */
+     *  快速同步时返回新任务；仍在发送或离线时返回 null */
     async submitStatus(task, status) {
       const auth = useAuth()
       const expect = this.pendingStatus(task.id) || task.status
@@ -53,12 +66,10 @@ export const useOutbox = defineStore('outbox', {
         status, expect, at: new Date().toISOString(), label: task.content?.[task.source_lang] || task.content?.zh || '',
         photos: [], saved_at: Date.now(), error: null,
       }
-      await putEntry(entry)
-      await this.refresh()
-      return this.syncEntry(entry)
+      return this.saveEntry(entry)
     },
 
-    /** 班次日志：加一条（离线也能写，按写的时间归班次）。联网时返回新日志；断网存本地返回 null；服务器拒绝则抛出 */
+    /** 班次日志：加一条（离线也能写，按写的时间归班次）。快速同步时返回新日志；仍在发送或离线时返回 null */
     async submitLog(task, content, lang) {
       const auth = useAuth()
       const entry = {
@@ -67,13 +78,43 @@ export const useOutbox = defineStore('outbox', {
         label: content, photos: [], saved_at: Date.now(), error: null,
       }
       entry.log.client_id = entry.key
-      await putEntry(entry)
-      await this.refresh()
-      return this.syncEntry(entry)
+      return this.saveEntry(entry)
     },
 
-    /** 同步一条。成功返回任务对象；网络失败返回 null（保留在本地）；服务器拒绝则记录错误并抛出 */
-    async syncEntry(entry) {
+    async saveEntry(entry) {
+      const running = inFlight.get(entry.key)
+      if (running) return navigator.onLine === false ? null : waitForSync(running)
+      await putEntry(entry)
+      await this.refresh()
+      return waitForSync(this.syncEntry(entry))
+    },
+
+    syncEntry(entry) {
+      if (navigator.onLine === false) {
+        this.online = false
+        return Promise.resolve(null)
+      }
+      const running = inFlight.get(entry.key)
+      if (running) return running
+
+      // 完成前的日志和同一任务的状态变更要按录入顺序发送。
+      const index = entry.type === 'status' ? this.entries.findIndex((e) => e.key === entry.key) : 0
+      const previous = this.entries.slice(0, Math.max(0, index))
+        .filter((e) => e.task_id === entry.task_id && !e.error && (e.type === 'status' || e.type === 'log'))
+        .map((e) => inFlight.get(e.key)?.catch(() => null))
+      const sync = (async () => {
+        for (const earlier of previous) {
+          if (!await earlier) return null
+        }
+        if (navigator.onLine === false) return null
+        return this.sendEntry(entry)
+      })().finally(() => inFlight.delete(entry.key))
+      inFlight.set(entry.key, sync)
+      return sync
+    },
+
+    /** 同步一条。成功返回任务或日志；网络失败保留在本地；服务器拒绝则记录错误并抛出 */
+    async sendEntry(entry) {
       try {
         let task = null
         if (entry.type === 'log') {
@@ -120,12 +161,18 @@ export const useOutbox = defineStore('outbox', {
 
     /** 同步全部；返回成功条数 */
     async syncAll() {
+      if (navigator.onLine === false) {
+        this.online = false
+        return 0
+      }
       if (this.syncing) return 0
       this.syncing = true
       let n = 0
       try {
         await this.refresh()
-        for (const e of [...this.entries]) {
+        for (const key of this.entries.map((e) => e.key)) {
+          const e = this.entries.find((entry) => entry.key === key)
+          if (!e) continue
           try {
             if (await this.syncEntry(e)) n++
             else break // 网络不通，后面的也不用试了

@@ -169,7 +169,7 @@ deploy/Caddyfile, deploy/install/install.html
     - 列表里一部分行有勾选框时，其他行也要留同样宽的位置（首页交接班的 `.pick`）。
     - 手机上表格单元格里的班次用 `<ShiftTag short>`。
     - 检查脚本思路：Playwright 逐页打开，找单元格里按钮 `top` 不同（换行）、`scrollWidth > clientWidth`（溢出）、同一列表卡片 `left` 不同；中文和塞语、电脑和手机各跑一遍。
-12. **离线**：新的「手机上常用的写操作」要考虑走发件箱（`stores/outbox.js`，带 `client_id` 或 `expect` 防重复 / 防覆盖）。`GET /api/*` 自动有离线缓存。
+12. **离线**：新的「手机上常用的写操作」要考虑走发件箱（`stores/outbox.js`，带 `client_id` 或 `expect` 防重复 / 防覆盖）。发件箱先写 IndexedDB，最多等 4 秒；超时返回 `null`，同一个 `entry.key` 共用一次后台同步，服务器拒绝留在条目的 `error` 中。可缓存的 `GET /api/*` 平时最多等网络 5 秒再查缓存；网络失败后的 60 秒内，有缓存就先返回（`X-From-Cache`），同时后台更新。网络恢复时 SW 发 `API_ONLINE`，页面原地刷新数据并同步发件箱。
 
 ## 5. 加一个功能的标准步骤
 
