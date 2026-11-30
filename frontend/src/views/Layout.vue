@@ -1,16 +1,17 @@
 <script setup>
 import { appTitle } from '../branding'
 // 布局：电脑 = 顶部导航（管理类页面收进「管理」下拉）；手机 = 精简顶栏 + 底部标签栏 + 抽屉菜单
-import { computed, h, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ElButton, ElMessage, ElNotification } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { ArrowDown, Calendar, Clock, Document, Folder, House, Menu, Setting } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import api from '../api'
 import { LANGS, localName } from '../i18n'
 import { net } from '../net'
-import { inApp, newerAppVersion, openAppSetup } from '../nativeApp'
+import { inApp, openAppSetup } from '../nativeApp'
+import AppUpdate from '../components/AppUpdate.vue'
 import { useAuth } from '../stores/auth'
 import LangSwitch from '../components/LangSwitch.vue'
 import OutboxButton from '../components/OutboxButton.vue'
@@ -62,16 +63,9 @@ onMounted(() => {
   ;['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, touch, { passive: true }))
   idleTimer = setInterval(() => { if (teamLogin.value && Date.now() - lastActive > 30 * 60 * 1000) logout() }, 60 * 1000)
 })
-// 安卓 App：服务器上有新版本 App 时提示下载（App 本身很少更新，网页功能更新不用重装 App）
-onMounted(async () => {
-  const v = await newerAppVersion()
-  if (!v) return
-  const n = ElNotification({
-    title: t('mapp.newVersion', { v }), duration: 0, type: 'info',
-    message: h('div', [h('span', t('mapp.newVersionHint') + ' '),
-      h(ElButton, { size: 'small', type: 'primary', onClick: () => { n.close(); location.href = '/app.apk' } }, () => t('mapp.download'))]),
-  })
-})
+// 安卓 App：有新版本时弹窗「更新 / 以后再说」，菜单「检查更新」（components/AppUpdate.vue）
+const appUpdate = ref(null)
+const checkUpdate = () => { drawer.value = false; appUpdate.value?.check(true) }
 onUnmounted(() => {
   ;['pointerdown', 'keydown'].forEach((ev) => window.removeEventListener(ev, touch))
   clearInterval(idleTimer)
@@ -136,6 +130,7 @@ async function changePassword() {
               <el-dropdown-menu>
                 <el-dropdown-item @click="pwDialog = true">{{ t('nav.password') }}</el-dropdown-item>
                 <el-dropdown-item v-if="inApp" @click="openAppSetup">{{ t('mapp.server') }}</el-dropdown-item>
+                <el-dropdown-item v-if="inApp" @click="checkUpdate">{{ t('mapp.checkUpdate') }}</el-dropdown-item>
                 <el-dropdown-item v-if="teamLogin" divided @click="logout">{{ t('users.switchUser') }}</el-dropdown-item>
                 <el-dropdown-item :divided="!teamLogin" @click="logout">{{ t('nav.logout') }}</el-dropdown-item>
               </el-dropdown-menu>
@@ -181,6 +176,7 @@ async function changePassword() {
         <div class="links">
           <a class="dlink" @click="pwDialog = true; drawer = false">{{ t('nav.password') }}</a>
           <a v-if="inApp" class="dlink" @click="openAppSetup">{{ t('mapp.server') }}</a>
+          <a v-if="inApp" class="dlink" @click="checkUpdate">{{ t('mapp.checkUpdate') }}</a>
           <a v-if="teamLogin" class="dlink" @click="logout">{{ t('users.switchUser') }}</a>
           <a class="dlink danger" @click="logout">{{ t('nav.logout') }}</a>
         </div>
@@ -197,6 +193,7 @@ async function changePassword() {
         <el-button type="primary" :disabled="pw.new_password.length < (teamLogin ? 4 : 6)" @click="changePassword">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
+    <AppUpdate v-if="inApp" ref="appUpdate" />
   </div>
 </template>
 

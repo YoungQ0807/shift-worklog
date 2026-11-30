@@ -246,7 +246,7 @@ The app includes this system's certificate, so you can connect as soon as it is 
 1. Phone on the plant Wi-Fi; open `http://YOUR-IP/app.apk` in the browser (the `http://YOUR-IP/install` page also has a "Download Android app" button).
 2. Open the downloaded file and install. The first time the phone asks to **allow installing from unknown sources** — allow it once.
 3. Open the "Work Log" app. It automatically scans for servers on the plant Wi-Fi. Tap a server to connect. If the scan cannot find it, enter the address you use in the computer's browser (e.g. `192.168.1.50`) and tap "Connect".
-4. System updates **do not need a new app install**; when the app itself has a new version, the system shows a notice — tap "Download" and install it over the current one.
+4. System updates **do not need a new app install**; when the app itself has a new version, a "New Android app version" window opens — tap "Update", the app downloads it by itself, then tap "Install" in the installer (installs over the current one). The first time, Android asks to allow this app to "Install unknown apps": turn it on in the settings that open, come back and tap "Try again". You can also tap "Later" and use "Check for updates" in the menu any time. (Apps 1.0.2 and older: "Download", downloaded in the browser.)
 5. If the server IP changes: in the app, menu → "Server address (app)"; when it cannot connect, the app offers "Change server address" itself.
 
 > Include the server IP under "Settings → Access address" so the HTTPS certificate matches the IP used during the scan. If only the computer name is configured, enter that name manually.

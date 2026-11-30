@@ -40,6 +40,8 @@
     <!-- 扫描服务器：读取手机的 Wi-Fi 网络和网段，无需弹窗授权 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- App 内更新：下载新版本后打开安装界面（第一次要用户在设置里允许「安装未知应用」） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 任务拍照：网页里的 <input capture> 调相机 -->
     <uses-permission android:name="android.permission.CAMERA" />
 </manifest>
