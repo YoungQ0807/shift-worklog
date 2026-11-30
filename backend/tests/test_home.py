@@ -2,11 +2,14 @@
 
 import io
 import uuid
+from datetime import datetime, timedelta
 
 import pytest
 from PIL import Image
 
 from app.db import SessionLocal
+from app.models import Task, utcnow
+from app.routers import duty as duty_router
 from app.schedule_service import load_schedule, local_now
 
 from .conftest import login
@@ -149,25 +152,93 @@ def test_duty(client, admin_h, teams):
     busy, idle, leave, assigned = ws
     client.put("/api/attendance", headers=admin_h, json={"worker_id": leave["id"], "day": d["shift_date"], "status": "leave"})
     new_task(client, h(client, code), content="Busy work", worker_ids=[busy["id"]], status="in_progress")
-    new_task(client, h(client, code), content="Later", lead_worker_id=assigned["id"])  # 未开始也算忙碌
+    new_task(client, h(client, code), content="Later", lead_worker_id=assigned["id"])
     d = client.get("/api/duty", headers=h(client, code)).json()
     team = next(x for x in d["teams"] if x["team_id"] == main)
     st = {x["worker"]["name"]: x for x in team["workers"]}
     assert st["Duty Busy"]["status"] == "busy" and st["Duty Busy"]["tasks"][0]["content"]["en"] == "Busy work"
     assert st["Duty Idle"]["status"] == "idle" and st["Duty Leave"]["status"] == "leave"
-    assert st["Duty Assigned"]["status"] == "busy" and st["Duty Assigned"]["tasks"][0]["is_lead"]
+    assert st["Duty Assigned"]["status"] == "assigned" and st["Duty Assigned"]["tasks"][0]["is_lead"]
     assert d["counts"]["busy"] >= 1 and d["counts"]["absent"] >= 1 and d["can_add"] is True
     # 管理人员单独数；班长、副班长（首页单独显示）照常算在岗
-    c, on = d["counts"], ("busy", "idle")
+    c, on = d["counts"], ("busy", "assigned", "idle")
     assert c["managers"] == sum(1 for x in d["managers"] if x["status"] in on)
     assert c["on_duty"] == sum(1 for x in [*d["top"], *(y for t in d["teams"] for y in t["workers"])]
-                               if x["status"] in on) == c["busy"] + c["idle"]
+                               if x["status"] in on) == c["busy"] + c["assigned"] + c["idle"]
     # 不在这个班次的班长不能快捷添加
     other = next(c for c in ("T1", "T2", "T3", "T4") if teams[c] not in [x["team_id"] for x in d["teams"]])
     assert client.get("/api/duty", headers=h(client, other)).json()["can_add"] is False
     nxt = client.get("/api/duty", headers=admin_h, params={"which": "next"}).json()
     assert (nxt["shift_date"], nxt["shift_kind"]) != (d["shift_date"], d["shift_kind"])
 
+
+
+def test_duty_task_slots(client, admin_h, teams, monkeypatch):
+    day = datetime(2031, 3, 5, 10)
+    date = day.date()
+    team = teams["DAY"]
+    names = ["Slot Leftover", "Slot Overtime", "Slot Overlap", "Slot Assigned"]
+    people = client.post("/api/workers/bulk", headers=admin_h, json={"names": names, "team_id": team}).json()
+    leftover, overtime, overlap, assigned = [w["id"] for w in people]
+    for worker in (leftover, overtime, assigned):
+        response = client.put("/api/attendance", headers=admin_h, json={
+            "worker_id": worker, "day": str(date), "status": "present", "shift_kind": "day",
+        })
+        assert response.status_code == 200, response.text
+    response = client.put(f"/api/workers/{overlap}/schedule", headers=admin_h, json={
+        "effective_from": str(date), "team_id": team, "personal": True,
+        "pattern": ["07:00-12:00,14:00-17:00"], "cycle_start": str(date),
+    })
+    assert response.status_code == 200, response.text
+    response = client.post("/api/overtime", headers=admin_h, json={
+        "worker_ids": [overtime], "day": str(date), "shift_kind": "day", "until": "18:00",
+    })
+    assert response.status_code == 201, response.text
+
+    def task(worker, shift_day, kind, status="in_progress", hidden=False):
+        created = new_task(client, admin_h, team_id=team, lead_worker_id=worker, status=status)
+        with SessionLocal() as db:
+            saved = db.get(Task, created["id"])
+            saved.shift_date, saved.shift_kind = shift_day, kind
+            if hidden:
+                saved.visible_from = utcnow() + timedelta(days=1)
+            db.commit()
+        return created["id"]
+
+    recent = task(leftover, date, "night")
+    old = [task(leftover, date - timedelta(days=1), "middle") for _ in range(5)]
+    task(leftover, date, "middle")
+    task(leftover, date, "day", "not_started", hidden=True)
+    overtime_task = task(overtime, date, "day")
+    overlap_task = task(overlap, date, "day")
+    middle_task = task(overlap, date, "middle", "not_started")
+    assigned_task = task(assigned, date, "day", "not_started")
+
+    def at(hour, which="current"):
+        monkeypatch.setattr(duty_router, "local_now", lambda: day.replace(hour=hour))
+        duty = client.get("/api/duty", headers=admin_h, params={"which": which}).json()
+        staff = duty["top"] + [r for group in duty["teams"] for r in group["workers"]]
+        return duty["counts"], {r["worker"]["id"]: r for r in staff}
+
+    counts, rows = at(10)
+    assert rows[leftover]["status"] == "idle" and not rows[leftover]["tasks"]
+    assert rows[leftover]["leftover_count"] == 6
+    assert [t["id"] for t in rows[leftover]["leftover"]] == [recent, *old[:4]]
+    assert rows[assigned]["status"] == "assigned"
+    assert [t["id"] for t in rows[assigned]["tasks"]] == [assigned_task]
+    assert counts["assigned"] == sum(r["status"] == "assigned" for r in rows.values()) == 1
+    assert counts["on_duty"] == counts["busy"] + counts["assigned"] + counts["idle"]
+
+    _, rows = at(13)
+    assert rows[overlap]["status"] == "off_hours"
+    for hour, which in [(10, "next"), (16, "current")]:
+        _, rows = at(hour, which)
+        assert rows[overlap]["status"] == "busy"
+        assert [t["id"] for t in rows[overlap]["tasks"]] == [overlap_task, middle_task]
+        assert rows[overlap]["leftover_count"] == 0
+    assert rows[overtime]["overtime_prev"] and rows[overtime]["status"] == "busy"
+    assert [t["id"] for t in rows[overtime]["tasks"]] == [overtime_task]
+    assert rows[overtime]["leftover_count"] == 0
 
 def test_avatar(client, admin_h, teams):
     w = client.post("/api/workers", headers=admin_h, json={"name": "Avatar Guy", "team_id": teams["T2"]}).json()
@@ -220,7 +291,12 @@ def test_duty_managers(client, admin_h):
             assert r.status_code == 200, r.text
         return w
 
-    mk("Mgr On", [kind])
+    manager = mk("Mgr On", [kind])
+    task = new_task(client, admin_h, team_id=d["main_team_id"], lead_worker_id=manager["id"])
+    with SessionLocal() as db:
+        saved = db.get(Task, task["id"])
+        saved.shift_date, saved.shift_kind = datetime.fromisoformat(day).date(), kind
+        db.commit()
     mk("Mgr Off", ["night" if kind == "day" else "day"])  # 上别的班
     mk("Mgr Nosched", None)
     d = client.get("/api/duty", headers=admin_h).json()
@@ -229,5 +305,7 @@ def test_duty_managers(client, admin_h):
     assert "Mgr Nosched" in d["managers_unscheduled"]
     assert d["counts"]["managers"] >= 1
     c = d["counts"]
-    assert c["managers"] == c["managers_busy"] + c["managers_idle"]
+    assert next(x for x in d["managers"] if x["worker"]["id"] == manager["id"])["status"] == "assigned"
+    assert c["managers_assigned"] == sum(x["status"] == "assigned" for x in d["managers"])
+    assert c["managers"] == c["managers_busy"] + c["managers_assigned"] + c["managers_idle"]
     assert all(y["worker"]["name"] != "Mgr On" for t in d["teams"] for y in t["workers"])

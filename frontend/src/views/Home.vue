@@ -135,21 +135,22 @@ function open(id) {
           <!-- 下一个接班有预订任务：放在时间这一行末尾，不另占一行（两张卡片的人数行要对齐） -->
           <span v-if="c.key === 'next' && c.d?.planned_count" class="home-booked-count">⏰ {{ t('booking.count', { n: c.d.planned_count }) }}</span>
         </div>
-        <!-- 两行：管理人员、电工（班组里的人），各自在岗 / 忙碌 / 空闲 -->
-        <div v-if="c.d" class="counts">
-          <!-- 网格：标签一列、在岗 / 忙碌 / 空闲各一列，两行上下对齐（塞语标签长短差很多）；手机上标签单独一行 -->
+        <!-- 两行：管理人员、电工（班组里的人），各自在岗 / 忙碌 / 已安排 / 空闲 -->
+        <div class="counts" :class="{ pending: !c.d }" :aria-hidden="!c.d">
+          <!-- 网格：标签一列、在岗 / 忙碌 / 已安排 / 空闲各一列，两行上下对齐（塞语标签长短差很多）；手机上标签单独一行 -->
           <span class="who mgr">👔 {{ t('duty.mgrShort') }}</span>
-          <span class="cnt">{{ t('duty.onDuty', { n: c.d.counts.managers ?? 0 }) }}</span>
-          <span class="cnt busy">{{ t('duty.busy', { n: c.d.counts.managers_busy ?? 0 }) }}</span>
-          <span class="cnt idle">{{ t('duty.idle', { n: c.d.counts.managers_idle ?? 0 }) }}</span>
-          <span class="extra" />
+          <span class="cnt">{{ t('duty.onDuty', { n: c.d?.counts.managers ?? 0 }) }}</span>
+          <span class="cnt busy">{{ t('duty.busy', { n: c.d?.counts.managers_busy ?? 0 }) }}</span>
+          <span class="cnt assigned">{{ t('duty.assigned', { n: c.d?.counts.managers_assigned ?? 0 }) }}</span>
+          <span class="cnt idle">{{ t('duty.idle', { n: c.d?.counts.managers_idle ?? 0 }) }}</span>
           <span class="who">👷 {{ t('duty.staffShort') }}</span>
-          <span class="cnt">{{ t('duty.onDuty', { n: c.d.counts.on_duty }) }}</span>
-          <span class="cnt busy">{{ t('duty.busy', { n: c.d.counts.busy }) }}</span>
-          <span class="cnt idle">{{ t('duty.idle', { n: c.d.counts.idle }) }}</span>
+          <span class="cnt">{{ t('duty.onDuty', { n: c.d?.counts.on_duty ?? 0 }) }}</span>
+          <span class="cnt busy">{{ t('duty.busy', { n: c.d?.counts.busy ?? 0 }) }}</span>
+          <span class="cnt assigned">{{ t('duty.assigned', { n: c.d?.counts.assigned ?? 0 }) }}</span>
+          <span class="cnt idle">{{ t('duty.idle', { n: c.d?.counts.idle ?? 0 }) }}</span>
           <span class="extra">
-            <span v-if="c.d.counts.absent" class="cnt absent">{{ t('duty.absent', { n: c.d.counts.absent }) }}</span>
-            <span v-if="c.d.counts.off_hours" class="cnt absent">{{ t('duty.offHours', { n: c.d.counts.off_hours }) }}</span>
+            <span :class="{ pending: !c.d?.counts.absent }" class="cnt absent">{{ t('duty.absent', { n: c.d?.counts.absent ?? 0 }) }}</span>
+            <span :class="{ pending: !c.d?.counts.off_hours }" class="cnt absent">{{ t('duty.offHours', { n: c.d?.counts.off_hours ?? 0 }) }}</span>
             <span class="hint">{{ t('duty.clickHint') }} ›</span>
           </span>
         </div>
@@ -188,7 +189,7 @@ function open(id) {
 .od-title { color: #f56c6c; font-weight: 600; }
 .od-list { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 4px; }
-.shift-card { cursor: pointer; }
+.shift-card { cursor: pointer; container-type: inline-size; }
 .shift-card .label { color: #888; font-size: 13px; }
 .shift-card .teams { font-size: 26px; font-weight: 600; margin: 6px 0; }
 .shift-card .meta { color: #555; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -196,20 +197,26 @@ function open(id) {
 .home-booked-count { font-size: 12px; color: #e6a23c; white-space: nowrap; }
 .shift-card.next { border-left: 4px solid #409eff; }
 .mine .teams, .today-item.mine span { color: #409eff; }
-.counts { display: grid; grid-template-columns: max-content max-content max-content max-content 1fr; gap: 4px 12px;
+.counts { display: grid; grid-template-columns: max-content repeat(4, max-content); gap: 4px 8px;
   align-items: center; margin-top: 10px; font-size: 13px; }
 .counts .who { font-weight: 600; white-space: nowrap; }
 .counts .cnt { white-space: nowrap; }
-.counts .extra { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; min-width: 0; }
-@media (max-width: 600px) {
-  /* 手机：标签单独一行，下面三列数字照样对齐 */
-  .counts { grid-template-columns: max-content max-content 1fr; }
-  .counts .who, .counts .extra { grid-column: 1 / -1; }
-  .counts .extra:empty { display: none; }
+.counts .pending, .counts.pending { visibility: hidden; }
+.counts .extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; }
+@container (max-width: 475px) {
+  .counts { grid-template-columns: repeat(4, max-content); justify-content: space-between; }
+  .counts .who { grid-column: 1 / -1; }
 }
-.cnt { color: #303133; }
+@container (max-width: 370px) {
+  .counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 305px) {
+  .counts .hint { flex-basis: 100%; text-align: end; }
+}
+.cnt { color: #303133; font-variant-numeric: tabular-nums; }
 .who.mgr { color: var(--el-color-primary); }
 .cnt.busy { color: #b88230; }
+.cnt.assigned { color: var(--el-color-primary); }
 .cnt.idle { color: #529b2e; }
 .cnt.absent { color: #909399; }
 .hint { margin-left: auto; color: #409eff; font-size: 12px; }

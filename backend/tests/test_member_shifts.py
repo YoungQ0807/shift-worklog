@@ -129,7 +129,7 @@ PATTERNS = ["06:00-11:00,14:00-17:00", "07:00-12:00,14:00-17:00", "22:00-06:00",
 
 
 def test_on_duty_iff_in_hours_all_day(client, admin_h, monkeypatch):
-    """不变量：任何时刻，首页「当前班次」里这个人算在岗（空闲 / 忙碌）⇔ 他此刻真的在自己的时间段里；
+    """不变量：任何时刻，首页「当前班次」里这个人算在岗（空闲 / 已安排 / 忙碌）⇔ 他此刻真的在自己的时间段里；
     最多出现一次。每种写法、两天里每半小时都查一遍（只挑几个时间点的测试漏过了 06:00-11:00 那个 bug）。"""
     from app.work_hours import in_hours
 
@@ -155,7 +155,7 @@ def test_on_duty_iff_in_hours_all_day(client, admin_h, monkeypatch):
         for wid, p in people.items():
             mine = [r["status"] for r in rows if r["worker"]["id"] == wid]
             working = any(in_hours(sched, p, now.date() + timedelta(days=k), now) for k in (-1, 0, 1))
-            on = [s for s in mine if s in ("idle", "busy")]
+            on = [s for s in mine if s in ("idle", "assigned", "busy")]
             if len(mine) > 1 or (len(on) == 1) != working:
                 bad.append(f"{now:%m-%d %H:%M} {p}: {mine} working={working}")
     assert not bad, "\n".join(bad[:20])
