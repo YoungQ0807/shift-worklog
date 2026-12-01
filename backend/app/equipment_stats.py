@@ -2,13 +2,13 @@
 
 计数单位是「移交链」，不是任务条数：一件事移交了两次会有 3 条任务，只算 1 次。
 链从第一条任务（source_task_id 为空）开始，它的班次日期落在时间段里才算；状态、类型、完成时间看链上最新的一条。
-移交时新任务会复制原任务的开始时间，所以「处理用时」直接用最新一条的 完成 − 开始，不能把链上每条加起来。
+「处理用时」为链上各段有起止时间的任务工时之和。
 
 指标：
   fault / maintenance / inspection / other  各类型的次数（任务类型 tasks.kind）
   open      还没完成的（未开始 / 进行中）；overdue 其中超过「未闭环警示」小时数的
   avg_hours 平均从录入到完成（小时，不算巡查）
-  work_hours 处理用时合计（开始 → 完成）
+  work_hours 各段处理用时合计（开始 → 完成或移交）
   handovers 移交次数合计；logs 班次日志条数
   repeat    30 天内故障 ≥ REPEAT_N 次；repeat_max 任意 30 天里最多几次故障
 """
@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from . import app_settings
 from .models import Equipment, Task, TaskLog
+from .task_service import segment_hours
 
 REPEAT_DAYS = 30
 REPEAT_N = 3
@@ -60,15 +61,19 @@ def chains(db: Session, equipment_ids: list[int], start: date, end: date) -> dic
     """{设备 id: [移交链]}，链的第一条任务班次日期在 [start, end] 里。"""
     if not equipment_ids:
         return {}
-    rows = list(db.scalars(select(Task).where(Task.equipment_id.in_(equipment_ids), Task.shift_date >= start)
-                           .order_by(Task.id)))
+    chain_ids = select(Task.id).where(
+        Task.equipment_id.in_(equipment_ids), Task.source_task_id.is_(None),
+        Task.shift_date.between(start, end),
+    ).cte(recursive=True)
+    chain_ids = chain_ids.union_all(select(Task.id).join(chain_ids, Task.source_task_id == chain_ids.c.id))
+    rows = list(db.scalars(select(Task).join(chain_ids, Task.id == chain_ids.c.id)))
     child = {t.source_task_id: t for t in rows if t.source_task_id}
     out: dict[int, list[Chain]] = defaultdict(list)
     for t in rows:
-        if t.source_task_id is not None or t.shift_date > end:
+        if t.source_task_id is not None:
             continue
         seq = [t]
-        while seq[-1].id in child and len(seq) < 100:
+        while seq[-1].id in child:
             seq.append(child[seq[-1].id])
         out[t.equipment_id].append(Chain(t, seq))
     return out
@@ -123,8 +128,7 @@ def build(db: Session, equipment: list[Equipment], start: date, end: date, now: 
             if c.done_at:
                 if c.kind != "inspection":
                     durations.append((c.done_at - c.started).total_seconds() / 3600)
-                if c.last.start_at:
-                    r.work_hours += max(0.0, (c.done_at - _aware(c.last.start_at)).total_seconds() / 3600)
+            r.work_hours += sum(segment_hours(t) or 0.0 for t in c.tasks)
             if c.kind == "fault":
                 faults.append(c.started)
         if durations:

@@ -9,6 +9,7 @@ from app import project_service
 from app.db import SessionLocal
 from app.models import AuditLog, Task
 from app.schedule_service import load_schedule, local_now
+from app.task_service import aware, to_utc
 
 from .conftest import login
 
@@ -104,11 +105,16 @@ def test_auto_handover_after_shift(client, admin_h, teams):
         for tid in (p["subs"][0]["id"], fixed["subs"][0]["id"]):
             t = db.get(Task, tid)
             t.shift_date, t.shift_kind = d - timedelta(days=2), "day"
+        t = db.get(Task, p["subs"][0]["id"])
+        window = sched.shift_window(t.shift_date, t.shift_kind)
+        t.status, t.start_at = "in_progress", to_utc(window[0])
         db.commit()
         created = project_service.auto_handover(db, now)
         db.commit()
         assert [c.project_id for c in created] == [p["id"]]
         new = created[0]
+        assert aware(t.end_at) == to_utc(window[1])
+        assert new.status == "not_started" and new.start_at is None and new.end_at is None
         assert new.team_id == main.id and new.source_task_id == p["subs"][0]["id"]
         log = db.query(AuditLog).filter(AuditLog.entity == "task", AuditLog.entity_id == str(p["subs"][0]["id"]),
                                         AuditLog.action == "handover").all()

@@ -78,6 +78,10 @@ onUnmounted(() => clearTimeout(trTimer))
 
 const openTasks = computed(() => (board.value ? [...board.value.received, ...board.value.todo] : []))
 const selectable = computed(() => openTasks.value.filter((x) => x.perms?.handover))
+const handoverTeamId = computed(() => {
+  const sourceTeams = new Set(openTasks.value.filter((task) => selected.value.includes(task.id)).map((task) => task.team_id))
+  return sourceTeams.size === 1 ? sourceTeams.values().next().value : board.value?.team_id
+})
 const allSelected = computed(() => selectable.value.length > 0 && selected.value.length === selectable.value.length)
 function toggleAll(v) {
   selected.value = v ? selectable.value.map((x) => x.id) : []
@@ -200,7 +204,7 @@ const sections = computed(() => board.value && [
     </el-dialog>
     <ProjectDrawer ref="projDrawer" v-model="projOpen" :project-id="projId" @add="openItem" @changed="changed" />
     <TaskDetail v-model="detailOpen" :task-id="detailId" @changed="changed" />
-    <HandoverDialog v-if="board" v-model="hoOpen" :task-ids="selected" :team-id="board.team_id" @done="() => { selected = []; changed() }" />
+    <HandoverDialog v-if="board" v-model="hoOpen" :task-ids="selected" :team-id="handoverTeamId" @done="() => { selected = []; changed() }" />
   </section>
 </template>
 

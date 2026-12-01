@@ -73,6 +73,7 @@ const messages = {
       importPreview: '将新建 {c} 人、更新 {u} 人{cols}，确定导入？', importCols: '，并新增列：{cols}', importDone: '新建 {c} 人，更新 {u} 人，没变化 {n} 人', importErr: '有 {n} 行有问题，整个文件没有导入', editHint: '点格子直接修改，回车或点别处即保存；Esc 取消', saved: '已保存', newName: '输入姓名', avatarMenu: '头像' },
     history: { create: '创建', update: '修改',  status: '状态', attach: '添加图片', detach: '删除图片', handover: '移交', receive: '接收移交', discard: '废弃', auto_update: '预订自动归属', auto_create: '巡查自动派发', translate: '机器翻译', translate_manual: '人工校对译文', retranslate: '重新翻译', log: '班次日志', log_delete: '删除班次日志' },
     ho: {
+      ownNext: '本班组（下一个班）', segmentEnd: '这一段的结束时间', continued: '接续 · 第 {n} 段', parts: '各段', totalHours: '合计 {n} 小时', partHours: '{n} 小时',
       handover: '移交', discard: '废弃', to: '移交给', suggested: '系统建议', note: '交接说明', notePh: '交给下一班需要注意的事项（会作为对方任务的遗留问题）',
       discardReason: '废弃原因', discardPh: '必须填写原因', from: '由 {team} 移交', toTeam: '已移交给 {team}', viewSource: '查看原任务', viewTarget: '查看接收任务',
       discarded: '已废弃', times: '已移交 {n} 次', done: '已移交 {n} 条', selected: '已选 {n} 条', batch: '移交所选', selectAll: '全选',
@@ -350,6 +351,7 @@ const messages = {
       importPreview: 'Biće dodato {c}, ažurirano {u}{cols}. Uvesti?', importCols: ', nove kolone: {cols}', importDone: 'Dodato {c}, ažurirano {u}, bez promene {n}', importErr: '{n} redova ima grešku, fajl nije uvezen', editHint: 'Kliknite na polje da ga izmenite; Enter ili klik van polja čuva, Esc otkazuje', saved: 'Sačuvano', newName: 'Unesite ime', avatarMenu: 'Slika' },
     history: { create: 'Kreirano', update: 'Izmena', status: 'Status', attach: 'Dodata slika', detach: 'Obrisana slika', handover: 'Predato', receive: 'Primljeno', discard: 'Odbačeno', auto_update: 'Automatska dodela zakazanog zadatka', auto_create: 'Automatski (obilazak)', translate: 'Mašinski prevod', translate_manual: 'Ručna ispravka prevoda', retranslate: 'Ponovni prevod', log: 'Dnevnik smene', log_delete: 'Obrisan zapis dnevnika' },
     ho: {
+      ownNext: 'Svoja ekipa (sledeća smena)', segmentEnd: 'Kraj ovog dela', continued: 'Nastavak · deo {n}', parts: 'Delovi', totalHours: 'Ukupno {n} h', partHours: '{n} h',
       handover: 'Predaj', discard: 'Odbaci', to: 'Predaj smeni', suggested: 'predlog sistema', note: 'Napomena za primopredaju', notePh: 'Šta sledeća smena treba da zna (postaje preostali problem kod njih)',
       discardReason: 'Razlog odbacivanja', discardPh: 'Razlog je obavezan', from: 'Predala {team}', toTeam: 'Predato smeni {team}', viewSource: 'Prikaži izvorni zadatak', viewTarget: 'Prikaži primljeni zadatak',
       discarded: 'Odbačeno', times: 'Predato {n} puta', done: 'Predato: {n}', selected: 'Izabrano: {n}', batch: 'Predaj izabrano', selectAll: 'Izaberi sve',
@@ -627,9 +629,10 @@ const messages = {
       importPreview: 'Will add {c} and update {u}{cols}. Import?', importCols: ', new columns: {cols}', importDone: 'Added {c}, updated {u}, unchanged {n}', importErr: '{n} rows have problems; nothing was imported', editHint: 'Click a cell to edit; Enter or click elsewhere saves, Esc cancels', saved: 'Saved', newName: 'Type a name', avatarMenu: 'Photo' },
     history: { create: 'Created', update: 'Edited', status: 'Status', attach: 'Photo added', detach: 'Photo deleted', handover: 'Handed over', receive: 'Received', discard: 'Discarded', auto_update: 'Automatic booking assignment', auto_create: 'Auto (inspection)', translate: 'Machine translation', translate_manual: 'Translation corrected', retranslate: 'Retranslated', log: 'Shift log', log_delete: 'Log entry deleted' },
     ho: {
+      ownNext: 'Own team (next shift)', segmentEnd: 'End of this part', continued: 'Continued · part {n}', parts: 'Parts', totalHours: 'Total {n} h', partHours: '{n} h',
       handover: 'Hand over', discard: 'Discard', to: 'Hand over to', suggested: 'suggested', note: 'Handover note', notePh: 'What the next shift needs to know (becomes their open issue)',
       discardReason: 'Reason', discardPh: 'A reason is required', from: 'From {team}', toTeam: 'Handed over to {team}', viewSource: 'Open source task', viewTarget: 'Open received task',
-      discarded: 'Discarded', times: 'Handed over {n}×', done: 'Handed over {n}', selected: '{n} selected', batch: 'Hand over selected', selectAll: 'Select all',
+      discarded: 'Discarded', times: 'Handed over {n} times', done: 'Handed over {n}', selected: '{n} selected', batch: 'Hand over selected', selectAll: 'Select all',
       confirmDiscard: 'This cannot be undone. Continue?',
     },
     board: {

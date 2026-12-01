@@ -94,6 +94,12 @@ def aware(d: datetime) -> datetime:
     return d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)
 
 
+def segment_hours(task: Task) -> float | None:
+    if task.start_at is not None and task.end_at is not None:
+        return (aware(task.end_at) - aware(task.start_at)).total_seconds() / 3600
+    return None
+
+
 @dataclass
 class OutCtx:
     """把一批任务转成 TaskOut 时需要的附加数据（一次查询，避免逐条查）。"""

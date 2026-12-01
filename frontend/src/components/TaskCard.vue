@@ -9,7 +9,7 @@ import { useOutbox } from '../stores/outbox'
 import ShiftTag from './ShiftTag.vue'
 import TransText from './TransText.vue'
 
-const props = defineProps({ task: { type: Object, required: true } })
+const props = defineProps({ task: { type: Object, required: true }, showHandoverCount: Boolean })
 const { t } = useI18n()
 const auth = useAuth()
 const outbox = useOutbox()
@@ -38,6 +38,8 @@ const planned = computed(() => props.task.visible_from && (props.task.status ===
       <el-tag v-if="task.log_count" size="small" type="info" effect="plain" class="ptag" :title="t('tlog.countHint', { n: task.log_count })">📝 {{ task.log_count }}</el-tag>
       <el-tag v-if="task.equipment" size="small" type="info" effect="plain" class="ptag">⚙ {{ task.equipment.code }} {{ localText(task.equipment.name, task.equipment.source_lang).text }}</el-tag>
       <el-tag v-if="task.transferable === false" size="small" type="info" effect="plain">🔒 {{ t('task.notTransferable') }}</el-tag>
+      <el-tag v-if="task.source_task_id != null" size="small" effect="plain">{{ t('ho.continued', { n: task.handover_count + 1 }) }}</el-tag>
+      <el-tag v-if="showHandoverCount && task.handover_count > 0" size="small" type="danger" effect="plain">{{ t('ho.times', { n: task.handover_count }) }}</el-tag>
       <el-tag v-if="task.handover_in" size="small" effect="plain">← {{ auth.teamLabel(task.handover_in.team_id) }}</el-tag>
       <el-tag v-if="task.handover_out" size="small" type="warning" effect="plain">→ {{ auth.teamLabel(task.handover_out.team_id) }}</el-tag>
       <span class="spacer" />

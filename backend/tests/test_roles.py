@@ -90,6 +90,14 @@ def test_member_team_login_and_permissions(client, admin_h, teams, roles):
     # 成员：能看本班组的，能开始 / 完成自己的，不能改、不能动别人的、不能新建
     seen = client.get(f"/api/tasks/{mine['id']}", headers=mh).json()
     assert seen["perms"] == {"edit": False, "status": True, "handover": False, "discard": False, "photo": True, "correct": False, "log": True}
+    assert client.get(f"/api/tasks/{mine['id']}/segments", headers=mh).status_code == 200
+    outside = next(team_id for code, team_id in teams.items() if code.startswith("T") and team_id != tid)
+    other_team_task = client.post("/api/tasks", headers=admin_h, json={
+        "client_id": str(uuid.uuid4()), "content": "Segments visibility", "lang": "en", "team_id": outside,
+    }).json()
+    other_url = f"/api/tasks/{other_team_task['id']}"
+    assert client.get(other_url, headers=mh).status_code == 403
+    assert client.get(f"{other_url}/segments", headers=mh).status_code == 403
     assert client.get(f"/api/tasks/{notmine['id']}", headers=mh).json()["perms"]["status"] is False
     assert client.post(f"/api/tasks/{notmine['id']}/status", headers=mh, json={"status": "in_progress"}).status_code == 403
     assert client.patch(f"/api/tasks/{mine['id']}", headers=mh, json={"content": "x"}).status_code == 403

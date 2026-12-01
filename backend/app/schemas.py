@@ -269,6 +269,7 @@ class TaskUpdate(BaseModel):
 
 class HandoverRequest(BaseModel):
     task_ids: list[int] = Field(min_length=1, max_length=200)
+    end_at: datetime | None = None
     to_team_id: int | None = None  # 不填则用系统建议的接班班组
     note: str | None = Field(default=None, max_length=5000)
     lang: Lang | None = None
@@ -282,6 +283,25 @@ class DiscardRequest(BaseModel):
 class HandoverDefault(BaseModel):
     team_id: int
     to_team_id: int | None
+    segment_end_default: datetime | None = None
+
+
+class TaskSegment(BaseModel):
+    id: int
+    shift_date: date
+    shift_kind: str
+    team_id: int
+    lead: str | None
+    participants: list[str]
+    start_at: datetime | None
+    end_at: datetime | None
+    hours: float | None
+    status: TaskStatus
+
+
+class TaskSegments(BaseModel):
+    segments: list[TaskSegment]
+    total_hours: float
 
 
 class HandoverInfo(BaseModel):

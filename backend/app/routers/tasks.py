@@ -19,7 +19,7 @@ from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
 from ..db import get_db
 from ..images import InvalidImage, parse_exif_datetime, process_upload
-from ..models import Attachment, AuditLog, Task, Team, User, Worker, utcnow
+from ..models import Attachment, AuditLog, Task, TaskHandover, Team, User, Worker, utcnow
 from ..schedule_service import load_schedule, local_now
 from ..schemas import (
     AttachmentOut,
@@ -28,6 +28,8 @@ from ..schemas import (
     TaskCreate,
     TaskOut,
     TaskPage,
+    TaskSegment,
+    TaskSegments,
     TaskStatusChange,
     TaskUpdate,
 )
@@ -247,6 +249,42 @@ def get_task(task_id: int, db: Session = Depends(get_db), user: User = Depends(g
     task = task_service.get_task_or_404(db, task_id)
     permissions.require(task_service.visible(permissions.who(db, user), task), "not your team's task")
     return task_service.one_out(db, task, user)
+
+
+@router.get("/tasks/{task_id}/segments", response_model=TaskSegments)
+def get_task_segments(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    task = task_service.get_task_or_404(db, task_id)
+    permissions.require(task_service.visible(permissions.who(db, user), task), "not your team's task")
+
+    ids = [task.id]
+    parent_id = task.source_task_id
+    while parent_id is not None and parent_id not in ids:
+        ids.append(parent_id)
+        parent_id = db.scalar(select(Task.source_task_id).where(Task.id == parent_id))
+    ids.reverse()
+    while True:
+        child_id = db.scalar(select(TaskHandover.to_task_id).where(TaskHandover.from_task_id == ids[-1]))
+        if child_id is None or child_id in ids:
+            break
+        ids.append(child_id)
+
+    rows = {row.id: row for row in db.scalars(select(Task).where(Task.id.in_(ids))
+                                             .options(selectinload(Task.lead), selectinload(Task.workers)))}
+    segments = []
+    total = 0.0
+    for tid in ids:
+        row = rows[tid]
+        hours = task_service.segment_hours(row)
+        total += hours or 0.0
+        segments.append(TaskSegment(
+            id=row.id, shift_date=row.shift_date, shift_kind=row.shift_kind, team_id=row.team_id,
+            lead=row.lead.name if row.lead else None,
+            participants=[w.name for w in row.workers if w.id != row.lead_worker_id],
+            start_at=task_service.aware(row.start_at) if row.start_at else None,
+            end_at=task_service.aware(row.end_at) if row.end_at else None,
+            hours=round(hours, 2) if hours is not None else None, status=row.status,
+        ))
+    return TaskSegments(segments=segments, total_hours=round(total, 2))
 
 
 @router.post("/tasks", response_model=TaskOut, status_code=201)
