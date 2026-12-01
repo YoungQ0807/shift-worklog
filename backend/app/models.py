@@ -391,6 +391,19 @@ class TaskWorker(Base):
     worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"), primary_key=True)
 
 
+class TaskWorkPeriod(Base):
+    """某个人在这一段里单独设的上班时间（中午回去吃饭、上午下午分开干……）。没有记录 = 按这一段的起止时间算。
+    end_at 为空 = 到这一段结束（进行中的段还没有结束时间时用，只能是最后一段）。见 app/work_periods.py。"""
+
+    __tablename__ = "task_work_periods"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
+    worker_id: Mapped[int] = mapped_column(ForeignKey("workers.id"), index=True)
+    start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class TaskLog(Base):
     """任务的班次日志：任何时候都可以加一条自由填写的记录，自动翻译成另外两种语言。
     属于哪个班次按录入时间算（离线写的按写的时间，不按同步时间）。任务移交后，下一班能看到整条移交链上的日志。"""

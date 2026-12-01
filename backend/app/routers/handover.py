@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import app_settings, audit, departments, inspection_service, translation_service
+from .. import app_settings, audit, departments, inspection_service, translation_service, work_periods
 from ..departments import get_dept
 from ..db import get_db
 from ..models import Attachment, AppSetting, Task, TaskHandover, Team, User, utcnow
@@ -168,6 +168,7 @@ def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, not
                  "default_team_id": default.id if default else None, "note": note, "auto": auto}
         audit.log_changes(db, src, changes, user_id=log_user, entity="task",
                           entity_id=src.id, action="handover")
+        work_periods.fit(db, src)  # 这一段结束了：单独设的「到结束」有了结束时间，超出的剪掉
         audit.log(db, user_id=log_user, action="handover", entity="task", entity_id=src.id,
                   field="to_team", new=target, extra=extra)
         src.updated_by = actor_id

@@ -17,6 +17,7 @@ import ShiftTag from './ShiftTag.vue'
 import TaskForm from './TaskForm.vue'
 import TaskPhotos from './TaskPhotos.vue'
 import HandoverDialog from './HandoverDialog.vue'
+import SegmentDialog from './SegmentDialog.vue'
 import TransText from './TransText.vue'
 import TaskLogs from './TaskLogs.vue'
 import TranslationEditor from './TranslationEditor.vue'
@@ -85,6 +86,21 @@ async function load() {
   parts.value = chain?.data ?? null
   if (showHistory.value) await loadHistory()
 }
+// 「各段」里修改一段（起止时间、人员、每个人单独设的时间）
+const segEdit = ref(null)
+const segOpen = ref(false)
+function editSegment(part) {
+  segEdit.value = part
+  segOpen.value = true
+}
+async function segmentSaved(data) {
+  parts.value = data
+  await load()
+  emit('changed')
+}
+const hm = (iso) => (iso ? fmtFull(iso).slice(5) : '')
+const periodText = (ps) => ps.map((p) => `${hm(p.start_at)}–${p.end_at ? hm(p.end_at).slice(-5) : t('seg.toEnd')}`).join(', ')
+
 async function loadHistory() {
   history.value = (await api.get(`/tasks/${currentId.value}/history`)).data
 }
@@ -328,7 +344,7 @@ function histText(h) {
       <TaskLogs :task="task" />
 
       <section class="task-parts">
-        <h4>{{ t('ho.parts') }} <small v-if="parts">{{ t('ho.totalHours', { n: parts.total_hours }) }}</small></h4>
+        <h4>{{ t('ho.parts') }} <small v-if="parts">{{ t('ho.totalHours', { n: parts.total_hours }) }}<template v-if="parts.total_person_hours !== parts.total_hours"> · {{ t('seg.totalPerson', { n: parts.total_person_hours }) }}</template></small></h4>
         <ol v-if="parts">
           <li v-for="part in parts.segments" :key="part.id">
             <div class="part-line">
@@ -338,13 +354,16 @@ function histText(h) {
               <el-tag :type="STATUS_TYPE[part.status]" size="small">{{ t(`status.${part.status}`) }}</el-tag>
             </div>
             <div class="part-line">
-              <span v-if="part.lead" :title="t('lead.title')">★ {{ part.lead }}</span>
-              <span v-if="part.participants.length">{{ part.participants.join(', ') }}</span>
-              <span v-if="!part.lead && !part.participants.length" class="muted">{{ t('task.noWorkers') }}</span>
-            </div>
-            <div class="part-line">
               <span>{{ fmtFull(part.start_at) || '—' }} → {{ fmtFull(part.end_at) || '—' }}</span>
               <b>{{ part.hours == null ? '—' : t('ho.partHours', { n: part.hours }) }}</b>
+              <span v-if="part.person_hours != null && part.workers.length > 1" class="muted">{{ t('seg.personHours', { n: part.person_hours }) }}</span>
+              <el-button v-if="part.can_edit" class="part-edit" size="small" link type="primary" @click="editSegment(part)">{{ t('seg.edit') }}</el-button>
+            </div>
+            <div v-if="!part.workers.length" class="part-line muted">{{ t('task.noWorkers') }}</div>
+            <div v-for="w in part.workers" :key="w.id" class="part-line part-person">
+              <span :title="w.lead ? t('lead.title') : undefined">{{ w.lead ? '★ ' : '' }}{{ $pn(w.name) }}</span>
+              <span v-if="w.periods" class="part-own">{{ periodText(w.periods) }}</span>
+              <span class="muted">{{ w.hours == null ? '' : t('ho.partHours', { n: w.hours }) }}</span>
             </div>
           </li>
         </ol>
@@ -373,6 +392,7 @@ function histText(h) {
     <TaskForm v-if="task" v-model="editOpen" :task="task" @saved="changed" />
     <TranslationEditor v-if="task" v-model="trOpen" :task="task" @saved="changed" />
     <HandoverDialog v-if="task" v-model="hoOpen" :task-ids="[task.id]" :team-id="task.team_id" @done="changed" />
+    <SegmentDialog v-model="segOpen" :segment="segEdit" @saved="segmentSaved" />
   </el-drawer>
 </template>
 
@@ -385,6 +405,9 @@ function histText(h) {
 .task-parts ol { padding-inline-start: 24px; }
 .task-parts li { margin-bottom: 6px; padding: 6px; background: var(--el-fill-color-light); overflow-wrap: anywhere; }
 .part-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
+.part-edit { margin-inline-start: auto; }
+.part-person { padding-inline-start: 8px; }
+.part-own { color: var(--el-color-warning-dark-2, #b88230); }
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .team { font-weight: 600; }
 .content { font-size: 16px; line-height: 1.6; margin: 12px 0 4px; white-space: pre-wrap; word-break: break-word; }

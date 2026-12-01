@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import audit, departments, permissions, roster, task_service, translation_service
+from .. import audit, departments, permissions, roster, task_service, translation_service, work_periods
 from ..departments import get_dept
 from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
@@ -25,6 +25,8 @@ from ..schemas import (
     AttachmentOut,
     AuditOut,
     HistoryOut,
+    SegmentEdit,
+    SegmentWorker,
     TaskCreate,
     TaskOut,
     TaskPage,
@@ -32,6 +34,7 @@ from ..schemas import (
     TaskSegments,
     TaskStatusChange,
     TaskUpdate,
+    WorkPeriodIO,
 )
 from ..security import get_current_user, verify_file_token
 
@@ -75,6 +78,36 @@ def _load_workers(db: Session, ids: list[int]) -> list[Worker]:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "unknown worker")
     by_id = {w.id: w for w in ws}
     return [by_id[i] for i in ids]
+
+
+def _set_workers(db: Session, task: Task, user: User, w: "permissions.Who", new_lead: int | None,
+                 new_members: list[int], *, check_all: bool = False) -> bool:
+    """改带队人 / 参与人员（带队人也放进 workers，按「参与」统计时自动算上），写留痕。新加的人要在这个班次在岗
+    （check_all = 全部重新查，预订改时间时用）。返回有没有改。"""
+    old_lead = task.lead_worker_id
+    old_members = [x.id for x in task.workers if x.id != old_lead]
+    new_members = [i for i in dict.fromkeys(new_members) if i != new_lead]
+    new_workers = _load_workers(db, new_members + ([new_lead] if new_lead else []))
+    added = {x.id for x in new_workers}
+    if not check_all:
+        added -= {x.id for x in task.workers}
+    _check_assignable(db, w, task.team_id, task.shift_date, task.shift_kind, added)
+    names = dict(db.execute(select(Worker.id, Worker.name)).all())
+    changed = False
+    if new_lead != old_lead:
+        audit.log(db, user_id=user.id, action="update", entity="task", entity_id=task.id,
+                  field="lead_worker", old=names.get(old_lead), new=names.get(new_lead),
+                  extra={"old_id": old_lead, "new_id": new_lead})
+        task.lead_worker_id = new_lead
+        changed = True
+    if sorted(old_members) != sorted(new_members):
+        audit.log(db, user_id=user.id, action="update", entity="task", entity_id=task.id,
+                  field="workers", old=[names[i] for i in old_members], new=[names[i] for i in new_members],
+                  extra={"old_ids": old_members, "new_ids": new_members})
+        changed = True
+    if sorted(x.id for x in task.workers) != sorted(x.id for x in new_workers):
+        task.workers = new_workers
+    return changed
 
 
 def _check_times(start: datetime | None, end: datetime | None) -> None:
@@ -264,11 +297,8 @@ def get_task(task_id: int, db: Session = Depends(get_db), user: User = Depends(g
     return task_service.one_out(db, task, user)
 
 
-@router.get("/tasks/{task_id}/segments", response_model=TaskSegments)
-def get_task_segments(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    task = task_service.get_task_or_404(db, task_id)
-    permissions.require(task_service.visible(permissions.who(db, user), task), "not your team's task")
-
+def _chain_ids(db: Session, task: Task) -> list[int]:
+    """整条移交链上各段的任务 id，从第一段到最后一段。"""
     ids = [task.id]
     parent_id = task.source_task_id
     while parent_id is not None and parent_id not in ids:
@@ -280,24 +310,116 @@ def get_task_segments(task_id: int, db: Session = Depends(get_db), user: User = 
         if child_id is None or child_id in ids:
             break
         ids.append(child_id)
+    return ids
 
+
+def _segment_editable(w: "permissions.Who", task: Task) -> bool:
+    """「修改这一段」：已移交 / 已完成的段要「修改已完成任务」权限（用户 2026-12-01 定的，和改已完成的任务一样）；
+    进行中的段和平时修改任务一样；未开始（还没有时间）和已废弃的不能。"""
+    if task.status in ("handed_over", "done"):
+        return w.task_ok("task.edit_done", task)
+    if task.status == "in_progress":
+        return task_service.task_perms(w, task)["edit"]
+    return False
+
+
+@router.get("/tasks/{task_id}/segments", response_model=TaskSegments)
+def get_task_segments(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    task = task_service.get_task_or_404(db, task_id)
+    w = permissions.who(db, user)
+    permissions.require(task_service.visible(w, task), "not your team's task")
+
+    ids = _chain_ids(db, task)
     rows = {row.id: row for row in db.scalars(select(Task).where(Task.id.in_(ids))
                                              .options(selectinload(Task.lead), selectinload(Task.workers)))}
+    periods = work_periods.load(db, ids)
     segments = []
-    total = 0.0
+    total = person_total = 0.0
     for tid in ids:
         row = rows[tid]
         hours = task_service.segment_hours(row)
         total += hours or 0.0
+        mine = periods.get(tid, {})
+        people = []
+        for x in sorted(row.workers, key=lambda x: (x.id != row.lead_worker_id, x.id)):
+            ph = work_periods.person_hours(row, mine.get(x.id))
+            people.append(SegmentWorker(
+                id=x.id, name=x.name, lead=x.id == row.lead_worker_id,
+                periods=[WorkPeriodIO(start_at=p.start, end_at=p.end) for p in mine[x.id]] if x.id in mine else None,
+                hours=round(ph, 2) if ph is not None else None))
+        known = [p.hours for p in people if p.hours is not None]
+        seg_person = sum(known) if known else None
+        person_total += seg_person or 0.0
         segments.append(TaskSegment(
             id=row.id, shift_date=row.shift_date, shift_kind=row.shift_kind, team_id=row.team_id,
             lead=row.lead.name if row.lead else None,
-            participants=[w.name for w in row.workers if w.id != row.lead_worker_id],
+            participants=[x.name for x in row.workers if x.id != row.lead_worker_id],
             start_at=task_service.aware(row.start_at) if row.start_at else None,
             end_at=task_service.aware(row.end_at) if row.end_at else None,
-            hours=round(hours, 2) if hours is not None else None, status=row.status,
+            hours=round(hours, 2) if hours is not None else None,
+            person_hours=round(seg_person, 2) if seg_person is not None else None,
+            workers=people, can_edit=_segment_editable(w, row), status=row.status,
         ))
-    return TaskSegments(segments=segments, total_hours=round(total, 2))
+    return TaskSegments(segments=segments, total_hours=round(total, 2), total_person_hours=round(person_total, 2))
+
+
+@router.put("/tasks/{task_id}/segment", response_model=TaskSegments)
+def edit_segment(task_id: int, body: SegmentEdit, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """修改移交链里的一段：起止时间、带队人、参与人员、每个人单独设的时间。都写留痕。"""
+    task = task_service.get_task_or_404(db, task_id, lock=True)
+    w = permissions.who(db, user)
+    if task.status in ("not_started", "discarded"):
+        raise HTTPException(status.HTTP_409_CONFLICT, f"task is {task.status}")
+    if not _segment_editable(w, task):
+        if task.status in ("handed_over", "done"):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "task is done; only admin can edit it")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "not your team's task")
+
+    now = utcnow()
+    start = task_service.to_utc(body.start_at)
+    if start > now + END_SLACK:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "start_at in the future")
+    if task.status == "in_progress":
+        if body.end_at is not None:  # 进行中的段没有结束时间；要结束就点「完成」或移交
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "segment in progress has no end time")
+        end = None
+    else:
+        if body.end_at is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "end time required")
+        end = _end_not_future(body.end_at, now)
+    _check_times(start, end)
+
+    changes = {"start_at": min(start, now)}
+    if task.status != "in_progress":
+        changes["end_at"] = end
+    changed = audit.log_changes(db, task, changes, user_id=user.id, entity="task", entity_id=task.id,
+                                action="segment")
+    changed |= _set_workers(db, task, user, w, body.lead_worker_id, body.worker_ids)
+
+    members = {x.id for x in task.workers}
+    if set(body.periods) - members:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "work periods for someone not in this segment")
+    old = work_periods.load(db, [task.id]).get(task.id, {})
+    tz = get_settings().tz
+    names = {x.id: x.name for x in task.workers}
+    for wid in members:
+        ranges = body.periods.get(wid)
+        new = work_periods.check([(p.start_at, p.end_at) for p in ranges], task.start_at, task.end_at, now) \
+            if ranges else None
+        before = old.get(wid)
+        if (before or None) != (new or None):
+            work_periods.save(db, task.id, wid, new)
+            audit.log(db, user_id=user.id, action="segment", entity="task", entity_id=task.id,
+                      field="work_periods", old=f"{names[wid]}: {work_periods.describe(before, tz)}",
+                      new=f"{names[wid]}: {work_periods.describe(new, tz)}", extra={"worker_id": wid})
+            changed = True
+    work_periods.fit(db, task)  # 去掉的人留下的单独时间
+    if changed:
+        task.updated_by = user.id
+        task.updated_at = now
+    db.commit()
+    return get_task_segments(task_id, db, user)
 
 
 @router.post("/tasks", response_model=TaskOut, status_code=201)
@@ -507,28 +629,10 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
         old_members = [w.id for w in task.workers if w.id != old_lead]
         new_lead = data["lead_worker_id"] if "lead_worker_id" in data else old_lead
         new_members = data["worker_ids"] if data.get("worker_ids") is not None else old_members
-        new_members = [i for i in dict.fromkeys(new_members) if i != new_lead]
-        new_workers = _load_workers(db, new_members + ([new_lead] if new_lead else []))
-        added = {x.id for x in new_workers}
-        if not editing_plan or planned is None:
-            added -= {x.id for x in task.workers}
-        _check_assignable(db, w, task.team_id, task.shift_date, task.shift_kind, added)
-        names = dict(db.execute(select(Worker.id, Worker.name)).all())
-        if new_lead != old_lead:
-            audit.log(db, user_id=user.id, action="update", entity="task", entity_id=task.id,
-                      field="lead_worker", old=names.get(old_lead), new=names.get(new_lead),
-                      extra={"old_id": old_lead, "new_id": new_lead})
-            task.lead_worker_id = new_lead
-            changed = True
-        if sorted(old_members) != sorted(new_members):
-            audit.log(db, user_id=user.id, action="update", entity="task", entity_id=task.id,
-                      field="workers", old=[names[i] for i in old_members], new=[names[i] for i in new_members],
-                      extra={"old_ids": old_members, "new_ids": new_members})
-            changed = True
-        if sorted(w.id for w in task.workers) != sorted(w.id for w in new_workers):
-            task.workers = new_workers
-
+        changed |= _set_workers(db, task, user, w, new_lead, new_members,
+                                check_all=editing_plan and planned is not None)
     if changed:
+        work_periods.fit(db, task)  # 起止时间、人员改了：单独设的时间跟着剪
         task.updated_by = user.id
         task.updated_at = utcnow()
     db.commit()
@@ -577,6 +681,7 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
         changes["start_at"] = None
     audit.log_changes(db, task, changes, user_id=user.id, entity="task", entity_id=task.id,
                       action="status")
+    work_periods.fit(db, task)  # 起止时间变了（完成、重新打开、退回未开始），单独设的时间跟着剪
     task.updated_by = user.id
     task.updated_at = now
     db.commit()

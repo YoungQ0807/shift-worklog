@@ -47,6 +47,7 @@ backend/
     worker_history.py     员工班组 / 个人排班变更记录（Timelines）、账号同步
     attendance_service.py 出勤：默认按排班推算 + 例外记录（effective()）
     work_hours.py         自定义上班时间的「实际时间」：午休 / 跨班次分界 / 落在别的班次里
+    work_periods.py       任务每一段里按人记的上班时间（表 task_work_periods）：校验、按人算工时、起止时间 / 人员变了跟着剪（fit）
     roster.py             某个班次谁算在岗（统一规则）：presence / on_duty / current / entry_slot；首页在岗、能分配任务、录任务和预订归属、班组权限共用
     overtime_service.py   加班展开
     translator.py         ★ 只负责调翻译接口、校验 JSON（换模型只改这里）
@@ -75,6 +76,7 @@ frontend/src/
   sw.js                   Service Worker（预缓存 + API 网络优先）
   photo.js                手机端压缩、读 EXIF
   components/DateTimeField.vue  选「日期 + 时间」：手机用系统自带选择器 + 「现在」，电脑用 el-date-picker + 数字快速输入（新加的时间框都用它）；min / max 两边都管，max 可写 'now'
+  components/SegmentDialog.vue  任务详情「各段」里修改一段：起止时间、人员、每人单独的时间（PUT /tasks/{id}/segment）
   dtParse.js              数字快速输入的识别（11300810 → 11-30 08:10，年份、月日 / 日月规则见文件开头）
   cycle.js                排班写法显示（「7-12 14-17」、休息时间）
   branding.js             系统名称
@@ -230,7 +232,7 @@ npm run build    # 输出到 backend/static
 |---|---|
 | 车间 | `GET /departments`（导航页，不需要登录，含此刻在班班组）、`POST/PUT/DELETE /departments/{id}`（系统管理员） |
 | 登录 | `POST /auth/login`（表单）、`GET /auth/teams?department_id=`、`GET /auth/teams/{id}/people`、`POST /auth/pin`、`GET/PATCH /auth/me`（还没改默认密码时也能 PATCH，第一次登录存登录页的语言）、`POST /auth/change-password`、`GET /auth/login-hint`（不用登录：`{default_password}`，关了是 null） |
-| 任务 | `GET/POST /tasks`、`GET/PATCH /tasks/{id}`、`POST /tasks/{id}/status`、`POST /tasks/{id}/attachments`、`DELETE /attachments/{id}`、`GET /files/{id}/{thumb\|view\|original}?t=`、`GET /tasks/{id}/history`、`GET /tasks/{id}/segments`（与任务详情共用可见性规则；返回按顺序排列的 `segments`，含班次、班组、带队人、参与人、起止时间、工时和状态，以及 `total_hours`）、`GET /assignable`（预订可传 `at` / `team_id`；返回 `team_id` = 任务会放进的班组）；`GET /tasks/plan-preview?at=&team_id=`（省略班组则预览当时在班的主班组）；`TaskCreate` / `TaskUpdate` 增 `planned_at`、`lead_minutes`、`plan_auto`，PATCH 显式传 `planned_at: null` 取消预订 |
+| 任务 | `GET/POST /tasks`、`GET/PATCH /tasks/{id}`、`POST /tasks/{id}/status`、`POST /tasks/{id}/attachments`、`DELETE /attachments/{id}`、`GET /files/{id}/{thumb\|view\|original}?t=`、`GET /tasks/{id}/history`、`GET /tasks/{id}/segments`（与任务详情共用可见性规则；返回按顺序排列的 `segments`，含班次、班组、带队人、参与人、起止时间、时长 `hours`、`person_hours`、`workers`（每人 `periods` / `hours`，`periods` 为空 = 整段）、`can_edit` 和状态，以及 `total_hours` / `total_person_hours`）、`PUT /tasks/{id}/segment`（`SegmentEdit`：起止时间、带队人、参与人员、`periods` {员工 id: [{start_at, end_at|null}]}；已移交 / 已完成要 `task.edit_done`；返回同 GET）、`GET /assignable`（预订可传 `at` / `team_id`；返回 `team_id` = 任务会放进的班组）；`GET /tasks/plan-preview?at=&team_id=`（省略班组则预览当时在班的主班组）；`TaskCreate` / `TaskUpdate` 增 `planned_at`、`lead_minutes`、`plan_auto`，PATCH 显式传 `planned_at: null` 取消预订 |
 | 安卓 App | `GET /api/app-info`（不用登录：服务器上 App 的版本）、`GET /api/discover`（不用登录：局域网发现，返回系统标识、三语名称和协议版本；只对 `https://localhost` 和 `http://localhost` 允许跨域）、`GET /app.apk`（安装包，Caddy 80 端口也转到这里） |
 | 交接班 | `GET /board`（含 `projects` = 本班「当班自己加小项目」的项目卡片；`BoardOut.planned` 为还没到显示时间的预订和计划子项目，最多 50 条）、`GET /handover/default?team_id=&task_ids=`（重复传 `task_ids`；`segment_end_default` 为选中进行中各段默认结束时间中最晚的一个，无进行中任务时为 null）、`POST /handover`（可选批量 `end_at`）、`POST /tasks/{id}/discard`、`GET /overdue`、`GET /duty?which=current\|next`（`DutyOut.planned_count` 为下一班未到显示时间的预订和计划子项目数） |
 | 翻译 | `PUT /tasks/{id}/translation`、`POST /tasks/{id}/retranslate`、`POST /translate`、`GET /translation/status`、`POST /translation/retry-failed`、术语表 `/glossary*` |

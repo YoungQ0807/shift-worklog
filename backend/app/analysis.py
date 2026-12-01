@@ -16,7 +16,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from . import attendance_service as att
+from . import attendance_service as att, work_periods
 from . import app_settings, llm_config, overtime_service, translation_service
 from .analysis_html import KINDS, LABELS, PRIORITIES
 from .db import SessionLocal
@@ -103,12 +103,15 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
         age = (now - _aware(t.chain_started_at)).total_seconds() / 3600
         return age >= cfg_overdue["overdue_hours"] or t.handover_count >= cfg_overdue["overdue_handovers"]
 
+    periods = work_periods.load(db, [t.id for t in tasks])
     people = []
     for w in sorted(workers.values(), key=lambda x: (x.team_id or 999, x.name)):
         mine = [t for t in tasks if any(x.id == w.id for x in t.workers)]
         row = eff[w.id]
         present = sum(1 for a in row.values() if a.status == "present")
-        hours = round(sum(h for t in mine if (h := _hours(t)) is not None), 1)
+        # 按人算：单独设了时间的按他自己的时间（app/work_periods.py）
+        hours = round(sum(h for t in mine if (h := work_periods.person_hours(t, periods.get(t.id, {}).get(w.id)))
+                          is not None), 1)
         people.append({
             "name": w.name,
             "team": tname(w.team_id),
