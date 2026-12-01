@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/duty.py
+# hypothesis_version: 6.140.4
+
+['/api', '/duty', '^(current|next)$', 'absent', 'all', 'assigned', 'busy', 'current', 'default', 'dept', 'duty', 'idle', 'in_progress', 'leave', 'managers', 'member', 'next', 'not_started', 'now', 'off', 'off_hours', 'on', 'on_duty', 'overlap', 'shift', 'sick', 'task.create', 'team']

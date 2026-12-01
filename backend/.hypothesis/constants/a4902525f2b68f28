@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/handover.py
+# hypothesis_version: 6.140.4
+
+[200, '/api', '/board', '/handover', '/handover/default', '/overdue', '/settings', 'admin', 'auto', 'default_team_id', 'discard', 'discard_reason', 'discard_reason_lang', 'discarded', 'discarded_at', 'discarded_by', 'done', 'end_at', 'from_task_id', 'from_team_id', 'handed_over', 'handover', 'handover_count', 'in_progress', 'leftover_', 'no target team', 'not your team', 'not_started', 'note', 'pending', 'project.manage', 'reason required', 'receive', 'setting', 'shift', 'status', 'task', 'task.create', 'team not found', 'to_task_id', 'to_team', 'to_team_id', 'update']

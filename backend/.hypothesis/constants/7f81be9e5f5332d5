@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/schemas.py
+# hypothesis_version: 6.140.4
+
+[100, 200, 500, 720, 5000, 'ProjectBrief | None', 'Trilingual', '^[0-9a-fA-F-]{36}$', '^[A-Za-z0-9_.-]+$', 'admin', 'ai', 'avatar_path', 'avatar_url', 'bearer', 'before', 'content', 'department_id', 'discard_reason', 'discarded', 'done', 'electrical', 'employee_no', 'en', 'extra', 'fault', 'handed_over', 'holiday', 'hydraulic', 'id', 'in_progress', 'inspection', 'instrument', 'is_active', 'leftover', 'lubrication', 'maintenance', 'manual', 'mechanical', 'name', 'not_started', 'other', 'role_id', 'sr', 'staff', 'team_id', 'workday', 'zh']

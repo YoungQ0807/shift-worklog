@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/attendance.py
+# hypothesis_version: 6.140.4
+
+[100, 200, 999, 1024, 2000, 2100, '%Y-%m-%d', '%Y.%m.%d', '%Y/%m/%d', '%d.%m.%Y', '%d/%m/%Y', '-', '.', '/api', '/attendance', '/attendance/batch', '/attendance/import', '/attendance/swap', '/attendance/template', 'Content-Disposition', 'a', 'all', 'attendance', 'attendance.edit', 'b', 'bad shift_kind', 'bad status', 'batch', 'cleared', 'code', 'create', 'day', 'default', 'delete', 'dept', 'exceptions', 'fri', 'godina', 'import', 'invalid', 'json', 'manual', 'mesec', 'middle', 'mon', 'month', 'ned', 'night', 'not an .xlsx file', 'note', 'people', 'pet', 'pon', 'present', 'rows', 'sapno', 'sat', 'shift_kind', 'source', 'sre', 'status', 'sub', 'sun', 'swap', 'team not found', 'team_id', 'thu', 'tue', 'unknown worker', 'updated', 'uto', 'wed', 'xlsx', 'year', 'čet', '一', '三', '二', '五', '六', '四', '年', '日', '月']

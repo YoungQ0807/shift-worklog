@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/roster.py
+# hypothesis_version: 6.140.4
+
+['att.DayAttendance', 'now', 'overlap', 'present', 'shift']

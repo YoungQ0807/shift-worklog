@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/worker_history.py
+# hypothesis_version: 6.140.4
+
+[200, 2000, 'auto', 'day', 'effective_from', 'from', 'holiday_off', 'note', 'pattern', 'removed', 'schedule', 'start', 'team_id', 'worker']

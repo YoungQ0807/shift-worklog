@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/llm_config.py
+# hypothesis_version: 6.140.4
+
+['/', 'analysis_model', 'api_key', 'api_key_enc', 'base_url', 'changed', 'db', 'deepseek', 'deepseek-flash', 'deepseek-v4-pro', 'disabled', 'env', 'extra_body', 'http', 'https', 'llm', 'new', 'old', 'openai_compatible', 'provider', 'thinking', 'translate_model', 'type', 'unchanged', 'unknown provider', '…']

@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/equipment_stats.py
+# hypothesis_version: 6.140.4
+
+[0.0, 3600, 'categories', 'done', 'fault', 'in_progress', 'inspection', 'maintenance', 'not_started', 'open', 'other', 'overdue_hours', 'part', 'part_id', 'parts', 'repeat', 'total', 'unclassified']

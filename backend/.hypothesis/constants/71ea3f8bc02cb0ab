@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/config.py
+# hypothesis_version: 6.140.4
+
+[0.3, 15.0, 120, './data/uploads', '.env', 'Europe/Belgrade', 'admin', 'admin123', 'deepseek-flash', 'ignore', 'utf-8']

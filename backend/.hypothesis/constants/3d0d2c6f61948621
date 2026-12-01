@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/roles.py
+# hypothesis_version: 6.140.4
+
+[201, 204, '/api/roles', '/perms', '/{role_id}', '^(password|pin)$', 'create', 'delete', 'en', 'login_mode', 'member', 'name_en', 'name_sr', 'name_zh', 'permissions', 'pin', 'role', 'role in use', 'role name required', 'roles', 'show_on_top', 'sr', 'update', 'zh']

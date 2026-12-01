@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/main.py
+# hypothesis_version: 6.140.4
+
+[200, 204, 404, '.webmanifest', '/api/alerts', '/api/app-info', '/api/discover', '/api/health', '/app.apk', '/assets', '/{path:path}', 'Cache-Control', 'GET', 'Origin', 'Vary', 'api/', 'app', 'assets', 'http://localhost', 'https://localhost', 'index.html', 'manifest.webmanifest', 'name', 'no-cache', 'no-store', 'ok', 'origin', 'registerSW.js', 'static', 'sw.js', 'system', 'url', 'utf-8-sig', 'version', 'version.txt', 'workbox-', 'workrecord', 'workrecord.apk', '工作记录系统']

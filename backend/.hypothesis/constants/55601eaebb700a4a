@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/permissions.py
+# hypothesis_version: 6.140.4
+
+['Deputy leader', 'Shift leader', 'Team member', 'Upravnik pogona', 'Workshop manager', 'Zamenik šefa', 'admin', 'all', 'analysis', 'attendance.edit', 'dept', 'dept_admin', 'deputy', 'equipment.manage', 'export', 'inspection.manage', 'leader', 'member', 'none', 'overtime.edit', 'password', 'permission denied', 'photo.delete', 'photo.upload', 'pin', 'project.manage', 'schedule.team_shift', 'schedule.why', 'self', 'task.create', 'task.discard', 'task.edit', 'task.edit_done', 'task.handover', 'task.status', 'task.view', 'team', 'team.manage', 'translation.correct', 'worker.avatar', 'worker.manage', 'worker.pin', 'Član ekipe', 'Šef smene', '副班长', '成员', '班长', '车间管理员']

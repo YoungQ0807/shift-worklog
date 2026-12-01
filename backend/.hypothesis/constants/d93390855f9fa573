@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/inspections.py
+# hypothesis_version: 6.140.4
+
+[100, 201, 204, 365, 500, 2000, 2024, '-', '/api/inspections', '/preview', '/{iid}', '/{iid}/run-now', '/{iid}/runs', '^(on_duty|fixed)$', '^(zh|sr|en)$', 'admin', 'all', 'assign', 'at_time', 'content', 'content required', 'create', 'day', 'delete', 'department not found', 'department_id', 'every_n', 'every_n ≤ 10 years', 'fixed', 'inspection', 'inspection.manage', 'inspections', 'json', 'kind', 'manual', 'middle', 'month_days', 'monthly', 'name', 'night', 'on_duty', 'shift', 'shift_kinds', 'start_date', 'sub_items', 'team not found', 'team_id', 'unknown worker', 'weekdays', 'weekly', 'worker_id', 'worker_ids', 'year_dates', 'yearly', 'zh']

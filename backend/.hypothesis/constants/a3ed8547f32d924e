@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/departments.py
+# hypothesis_version: 6.140.4
+
+[100, 201, 204, '/api/departments', '/{dept_id}', 'code', 'create', 'delete', 'department', 'departments', 'en', 'is_active', 'name_zh', 'sort_order', 'sr', 'zh']

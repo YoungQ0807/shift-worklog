@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/shifts.py
+# hypothesis_version: 6.140.4
+
+[2026, ',', '1..4 time ranges', 'code', 'cycle', 'day', 'holiday', 'hours_kind', 'inactive', 'manual', 'member_ignored', 'member_shift', 'middle', 'multiple', 'night', 'no upcoming shift', 'nomain', 'none', 'off', 'personal_cycle', 'team_cycle', 'team_override', 'workday']

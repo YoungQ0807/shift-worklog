@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/branding.py
+# hypothesis_version: 6.140.4
+
+[100, '/api/branding', 'app_name', 'setting', 'settings', 'update']

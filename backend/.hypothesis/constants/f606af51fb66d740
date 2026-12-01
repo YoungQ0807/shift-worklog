@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/server_address.py
+# hypothesis_version: 6.140.4
+
+[255, ', ', '/Run', '/TN', '0.', '10.255.255.255', '127.', '169.254.', 'WorkRecordSetAddress', '[,，;；\\s]+', 'address required', 'at most 5 addresses', 'nt', 'null', 'schtasks', 'site-hosts.txt', 'utf-8', 'utf-8-sig']

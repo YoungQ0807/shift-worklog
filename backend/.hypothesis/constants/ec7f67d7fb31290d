@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/task_plan_service.py
+# hypothesis_version: 6.140.4
+
+[400, 'auto_update', 'no_main_team', 'not_started', 'plan_auto', 'task', 'team not found']
