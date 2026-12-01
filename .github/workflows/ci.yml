@@ -79,3 +79,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/check_ps1.py
+
+  windows-script-syntax:
+    name: Windows 脚本语法（PowerShell 5.1）
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check_ps1_syntax.ps1
