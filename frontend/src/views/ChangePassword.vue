@@ -3,7 +3,7 @@
 import { computed, reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import { ElAlert, ElButton, ElCard, ElForm, ElFormItem, ElInput, ElMessage } from 'element-plus'
 import api from '../api'
 import { appTitle } from '../branding'
 import { useAuth } from '../stores/auth'

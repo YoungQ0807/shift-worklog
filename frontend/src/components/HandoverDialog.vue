@@ -2,7 +2,11 @@
 // 移交对话框：默认选系统建议的接班班组，可改（也可以交给别的车间的班组）；可填交接说明
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import {
+  ElButton, ElDialog, ElForm, ElFormItem, ElInput,
+  ElMessage, ElOption, ElOptionGroup, ElRadioButton, ElRadioGroup,
+  ElSelect,
+} from 'element-plus'
 import api from '../api'
 import { localName } from '../i18n'
 import { useAuth } from '../stores/auth'

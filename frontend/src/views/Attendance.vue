@@ -5,7 +5,12 @@ import WhyPanel from '../components/WhyPanel.vue'
 // 出勤表：按月、按班组；点格子看此人当天做了什么，并可修改出勤
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElButton, ElDatePicker, ElDialog, ElEmpty, ElForm,
+  ElFormItem, ElInput, ElMessage, ElMessageBox, ElOption,
+  ElOptionGroup, ElRadioButton, ElRadioGroup, ElSelect, ElTable,
+  ElTableColumn, ElTag,
+} from 'element-plus'
 import dayjs from 'dayjs'
 import api, { download } from '../api'
 import { localName } from '../i18n'

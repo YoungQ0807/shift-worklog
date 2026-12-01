@@ -3,7 +3,12 @@
 // 子项目分给班组（班长再安排人）或具体的人；可移交的项目，子项目本班没做完下班后自动交给下一班；全部完成（或废弃）才算完成。
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import {
+  ElButton, ElDatePicker, ElDialog, ElDrawer, ElForm,
+  ElFormItem, ElInput, ElMessage, ElOption, ElProgress,
+  ElRadioButton, ElRadioGroup, ElSelect, ElSwitch, ElTabPane,
+  ElTabs, ElTag,
+} from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import api from '../api'

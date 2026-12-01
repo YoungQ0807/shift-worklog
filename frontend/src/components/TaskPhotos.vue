@@ -1,4 +1,5 @@
 <script setup>
+import { ElIcon, ElImage } from 'element-plus'
 // 已上传图片：缩略图 + 拍摄时间，点击大图浏览
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

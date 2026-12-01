@@ -1,7 +1,11 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessageBox } from 'element-plus'
+import {
+  ElButton, ElDialog, ElDrawer, ElForm, ElFormItem,
+  ElMessageBox, ElOption, ElSelect, ElTable, ElTableColumn,
+  ElTag,
+} from 'element-plus'
 import api from '../api'
 import { localText } from '../i18n'
 import RowActions from './RowActions.vue'

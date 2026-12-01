@@ -5,7 +5,11 @@ import RowActions from './RowActions.vue'
 import { useActionsWidth } from '../rowActions'
 import { reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElButton, ElCard, ElCheckbox, ElDialog, ElForm,
+  ElFormItem, ElMessage, ElMessageBox, ElTable, ElTableColumn,
+  ElTag,
+} from 'element-plus'
 import api from '../api'
 import { localName } from '../i18n'
 import { useAuth } from '../stores/auth'

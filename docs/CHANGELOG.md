@@ -558,3 +558,10 @@
   - 发现：用成员账号调用 GET 接口并对比结果，发现任务详情返回 403 后仍可从修改记录读取内容，出勤格子的详情也会返回无权查看的任务内容。
   - 修复：任务修改记录沿用任务详情的 `task_service.visible` 校验；出勤格子先查询任务，再复用一个 `permissions.who` 对象过滤和生成任务响应，出勤信息仍按原规则返回。
   - 测试 `backend/tests/test_visibility.py` 覆盖成员、管理员、任务所属班组班长的修改记录访问，以及出勤格子的任务过滤。
+- 2026-12-01 **前端：Element Plus 按需引入，首次打开下载量少一大半**（自主优化）
+  - 原来 `main.js` 整个 `app.use(ElementPlus)`，首屏 JS 845 KB（gzip 264 KB）。改成每个 .vue 自己 import 用到的组件（56 个文件、1058 处用法），`ElLoading`（v-loading）和 `ElMessage` 在 `main.js` 全局注册，PWA 新版本通知里的按钮 / 通知按需动态加载
+  - 样式**仍然整份引入**、位置不变（`element-plus/dist/index.css` 在 `style.css` 之前，构建出的 CSS 文件哈希和以前完全一样）。GPT 初版按组件引样式并把 Element 样式包进 CSS `@layer`，逐像素对比发现按钮式单选被选中的第一个按钮左边多了一条灰边（`style.css` 的覆盖无条件压过了 Element 的选中态），改回整份引入
+  - 结果（Playwright 统计实际下载的 JS + CSS，未压缩）：登录页 1215 KB → 383 KB，电脑登录后首页 1333 KB → 454 KB，手机 1345 KB → 720 KB；首屏 JS 845 KB → 351 KB（gzip 133 KB）
+  - 验证：电脑 + 手机 13 个页面和新建任务弹窗共 27 张截图逐像素对比，除两处数据不同（最近登录时间、操作记录条数）全部一致；修改一段 / 转成项目 / 完成时间三套交互（弹窗、确认框、提示消息、抽屉、日历）重跑通过，控制台无报错
+  - 新增 `frontend/scripts/check-element-imports.mjs`（`npm run check:element`，CI 在构建前跑）：用 @vue/compiler-sfc 解析每个模板，用到的 `<el-*>` 必须在本文件 import（或全局注册），用了 v-loading 必须全局注册了 ElLoading；故意删掉一个 import 能报出「文件:行 缺少 ElXxx」
+  - 坑：漏 import 的组件在生产构建里不报错、只是不显示；新加组件记得 import，提交前跑 `npm run check:element`

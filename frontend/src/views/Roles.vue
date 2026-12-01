@@ -3,7 +3,7 @@
 // 上面设角色名称、登录方式（个人账号 / 班组账号）、首页是否单独显示。改完点「保存」才生效。
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElButton, ElCheckbox, ElMessage, ElMessageBox, ElOption, ElSelect, ElTag } from 'element-plus'
 import api from '../api'
 import TriNames from '../components/TriNames.vue'
 import { useAuth } from '../stores/auth'

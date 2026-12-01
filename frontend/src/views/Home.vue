@@ -1,4 +1,5 @@
 <script setup>
+import { ElAlert, ElCard, ElCollapse, ElCollapseItem } from 'element-plus'
 // 首页：未闭环警示 → 当前在班 / 下一个接班（含在岗人数，点开看人员状态）→ 今日排班（默认收起，
 // 点里面的班组 = 在下面看它的交接班）→ 交接班（合并在首页）
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'

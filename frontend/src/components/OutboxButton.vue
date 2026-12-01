@@ -2,7 +2,7 @@
 // 顶栏的「待同步」提示：有离线草稿时显示数量，可手动同步或丢弃
 import { onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElBadge, ElButton, ElMessage, ElMessageBox, ElPopover, ElTag } from 'element-plus'
 import { Upload } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import { onNetworkRecovery } from '../net'

@@ -2,6 +2,7 @@
 import { useI18n } from 'vue-i18n'
 import { LANGS, setLang } from '../i18n'
 import { useAuth } from '../stores/auth'
+import { ElOption, ElSelect } from 'element-plus'
 
 const { locale } = useI18n()
 const auth = useAuth()

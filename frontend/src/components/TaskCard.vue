@@ -8,6 +8,7 @@ import { useAuth } from '../stores/auth'
 import { useOutbox } from '../stores/outbox'
 import ShiftTag from './ShiftTag.vue'
 import TransText from './TransText.vue'
+import { ElIcon, ElTag } from 'element-plus'
 
 const props = defineProps({ task: { type: Object, required: true }, showHandoverCount: Boolean })
 const { t } = useI18n()

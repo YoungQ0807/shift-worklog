@@ -1,4 +1,5 @@
 <script setup>
+import { ElButton, ElDatePicker, ElDialog, ElInputNumber, ElOption, ElSelect, ElSwitch } from 'element-plus'
 // 循环排班编辑器（班组和个人排班共用）：几天一循环、每天上什么（点格子切换 白→中→夜→休）、循环第 1 天、节假日休息
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

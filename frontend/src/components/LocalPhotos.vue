@@ -1,4 +1,5 @@
 <script setup>
+import { ElIcon } from 'element-plus'
 // 还没上传的本地图片预览
 import { onUnmounted, watch, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

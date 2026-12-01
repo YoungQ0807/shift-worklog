@@ -2,7 +2,7 @@
 // 人工校对译文：每段文字显示原文（只读）和另外两种语言（可改）
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import { ElButton, ElDialog, ElInput, ElMessage, ElTag } from 'element-plus'
 import api from '../api'
 
 const props = defineProps({ task: { type: Object, required: true } })

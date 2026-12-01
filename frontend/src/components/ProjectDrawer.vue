@@ -1,4 +1,5 @@
 <script setup>
+import { ElButton, ElDrawer, ElProgress, ElTag } from 'element-plus'
 // 项目详情（首页交接班里点项目文件夹打开）：项目信息、进度、全部小项目；点小项目打开任务详情，右上角「添加小项目」
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

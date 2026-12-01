@@ -1,4 +1,5 @@
 <script setup>
+import { ElAlert, ElButton, ElCheckbox, ElDrawer, ElTag } from 'element-plus'
 // 首页点「当前在班 / 下一个接班」弹出：这个班次各班组在岗的人和状态（忙碌 / 已安排 / 空闲 / 请假），可勾选后快捷添加任务
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

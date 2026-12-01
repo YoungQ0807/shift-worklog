@@ -3,7 +3,7 @@
 // 登录方式由角色决定：个人账号（用户名 + 密码 ≥6 位）/ 班组账号（点头像 + 个人密码 ≥4 位，可以和别人一样）
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import { ElAlert, ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElTag } from 'element-plus'
 import dayjs from 'dayjs'
 import api from '../api'
 import { useAuth } from '../stores/auth'

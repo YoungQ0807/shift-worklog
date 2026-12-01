@@ -5,7 +5,13 @@ import RowActions from '../components/RowActions.vue'
 import { useActionsWidth } from '../rowActions'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElButton, ElCheckboxButton, ElCheckboxGroup, ElDatePicker, ElDialog,
+  ElDrawer, ElForm, ElFormItem, ElInput, ElInputNumber,
+  ElMessage, ElMessageBox, ElOption, ElRadio, ElRadioButton,
+  ElRadioGroup, ElSelect, ElSwitch, ElTable, ElTableColumn,
+  ElTag, ElTimeSelect,
+} from 'element-plus'
 import dayjs from 'dayjs'
 import api from '../api'
 import { localName } from '../i18n'

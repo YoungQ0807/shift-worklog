@@ -1,4 +1,5 @@
 <script setup>
+import { ElTag } from 'element-plus'
 // 「为什么？」：某人某天 / 某班组某天的排班是怎么得出来的（GET /api/explain/...）。
 // 每一步按判定顺序列出，后面的覆盖前面的；带「谁、什么时候设的、备注」。步骤 code 的含义见 backend/app/explain.py
 import { ref, watch } from 'vue'

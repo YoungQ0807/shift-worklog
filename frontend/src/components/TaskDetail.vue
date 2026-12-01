@@ -3,7 +3,12 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElAlert, ElButton, ElCollapse, ElCollapseItem, ElDescriptions,
+  ElDescriptionsItem, ElDialog, ElDrawer, ElIcon, ElInput,
+  ElMessage, ElMessageBox, ElSkeleton, ElTag, ElTimeline,
+  ElTimelineItem,
+} from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import api from '../api'
 import { onNetworkRecovery } from '../net'

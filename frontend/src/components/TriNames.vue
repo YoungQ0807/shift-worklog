@@ -4,7 +4,7 @@
 // prefix：字段名前缀（班组、角色用 'name_' → name_zh / name_sr / name_en；系统名称用 '' → zh / sr / en）
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import { ElButton, ElInput, ElMessage } from 'element-plus'
 import api from '../api'
 
 const model = defineModel({ type: Object, required: true })

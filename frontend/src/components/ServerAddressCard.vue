@@ -3,7 +3,10 @@
 // （改 HTTPS 服务的地址并重启它；根证书不变，手机不用重装证书）。后端写请求文件、启动计划任务，结果写回来。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElAlert, ElButton, ElCard, ElForm, ElFormItem,
+  ElInput, ElMessage, ElMessageBox, ElTag,
+} from 'element-plus'
 import api from '../api'
 import { translateError } from '../apiErrors'
 

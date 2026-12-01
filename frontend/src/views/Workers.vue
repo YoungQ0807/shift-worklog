@@ -4,7 +4,11 @@ import { useRoute, useRouter } from 'vue-router'
 import RowActions from '../components/RowActions.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElButton, ElCheckbox, ElDialog, ElDropdown, ElDropdownItem,
+  ElDropdownMenu, ElForm, ElFormItem, ElInput, ElMessage,
+  ElMessageBox, ElOption, ElSelect, ElSwitch, ElTooltip,
+} from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import api, { download } from '../api'
 import { localName } from '../i18n'

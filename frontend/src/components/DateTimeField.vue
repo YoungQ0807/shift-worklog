@@ -1,4 +1,5 @@
 <script setup>
+import { ElDatePicker } from 'element-plus'
 // 选「日期 + 时间」：
 // - 手机（触屏）：手机自带的选择器（<input type="datetime-local">，点了弹系统的日历和表盘，不弹键盘）+「现在」按钮
 //   （以前 Element Plus 的选择框在手机上一点就弹键盘，键盘挡住时间滚轮滑不动；用户 2026-11-29 试过演示页选的这种）

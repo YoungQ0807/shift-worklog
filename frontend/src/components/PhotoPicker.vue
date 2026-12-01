@@ -1,4 +1,5 @@
 <script setup>
+import { ElButton } from 'element-plus'
 // 手机：「拍照」调用相机，「从相册选择」打开系统媒体库；电脑：选择图片文件
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'

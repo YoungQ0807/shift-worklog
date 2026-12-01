@@ -2,7 +2,11 @@
 // 系统设置（管理员）：系统名称、AI 接口、未闭环警示
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElAlert, ElButton, ElCard, ElCheckbox, ElForm,
+  ElFormItem, ElInput, ElInputNumber, ElMessage, ElMessageBox,
+  ElOption, ElRadioButton, ElRadioGroup, ElSelect,
+} from 'element-plus'
 import api from '../api'
 import TriNames from '../components/TriNames.vue'
 import StorageCard from '../components/StorageCard.vue'

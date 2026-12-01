@@ -4,7 +4,10 @@
 // 中途离开的（例如中午回去吃饭）可以单独设最多 4 段。工时按人算（后端 app/work_periods.py）。
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import {
+  ElButton, ElDialog, ElForm, ElFormItem, ElMessage,
+  ElOption, ElOptionGroup, ElSelect, ElTag,
+} from 'element-plus'
 import dayjs from 'dayjs'
 import api from '../api'
 import { localName } from '../i18n'

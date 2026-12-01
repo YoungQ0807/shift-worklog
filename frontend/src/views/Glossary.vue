@@ -4,7 +4,11 @@ import RowActions from '../components/RowActions.vue'
 import { useActionsWidth } from '../rowActions'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElAlert, ElButton, ElDialog, ElForm, ElFormItem,
+  ElInput, ElMessage, ElMessageBox, ElTable, ElTableColumn,
+  ElTag,
+} from 'element-plus'
 import api from '../api'
 
 const { t } = useI18n()

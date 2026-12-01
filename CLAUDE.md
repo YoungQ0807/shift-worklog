@@ -168,6 +168,7 @@
 - 界面文案三语（`i18n.js` 的 zh / sr / en 三块）；用户可能看到的服务器错误在 `apiErrors.js` 补三语。
 - **页面不能跳**：用户很在意点击后布局跳动（弹窗、标签、提示文字、勾选框都要预留位置）。组件根元素 class 名要独特。
 - 表格「操作」列用 `RowActions.vue`，列宽按当前语言算（`rowActions.js`）。
+- **Element Plus 按需引入**（2026-12-01 起）：`main.js` 不再 `app.use(ElementPlus)`，每个 .vue 自己 `import { ElButton, ElSelect, ... } from 'element-plus'`（`<script setup>` 里 import 了才能用）；样式仍在 `main.js` 整份引入、在 `style.css` 之前（别改成按组件引样式，也别包进 CSS `@layer`：会让 `style.css` 的覆盖压过 Element 自己的选中态等规则，外观会变）。漏了 import 生产构建不报错、组件直接不显示，所以 CI 先跑 `npm run check:element`（`frontend/scripts/check-element-imports.mjs`），本地改完也跑一下。
 - **选「日期 + 时间」一律用 `components/DateTimeField.vue`**（用户 2026-11-29：手机上 Element 的选择框一点就弹键盘、挡住时间滚轮滑不动）：触屏设备（`pointer: coarse`）用手机自带的 `<input type="datetime-local">` + 「现在」按钮（`min` / `max` 手机和电脑都管：电脑日历里超出的日子变灰、选了或打了超出的不接受；`max="'now'"` = 每次检查时现取的现在，表单开着很久也不会误拦；只能选将来的地方 `:show-now="false"`）；电脑照旧是 `el-date-picker`，另外能**只打数字**（`frontend/src/dtParse.js`，用户 2026-11-29 定的规则）：`11300810` = 11-30 08:10、`202611300810` 带年份、`0810` = 今天、带分隔符的也认；不写年份 = 今年，离今天超过半年而去年 / 明年那天在两个月内时用那一年；前两位月日 / 日月分不出来时塞语界面按「日月」；打字时框下面浮一行「→ 2026-11-30 08:10」，回车或离开框填上，认不出红字提示。只选日期的地方不用它。
 - **塞语最长**：界面改完用塞语在电脑和手机上各看一遍。通用规则在 `style.css`（工具栏按钮折行不缩进、按钮式单选折行有边框、表单说明正常行高、手机上弹窗的标签放在上面）；**人名显示用 `$pn(name)`**（系统自带管理员「管理员」跟着界面语言显示 Administrator）。
 - 在 PostgreSQL 上跑测试：容器里有 PG 16（`pg_ctlcluster 16 main start`），空库 `wrtest` / `wrmig`（账号 wrtest/wrtest，没有就先建），设 `TEST_DATABASE_URL` / `TEST_PG_URL`；库要先清空。

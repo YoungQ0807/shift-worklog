@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { localText } from '../i18n'
+import { ElPopover } from 'element-plus'
 
 defineProps({ count: Number, tasks: Array })
 const emit = defineEmits(['open-task'])
