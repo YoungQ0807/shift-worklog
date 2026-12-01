@@ -45,6 +45,7 @@ const loading = ref(false)
 const PAGE = 30
 
 async function load(append = false) {
+  if (!auth.user) return // 退出过程中别的监听触发的加载
   loading.value = true
   try {
     const params = new URLSearchParams()

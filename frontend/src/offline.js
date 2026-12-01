@@ -35,6 +35,13 @@ export async function getEntries(userId) {
   const all = await (await dbp).getAll('outbox')
   return all.filter((e) => e.user_id === userId).sort((a, b) => a.saved_at - b.saved_at)
 }
+export async function countByUser() {
+  const counts = new Map()
+  for (const { user_id } of await (await dbp).getAll('outbox')) {
+    counts.set(user_id, (counts.get(user_id) || 0) + 1)
+  }
+  return counts
+}
 export async function deleteEntry(key) {
   return (await dbp).delete('outbox', key)
 }

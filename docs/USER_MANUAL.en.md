@@ -494,6 +494,8 @@ The system works in Wi-Fi dead spots if you have already opened it once while on
 - **Uploads run automatically when you reconnect.** You can also tap "Pending sync" → "Sync now".
 - If someone else changed the same task's status while you were offline, their change stays in place and the system tells you.
 - Signing out clears the cached pages on your phone. **Items waiting to upload stay on the phone** and resume uploading when **the same person signs in again**. On a shared phone, wait for the "Pending sync" count to reach zero before using "Switch person".
+- When you choose "Switch person" or sign out with items still unsent, the system first tries to send them (waits a few seconds). If that fails it says "You still have N unsent records": choose "Cancel" to wait for the network, or "Logout anyway". The automatic sign-out after 30 minutes also tries to send first.
+- On the sign-in page, a person who has unsent items on this phone gets an orange number at the top left of their picture. If you see it on yours, sign in and they are sent automatically.
 
 ## 14. Frequently asked questions
 

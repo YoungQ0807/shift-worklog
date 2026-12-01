@@ -494,6 +494,8 @@ Sistem radi i tamo gde ne dopire Wi-Fi ako ste ga već jednom otvorili dok ste i
 - **Slanje počinje automatski kada se veza vrati.** Možete i da dodirnete „Čeka sinhronizaciju" → „Sinhronizuj".
 - Ako je neko već promenio stanje istog zadatka dok niste imali vezu, njegova izmena ostaje, a sistem vas obaveštava.
 - Odjava briše privremeno sačuvane strane sa telefona. **Ono što još nije poslato ostaje na telefonu** i šalje se kada se **ista osoba ponovo prijavi**. Ako više osoba deli telefon, sačekajte da broj uz „Čeka sinhronizaciju" dođe do nule, pa izaberite „Promeni osobu".
+- Kad izaberete „Promeni osobu" ili odjavu, a nešto još nije poslato, sistem prvo pokuša da pošalje (čeka nekoliko sekundi). Ako ne uspe, piše „Neposlato: N": izaberite „Otkaži" da sačekate mrežu ili „Ipak se odjavi". I automatska odjava posle 30 minuta prvo pokuša slanje.
+- Na stranici za prijavu, kod osobe koja ima neposlate zapise na ovom telefonu, u gornjem levom uglu slike stoji narandžasti broj. Ako ga vidite kod sebe, prijavite se i zapisi se šalju sami.
 
 ## 14. Česta pitanja
 

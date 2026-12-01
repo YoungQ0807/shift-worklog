@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n'
 import {
   ElButton, ElDialog, ElDrawer, ElDropdown, ElDropdownItem,
   ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput,
-  ElMessage, ElRadioButton, ElRadioGroup,
+  ElLoading, ElMessage, ElMessageBox, ElRadioButton, ElRadioGroup,
 } from 'element-plus'
 import { ArrowDown, Calendar, Clock, Document, Folder, House, Menu, Setting } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
@@ -17,11 +17,13 @@ import { net } from '../net'
 import { inApp, openAppSetup } from '../nativeApp'
 import AppUpdate from '../components/AppUpdate.vue'
 import { useAuth } from '../stores/auth'
+import { useOutbox, waitForSync } from '../stores/outbox'
 import LangSwitch from '../components/LangSwitch.vue'
 import OutboxButton from '../components/OutboxButton.vue'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
+const outbox = useOutbox()
 const router = useRouter()
 const route = useRoute()
 
@@ -54,9 +56,45 @@ const drawer = ref(false)
 watch(() => route.fullPath, () => { drawer.value = false })
 function go(name) { router.push({ name }) }
 
-function logout() {
-  auth.logout()
-  router.push({ name: 'login' })
+let loggingOut = false
+const logout = () => finishLogout()
+async function finishLogout(idle = false) {
+  if (loggingOut || !auth.user) return
+  loggingOut = true
+  const session = localStorage.getItem('token')
+  try {
+    if (outbox.count) {
+      const loading = ElLoading.service({ fullscreen: true, text: t('outbox.logoutSending') })
+      try {
+        await waitForSync(outbox.syncAll(), 8000)
+      } catch {
+        // 发送失败时保留待发送记录，并继续退出流程。
+      } finally {
+        loading.close()
+      }
+
+      const n = outbox.count
+      if (n && !idle && localStorage.getItem('token') === session) {
+        try {
+          const title = t(outbox.online && net.online ? 'outbox.title' : 'outbox.offline')
+          await ElMessageBox.confirm(t('outbox.logoutPending', { n }), title, {
+            type: 'warning',
+            confirmButtonText: t('outbox.logoutAnyway'),
+            cancelButtonText: t('common.cancel'),
+            lockScroll: false,
+          })
+        } catch {
+          return
+        }
+      }
+    }
+    if (localStorage.getItem('token') !== session) return
+    auth.logout()
+    await router.push({ name: 'login' }) // 先离开当前页面，免得它在没有登录用户时又去加载数据
+    await outbox.refresh()
+  } finally {
+    loggingOut = false
+  }
 }
 // 班组账号（共用手机）：30 分钟没操作自动退出，下一个人点自己的头像登录
 const teamLogin = computed(() => auth.user?.role_info?.login_mode === 'pin')
@@ -65,7 +103,7 @@ const touch = () => { lastActive = Date.now() }
 let idleTimer
 onMounted(() => {
   ;['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, touch, { passive: true }))
-  idleTimer = setInterval(() => { if (teamLogin.value && Date.now() - lastActive > 30 * 60 * 1000) logout() }, 60 * 1000)
+  idleTimer = setInterval(() => { if (teamLogin.value && Date.now() - lastActive > 30 * 60 * 1000) finishLogout(true) }, 60 * 1000)
 })
 // 安卓 App：有新版本时弹窗「更新 / 以后再说」，菜单「检查更新」（components/AppUpdate.vue）
 const appUpdate = ref(null)
