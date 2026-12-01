@@ -12,14 +12,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import attendance_service as att, permissions, worker_history
+from .. import attendance_service as att, permissions, task_service, worker_history
 from .. import audit
 from ..db import get_db
 from ..models import Attendance, Task, Team, User, Worker, utcnow
 from ..schemas import TaskOut, WorkerOut
 from ..security import get_current_user, require_admin
 from ..departments import get_dept
-from ..task_service import tasks_out
 
 router = APIRouter(prefix="/api", tags=["attendance"])
 
@@ -529,5 +528,7 @@ def person_day(worker_id: int, day: date, db: Session = Depends(get_db), user: U
     tasks = db.scalars(select(Task).options(selectinload(Task.workers), selectinload(Task.attachments))
                        .where(Task.workers.any(Worker.id == w.id), Task.shift_date == day)
                        .order_by(Task.created_at)).all()
+    who = permissions.who(db, user)
+    visible_tasks = [task for task in tasks if task_service.visible(who, task)]
     return PersonDay(worker=WorkerOut.model_validate(w), day=day, attendance=Cell(**vars(c)),
-                     tasks=tasks_out(db, list(tasks), user))
+                     tasks=task_service.tasks_out(db, visible_tasks, user, who=who))

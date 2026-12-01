@@ -673,8 +673,9 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
 
 
 @router.get("/tasks/{task_id}/history", response_model=list[HistoryOut])
-def task_history(task_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
-    task_service.get_task_or_404(db, task_id)
+def task_history(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    task = task_service.get_task_or_404(db, task_id)
+    permissions.require(task_service.visible(permissions.who(db, user), task), "not your team's task")
     names = task_service.names(db)
     rows = db.scalars(select(AuditLog).where(AuditLog.entity == "task", AuditLog.entity_id == str(task_id))
                       .order_by(AuditLog.id)).all()

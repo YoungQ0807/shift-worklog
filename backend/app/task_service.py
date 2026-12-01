@@ -193,7 +193,8 @@ def log_counts(db: Session, tasks: list[Task]) -> dict[int, int]:
     return out
 
 
-def make_ctx(db: Session, tasks: list[Task], user: User | None = None) -> OutCtx:
+def make_ctx(db: Session, tasks: list[Task], user: User | None = None,
+             *, who: "permissions.Who | None" = None) -> OutCtx:
     ids = [t.id for t in tasks]
     hos = db.scalars(select(TaskHandover).where(
         or_(TaskHandover.from_task_id.in_(ids), TaskHandover.to_task_id.in_(ids)))).all() if ids else []
@@ -203,9 +204,11 @@ def make_ctx(db: Session, tasks: list[Task], user: User | None = None) -> OutCtx
                                   .where(InspectionTemplate.id.in_(insp_ids))).all()) if insp_ids else {}
     from .equipment_parts import briefs
 
+    if who is None and user is not None:
+        who = permissions.who(db, user)
     return OutCtx(
         inspections=inspections,
-        who=permissions.who(db, user) if user is not None else None,
+        who=who,
         projects=project_briefs(db, {t.project_id for t in tasks if t.project_id}),
         parts=briefs(db, {t.equipment_part_id for t in tasks if t.equipment_part_id}),
         equipment=equipment_briefs(db, {t.equipment_id for t in tasks if t.equipment_id}),
@@ -292,8 +295,9 @@ def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
     )
 
 
-def tasks_out(db: Session, tasks: list[Task], user: User) -> list[TaskOut]:
-    ctx = make_ctx(db, tasks, user)
+def tasks_out(db: Session, tasks: list[Task], user: User,
+              *, who: "permissions.Who | None" = None) -> list[TaskOut]:
+    ctx = make_ctx(db, tasks, user, who=who)
     return [task_out(t, user, ctx) for t in tasks]
 
 

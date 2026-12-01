@@ -87,8 +87,7 @@ def test_convert_permissions(client, admin_h, leader_h, teams):
     t = make(client, admin_h, teams)
     t2_h = login(client, "t2_leader1", "t2_leader1")
     got = client.get(f"/api/tasks/{t['id']}", headers=t2_h).json()
-    if got.get("perms", {}).get("edit"):
-        pytest.skip("2 班班长此刻和 1 班合并显示，能改 1 班的任务")
+    assert not got["perms"]["edit"]
     assert got["perms"]["project"] is False
     assert convert(client, t2_h, t["id"]).status_code == 403
     # 1 班班长：能改本班组任务、能给本班组建项目
