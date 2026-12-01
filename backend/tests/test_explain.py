@@ -78,6 +78,19 @@ def test_resolve_cover_and_dropped_hours():
         assert codes(tr)[-1] == "hours_dropped"
 
 
+def test_resolve_absence_has_no_shift():
+    """请假 / 病假 / 缺勤 / 休息：结果里不带班次和时间段（哪怕记录里存了班次、默认那天在上白班）。
+    以前没有测试能发现「请假也带着班次」（下游多数先看状态，出勤格子和以后的新代码会被误导）。"""
+    s = Schedule((TeamInfo(1, Cycle(("07:00-12:00,14:00-17:00",), D), is_main=True),))
+    assert att.resolve(s, Entry(EPOCH, 1, None), None, D).shift_kind == "day"  # 默认上白班
+    for st in ("leave", "sick", "absent", "off"):
+        class A:
+            status, shift_kind, team_id, source, note, updated_by, updated_at = st, "day", None, "manual", "", 1, None
+
+        r = att.resolve(s, Entry(EPOCH, 1, None), A, D)
+        assert r.status == st and r.shift_kind is None and r.hours is None, (st, r)
+
+
 # ---------------- 接口 ----------------
 def test_explain_worker_api(client, admin_h):
     t = client.post("/api/teams", headers=admin_h, json={
