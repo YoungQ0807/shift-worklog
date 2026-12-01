@@ -2,7 +2,11 @@
 // 设置加班：给几个人，或者整个班组，某个班次加班到几点
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import {
+  ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem,
+  ElInput, ElMessage, ElOption, ElOptionGroup, ElRadioButton,
+  ElRadioGroup, ElSelect, ElTimeSelect,
+} from 'element-plus'
 import dayjs from 'dayjs'
 import api from '../api'
 import { localName } from '../i18n'

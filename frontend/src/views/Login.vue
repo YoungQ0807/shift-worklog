@@ -4,17 +4,20 @@ import { appTitle } from '../branding'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import { ElButton, ElCard, ElForm, ElFormItem, ElIcon, ElInput, ElMessage, ElSegmented } from 'element-plus'
 import { Lock } from '@element-plus/icons-vue'
 import api from '../api'
 import { localName } from '../i18n'
+import { countByUser } from '../offline'
 import { useAuth } from '../stores/auth'
+import { useOutbox } from '../stores/outbox'
 import { getDept } from '../dept'
 import LangSwitch from '../components/LangSwitch.vue'
 import WorkerAvatar from '../components/WorkerAvatar.vue'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
+const outbox = useOutbox()
 const router = useRouter()
 const route = useRoute()
 
@@ -53,11 +56,19 @@ async function submit() {
 const teams = ref([])
 const teamId = ref(Number(read('login_team')) || null) // 记住上次选的班组（共用手机时方便）
 const people = ref([])
+const unsentCounts = ref(new Map())
+const unsentLabel = (id) => t('outbox.unsentCount', { n: unsentCounts.value.get(id) })
 const person = ref(null)
 const pin = ref('')
 const pinInput = ref()
 // 多个车间时：显示从导航页选的车间，班组账号只列这个车间的班组
 const dept = ref(getDept())
+// 退出超时后，已发出的请求仍可能完成。
+watch(() => outbox.lastSyncedTaskIds.length, async () => {
+  try {
+    unsentCounts.value = await countByUser()
+  } catch { /* 本地存储不可用时仍可登录 */ }
+}, { immediate: true })
 onMounted(async () => {
   try {
     auth.departments = (await api.get('/departments', { silent: true })).data.departments
@@ -141,10 +152,14 @@ const teamLabel = computed(() => teams.value.find((x) => x.id === teamId.value))
         <template v-if="teamId">
           <div class="muted small">{{ t('login.pickYou', { team: teamLabel ? teamName(teamLabel) : '' }) }}</div>
           <div class="people">
-            <button v-for="p in people" :key="p.user_id" type="button" :class="['pbtn', { on: person?.user_id === p.user_id, locked: p.locked }]" @click="pick(p)">
+            <button v-for="p in people" :key="p.user_id" type="button" :class="['pbtn', { on: person?.user_id === p.user_id, locked: p.locked }]"
+                    :aria-label="unsentCounts.has(p.user_id) ? p.name + ', ' + unsentLabel(p.user_id) : undefined" @click="pick(p)">
               <WorkerAvatar :worker="{ name: p.name, avatar_url: p.avatar_url }" :size="48" />
               <span class="pname">{{ p.name }}</span>
               <el-icon v-if="p.locked" class="lock"><Lock /></el-icon>
+              <span v-if="unsentCounts.has(p.user_id)" class="unsent-badge" role="img" :title="unsentLabel(p.user_id)" :aria-label="unsentLabel(p.user_id)">
+                {{ unsentCounts.get(p.user_id) }}
+              </span>
             </button>
           </div>
         </template>
@@ -182,6 +197,8 @@ const teamLabel = computed(() => teams.value.find((x) => x.id === teamId.value))
 .pbtn.locked { opacity: .5; }
 .pname { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lock { position: absolute; top: 6px; right: 6px; color: #f56c6c; }
+.unsent-badge { position: absolute; top: 3px; left: 3px; min-width: 16px; padding: 0 3px; box-sizing: border-box;
+  border-radius: 8px; background: #9a4a00; color: #fff; font-size: 11px; line-height: 16px; }
 .pinform { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .who { font-size: 14px; }
 </style>

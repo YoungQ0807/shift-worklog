@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/task_logs.py
+# hypothesis_version: 6.140.4
+
+[100, 201, 204, 5000, '/api', '/task-logs/{log_id}', '^[0-9a-fA-F-]{36}$', 'admin', 'content is empty', 'lang', 'log', 'log_delete', 'log_id', "not your team's task", 'pending', 'permissions.Who', 'shift', 'sr', 'task', 'task-logs', 'task.edit', 'u', 'w']

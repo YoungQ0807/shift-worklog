@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/translation_service.py
+# hypothesis_version: 6.140.4
+
+[100, 200, 1000, 5000, ' ,.;:-(', 'UTC', '_', 'ai', 'archive_originals', 'area', 'classify', 'classify_source', 'content', 'cron', 'detected', 'discard_reason', 'discard_reason_lang', 'discarded', 'done', 'equipment', 'equipment_part', 'equipment_part_id', 'failed', 'fault', 'fault_categories', 'fault_category', 'id', 'inspections', 'interval', 'leftover', 'leftover_source_lang', 'log', 'manual', 'missing', 'name', 'names', 'note', 'part', 'parts', 'pending', 'project', 'project_handover', 'recorded', 'running', 'source_lang', 'sr', 'stale', 'task', 'task_log', 'task_plan_activation', 'translate', 'translate_retry', 'translation', 'worker sync failed', 'worker_sync']

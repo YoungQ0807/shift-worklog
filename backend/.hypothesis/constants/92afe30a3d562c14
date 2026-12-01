@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/translation.py
+# hypothesis_version: 6.140.4
+
+[200, 201, 204, 500, 1024, '/api', '/glossary', '/glossary/export', '/glossary/import', '/glossary/{term_id}', '/translate', '/translation/status', 'Content-Disposition', '_', 'category', 'correct', 'create', 'delete', 'en', 'glossary', 'keep_manual', "not your team's task", 'note', 'nothing to translate', 'pending', 'replace', 'reset', 'retranslate', 'retry_failed', 'sr', 'system', 'task', 'term exists', 'translate_manual', 'translation', 'translation failed', 'utf-8-sig', 'zh', '\ufeff']

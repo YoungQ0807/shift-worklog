@@ -5,7 +5,12 @@ import RowActions from '../components/RowActions.vue'
 import { useActionsWidth } from '../rowActions'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElAlert, ElButton, ElCheckbox, ElDialog, ElDrawer,
+  ElForm, ElFormItem, ElIcon, ElInput, ElMessage,
+  ElMessageBox, ElRadioButton, ElRadioGroup, ElTable, ElTableColumn,
+  ElTag,
+} from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import api, { download } from '../api'
 import { localText } from '../i18n'

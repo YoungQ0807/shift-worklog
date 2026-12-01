@@ -5,7 +5,11 @@ import RowActions from '../components/RowActions.vue'
 import { colWidth, tagsWidth, useActionsWidth } from '../rowActions'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElButton, ElDialog, ElForm, ElFormItem, ElInput,
+  ElMessage, ElMessageBox, ElOption, ElSelect, ElTable,
+  ElTableColumn, ElTag,
+} from 'element-plus'
 import dayjs from 'dayjs'
 import api from '../api'
 import { LANGS, localName } from '../i18n'

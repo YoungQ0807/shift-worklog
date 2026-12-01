@@ -12,6 +12,10 @@ import TaskCard from '../components/TaskCard.vue'
 import TaskDetail from '../components/TaskDetail.vue'
 import TaskForm from '../components/TaskForm.vue'
 import ExportDialog from '../components/ExportDialog.vue'
+import {
+  ElButton, ElDatePicker, ElEmpty, ElInput, ElOption,
+  ElOptionGroup, ElRadioButton, ElRadioGroup, ElSelect,
+} from 'element-plus'
 
 const { t } = useI18n()
 const auth = useAuth()
@@ -41,6 +45,7 @@ const loading = ref(false)
 const PAGE = 30
 
 async function load(append = false) {
+  if (!auth.user) return // 退出过程中别的监听触发的加载
   loading.value = true
   try {
     const params = new URLSearchParams()

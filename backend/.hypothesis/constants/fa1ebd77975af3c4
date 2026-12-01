@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/departments.py
+# hypothesis_version: 6.140.4
+
+['X-Department', 'admin', 'all', 'before_flush', 'task.view']

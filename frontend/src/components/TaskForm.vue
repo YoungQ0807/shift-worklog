@@ -2,7 +2,11 @@
 // 新建 / 编辑任务。新建时图片随任务一起进离线发件箱；编辑时只改文字和人员，图片在详情里补充。
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElButton, ElDialog, ElForm, ElFormItem, ElInput,
+  ElInputNumber, ElMessage, ElMessageBox, ElOption, ElOptionGroup,
+  ElRadioButton, ElRadioGroup, ElSelect, ElSwitch,
+} from 'element-plus'
 import dayjs from 'dayjs'
 import api from '../api'
 import { localName, localText } from '../i18n'

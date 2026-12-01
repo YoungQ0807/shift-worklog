@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/task_service.py
+# hypothesis_version: 6.140.4
+
+[3600, 'admin', 'all', 'correct', 'dept', 'discard', 'discarded', 'done', 'edit', 'en', 'handed_over', 'handover', 'in_progress', 'log', "not your team's task", 'not_started', 'of', 'other', 'overdue_handovers', 'overdue_hours', 'permissions.Who', 'photo', 'photo.delete', 'photo.upload', 'project', 'project.manage', 'self', 'sr', 'status', 'task.create', 'task.discard', 'task.edit', 'task.edit_done', 'task.handover', 'task.status', 'task.view', 'translation.correct', 'zh']

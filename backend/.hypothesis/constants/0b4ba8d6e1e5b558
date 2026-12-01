@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/users.py
+# hypothesis_version: 6.140.4
+
+[201, 204, ',', '/api/users', '/default-password', '/{user_id}', '/{user_id}/unlock', '/{user_id}/worker', 'admin', 'create', 'default_password', 'delete', 'full_name', 'is_active', 'login', 'reason', 'relink', 'reset_password', 'role', 'setting', 'show_on_login', 'unlock', 'update', 'user', 'user in use: ', 'username', 'username exists', 'users', 'worker_id']

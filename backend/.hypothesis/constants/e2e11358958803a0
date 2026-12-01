@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/db.py
+# hypothesis_version: 6.140.4
+
+['///', ':memory:', 'check_same_thread', 'ck', 'connect', 'connect_args', 'fk', 'ix', 'pk', 'pk_%(table_name)s', 'sqlite', 'uq']

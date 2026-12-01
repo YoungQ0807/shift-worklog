@@ -145,8 +145,7 @@ def test_in_progress_open_period_then_done(client, admin_h, leader_h, teams, ws)
             "periods": {str(ws[2]): [{"start_at": iso(start), "end_at": iso(start + 2 * H)},
                                      {"start_at": iso(start + 3 * H), "end_at": None}]}}
     seg = segs(client, leader_h, t["id"])["segments"][0]
-    if not seg["can_edit"]:
-        pytest.skip("班长此刻不能改 1 班的任务（权限按真实时间的班次算）")
+    assert seg["can_edit"]
     assert client.put(f"/api/tasks/{t['id']}/segment", headers=leader_h, json=body | {"end_at": iso(now)}).status_code == 400
     r = client.put(f"/api/tasks/{t['id']}/segment", headers=leader_h, json=body)
     assert r.status_code == 200, r.text

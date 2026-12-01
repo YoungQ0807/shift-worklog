@@ -3,7 +3,11 @@
 // 最近一次备份结果、立即备份；原图超过 N 个月自动搬到归档盘
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import {
+  ElButton, ElCard, ElCheckbox, ElDialog, ElForm,
+  ElFormItem, ElInput, ElInputNumber, ElMessage, ElOption,
+  ElRadioButton, ElRadioGroup, ElSelect, ElTag,
+} from 'element-plus'
 import api from '../api'
 import { translateError } from '../apiErrors'
 

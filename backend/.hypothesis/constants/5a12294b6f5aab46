@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/images.py
+# hypothesis_version: 6.140.4
+
+[255, 256, 400, 1600, 2000, 3650, 120000000, '\x00', '%Y/%m', '%Y:%m:%d %H:%M:%S', '+-', '-', ':', 'A', 'GIF', 'HEIF', 'JPEG', 'L', 'MPO', 'PNG', 'RGB', 'RGBA', 'WEBP', 'avatars', 'exif', 'file', 'gif', 'heic', 'jpg', 'png', 'upload', 'webp']

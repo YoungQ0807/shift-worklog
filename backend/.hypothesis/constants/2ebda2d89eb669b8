@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/project_service.py
+# hypothesis_version: 6.140.4
+
+['auto handover failed', 'auto_create', 'close', 'content', 'create', 'discarded', 'done', 'empty', 'handed_over', 'in_progress', 'inspection', 'lang', 'lead_worker_id', 'not_started', 'other', 'pending', 'present', 'project', 'project_id', 'projects', 'shift', 'task', 'team_id']

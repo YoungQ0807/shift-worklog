@@ -1,6 +1,6 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus, { ElButton, ElNotification } from 'element-plus'
+import { ElLoading, ElMessage } from 'element-plus'
 import { h } from 'vue'
 import 'element-plus/dist/index.css'
 import App from './App.vue'
@@ -13,7 +13,7 @@ import { installPinchZoom } from './pinchZoom'
 
 setLang(i18n.global.locale.value)
 
-const app = createApp(App).use(createPinia()).use(router).use(i18n).use(ElementPlus)
+const app = createApp(App).use(createPinia()).use(router).use(i18n).use(ElLoading).use(ElMessage)
 app.config.globalProperties.$pn = personName // 模板里显示人名用 $pn(name)：自带管理员跟着语言显示
 app.mount('#app')
 
@@ -26,7 +26,11 @@ if ('ontouchstart' in window) installPinchZoom()
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   import('virtual:pwa-register').then(({ registerSW }) => {
     const updateSW = registerSW({
-      onNeedRefresh() {
+      async onNeedRefresh() {
+        const [{ ElButton }, { ElNotification }] = await Promise.all([
+          import('element-plus/es/components/button/index'),
+          import('element-plus/es/components/notification/index'),
+        ])
         const t = i18n.global.t
         const n = ElNotification({
           title: t('pwa.newVersion'), duration: 0, type: 'info',

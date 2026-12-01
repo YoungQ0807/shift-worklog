@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/inspection_service.py
+# hypothesis_version: 6.140.4
+
+[500, 'auto_create', 'content', 'create', 'created', 'done', 'failed', 'fixed', 'inspection', 'inspection %s failed', 'inspection_id', 'not_started', 'occurrence', 'open_items', 'pending', 'project', 'shift', 'skipped', 'subs', 'task', 'team_id', 'worker_id']

@@ -1,4 +1,5 @@
 <script setup>
+import { ElOption, ElOptionGroup, ElRadioButton, ElRadioGroup, ElSelect } from 'element-plus'
 // 子项目分给谁：班组（班长再安排人），或具体的人（显示他下一个班；休息的人标出来，方便改派）
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

@@ -7,3 +7,6 @@ backend/data/
 backend/static/
 frontend/dist/
 .pytest_cache/
+
+# Hypothesis 性质测试的本地缓存
+.hypothesis/

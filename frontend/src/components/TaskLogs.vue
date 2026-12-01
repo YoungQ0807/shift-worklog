@@ -3,7 +3,7 @@
 // 列出整条移交链上的日志（前面几个班写的也在）；离线写的先存手机，联网后自动提交（发件箱 type = log）。
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElButton, ElIcon, ElInput, ElMessage, ElMessageBox, ElTag } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import api from '../api'
 import { onNetworkRecovery } from '../net'

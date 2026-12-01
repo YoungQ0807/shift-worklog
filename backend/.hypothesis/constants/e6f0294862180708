@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/attendance_service.py
+# hypothesis_version: 6.140.4
+
+[' .·。,，、\'"', '/', '1', '2', '3', 'AL', 'BT', 'EH', 'PH', 'PL', 'RH', 'RW', 'SH', 'SL', 'SLI', 'SLP', 'UL', '\\', 'a', 'absent', 'attendance', 'bol', 'bolovanje', 'code', 'cover', 'd', 'day', 'default', 'druga', 'go', 'godisnji', 'godišnji', 'hours_dropped', 'i', 'ii', 'iii', 'invalid', 'izostanak', 'l', 'leave', 'm', 'membership', 'middle', 'n', 'neopravdano', 'night', 'o', 'odsustvo', 'off', 'p', 'present', 'prisutan', 'prisutna', 'prva', 'rad', 'radio', 're', 's', 'sick', 'slobodan', 'slobodno', 'treca', 'treća', '√', '✓', '上班', '中', '中班', '事假', '休', '休假', '休息', '出勤', '在岗', '夜', '夜班', '年假', '旷工', '病假', '白', '白班', '缺勤', '请假', '轮休']

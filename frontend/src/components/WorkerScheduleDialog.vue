@@ -3,7 +3,11 @@
 // 例：每人休息日不同的一周排班 → 个人循环 7 天，从周一开始，休息那天点成「休」
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem,
+  ElInput, ElMessage, ElMessageBox, ElOption, ElRadio,
+  ElRadioGroup, ElSelect, ElTag,
+} from 'element-plus'
 import dayjs from 'dayjs'
 import api from '../api'
 import { localName } from '../i18n'

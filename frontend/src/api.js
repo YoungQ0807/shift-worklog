@@ -29,6 +29,11 @@ api.interceptors.response.use(
       return Promise.reject(err)
     }
     const status = err.response?.status
+    if (status === 401 || status === 403) {
+      // 上一个账号的迟到响应不能改变当前账号的登录状态。
+      const requestAuth = err.config?.headers?.Authorization
+      if (requestAuth && requestAuth !== `Bearer ${localStorage.getItem('token')}`) return Promise.reject(err)
+    }
     if (status === 401 && router.currentRoute.value.name !== 'login') {
       localStorage.removeItem('token')
       router.push({ name: 'login' })

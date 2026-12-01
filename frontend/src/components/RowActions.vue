@@ -1,4 +1,5 @@
 <script setup>
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
 // 表格「操作」格子：items = [{ label, type: 'primary' | 'success' | 'danger' | '', onClick }]（不显示的别放进来）。
 // 电脑：全部排一行；手机：前 keep 个直接显示，其余收进「⋯」下拉（删除放最后、前面加分隔线）。
 import { computed } from 'vue'

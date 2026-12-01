@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/migrate.py
+# hypothesis_version: 6.140.4
+
+['alembic.ini', 'alembic_version', 'compare_type', 'connection', 'head', 'migrate', 'migrations', 'script_location', 'users', '数据库已升级：%s → %s', '（空库）']

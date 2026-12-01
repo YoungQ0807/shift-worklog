@@ -27,7 +27,12 @@ NOTE = ("Note: please follow the following rules to fill the table: \n"
         "Removal from work=RW.")
 SHIFT_CODE = {"day": "1", "middle": "2", "night": "3"}
 STATUS_CODE = {"off": "/", "leave": "AL", "sick": "SL", "absent": "RW"}  # 没有原始缩写时（手工改的）
-FILLS = {"leave": "FFF2CC", "sick": "FCE4D6", "absent": "F8CBAD"}
+FILLS = {status: PatternFill("solid", fgColor=color) for status, color in
+         {"leave": "FFF2CC", "sick": "FCE4D6", "absent": "F8CBAD"}.items()}
+BOLD = Font(bold=True)
+EDITED = Font(italic=True, bold=True)
+CENTER = Alignment(horizontal="center")
+WRAP_TOP = Alignment(wrap_text=True, vertical="top")
 FIRST = 3  # 第 1 天在 C 列
 COLS = 31
 
@@ -57,14 +62,13 @@ def write_month(ws, year: int, month: int, groups: list[list], eff: dict) -> Non
     ws.merge_cells("A1:B1")
     ws.merge_cells("A2:B2")
     ws.merge_cells("F1:AF2")  # 和工厂的表一样
-    ws["F1"].alignment = Alignment(wrap_text=True, vertical="top")
+    ws["F1"].alignment = WRAP_TOP
     ws.row_dimensions[1].height = 60
     ws.row_dimensions[2].height = 60
     ws["A3"], ws["B3"], ws["A4"] = "Day          Date", "Sap No.", "Name"
     ws.merge_cells("B3:B4")
-    bold = Font(bold=True)
     for c in ("A1", "A2", "A3", "B3", "A4"):
-        ws[c].font = bold
+        ws[c].font = BOLD
     for k in range(COLS):
         col = get_column_letter(FIRST + k)
         ref = get_column_letter(k + 1)
@@ -73,13 +77,12 @@ def write_month(ws, year: int, month: int, groups: list[list], eff: dict) -> Non
         d4 = ws.cell(4, FIRST + k, f"={col}3")
         d4.number_format = "ddd"
         for c in (d3, d4):
-            c.alignment = Alignment(horizontal="center")
-            c.font = bold
+            c.alignment = CENTER
+            c.font = BOLD
         ws.column_dimensions[col].width = 5.6
     ws.column_dimensions["A"].width = 20
     ws.column_dimensions["B"].width = 11
     r = 5
-    center = Alignment(horizontal="center")
     for gi, workers in enumerate(groups):
         if gi:
             r += 1  # 班组之间空一行
@@ -90,11 +93,11 @@ def write_month(ws, year: int, month: int, groups: list[list], eff: dict) -> Non
             for i in range(ndays):
                 a = row.get(date(year, month, i + 1))
                 c = ws.cell(r, FIRST + i, code(a))
-                c.alignment = center
+                c.alignment = CENTER
                 if a is not None and a.status in FILLS:
-                    c.fill = PatternFill("solid", fgColor=FILLS[a.status])
+                    c.fill = FILLS[a.status]
                 if a is not None and a.source not in ("default",):
-                    c.font = Font(italic=True, bold=True)
+                    c.font = EDITED
             r += 1
     ws.freeze_panes = "C5"
 

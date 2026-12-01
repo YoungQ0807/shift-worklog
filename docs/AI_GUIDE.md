@@ -75,6 +75,7 @@ frontend/src/
   offline.js + stores/outbox.js  ★ 离线发件箱（IndexedDB）
   sw.js                   Service Worker（预缓存 + API 网络优先）
   photo.js                手机端压缩、读 EXIF
+  scripts/check-element-imports.mjs  检查每个 .vue 用到的 <el-*> 都 import 了（Element Plus 按需引入，CI 在构建前跑）
   components/DateTimeField.vue  选「日期 + 时间」：手机用系统自带选择器 + 「现在」，电脑用 el-date-picker + 数字快速输入（新加的时间框都用它）；min / max 两边都管，max 可写 'now'
   components/SegmentDialog.vue  任务详情「各段」里修改一段：起止时间、人员、每人单独的时间（PUT /tasks/{id}/segment）
   dtParse.js              数字快速输入的识别（11300810 → 11-30 08:10，年份、月日 / 日月规则见文件开头）
@@ -269,6 +270,8 @@ npm run build    # 输出到 backend/static
 | 看门狗 | Windows 计划任务每 5 分钟（`watchdog.ps1`，`WorkRecordWatchdog`）：PostgreSQL 和两个服务停了先启动再报警（启动不了时 `Get-DbCause` / `Get-AppCause` / `Get-CaddyCause` 查可能原因写进报警，新的常见原因加到这三个函数里；报警文字一律 `T '中' '塞' '英'`，语言来自 `data\watchdog-lang.txt`，网页「存储与备份」里设，`storage_service.alert_lang`）、`/api/health` 不通、备份失败 / 超过 26 小时、磁盘少于 5 GB 或 10%；服务器弹窗（msg.exe）+ 事件日志 + `logs\watchdog.log`，同一问题 60 分钟一次。阈值和 `app/alerts.py` 一致。update.ps1 先 `Disable-Watchdog`、最后 `Register-Watchdog` |
 
 ## 9. 常见坑（都踩过）
+
+- 新增返回任务内容的接口时，必须用 `task_service.visible` 按当前用户的权限过滤任务。
 
 - **塞语文字最长，最容易排乱**（2026-11-28 整理过一轮）：新按钮、新弹窗要用塞语在电脑（1400 宽）和手机（iPhone 13）上看一遍。通用的已经在 `style.css`：工具栏用 gap、按钮不要再加 margin-left；按钮式单选会折行（已处理边框）；表单里的说明文字用 `.muted` / `<small>`（正常行高）；手机上弹窗标签自动放在上面。显示人名用 `$pn(name)`（自带管理员跟着语言显示）。截图脚本思路：先 `PATCH /api/auth/me {lang:'sr'}` 改账号语言（光改 localStorage 会被账号语言覆盖）
 

@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/equipment_parts.py
+# hypothesis_version: 6.140.4
+
+['Delovi', 'Electrical', 'Električni', 'Fault category', 'Hidraulični', 'Hydraulic', 'Instrumentation', 'Instrumenti', 'Kategorija kvara', 'Lubrication', 'Mechanical', 'Mehanički', 'Nerazvrstano', 'Ostalo', 'Other', 'Parts', 'Podmazivanje', 'Unclassified', 'electrical', 'en', 'hydraulic', 'instrument', 'lubrication', 'mechanical', 'other', 'sr', 'zh', '仪表', '其他', '故障类别', '未归类', '机械', '润滑', '液压', '电气', '部件']

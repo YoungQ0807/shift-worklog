@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/seed.py
+# hypothesis_version: 6.140.4
+
+[2026, '1班', '2班', '3班', '4班', 'D1', 'DAY', 'Day team', 'Default workshop', 'Dnevna smena', 'Podrazumevani pogon', 'Smena 1', 'Smena 2', 'Smena 3', 'Smena 4', 'T1', 'T2', 'T3', 'T4', 'Team 1', 'Team 2', 'Team 3', 'Team 4', 'admin', 'cycle', 'day', 'day_leader1', 'day_leader2', 'day_leader3', 'glossary_seed.csv', 'glossary_seeded', 'init', 'leader', 'rotating', 'seed', 'staff', 'system', 't1_leader1', 't2_leader1', 't3_leader1', 't4_leader1', 'utf-8-sig', 'zh', '常白班', '管理员', '默认车间']

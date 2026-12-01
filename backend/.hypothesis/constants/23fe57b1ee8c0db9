@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/storage.py
+# hypothesis_version: 6.140.4
+
+[100, 120, 200, 202, 300, '/api/storage', '/archive-now', '/backup-now', '/check', '/restore', 'alert_lang', 'archive_dir', 'backup', 'backup_copy_dir', 'backup_dir', 'backups', 'en', 'file', 'id', 'nt', 'ok', 'restore_request', 'setting', 'sr', 'storage', 'update', 'wrong password', 'zh']

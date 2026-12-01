@@ -3,6 +3,7 @@ import { computed, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { elementLocales } from './i18n'
 import { appTitle, loadBranding } from './branding'
+import { ElConfigProvider } from 'element-plus'
 
 const { locale } = useI18n()
 const elLocale = computed(() => elementLocales[locale.value])

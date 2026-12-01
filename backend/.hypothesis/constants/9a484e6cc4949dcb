@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/llm_settings.py
+# hypothesis_version: 6.140.4
+
+[100, 200, 300, 500, 1000, '/', '/api/settings/llm', '/models', '/test', 'Authorization', 'analysis_model', 'api_key required', 'base_url', 'data', 'extra_body', 'id', 'llm', 'new', 'old', 'reset', 'setting', 'settings', 'test', 'translate_model', 'update']

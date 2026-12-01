@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/audit_log.py
+# hypothesis_version: 6.140.4
+
+[100, 1000, '-1 = 系统自动', '/api/audit', '/users', ':', '^(zh|sr|en)$', 'ai_report', 'attendance', 'audit', 'glossary', 'inspection', 'login', 'overtime', 'project', 'role', 'system', 'task', 'team', 'translate', 'user', 'worker', 'zh', '…']

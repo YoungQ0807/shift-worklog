@@ -1,4 +1,5 @@
 <script setup>
+import { ElButton, ElButtonGroup, ElDatePicker, ElDrawer, ElTable, ElTableColumn, ElTag } from 'element-plus'
 // 设备统计（设备台账页的「统计」）：一段时间里每台设备的故障、检修、巡查次数，平均多久修好，哪些反复出问题。
 // 一件事移交几次也只算一次（后端按移交链计数，见 backend/app/equipment_stats.py）。点设备看它的每件事和班次日志。
 import { computed, onMounted, ref } from 'vue'

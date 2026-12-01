@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/storage_service.py
+# hypothesis_version: 6.140.4
+
+[b'ok', 1024, 2000, '.part', '/', '/Run', '/TN', 'WorkRecordBackup', 'archive', 'archive_dir', 'archive_enabled', 'archive_months', 'archived', 'backup-copy.txt', 'backup-status.json', 'backup-target.txt', 'backup_copy_dir', 'backup_dir', 'bytes', 'due', 'empty path', 'en', 'error', 'errors', 'free_gb', 'moved', 'nt', 'ok', 'schtasks', 'setting', 'sr', 'storage', 'total_gb', 'utf-8', 'utf-8-sig', 'watchdog-lang.txt', 'zh']

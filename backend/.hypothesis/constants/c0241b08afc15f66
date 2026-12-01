@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/overtime.py
+# hypothesis_version: 6.140.4
+
+[0.0, 200, 201, 204, '/api/overtime', '/people', '/{oid}', '^(day|middle|night)$', 'create', 'day', 'delete', 'middle', 'night', 'not your team', 'note', 'overtime', 'overtime.edit', 'present', 'shift', 'team not found', 'team_id', 'unknown worker', 'until', 'worker_id']

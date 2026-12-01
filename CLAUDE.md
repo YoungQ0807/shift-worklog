@@ -126,7 +126,7 @@
 - **图片**：每条任务多张；手机拍照或相册；手机端先压缩（长边 2560）；时间优先 EXIF；原图保留，另有浏览图（1600）和缩略图（400）；删除为软删除并留痕；可设置原图超过 N 个月归档到另一块盘。
 - **任务页**「我的任务 / 班组任务」切换（名册里的人才有）：我的 = 自己是带队人或参与人员（`?worker_id=`），不能改班组任务的人（成员）默认看我的。班组下拉只列能看的班组（「看任务」为本班组的人 = 本班组 + 当天合并显示的）。「班组任务」下还能**按人员筛选**（可搜索，按班组分组，能看全车间的还多一组「没有班组」，用同一个 `?worker_id=`；选了人就清掉班组筛选），查某个人做过什么。
 - **班次日志**：每条任务可以加多条自由填写的记录（任务详情「班次日志」），自动翻译；班次按写的时间算；移交后下一班能看到整条链上的日志；能开始 / 完成或修改任务的人能写，写的人或能修改任务的人能删（软删除留痕）；导出有单独一张表；任务卡片「📝 N」= 整条移交链上的日志条数（`TaskOut.log_count`）。
-- **离线**：新建任务、照片、开始 / 完成、班次日志走发件箱（IndexedDB），带 `client_id` / `expect` 防重复防覆盖；先存本机，最多等 4 秒，发送可在后台继续。API 读取失败后的 60 秒内优先显示已有缓存并后台联网，恢复后刷新数据、同步发件箱。
+- **离线**：新建任务、照片、开始 / 完成、班次日志走发件箱（IndexedDB），带 `client_id` / `expect` 防重复防覆盖；先存本机，最多等 4 秒，发送可在后台继续。API 读取失败后的 60 秒内优先显示已有缓存并后台联网，恢复后刷新数据、同步发件箱。**发件箱按人**：每条带 `user_id`，只发当前登录人的；每一轮发送绑定开始时的令牌，换人后立刻停（否则 A 的记录会用 B 的令牌发出去），上一个人迟到的 401 / 403 不影响新登录的人（`api.js`）。**退出 / 换人**（`Layout.vue` 的 `finishLogout`，用户 2026-12-01 起）：有待发记录先 `syncAll` 最多 8 秒，还有剩就确认「还有 N 条未发送」；30 分钟自动退出也先试发、不弹框。登录页选人时有未发记录的人头像上有橙色数字（`offline.countByUser`）。
 
 ## 项目、定期巡查、设备
 
@@ -159,15 +159,16 @@
 - 程序服务直接用**基础 Python** 运行 `backend/run_server.py`（不用 venv 的 python.exe 转接程序，否则停服务会留下进程占着 8000 端口，报 10048）；配置由 `common.ps1` 的 `Get-AppServiceXml` 生成，update 时重写；停 / 启服务和看门狗会清掉残留的 Python
 - **更新**：`update.ps1 -Online` 自己从 GitHub 下载 master 的 ZIP（地址在 `common.ps1` 的 `$UpdateZipUrl`，仓库是公开的；改成私有就要换下载方式），解压到临时目录后运行**新下载的那份** update.ps1；不带 `-Online` = 用脚本所在目录的代码更新
 - 改访问地址：「系统设置 → 访问地址」（管理员；`app/server_address.py`：写 `data\site-hosts-request.txt` → `schtasks /Run` 计划任务 `WorkRecordSetAddress`（install / update 注册，SYSTEM 运行 `set-address.ps1 -FromFile`）→ 结果 `data\site-hosts-status.json`；格式检查和脚本一致；页面列出本机 IP，填的 IP 不在本机上时提醒），或在服务器上 `set-address.ps1 <IP>`。根证书不变，手机不用重装。电脑 IP 已经改了、旧地址打不开时，在服务器上开 `http://127.0.0.1:8000`（程序直接提供页面）来改。
-- 脚本规则（UTF-8 BOM + CRLF、PowerShell 5.1 的引号和错误处理坑、icacls 用 SID、`alembic.ini` 纯 ASCII）见 AI_GUIDE 不变量 9 和常见坑。`backup.ps1` 没法在容器里检查语法，改了要请用户在服务器上跑一次留意输出。
+- 脚本规则（UTF-8 BOM + CRLF、PowerShell 5.1 的引号和错误处理坑、icacls 用 SID、`alembic.ini` 纯 ASCII）见 AI_GUIDE 不变量 9 和常见坑。CI 的「Windows 脚本语法（PowerShell 5.1）」在 windows-latest 上用 5.1 的解析器解析全部部署脚本、再跑 PSScriptAnalyzer（Error 级别失败，`scripts/check_ps1_syntax.ps1`）；语法能查，但实际运行效果（服务、计划任务、pg_dump）还是要请用户在服务器上跑一次留意输出。
 
 ## 开发约定（摘要，细节见 AI_GUIDE）
 
 - **改了 `app/models.py` 必须写迁移**（`backend/migrations/versions/`，新增非空列给 `server_default`），`tests/test_migrations.py` 会检查；约束命名规则 `db.NAMING` 不要改。程序启动时自动升级。
 - **算时长不要拿本地时间直接相减**（夏令时那一夜差 1 小时）：用 UTC 时间相减，或 `schedule_service.local_hours(a, b)`；测试在 `tests/test_dst.py`（2026-03-29、10-25）。班次划分、巡查时间照旧按当地钟点。
-- 界面文案三语（`i18n.js` 的 zh / sr / en 三块）；用户可能看到的服务器错误在 `apiErrors.js` 补三语。
+- 界面文案三语（`i18n.js` 的 zh / sr / en 三块）；用户可能看到的服务器错误在 `apiErrors.js` 补三语。`tests/test_api_error_translations.py` 会检查：新的后端错误要么加翻译规则、要么写进白名单并说明理由。
 - **页面不能跳**：用户很在意点击后布局跳动（弹窗、标签、提示文字、勾选框都要预留位置）。组件根元素 class 名要独特。
 - 表格「操作」列用 `RowActions.vue`，列宽按当前语言算（`rowActions.js`）。
+- **Element Plus 按需引入**（2026-12-01 起）：`main.js` 不再 `app.use(ElementPlus)`，每个 .vue 自己 `import { ElButton, ElSelect, ... } from 'element-plus'`（`<script setup>` 里 import 了才能用）；样式仍在 `main.js` 整份引入、在 `style.css` 之前（别改成按组件引样式，也别包进 CSS `@layer`：会让 `style.css` 的覆盖压过 Element 自己的选中态等规则，外观会变）。漏了 import 生产构建不报错、组件直接不显示，所以 CI 先跑 `npm run check:element`（`frontend/scripts/check-element-imports.mjs`），本地改完也跑一下。
 - **选「日期 + 时间」一律用 `components/DateTimeField.vue`**（用户 2026-11-29：手机上 Element 的选择框一点就弹键盘、挡住时间滚轮滑不动）：触屏设备（`pointer: coarse`）用手机自带的 `<input type="datetime-local">` + 「现在」按钮（`min` / `max` 手机和电脑都管：电脑日历里超出的日子变灰、选了或打了超出的不接受；`max="'now'"` = 每次检查时现取的现在，表单开着很久也不会误拦；只能选将来的地方 `:show-now="false"`）；电脑照旧是 `el-date-picker`，另外能**只打数字**（`frontend/src/dtParse.js`，用户 2026-11-29 定的规则）：`11300810` = 11-30 08:10、`202611300810` 带年份、`0810` = 今天、带分隔符的也认；不写年份 = 今年，离今天超过半年而去年 / 明年那天在两个月内时用那一年；前两位月日 / 日月分不出来时塞语界面按「日月」；打字时框下面浮一行「→ 2026-11-30 08:10」，回车或离开框填上，认不出红字提示。只选日期的地方不用它。
 - **塞语最长**：界面改完用塞语在电脑和手机上各看一遍。通用规则在 `style.css`（工具栏按钮折行不缩进、按钮式单选折行有边框、表单说明正常行高、手机上弹窗的标签放在上面）；**人名显示用 `$pn(name)`**（系统自带管理员「管理员」跟着界面语言显示 Administrator）。
 - 在 PostgreSQL 上跑测试：容器里有 PG 16（`pg_ctlcluster 16 main start`），空库 `wrtest` / `wrmig`（账号 wrtest/wrtest，没有就先建），设 `TEST_DATABASE_URL` / `TEST_PG_URL`；库要先清空。

@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/security.py
+# hypothesis_version: 6.140.4
+
+['.', '/', '/api/auth/login', '/api/auth/me', '/api/teams', ':avatar', ':file', 'Bearer', 'HS256', 'WWW-Authenticate', 'admin', 'admin only', 'att', 'exp', 'invalid token', 'sub', 'w']

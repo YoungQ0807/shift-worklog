@@ -1,4 +1,8 @@
 <script setup>
+import {
+  ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem,
+  ElOption, ElRadioButton, ElRadioGroup, ElSelect,
+} from 'element-plus'
 // 导出 Excel：时间段 + 班组 + 人员 + 表格语言
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

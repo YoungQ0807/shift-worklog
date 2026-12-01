@@ -1,4 +1,5 @@
 <script setup>
+import { ElButton, ElDatePicker, ElOption, ElSelect } from 'element-plus'
 // 操作记录（管理员）：像任务的修改记录一样逐条成句显示；左边下拉选账号，看这个人改了什么
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

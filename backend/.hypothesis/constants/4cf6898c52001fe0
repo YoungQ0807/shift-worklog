@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/auth.py
+# hypothesis_version: 6.140.4
+
+[100, 204, '/api/auth', '/change-password', '/login', '/login-hint', '/me', '/pin', '/teams', 'admin', 'all', 'auth', 'can_switch_dept', 'change_password', 'default_password', 'department_id', 'full_name', 'group_team_ids', 'locked', 'login', 'member', 'password', 'perms', 'pin', 'role_info', 'staff', 'team', 'use team login', 'user', 'via', 'wrong old password']

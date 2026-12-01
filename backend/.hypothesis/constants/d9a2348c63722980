@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/server_address.py
+# hypothesis_version: 6.140.4
+
+[300, '/api/server-address', 'nt', 'server-address', 'server_address', 'setting', 'site_hosts', 'update']

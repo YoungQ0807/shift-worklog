@@ -1,4 +1,5 @@
 <script setup>
+import { ElDialog } from 'element-plus'
 // 弹窗形式的「为什么？」（排班日历、首页人员状态里用）
 import { useI18n } from 'vue-i18n'
 import { isNarrow } from '../format'

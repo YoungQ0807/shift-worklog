@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/analysis.py
+# hypothesis_version: 6.140.4
+
+[200, 201, '%Y-%m-%d %H:%M', ',', '/api/analysis', '/{report_id}', '/{report_id}/html', '/{report_id}/retry', 'Cache-Control', 'Content-Disposition', '^(zh|sr|en)$', 'ai_report', 'analysis', 'create', 'done', 'export', 'failed', 'json', 'no-store', 'pending', 'retry', 'running', 'team not found', 'zh']

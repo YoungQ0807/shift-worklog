@@ -1,4 +1,9 @@
 <script setup>
+import {
+  ElAlert, ElButton, ElCard, ElCollapse, ElCollapseItem,
+  ElDatePicker, ElOption, ElRadioButton, ElRadioGroup, ElSelect,
+  ElTable, ElTableColumn, ElTag,
+} from 'element-plus'
 // AI 工作量分析（管理员）：发起分析、历史报告、报告正文 + 统计数据（供核对）
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

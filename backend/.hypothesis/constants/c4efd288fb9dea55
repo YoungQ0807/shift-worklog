@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/work_periods.py
+# hypothesis_version: 6.140.4
+
+[0.0, 3600, '%m-%d %H:%M', '*', ', ', 'work periods overlap']

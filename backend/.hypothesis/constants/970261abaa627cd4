@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/app_settings.py
+# hypothesis_version: 6.140.4
+
+['123456', 'default_password', 'overdue_handovers', 'overdue_hours']

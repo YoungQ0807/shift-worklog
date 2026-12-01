@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/translator.py
+# hypothesis_version: 6.140.4
+
+[200, 429, 500, '/', '/chat/completions', 'A', 'Authorization', 'B', 'C', 'D', 'Dž', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'Lj', 'M', 'N', 'Nj', 'O', 'P', 'R', 'S', 'T', 'U', 'V', 'Z', '[Ѐ-ӿ]', '```', 'choices', 'classify', 'content', 'en', 'fault_categories', 'fault_category', 'id', 'json_object', 'message', 'messages', 'model', 'part_id', 'parts', 'response_format', 'role', 'source_lang', 'sr', 'stream', 'system', 'temperature', 'text', 'type', 'user', 'zh', 'Ć', 'Č', 'Đ', 'Š', 'Ž', 'Ђ', 'Ј', 'Љ', 'Њ', 'Ћ', 'Џ', 'А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З', 'И', 'К', 'Л', 'М', 'Н', 'О', 'П', 'Р', 'С', 'Т', 'У', 'Ф', 'Х', 'Ц', 'Ч', 'Ш']

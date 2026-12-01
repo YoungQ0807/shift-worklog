@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/routers/projects.py
+# hypothesis_version: 6.140.4
+
+[200, 201, 300, 1440, 5000, '/api/projects', '/from-task/{task_id}', '/people', '/{pid}', '/{pid}/subs', '^(open|closed|all)$', 'assign', 'closed', 'create', 'deadline', 'from_task', 'handed_over', 'lang', 'lead', 'lead_minutes', 'name', 'not your team', 'open', 'pending', 'project', 'project.manage', 'project_id', 'projects', 'shift', 'source_lang', 'start_at', 'subs', 'task', 'task.create', 'team not found', 'team_id', 'team_id required', 'to_project', 'transferable', 'translation_status', 'unknown worker', 'worker has no team', 'zh']

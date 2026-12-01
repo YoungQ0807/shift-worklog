@@ -1,0 +1,4 @@
+# file: /home/user/shift-worklog/backend/app/explain.py
+# hypothesis_version: 6.140.4
+
+['always', 'at', 'by', 'by_name', 'code', 'day', 'entry', 'group', 'holiday', 'id', 'kind', 'member_ignored', 'member_shift', 'membership', 'name', 'overtime', 'present', 'result', 'since', 'steps', 'team_id', 'team_override', 'workers']

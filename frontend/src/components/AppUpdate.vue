@@ -5,7 +5,7 @@
 // 「以后再说」记住这个版本号（本机），这个版本不再自动弹，手动「检查更新」照样能看到。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage } from 'element-plus'
+import { ElButton, ElDialog, ElMessage, ElProgress } from 'element-plus'
 import api from '../api'
 import { appVersion, inApp } from '../nativeApp'
 
