@@ -82,3 +82,35 @@ def test_person_day_task_visibility(client, admin_h, visibility_data):
     assert admin_day.json()["attendance"] == member_day.json()["attendance"]
     assert any(task["id"] == other_task["id"] for task in admin_day.json()["tasks"])
     assert marker in admin_day.text
+
+
+def test_create_without_edit_role(client, admin_h):
+    """自定义角色「能新建任务、不能修改」：能建，但改不了任何任务（包括自己建的）。
+    内置角色里新建和修改总是一起给，以前没有测试能区分这两个权限（把修改的检查换成新建，测试照样全过）。"""
+    import uuid
+
+    from app.db import SessionLocal
+    from app.models import User
+
+    teams = {t["code"]: t["id"] for t in client.get("/api/teams", headers=admin_h).json()}
+    role = client.post("/api/roles", headers=admin_h, json={
+        "name_zh": "只建不改", "login_mode": "password",
+        "permissions": {"task.view": "team", "task.create": "team", "task.edit": "none"}}).json()
+    w = client.post("/api/workers", headers=admin_h, json={"name": "Create Only", "team_id": teams["T1"]}).json()
+    client.patch(f"/api/workers/{w['id']}", headers=admin_h, json={"role_id": role["id"]})
+    acc = client.put(f"/api/workers/{w['id']}/account", headers=admin_h,
+                     json={"username": "createonly", "password": "pass1234"}).json()
+    with SessionLocal() as db:
+        db.get(User, acc["user_id"]).must_change_password = False
+        db.commit()
+    tok = client.post("/api/auth/login", data={"username": "createonly", "password": "pass1234"}).json()["access_token"]
+    h = {"Authorization": f"Bearer {tok}"}
+
+    mine = client.post("/api/tasks", headers=h, json={"client_id": str(uuid.uuid4()), "content": "只建不改", "lang": "zh"})
+    assert mine.status_code == 201, mine.text
+    other = client.post("/api/tasks", headers=admin_h, json={
+        "client_id": str(uuid.uuid4()), "content": "别人的任务", "lang": "zh", "team_id": teams["T1"]}).json()
+    for t in (mine.json(), other):
+        got = client.get(f"/api/tasks/{t['id']}", headers=h).json()
+        assert got["perms"]["edit"] is False and got["can_edit"] is False
+        assert client.patch(f"/api/tasks/{t['id']}", headers=h, json={"content": "改了"}).status_code == 403
