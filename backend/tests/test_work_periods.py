@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app import work_periods
+from app.db import SessionLocal
 from app.models import Task
 
 H = timedelta(hours=1)
@@ -181,3 +182,40 @@ def test_export_uses_person_hours(client, admin_h, teams, ws):
     row = next(r_ for r_ in load.iter_rows(values_only=True) if r_[0] == "WP Export")
     header = next(load.iter_rows(values_only=True))
     assert row[header.index("Task hours")] == 3  # 这一段 8 小时，他只干了 3 小时
+
+
+def test_fit_on_handover_and_normal_edit(client, admin_h, teams, ws):
+    """单独设的时间跟着这一段走：移交时结束时间改早了 → 超出的剪掉；平时「修改」里去掉的人 → 他的时间删掉。"""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    start = now - 8 * H
+    t = make(client, admin_h, teams, ws, status="in_progress", start_at=iso(start))
+    custom = {str(ws[1]): [{"start_at": iso(start), "end_at": iso(start + 2 * H)},
+                           {"start_at": iso(start + 3 * H), "end_at": None}],
+              str(ws[2]): [{"start_at": iso(start + H), "end_at": None}]}
+    r = client.put(f"/api/tasks/{t['id']}/segment", headers=admin_h, json={
+        "start_at": iso(start), "lead_worker_id": ws[0], "worker_ids": [ws[1], ws[2]], "periods": custom})
+    assert r.status_code == 200, r.text
+    # 平时的「修改」把 C 去掉：他的单独时间一起删
+    assert client.patch(f"/api/tasks/{t['id']}", headers=admin_h, json={"worker_ids": [ws[1]]}).status_code == 200
+    by = {w["id"]: w for w in segs(client, admin_h, t["id"])["segments"][0]["workers"]}
+    assert ws[2] not in by and by[ws[1]]["periods"] is not None
+    with SessionLocal() as db:
+        assert work_periods.load(db, [t["id"]])[t["id"]].keys() == {ws[1]}
+    # 移交时把结束改成开始后 2.5 小时：B 的第二段（3 小时以后）整段剪掉，第一段在里面 → 只剩 08-10，2 小时
+    r = client.post("/api/handover", headers=admin_h, json={"task_ids": [t["id"]], "to_team_id": teams["T2"],
+                                                              "end_at": iso(start + 2.5 * H)})
+    assert r.status_code == 200, r.text
+    by = {w["id"]: w for w in segs(client, admin_h, t["id"])["segments"][0]["workers"]}
+    assert by[ws[1]]["hours"] == 2 and len(by[ws[1]]["periods"]) == 1 and by[ws[0]]["hours"] == 2.5
+
+
+def test_back_to_not_started_clears_periods(client, admin_h, teams, ws):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    start = now - 4 * H
+    t = make(client, admin_h, teams, ws, status="in_progress", start_at=iso(start))
+    client.put(f"/api/tasks/{t['id']}/segment", headers=admin_h, json={
+        "start_at": iso(start), "lead_worker_id": ws[0], "worker_ids": [ws[1], ws[2]],
+        "periods": {str(ws[1]): [{"start_at": iso(start + H), "end_at": None}]}})
+    assert client.post(f"/api/tasks/{t['id']}/status", headers=admin_h, json={"status": "not_started"}).status_code == 200
+    with SessionLocal() as db:
+        assert work_periods.load(db, [t["id"]]) == {}

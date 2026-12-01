@@ -19,7 +19,7 @@ from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
 from ..db import get_db
 from ..images import InvalidImage, parse_exif_datetime, process_upload
-from ..models import Attachment, AuditLog, EquipmentPart, Task, TaskHandover, Team, User, Worker, utcnow
+from ..models import Attachment, AuditLog, EquipmentPart, Task, Team, User, Worker, utcnow
 from ..schedule_service import load_schedule, local_now
 from ..schemas import (
     AttachmentOut,
@@ -297,22 +297,6 @@ def get_task(task_id: int, db: Session = Depends(get_db), user: User = Depends(g
     return task_service.one_out(db, task, user)
 
 
-def _chain_ids(db: Session, task: Task) -> list[int]:
-    """整条移交链上各段的任务 id，从第一段到最后一段。"""
-    ids = [task.id]
-    parent_id = task.source_task_id
-    while parent_id is not None and parent_id not in ids:
-        ids.append(parent_id)
-        parent_id = db.scalar(select(Task.source_task_id).where(Task.id == parent_id))
-    ids.reverse()
-    while True:
-        child_id = db.scalar(select(TaskHandover.to_task_id).where(TaskHandover.from_task_id == ids[-1]))
-        if child_id is None or child_id in ids:
-            break
-        ids.append(child_id)
-    return ids
-
-
 def _segment_editable(w: "permissions.Who", task: Task) -> bool:
     """「修改这一段」：已移交 / 已完成的段要「修改已完成任务」权限（用户 2026-12-01 定的，和改已完成的任务一样）；
     进行中的段和平时修改任务一样；未开始（还没有时间）和已废弃的不能。"""
@@ -329,7 +313,7 @@ def get_task_segments(task_id: int, db: Session = Depends(get_db), user: User = 
     w = permissions.who(db, user)
     permissions.require(task_service.visible(w, task), "not your team's task")
 
-    ids = _chain_ids(db, task)
+    ids = task_service.chain_task_ids(db, task)
     rows = {row.id: row for row in db.scalars(select(Task).where(Task.id.in_(ids))
                                              .options(selectinload(Task.lead), selectinload(Task.workers)))}
     periods = work_periods.load(db, ids)

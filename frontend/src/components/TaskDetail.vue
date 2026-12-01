@@ -2,6 +2,7 @@
 // 任务详情抽屉：内容、状态操作、人员、时间、图片、班次日志、修改记录
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import api from '../api'
@@ -28,6 +29,7 @@ const emit = defineEmits(['changed'])
 const { t, te, locale } = useI18n()
 const auth = useAuth()
 const outbox = useOutbox()
+const router = useRouter()
 
 const currentId = ref(null) // 可以在移交链上前后跳转
 const task = ref(null)
@@ -198,6 +200,26 @@ async function discard() {
   await changed()
 }
 
+// 转成项目（用户 2026-12-01）：这条任务（连同移交链）成为新项目的第一个子项目，然后去项目页加别的子项目
+async function toProject() {
+  const tk = task.value
+  const name = localText(tk.content, tk.source_lang).text.replace(/\s+/g, ' ').trim().slice(0, 200)
+  const { value } = await ElMessageBox.prompt(t('proj.fromTaskHint'), t('proj.fromTask'), {
+    inputValue: name, inputPlaceholder: t('proj.name'), confirmButtonText: t('proj.fromTask'),
+    inputValidator: (v) => (!!v?.trim() && v.trim().length <= 200) || t('proj.nameRule'),
+    customClass: 'to-project-box',
+  })
+  const { data } = await api.post(`/projects/from-task/${tk.id}`, { name: value.trim(), lang: locale.value })
+  ElMessage.success(t('proj.fromTaskDone'))
+  emit('changed')
+  visible.value = false
+  router.push({ path: '/projects', query: { open: data.id } })
+}
+function openProject(id) {
+  visible.value = false
+  router.push({ path: '/projects', query: { open: id } })
+}
+
 async function deletePhoto(p) {
   await ElMessageBox.confirm(t('photo.confirmRemove'), { type: 'warning' })
   await api.delete(`/attachments/${p.id}`)
@@ -230,6 +252,9 @@ function fmtVal(f, v) {
   if (Array.isArray(v)) return v.join('、') || '∅'
   if (['start_at', 'end_at', 'chain_started_at', 'visible_from'].includes(f)) return fmtFull(String(v).replace(' ', 'T'))
   if (f === 'team_id' || f === 'origin_team_id') return teamLabel(v)
+  if (f === 'project_id') return `📁 #${v}`
+  // 每人单独的时间：「名字: 12-01 08:00-12:00, 12-01 13:00-…」；* = 整段，… = 到结束
+  if (f === 'work_periods') return String(v).replace(/: \*$/, `: ${t('seg.full')}`).replace(/-…/g, `–${t('seg.toEnd')}`)
   if (f === 'shift_kind') return t('shift.' + v)
   if (f === 'plan_auto') return t('common.' + (v ? 'yes' : 'no'))
   if (f === 'kind') return te('task.kinds.' + v) ? t('task.kinds.' + v) : String(v)
@@ -268,7 +293,8 @@ function histText(h) {
         <span class="muted">{{ task.shift_date }}</span>
         <el-tag v-if="task.inspection_id" size="small" type="success" effect="plain">{{ t('insp.tag') }} · {{ task.inspection_name }}</el-tag>
         <el-tag v-if="task.equipment" size="small" type="info" effect="plain">⚙ {{ task.equipment.code }} {{ localText(task.equipment.name, task.equipment.source_lang).text }}</el-tag>
-        <el-tag v-if="task.project" size="small" type="primary" effect="plain">📁 {{ localText(task.project.name, task.project.source_lang).text }} · {{ task.project.done }}/{{ task.project.total }}</el-tag>
+        <el-tag v-if="task.project" size="small" type="primary" effect="plain" class="proj-link" role="link" tabindex="0"
+                @click="openProject(task.project.id)" @keydown.enter="openProject(task.project.id)">📁 {{ localText(task.project.name, task.project.source_lang).text }} · {{ task.project.done }}/{{ task.project.total }}</el-tag>
         <el-tag v-if="task.transferable === false" size="small" type="info" effect="plain">🔒 {{ t('task.notTransferable') }}</el-tag>
       </div>
 
@@ -306,7 +332,7 @@ function histText(h) {
 
       <el-alert v-if="task.pendingSync" type="warning" :closable="false" class="mt" show-icon :title="t('outbox.pendingStatus')" />
       <div v-if="task.status === 'done' && !task.perms?.edit && !task.perms?.status" class="muted small mt">🔒 {{ t('task.doneLocked') }}</div>
-      <div v-if="task.perms?.status || task.perms?.edit || task.perms?.handover || task.perms?.discard" class="actions">
+      <div v-if="task.perms?.status || task.perms?.edit || task.perms?.handover || task.perms?.discard || task.perms?.project" class="actions">
         <template v-if="task.perms?.status">
         <el-button v-if="task.status === 'not_started'" type="warning" :loading="busy" @click="setStatus('in_progress')">{{ t('task.start_action') }}</el-button>
         <el-button v-if="['not_started', 'in_progress'].includes(task.status)" type="success" :loading="busy" @click="askDone">{{ t('task.done_action') }}</el-button>
@@ -316,6 +342,7 @@ function histText(h) {
         <el-button v-if="task.perms?.edit" @click="editOpen = true">{{ t('common.edit') }}</el-button>
         <el-button v-if="task.perms?.handover" type="primary" plain @click="hoOpen = true">{{ t('ho.handover') }}</el-button>
         <el-button v-if="task.perms?.discard" type="danger" plain @click="discard">{{ t('ho.discard') }}</el-button>
+        <el-button v-if="task.perms?.project" plain @click="toProject">📁 {{ t('proj.fromTask') }}</el-button>
       </div>
 
       <el-descriptions :column="1" border size="small" class="meta">
@@ -406,6 +433,7 @@ function histText(h) {
 .task-parts li { margin-bottom: 6px; padding: 6px; background: var(--el-fill-color-light); overflow-wrap: anywhere; }
 .part-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
 .part-edit { margin-inline-start: auto; }
+.proj-link { cursor: pointer; }
 .part-person { padding-inline-start: 8px; }
 .part-own { color: var(--el-color-warning-dark-2, #b88230); }
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
