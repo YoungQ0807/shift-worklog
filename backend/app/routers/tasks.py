@@ -82,6 +82,19 @@ def _check_times(start: datetime | None, end: datetime | None) -> None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "end_at before start_at")
 
 
+END_SLACK = timedelta(minutes=5)  # 手机和服务器的钟可能差几分钟（手机上点「现在」），差这点按现在记，不算将来
+
+
+def _end_not_future(end: datetime | None, now: datetime) -> datetime | None:
+    """完成时间不能晚于现在（用户 2026-12-01 要求）：晚 5 分钟以内按现在记，再晚就报错。"""
+    end = task_service.to_utc(end)
+    if end is None or end <= now:
+        return end
+    if end > now + END_SLACK:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "end_at in the future")
+    return now
+
+
 def _text_changes(prefix: str, task: Task, text: str | None, lang: str, retranslate: bool) -> tuple[dict, bool]:
     """修改某段文字。返回 (要写的列, 是否需要重新翻译)。
 
@@ -333,7 +346,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
         team_id, shift_date, shift_kind = _entry_slot(db, sched, user, sched.team(team_id), local)
 
     _check_times(body.start_at, body.end_at)
-    start_at, end_at = task_service.to_utc(body.start_at), task_service.to_utc(body.end_at)
+    start_at, end_at = task_service.to_utc(body.start_at), _end_not_future(body.end_at, now)
     if body.status in ("in_progress", "done") and start_at is None:
         start_at = recorded
     if body.status == "done" and end_at is None:
@@ -409,6 +422,8 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
     for f in ("start_at", "end_at"):
         if f in data:
             changes[f] = task_service.to_utc(data[f])
+    if "end_at" in changes:
+        changes["end_at"] = _end_not_future(changes["end_at"], utcnow())
     if "equipment_id" in data:
         _check_equipment(db, data["equipment_id"])
         changes["equipment_id"] = data["equipment_id"]

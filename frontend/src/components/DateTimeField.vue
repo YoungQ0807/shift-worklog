@@ -17,8 +17,8 @@ const props = defineProps({
   format: { type: String, default: 'YYYY-MM-DD HH:mm' }, // 只用在电脑上
   placeholder: { type: String, default: '' },
   disabledDate: { type: Function, default: undefined }, // 电脑上的日历用；手机上用下面的 min / max
-  min: { type: [String, Date], default: null }, // 手机上能选的最早 / 最晚时间
-  max: { type: [String, Date], default: null },
+  min: { type: [String, Date], default: null }, // 能选的最早 / 最晚时间：手机上交给系统选择器，电脑上日历里超出的日子变灰、
+  max: { type: [String, Date], default: null }, // 选了或打了超出的时间不接受（框下面提示「这个时间不能选」）；'now' = 检查那一刻的现在
   disabled: { type: Boolean, default: false },
   clearable: { type: Boolean, default: true }, // 和 el-date-picker 默认一样（电脑上不变）
   size: { type: String, default: 'default' },
@@ -32,15 +32,23 @@ const mobile = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer:
 
 const LOCAL = 'YYYY-MM-DDTHH:mm'
 const local = computed(() => (props.modelValue ? dayjs(props.modelValue).format(LOCAL) : ''))
-const minAttr = computed(() => (props.min ? dayjs(props.min).format(LOCAL) : undefined))
-const maxAttr = computed(() => (props.max ? dayjs(props.max).format(LOCAL) : undefined))
+// 'now' 每次用的时候现取（表单开着几分钟后再选「现在」也不会被当成超出）
+const at = (v) => (v === 'now' ? dayjs() : v ? dayjs(v) : null)
+const minAttr = computed(() => (props.min ? at(props.min).format(LOCAL) : undefined))
+const maxAttr = () => (props.max ? at(props.max).format(LOCAL) : undefined)
 const out = (d) => (props.valueFormat ? d.format(props.valueFormat) : d.toDate())
+
+// 超出 min / max（按分钟比，选择器只到分钟）
+const outOfRange = (d) => (props.min && d.isBefore(at(props.min).second(0).millisecond(0)))
+  || (props.max && d.second(0).millisecond(0).isAfter(at(props.max)))
 
 function onNative(e) {
   const v = e.target.value
   if (!v) { emit('update:modelValue', null); return }
   const d = dayjs(v)
-  if (d.isValid()) emit('update:modelValue', out(d))
+  if (!d.isValid()) return
+  if (outOfRange(d)) { e.target.value = local.value; return } // 有的手机不管 min / max，选了照样能填
+  emit('update:modelValue', out(d))
 }
 function setNow() {
   emit('update:modelValue', out(dayjs().second(0)))
@@ -52,6 +60,23 @@ const hint = ref('') // 框下面的小字：会认成什么 / 没看懂
 const hintErr = ref(false)
 const quick = (text) => parseQuick(text, { dayFirst: locale.value === 'sr' }) // 塞语习惯「日.月.」
 const isInput = (e) => e.target?.tagName === 'INPUT'
+// 电脑日历：页面给的 disabledDate，再加上 min / max 以外的日子
+const deskDisabled = computed(() => {
+  if (!props.min && !props.max) return props.disabledDate
+  return (date) => (props.disabledDate?.(date))
+    || (props.min && dayjs(date).endOf('day').isBefore(at(props.min)))
+    || (props.max && dayjs(date).startOf('day').isAfter(at(props.max)))
+})
+function notAllowed() {
+  hintErr.value = true
+  hint.value = t('dtf.notAllowed')
+}
+// 日历里选的：同一天里超出的钟点（例如 max = 现在，选了今天晚上）也不接受
+function onPicked(v) {
+  if (v && outOfRange(dayjs(v))) { notAllowed(); return }
+  hint.value = ''
+  emit('update:modelValue', v)
+}
 function onTyping(e) {
   if (!isInput(e)) return
   const r = quick(e.target.value)
@@ -64,11 +89,12 @@ function tryApply(e) {
   const r = quick(e.target.value)
   if (!r) return
   e.stopPropagation()
-  if (r.error || (props.disabledDate && props.disabledDate(r.date.toDate()))) {
+  if (r.error) {
     hintErr.value = true
-    hint.value = r.error ? t('dtf.bad') : t('dtf.notAllowed')
+    hint.value = t('dtf.bad')
     return
   }
+  if (deskDisabled.value?.(r.date.toDate()) || outOfRange(r.date)) { notAllowed(); return }
   hint.value = ''
   emit('update:modelValue', out(r.date.second(0)))
   picker.value?.handleClose?.()
@@ -79,7 +105,7 @@ const onKeydown = (e) => { if (e.key === 'Enter') tryApply(e) }
 <template>
   <div v-if="mobile" :class="['dtf-mobile', `dtf-${size}`, $attrs.class]"><!-- 手机上不用页面给的固定宽度：带「现在」按钮要占满一行 -->
     <span class="dtf-box">
-      <input class="dtf-input" type="datetime-local" :value="local" :min="minAttr" :max="maxAttr" :disabled="disabled"
+      <input class="dtf-input" type="datetime-local" :value="local" :min="minAttr" :max="maxAttr()" :disabled="disabled"
              :aria-label="placeholder || undefined" @change="onNative" />
       <span v-if="!local && placeholder" class="dtf-ph">{{ placeholder }}</span>
       <button v-if="clearable && local && !disabled" type="button" class="dtf-clear" aria-label="×" @click="emit('update:modelValue', null)">×</button>
@@ -89,9 +115,9 @@ const onKeydown = (e) => { if (e.key === 'Enter') tryApply(e) }
   <span v-else :class="['dtf-desk', $attrs.class]" :style="$attrs.style"
         @input.capture="onTyping" @keydown.capture="onKeydown" @change.capture="tryApply">
     <el-date-picker ref="picker" :model-value="modelValue" type="datetime" :value-format="valueFormat || undefined"
-                    :format="format" :placeholder="placeholder || undefined" :disabled-date="disabledDate" :disabled="disabled"
+                    :format="format" :placeholder="placeholder || undefined" :disabled-date="deskDisabled" :disabled="disabled"
                     :clearable="clearable" :size="size" :style="$attrs.style ? { width: '100%' } : undefined"
-                    @update:model-value="(v) => { hint = ''; emit('update:modelValue', v) }" />
+                    @update:model-value="onPicked" />
     <!-- 浮在框下面（表单项本来留着的提示位置），出现 / 消失不挤动别的东西 -->
     <span v-if="hint" :class="['dtf-hint', { err: hintErr }]">{{ hint }}</span>
   </span>

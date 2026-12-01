@@ -183,6 +183,30 @@ def test_offline_status_with_time_and_expect(client, leader_h):
     assert r.status_code == 409 and "changed meanwhile" in r.json()["detail"]
 
 
+def test_end_not_in_future(client, leader_h):
+    """完成时间不能晚于现在：新建、修改都查；晚 5 分钟以内（手机和服务器的钟差一点）按现在记。"""
+    now = datetime.now(timezone.utc)
+    iso = lambda d: d.isoformat()
+    body = {"client_id": uid(), "content": "将来完成", "lang": "zh", "status": "done",
+            "start_at": iso(now - timedelta(hours=2)), "end_at": iso(now + timedelta(hours=1))}
+    r = client.post("/api/tasks", headers=leader_h, json=body)
+    assert r.status_code == 400 and r.json()["detail"] == "end_at in the future"
+    # 差 2 分钟：按现在记
+    t = new_task(client, leader_h, status="done", start_at=iso(now - timedelta(hours=2)),
+                 end_at=iso(now + timedelta(minutes=2)))
+    end = datetime.fromisoformat(t["end_at"])
+    assert now - timedelta(seconds=5) <= end <= datetime.now(timezone.utc)
+    # 修改：改成将来不行；改成过去可以；不改完成时间、只改别的照常
+    t = new_task(client, leader_h, status="done", start_at=iso(now - timedelta(hours=3)), end_at=iso(now - timedelta(hours=2)))
+    patch = lambda j: client.patch(f"/api/tasks/{t['id']}", headers=leader_h, json=j)
+    assert patch({"end_at": iso(now + timedelta(days=1))}).status_code in (400, 403)  # 已完成的班长本来就不能改
+    t = new_task(client, leader_h, status="in_progress", start_at=iso(now - timedelta(hours=3)))
+    r = patch({"end_at": iso(now + timedelta(days=1))})
+    assert r.status_code == 400 and r.json()["detail"] == "end_at in the future"
+    assert patch({"end_at": iso(now - timedelta(hours=1))}).status_code == 200
+    assert patch({"content": "只改内容"}).status_code == 200
+
+
 def test_create_done_directly(client, leader_h):
     t = new_task(client, leader_h, status="done")
     assert t["status"] == "done" and t["start_at"] and t["end_at"] and t["confirmed_by_name"]

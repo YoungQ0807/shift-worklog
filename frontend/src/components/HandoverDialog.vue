@@ -90,7 +90,7 @@ async function submit() {
       </el-form-item>
       <div class="handover-end-slot">
         <el-form-item v-if="segmentEnd" :label="t('ho.segmentEnd')">
-          <DateTimeField v-model="endAt" :placeholder="t('ho.segmentEnd')" :max="new Date()" :show-now="false" style="width: 100%" />
+          <DateTimeField v-model="endAt" :placeholder="t('ho.segmentEnd')" :max="'now'" :show-now="false" style="width: 100%" />
         </el-form-item>
       </div>
       <el-form-item :label="t('ho.note')">

@@ -160,7 +160,7 @@ Open "Tasks" or "Home" → "New task".
 - **"Lead" and "Workers".** You can choose anyone on duty in this workshop on this shift, from any team. That includes people "On break" at lunch and people whose hours overlap this shift (for example, members of the day team working 06:00-18:00 can be selected on Middle from 15:00-18:00). For anyone on leave, off or on another shift, arrange for them to work this shift in "Attendance" first. System and workshop administrators can select anyone within their scope.
 - **Who can create tasks.** The main team's leader and anyone working this shift whose role allows "Create tasks".
 - **"Status".** You can create a task as "In progress" or "Done" to record work that has already happened.
-- Fill in "Start", "Finish", "Open issues" and "Photos" as needed.
+- Fill in "Start", "Finish", "Open issues" and "Photos" as needed. "Finish" cannot be later than now.
 - The system assigns the task to a shift automatically:
   - If you are working now, the task appears in this shift's handover. If your team does not work this shift (for example, a day team member working at 16:00 during Middle), it goes to the main team's handover on Middle. The form shows this.
   - If you enter it within 2 hours of finishing your shift, it goes to the shift that just ended.
