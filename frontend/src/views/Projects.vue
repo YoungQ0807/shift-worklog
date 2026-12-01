@@ -94,6 +94,14 @@ async function openDetail(id) {
   detailOpen.value = true
   loadPeople()
 }
+// 从任务详情跳过来（「转成项目」、点任务上的 📁）：直接打开这个项目（已经在项目页时也一样）
+watch(() => route.query.open, (v) => {
+  const id = Number(v)
+  if (!id) return
+  tab.value = 'projects'
+  openDetail(id).catch(() => {})
+  router.replace({ query: { ...route.query, open: undefined } })
+}, { immediate: true })
 async function reloadDetail() {
   if (detail.value) detail.value = (await api.get(`/projects/${detail.value.id}`)).data
   load()

@@ -21,7 +21,7 @@ from .. import departments
 from ..schemas import Lang, TaskOut, Trilingual, UTCDateTime
 from ..security import get_current_user
 from ..worker_history import Timelines
-from ..task_service import LANGS, OPEN, get_task_or_404, tasks_out
+from ..task_service import LANGS, OPEN, can_make_project, chain_task_ids, get_task_or_404, task_perms, tasks_out
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -218,6 +218,46 @@ def create_project(body: ProjectIn, db: Session = Depends(get_db), user: User = 
     translation_service.enqueue_project(p.id)
     for t in subs:
         translation_service.enqueue(t.id)
+    return get_project(p.id, db, user)
+
+
+class FromTaskIn(BaseModel):
+    name: str | None = Field(default=None, max_length=200)  # 和新建项目一样最多 200 字；不填 = 用任务内容（连同译文）
+    lang: Lang | None = None
+
+
+@router.post("/from-task/{task_id}", response_model=ProjectDetail, status_code=201)
+def from_task(task_id: int, body: FromTaskIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """把一条普通任务转成项目（用户 2026-12-01）：新建项目，这条任务（连同整条移交链）成为它的第一个子项目，
+    之后在项目里加别的子项目。项目属于任务的班组、可不可移交跟着任务。要能改这条任务、能给这个班组建项目。"""
+    task = get_task_or_404(db, task_id, lock=True)
+    if not can_make_project(task):
+        raise HTTPException(status.HTTP_409_CONFLICT, "this task cannot become a project")
+    who = permissions.who(db, user)
+    if not task_perms(who, task)["project"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot make a project for this team")
+    now = utcnow()
+    p = Project(translation_status="pending", transferable=task.transferable, team_id=task.team_id,
+                created_by=user.id, updated_by=user.id, created_at=now, updated_at=now)
+    name = (body.name or "").strip()
+    if name:
+        p.source_lang = body.lang or task.source_lang
+        setattr(p, f"name_{p.source_lang}", name)
+    else:  # 项目名 = 任务内容（已经翻译好的一起带过去）
+        p.source_lang = task.source_lang
+        for lang in LANGS:
+            setattr(p, f"name_{lang}", getattr(task, f"content_{lang}"))
+    db.add(p)
+    db.flush()
+    chain = chain_task_ids(db, task)
+    audit.log(db, user_id=user.id, action="create", entity="project", entity_id=p.id,
+              new={"name": getattr(p, f"name_{p.source_lang}"), "transferable": p.transferable, "team_id": p.team_id,
+                   "from_task": task.id, "subs": 1})
+    for tid in chain:  # 整条移交链都挂到项目上（以前的段也算这个项目的）
+        audit.log_changes(db, db.get(Task, tid), {"project_id": p.id}, user_id=user.id, entity="task",
+                          entity_id=tid, action="to_project")
+    db.commit()
+    translation_service.enqueue_project(p.id)
     return get_project(p.id, db, user)
 
 

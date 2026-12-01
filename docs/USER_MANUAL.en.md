@@ -187,6 +187,8 @@ One job forms one handover chain, with each shift working on one part. If your s
 3. Confirm the suggested receiving team or choose another team. “Own team (next shift)” sends the job to your team's next shift. To hand it over to another workshop, select its team under “Other workshops”.
 4. For work in progress, “End of this stage” defaults to the current time or to the end of the shift if it has already ended. You can change it: no earlier than the start and no later than now (if you stayed on overtime, set it later). If you choose "Own team (next shift)", the new stage appears in handover only at your team's next shift. Optionally enter a “Handover note”, which appears as the open issue on the receiving task.
 5. Your shift's stage becomes “Handed over”. The next shift gets a new stage marked “Not started”, sees the original content, translations, photos and shift log, assigns its workers and clicks “Start” when work begins. “Work stages” in task details shows each stage's shift, workers, status and hours, along with the total hours.
+6. **Edit a stage**: in “Work stages”, tap “Edit” next to a stage to change its start / end, lead and participants. Handed-over and done stages can be edited only by people allowed to edit done tasks (administrators by default); a stage in progress is edited as usual.
+7. **Time per person**: everyone counts from the stage start to its end by default. If someone left in between (e.g. lunch, worked morning and afternoon), in “Edit” tap “Set own time” in their row and enter the periods they actually worked (up to 4, within the stage). If still working, leave the last end empty (= to the end of the stage). “Whole stage” goes back to the default. The stages show each person's hours and the person-hours total.
 
 - The red overdue warning shows how often a task has been handed over. For larger jobs spanning several days, use “Projects” and plan one sub-task per shift.
 
@@ -223,6 +225,7 @@ Both are tabs on the "Projects" page.
 5. For projects that can be handed over, unfinished sub-tasks go automatically to the team on duty 30 minutes after the shift ends. For other projects they stay with their original team and cannot be handed over manually.
 6. When every sub-task is "Done" or "Discarded", the project closes automatically. Adding a new sub-task reopens it.
 7. **"Planned start".** When creating a project, you can set the start time (for example, next Monday at 08:00) and "Show early" (30 minutes by default). Until the show time, sub-tasks stay out of the handover to-do list and do not count toward people being busy. The project page and task card show "⏰ Starts 12-01 08:00". Sub-tasks belong to the shift that covers the start time. Changing the start time in project details also changes sub-tasks that have not started. If you leave it empty, they appear immediately.
+8. **"Turn into project".** If a task turns out to need several parts (e.g. besides the idlers, the belt must be aligned and a motor replaced), you do not have to start over: in task details tap "📁 Turn into project" and confirm the project name (the task content by default). The task (with its earlier stages) becomes the first sub-task of a new project, the project page opens, and "Add sub-task" adds the rest. The project belongs to the task's team, and handover follows the task's setting. **Note**: in a project that can be handed over, this task, like other sub-tasks, goes automatically to the team on duty 30 minutes after the shift ends if unfinished (see item 5); turn handover off in the project if you do not want that. Done tasks, tasks already in a project, inspections and booked tasks cannot be converted. You need the right to edit the task and to create a project for that team (team leaders can for their own team's tasks). Tapping "📁 Project name" on a task opens the project.
 
 Team leaders can only assign sub-tasks to their own team and teams shown together with it. Administrators can assign any team.
 
@@ -439,7 +442,7 @@ In the task list or Attendance, click "Export to Excel". Choose "Period", "Team"
 - Workload by person (hours and overtime).
 - Attendance.
 
-When several people take part in a task, each gets the full hours.
+When several people take part in a task, each gets the time they took part: the whole stage by default, or only their own periods if set (see “Time per person” under hand-over).
 
 ## 12. Multiple workshops (plant-wide use)
 

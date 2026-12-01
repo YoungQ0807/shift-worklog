@@ -187,6 +187,8 @@ Jedan posao čini jedan niz predaja, a svaka smena radi jedan deo. Ako posao nij
 3. Potvrdite predloženu ekipu ili izaberite drugu. Opcija „Svoja ekipa (sledeća smena)” predaje posao sledećoj smeni vaše ekipe. Za predaju drugom pogonu izaberite ekipu pod „Drugi pogoni”.
 4. Za zadatak u toku prikazuje se „Kraj ove etape”. Podrazumevano je to trenutno vreme ili kraj smene ako je smena već završena. Vreme možete promeniti: najranije na početak, najkasnije na sadašnje vreme (ako ste ostali prekovremeno, pomerite ga kasnije). Ako izaberete „Svoja ekipa (sledeća smena)”, nova etapa se u primopredaji pojavljuje tek u sledećoj smeni vaše ekipe. Po želji unesite „Napomena za primopredaju”, koja će se prikazati kao preostali problem na novom zadatku.
 5. Etapa vaše smene dobija status „Predato”. Sledeća smena dobija novu etapu sa statusom „Nije započeto”, vidi sadržaj, prevode, slike i dnevnik smene, raspoređuje ljude i klikne na „Započni” kada počne rad. U detaljima zadatka, pod „Etape rada”, prikazani su smena, ljudi, status i sati rada za svaku etapu, kao i ukupni sati.
+6. **Izmena etape**: u „Etape rada” dodirnite „Izmeni” pored etape da promenite početak / kraj, vođu ekipe i učesnike. Predate i završene etape može da menja samo ko sme da menja završene zadatke (podrazumevano administrator); etapa u toku se menja kao i obično.
+7. **Vreme po osobi**: svako se podrazumevano računa od početka do kraja etape. Ako je neko odlazio (npr. na ručak, radio pre i posle podne), u „Izmeni” u njegovom redu dodirnite „Posebno vreme” i upišite periode kada je radio (najviše 4, unutar etape). Ko još radi, kraj poslednjeg perioda može ostati prazan (= do kraja etape). „Cela etapa” vraća podrazumevano. U etapama se vide sati svake osobe i „Ukupno ljudi”.
 
 - Crveno upozorenje prikazuje koliko puta je zadatak predat. Za veće poslove koji traju više dana koristite „Projekti” i planirajte po jedan podzadatak za svaku smenu.
 
@@ -223,6 +225,7 @@ Obe kartice su na strani „Projekti".
 5. Ako se projekat može predavati, nezavršeni podprojekti se automatski predaju ekipi na smeni 30 minuta po završetku smene. Ako je predaja isključena, ostaju prvobitnoj ekipi i ne mogu se predati ni ručno.
 6. Kada su svi podprojekti „Završeno" ili „Odbačeno", projekat se automatski zatvara. Dodavanje novog podprojekta ga ponovo otvara.
 7. **„Planirani početak".** Pri kreiranju postavite vreme početka (na primer, sledeći ponedeljak u 08:00) i „Prikaži ranije" (podrazumevano 30 minuta). Do vremena prikaza podprojekti se ne pojavljuju na listi za rad u primopredaji i zbog njih radnici nisu označeni kao zauzeti. Na strani projekta i kartici zadatka piše „⏰ Počinje 12-01 08:00". Podprojekti pripadaju smeni u kojoj počinju. Ako promenite vreme početka u detaljima projekta, ono se menja i za nezapočete podprojekte. Ako ga ne postavite, pojavljuju se odmah.
+8. **„Pretvori u projekat".** Ako se tokom rada pokaže da posao treba podeliti na više delova (npr. pored valjaka treba podesiti traku i zameniti motor), ne pravite sve ispočetka: u detaljima zadatka dodirnite „📁 Pretvori u projekat" i potvrdite naziv projekta (podrazumevano sadržaj zadatka). Zadatak (sa ranijim etapama) postaje prvi podzadatak novog projekta, otvara se strana projekta i „Dodaj podzadatak" dodaje ostale. Projekat pripada ekipi zadatka, a predaja sledi podešavanje zadatka. **Pažnja**: u projektu koji se može predavati, ovaj zadatak se kao i ostali podzadaci automatski predaje ekipi na smeni 30 minuta posle kraja smene ako nije završen (vidi tačku 5); ako to ne želite, isključite predaju u projektu. Ne mogu se pretvoriti završeni zadaci, zadaci koji su već u projektu, obilasci i zakazani zadaci. Potrebno je pravo da menjate zadatak i da pravite projekat za tu ekipu (šef smene može za zadatke svoje ekipe). Dodirom na „📁 Naziv projekta" na zadatku otvara se projekat.
 
 Šefovi smena mogu da dodele podprojekte samo svojoj ekipi i ekipama koje se s njom prikazuju. Administratori mogu da biraju bilo koju ekipu.
 
@@ -439,7 +442,7 @@ Na listi zadataka ili strani za prisustvo izaberite „Izvoz u Excel". Izaberite
 - Opterećenje po osobi (sati rada i prekovremeni rad).
 - Prisustvo.
 
-Ako je na zadatku radilo više ljudi, svakom se računa puno trajanje zadatka.
+Ako je na zadatku radilo više ljudi, svakom se računa vreme kada je učestvovao: bez posebnog vremena cela etapa, sa posebnim vremenom samo njegovi periodi (vidi „Vreme po osobi” kod predaje).
 
 ## 12. Više pogona (za celu fabriku)
 

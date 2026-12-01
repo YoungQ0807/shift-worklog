@@ -289,6 +289,19 @@ class HandoverDefault(BaseModel):
     segment_end_default: datetime | None = None
 
 
+class WorkPeriodIO(BaseModel):
+    start_at: datetime
+    end_at: datetime | None = None  # 空 = 到这一段结束（只能是最后一段）
+
+
+class SegmentWorker(BaseModel):
+    id: int
+    name: str
+    lead: bool
+    periods: list[WorkPeriodIO] | None  # None = 按这一段的起止时间（默认）
+    hours: float | None
+
+
 class TaskSegment(BaseModel):
     id: int
     shift_date: date
@@ -298,13 +311,26 @@ class TaskSegment(BaseModel):
     participants: list[str]
     start_at: datetime | None
     end_at: datetime | None
-    hours: float | None
+    hours: float | None  # 这一段的时长（结束 − 开始）
+    person_hours: float | None  # 这一段所有人的工时之和
+    workers: list[SegmentWorker]
+    can_edit: bool  # 能不能用「修改这一段」（已移交 / 已完成要「修改已完成任务」权限）
     status: TaskStatus
 
 
 class TaskSegments(BaseModel):
     segments: list[TaskSegment]
     total_hours: float
+    total_person_hours: float
+
+
+class SegmentEdit(BaseModel):
+    """修改一段：起止时间、带队人、参与人员、每个人单独设的时间（不在 periods 里的人 = 按整段）。"""
+    start_at: datetime
+    end_at: datetime | None = None
+    lead_worker_id: int | None = None
+    worker_ids: list[int] = Field(default_factory=list, max_length=200)
+    periods: dict[int, list[WorkPeriodIO]] = Field(default_factory=dict)
 
 
 class HandoverInfo(BaseModel):

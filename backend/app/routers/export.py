@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import attendance_service as att
-from .. import audit, overtime_service, permissions
+from .. import audit, overtime_service, permissions, work_periods
 from ..config import get_settings
 from ..db import get_db
 from ..models import Task, TaskHandover, Team, User, Worker
@@ -203,6 +203,7 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
     sched = load_schedule(db)
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     ot_hours = overtime_service.hours_by_worker(db, start, end, workers)
+    periods = work_periods.load(db, [t.id for t in tasks])
     planned = att.scheduled_counts(db, workers, start, end, sched)
 
     # ---- 人员工作量 ----
@@ -212,7 +213,8 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
         sched_n = planned[w.id]  # 按排班应上的班次
         present = sum(1 for a in eff[w.id].values() if a.status == "present")
         mine = [t for t in tasks if any(x.id == w.id for x in t.workers)]
-        hours = sum(h for t in mine if (h := _hours(t)) is not None)
+        # 按人算：单独设了时间的按他自己的时间，没设的按整段（app/work_periods.py）
+        hours = sum(h for t in mine if (h := work_periods.person_hours(t, periods.get(t.id, {}).get(w.id))) is not None)
         ws2.append([
             w.name, w.employee_no or "", tname(w.team_id), sched_n, present,
             sum(1 for a in eff[w.id].values() if a.status == "leave"),
