@@ -13,11 +13,11 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import audit, equipment_stats as es, permissions
+from .. import audit, equipment_parts, equipment_stats as es, permissions
 from ..config import get_settings
 from ..db import get_db
 from ..departments import get_dept
-from ..models import Equipment, Task, TaskLog, User, Worker, utcnow
+from ..models import Equipment, EquipmentPart, Task, TaskLog, User, Worker, utcnow
 from ..schemas import Lang, Trilingual, UTCDateTime
 from ..security import get_current_user
 from .equipment import _in_dept
@@ -127,6 +127,32 @@ def get_stats(start: date | None = None, end: date | None = None, db: Session = 
         repeat=r.repeat, repeat_max=r.repeat_max) for r in rows])
 
 
+class PartStats(BaseModel):
+    part_id: int | None
+    part: Trilingual | None
+    fault: int
+    maintenance: int
+    total: int
+    open: int
+    repeat: bool
+
+
+class BreakdownOut(BaseModel):
+    parts: list[PartStats]
+    categories: dict[str, int]
+
+
+@router.get("/{eid}/breakdown", response_model=BreakdownOut)
+def breakdown(eid: int, start: date | None = None, end: date | None = None, db: Session = Depends(get_db),
+              user: User = Depends(get_current_user)):
+    _check(db, user)
+    if db.get(Equipment, eid) is None:
+        raise HTTPException(404, "equipment not found")
+    start, end = _range(start, end)
+    cs = es.chains(db, [eid], start, end).get(eid, [])
+    return es.breakdown(db, eid, cs)
+
+
 @router.get("/{eid}/timeline", response_model=list[ChainOut])
 def timeline(eid: int, start: date | None = None, end: date | None = None, db: Session = Depends(get_db),
              user: User = Depends(get_current_user)):
@@ -204,6 +230,25 @@ def export_stats(start: date | None = None, end: date | None = None, lang: Lang 
     for i, w in enumerate([14, 28, 18] + [10] * 14, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "D3"
+    by_equipment = es.chains(db, [r.equipment.id for r in rows], start, end)
+    parts = {p.id: p for p in db.scalars(select(EquipmentPart).where(
+        EquipmentPart.equipment_id.in_(by_equipment)))}
+    i = equipment_parts.LANGS.index(lang)
+    detail = wb.create_sheet(("任务链", "Lanci zadataka", "Task chains")[i])
+    detail.append([HEAD[lang][0], ("任务编号", "ID zadatka", "Task ID")[i],
+                   equipment_parts.PART_LABEL[i], equipment_parts.CATEGORY_LABEL[i]])
+    for r in rows:
+        for c in sorted(by_equipment[r.equipment.id], key=lambda c: c.started):
+            part = parts.get(c.last.equipment_part_id)
+            pname = (equipment_parts.name(part, lang) if part and part.equipment_id == r.equipment.id
+                     else equipment_parts.UNCLASSIFIED[i])
+            category = equipment_parts.CATEGORIES.get(c.last.fault_category) if (
+                c.kind == "fault" and c.last.equipment_id == r.equipment.id) else None
+            detail.append([r.equipment.code, c.last.id, pname, category[i] if category else None])
+    detail.freeze_panes = "A2"
+    detail.auto_filter.ref = detail.dimensions
+    for col, width in zip("ABCD", (18, 16, 28, 24)):
+        detail.column_dimensions[col].width = width
     buf = io.BytesIO()
     wb.save(buf)
     audit.log(db, user_id=user.id, action="export", entity="export", entity_id="equipment-stats",

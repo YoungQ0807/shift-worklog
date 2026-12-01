@@ -19,7 +19,7 @@ from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
 from ..db import get_db
 from ..images import InvalidImage, parse_exif_datetime, process_upload
-from ..models import Attachment, AuditLog, Task, TaskHandover, Team, User, Worker, utcnow
+from ..models import Attachment, AuditLog, EquipmentPart, Task, TaskHandover, Team, User, Worker, utcnow
 from ..schedule_service import load_schedule, local_now
 from ..schemas import (
     AttachmentOut,
@@ -416,6 +416,35 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
         changes["transferable"] = data["transferable"]
     if data.get("kind") is not None:
         changes["kind"] = data["kind"]
+    equipment_id = changes.get("equipment_id", task.equipment_id)
+    kind = changes.get("kind", task.kind)
+    equipment_changed = equipment_id != task.equipment_id
+    manual_fields = {"equipment_part_id", "fault_category"} & data.keys()
+    if manual_fields and equipment_id is None:
+        raise HTTPException(400, "classification requires equipment")
+    if equipment_changed:
+        changes["equipment_part_id"] = None
+    # 设备、类型或内容变了，AI 推测的部件 / 故障分类作废，后台重新判断（人改过的不动）
+    reclassify = task.classify_source != "manual" and not manual_fields and (
+        equipment_changed or kind != task.kind or any(text_changed.values()))
+    if reclassify:
+        changes.update(equipment_part_id=None, fault_category=None, classify_source=None)
+    if kind != "fault" or equipment_id is None:
+        changes["fault_category"] = None
+    if "equipment_part_id" in manual_fields:
+        pid = data["equipment_part_id"]
+        if pid is not None:
+            part = db.get(EquipmentPart, pid, with_for_update=True)
+            if (part is None or part.equipment_id != equipment_id
+                    or (not part.is_active and pid != task.equipment_part_id)):
+                raise HTTPException(400, "invalid equipment part")
+        changes["equipment_part_id"] = pid
+    if "fault_category" in manual_fields:
+        if kind != "fault" and data["fault_category"] is not None:
+            raise HTTPException(400, "fault category requires a fault task")
+        changes["fault_category"] = data["fault_category"]
+    if manual_fields:
+        changes["classify_source"] = "manual"
     planned = task_service.aware(task.chain_started_at) if task.visible_from is not None else None
     plan_auto = task.plan_auto
     if editing_plan:
@@ -488,8 +517,9 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
         task.updated_by = user.id
         task.updated_at = utcnow()
     db.commit()
-    if task.translation_status == "pending":
+    if task.translation_status == "pending" or translation_service.needs_classify(task):
         translation_service.enqueue(task.id)
+        db.expire_all()
     return task_service.one_out(db, task_service.get_task_or_404(db, task.id), user)
 
 

@@ -95,6 +95,7 @@ async function init() {
     original.value = {
       content: c.text, contentLang: c.lang, leftover: l.text, leftoverLang: l.lang,
       worker_ids: tk.workers.map((w) => w.id), lead_worker_id: tk.lead?.id ?? null, equipment_id: tk.equipment?.id ?? null, kind: tk.kind || 'other', transferable: tk.transferable !== false,
+      equipment_part_id: tk.equipment_part_id ?? null, fault_category: tk.fault_category ?? null,
       start_at: toLocal(tk.start_at), end_at: toLocal(tk.end_at),
       team_id: tk.team_id, booked: canBook.value && !!tk.visible_from,
       planned_at: tk.visible_from ? toLocal(tk.chain_started_at) : null,
@@ -125,6 +126,31 @@ async function loadEquipment() {
   if (cur && !equipment.value.some((e) => e.id === cur.id)) equipment.value.push(cur) // 已停用的设备也显示
 }
 const eqLabel = (e) => `${e.code} ${localText(e.name, e.source_lang).text}`
+
+const parts = ref([])
+const faultCategories = ['electrical', 'mechanical', 'hydraulic', 'lubrication', 'instrument', 'other']
+const currentPart = computed(() => form.equipment_id === props.task?.equipment?.id && props.task?.equipment_part_id
+  ? { id: props.task.equipment_part_id, name: props.task.equipment_part }
+  : null)
+const partOptions = computed(() => {
+  const current = currentPart.value
+  const options = parts.value.filter((p) => p.is_active || p.id === current?.id)
+  if (current && !options.some((p) => p.id === current.id)) return [...options, current]
+  return options
+})
+watch(() => [visible.value, props.task?.id, form.equipment_id], async ([open, id, eid], _, onCleanup) => {
+  let current = true
+  onCleanup(() => { current = false })
+  parts.value = []
+  if (!open || !id || !eid) return
+  try {
+    const { data } = await api.get(`/equipment/${eid}/parts`, { silent: true })
+    if (current) parts.value = data
+  } catch { /* The current selection can still be shown from task details. */ }
+})
+function equipmentChanged() {
+  form.equipment_part_id = currentPart.value?.id ?? null
+}
 
 // 能分配的人：同一班次在岗的人（班长只能选这些；管理员不限，但「本班在岗」排在最前）
 const assignable = ref(null) // { shift_date, shift_kind, restricted, worker_ids }
@@ -266,6 +292,13 @@ async function saveEdit() {
   if ([...form.worker_ids].sort().join() !== [...o.worker_ids].sort().join()) patch.worker_ids = form.worker_ids
   if ((form.lead_worker_id || null) !== (o.lead_worker_id || null)) patch.lead_worker_id = form.lead_worker_id || null
   if ((form.equipment_id || null) !== (o.equipment_id || null)) patch.equipment_id = form.equipment_id || null
+  if (form.equipment_id) {
+    const sameEquipment = form.equipment_id === o.equipment_id
+    const part = form.equipment_part_id ?? null
+    const category = form.fault_category ?? null
+    if (part !== (sameEquipment ? o.equipment_part_id : null)) patch.equipment_part_id = part
+    if (form.kind === 'fault' && category !== o.fault_category) patch.fault_category = category
+  }
   if (form.transferable !== o.transferable) patch.transferable = form.transferable
   if (form.kind !== o.kind) patch.kind = form.kind
   if (form.start_at !== o.start_at) patch.start_at = form.start_at || null
@@ -328,10 +361,22 @@ async function saveEdit() {
         </el-radio-group>
       </el-form-item>
       <el-form-item :label="t('eq.one')">
-        <el-select v-model="form.equipment_id" filterable clearable :placeholder="t('eq.pick')" style="width: 100%">
+        <el-select v-model="form.equipment_id" @change="equipmentChanged" filterable clearable :placeholder="t('eq.pick')" style="width: 100%">
           <el-option v-for="e in equipment" :key="e.id" :label="eqLabel(e)" :value="e.id" />
         </el-select>
       </el-form-item>
+      <div v-if="props.task" class="two">
+        <el-form-item :label="t('parts.part')" :style="{ visibility: form.equipment_id ? 'visible' : 'hidden' }">
+          <el-select v-model="form.equipment_part_id" clearable filterable :aria-label="t('parts.part')" style="width: 100%">
+            <el-option v-for="p in partOptions" :key="p.id" :value="p.id" :label="localText(p.name).text" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('parts.category')" :style="{ visibility: form.equipment_id && form.kind === 'fault' ? 'visible' : 'hidden' }">
+          <el-select v-model="form.fault_category" clearable :aria-label="t('parts.category')" style="width: 100%">
+            <el-option v-for="k in faultCategories" :key="k" :value="k" :label="t('parts.categories.' + k)" />
+          </el-select>
+        </el-form-item>
+      </div>
       <el-form-item v-if="canBook">
         <el-switch v-model="form.booked" class="booking-switch" :active-text="t('booking.switch')" />
       </el-form-item>

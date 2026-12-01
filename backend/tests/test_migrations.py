@@ -361,3 +361,29 @@ def test_fresh_install_has_no_demo_teams(tmp_path, monkeypatch):
         assert db.query(Department).count() == 1 and db.get(ShiftConfig, 1) is not None
         assert {r.code for r in db.query(Role)} >= {"leader", "deputy", "member"}
     eng.dispose()
+
+
+def test_equipment_parts_migration_preserves_existing_tasks(engine):
+    cfg = migrate.alembic_config()
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0026")
+    with engine.begin() as conn:
+        _seed(conn)
+    migrate.upgrade(engine)
+    with engine.connect() as conn:
+        existing = conn.execute(text(
+            "SELECT content_zh, equipment_part_id, fault_category, classify_source FROM tasks"
+        )).one()
+        assert existing == ("检查球磨机", None, None, None)
+        part_columns = {col["name"]: col for col in inspect(conn).get_columns("equipment_parts")}
+        assert all(part_columns[col]["default"] is not None for col in ("created_at", "is_active", "sort_order"))
+        fk = next(f for f in inspect(conn).get_foreign_keys("tasks") if f["constrained_columns"] == ["equipment_part_id"])
+        assert fk["referred_table"] == "equipment_parts"
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.downgrade(cfg, "0026")
+    with engine.connect() as conn:
+        assert "equipment_parts" not in inspect(conn).get_table_names()
+        assert conn.execute(text("SELECT content_zh FROM tasks")).scalar_one() == "检查球磨机"
+        assert conn.execute(text("SELECT count(*) FROM task_workers")).scalar_one() == 1

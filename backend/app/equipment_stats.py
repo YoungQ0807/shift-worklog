@@ -20,8 +20,8 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import app_settings
-from .models import Equipment, Task, TaskLog
+from . import app_settings, equipment_parts
+from .models import Equipment, EquipmentPart, Task, TaskLog
 from .task_service import segment_hours
 
 REPEAT_DAYS = 30
@@ -134,12 +134,46 @@ def build(db: Session, equipment: list[Equipment], start: date, end: date, now: 
         if durations:
             r.avg_hours = round(sum(durations) / len(durations), 1)
         r.work_hours = round(r.work_hours, 1)
-        faults.sort()
-        j = 0
-        for i, f in enumerate(faults):  # 滑动窗口：任意 30 天里最多几次故障
-            while f - faults[j] > timedelta(days=REPEAT_DAYS):
-                j += 1
-            r.repeat_max = max(r.repeat_max, i - j + 1)
+        r.repeat_max = repeat_max(faults)
         rows.append(r)
     rows.sort(key=lambda r: (-r.counts["fault"], -r.total, r.equipment.code))
     return rows
+
+
+def repeat_max(faults: list[datetime]) -> int:
+    faults = sorted(faults)
+    j = maximum = 0
+    for i, fault in enumerate(faults):
+        while fault - faults[j] > timedelta(days=REPEAT_DAYS):
+            j += 1
+        maximum = max(maximum, i - j + 1)
+    return maximum
+
+
+def breakdown(db: Session, eid: int, cs: list[Chain]) -> dict:
+    parts = {p.id: p for p in db.scalars(equipment_parts.parts_query().where(EquipmentPart.equipment_id == eid))}
+    groups = defaultdict(list)
+    categories = dict.fromkeys(equipment_parts.CATEGORIES, 0)
+    categories["unclassified"] = 0
+    for c in cs:
+        pid = c.last.equipment_part_id
+        groups[pid if pid in parts else None].append(c)
+        if c.kind == "fault":
+            category = c.last.fault_category if c.last.equipment_id == eid else None
+            categories[category if category in equipment_parts.CATEGORIES else "unclassified"] += 1
+    rows = []
+    for pid in [*parts, None]:
+        if pid is not None and not parts[pid].is_active and pid not in groups:
+            continue
+        group = groups[pid]
+        faults = [c.started for c in group if c.kind == "fault"]
+        rows.append({
+            "part_id": pid,
+            "part": equipment_parts.brief(parts[pid]) if pid is not None else None,
+            "fault": len(faults),
+            "maintenance": sum(c.kind == "maintenance" for c in group),
+            "total": len(group),
+            "open": sum(c.last.status in OPEN for c in group),
+            "repeat": repeat_max(faults) >= REPEAT_N,
+        })
+    return {"parts": rows, "categories": categories}

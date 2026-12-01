@@ -185,8 +185,8 @@ Jedan posao čini jedan niz predaja, a svaka smena radi jedan deo. Ako posao nij
 1. U detaljima zadatka, pod „Dnevnik smene”, kliknite na „Dodaj zapis” i zabeležite dokle ste stigli i na šta sledeća smena treba da obrati pažnju.
 2. U detaljima zadatka kliknite na „Predaj” ili označite više zadataka pod „Primopredaja” na početnoj strani i kliknite na „Predaj izabrano”.
 3. Potvrdite predloženu ekipu ili izaberite drugu. Opcija „Svoja ekipa (sledeća smena)” predaje posao sledećoj smeni vaše ekipe. Za predaju drugom pogonu izaberite ekipu pod „Drugi pogoni”.
-4. Za zadatak u toku prikazuje se „Kraj ovog dela”. Podrazumevano je to trenutno vreme ili kraj smene ako je smena već završena. Vreme možete promeniti: najranije na početak, najkasnije na sadašnje vreme (ako ste ostali prekovremeno, pomerite ga kasnije). Ako izaberete „Svoja ekipa (sledeća smena)”, novi deo se u primopredaji pojavljuje tek u sledećoj smeni vaše ekipe. Po želji unesite „Napomena za primopredaju”, koja će se prikazati kao preostali problem na novom zadatku.
-5. Deo vaše smene dobija status „Predato”. Sledeća smena dobija novi deo sa statusom „Nije započeto”, vidi sadržaj, prevode, slike i dnevnik smene, raspoređuje ljude i klikne na „Započni” kada počne rad. U detaljima zadatka, pod „Delovi”, prikazani su smena, ljudi, status i sati rada za svaki deo, kao i ukupni sati.
+4. Za zadatak u toku prikazuje se „Kraj ove etape”. Podrazumevano je to trenutno vreme ili kraj smene ako je smena već završena. Vreme možete promeniti: najranije na početak, najkasnije na sadašnje vreme (ako ste ostali prekovremeno, pomerite ga kasnije). Ako izaberete „Svoja ekipa (sledeća smena)”, nova etapa se u primopredaji pojavljuje tek u sledećoj smeni vaše ekipe. Po želji unesite „Napomena za primopredaju”, koja će se prikazati kao preostali problem na novom zadatku.
+5. Etapa vaše smene dobija status „Predato”. Sledeća smena dobija novu etapu sa statusom „Nije započeto”, vidi sadržaj, prevode, slike i dnevnik smene, raspoređuje ljude i klikne na „Započni” kada počne rad. U detaljima zadatka, pod „Etape rada”, prikazani su smena, ljudi, status i sati rada za svaku etapu, kao i ukupni sati.
 
 - Crveno upozorenje prikazuje koliko puta je zadatak predat. Za veće poslove koji traju više dana koristite „Projekti” i planirajte po jedan podzadatak za svaku smenu.
 
@@ -352,11 +352,15 @@ Na strani „Oprema" su „Šifra opreme", „Naziv", „Lokacija", „Model / t
 
 - **„Nova oprema".** Šifra opreme mora biti jedinstvena. Naziv, oblast i napomenu unesite na jednom jeziku. Posle čuvanja sistem prevodi na druga dva. Ako promenite prevod, vaša izmena se čuva. Ako promenite original, sistem ponovo prevodi.
 - Pri kreiranju ili izmeni zadatka možete izabrati opremu. Na kartici piše „⚙ Šifra Naziv".
+- U koloni „Radnje” otvorite **„Delovi opreme” → „Dodaj deo”**. Unesite naziv na jednom jeziku. Sistem posle čuvanja prevodi prazna polja. „Preimenuj deo” menja naziv. Ispraznite polja koja treba ponovo prevesti. U meniju „⋯” koristite „Pomeri gore” i „Pomeri dole”. Za deo sa zadacima izaberite „Deaktiviraj”, a za nekorišćeni deo „Obriši”.
+- Izaberite **„Kopiraj delove sa druge opreme”**, odaberite izvornu opremu i kliknite „Potvrdi”. Sistem dodaje njene aktivne delove koji nedostaju.
+- Ako uz „Deo” ili „Kvar” u detaljima zadatka vidite **„AI procena”**, kliknite „Izmeni” da otvorite „Izmena zadatka”. Promenite ili obrišite izbor u polju „Deo” i, za popravku kvara, „Kategorija kvara”, pa kliknite „Sačuvaj”. Sistem čuva ručni izbor i prenosi ga pri predaji.
 - Dodirnite **broj zadataka** da vidite zadatke te opreme (otvoreni / svi).
 - **„Izvoz u Excel".** Svaki jezik ima svoju kolonu da kolege iz Srbije mogu da provere unose.
 - **„Uvoz iz Excela".** Redovi se povezuju po šifri opreme. Postojeće šifre se ažuriraju, nove se dodaju. Prvo proverite, pa potvrdite. Ako jedan red ima grešku, ništa se ne uvozi.
   - Zaglavlja mogu biti na kineskom, srpskom ili engleskom.
   - Za određeni jezik koristite zaglavlje kao „Naziv sr". Za kolonu bez oznake jezika koristi se trenutni jezik interfejsa.
+  - U Excel koloni „Delovi” odvojite nazive znakovima `,`, `，` ili `、`. Izvoz navodi aktivne delove. Uvoz dodaje nedostajuće delove prema jeziku kolone i zadržava postojeće.
 - Oprema povezana sa zadacima ne može se obrisati. Ako se više ne koristi, isključite „Aktivna (bez kvačice = neaktivna, ne može se birati u zadacima)". Više se neće nuditi pri kreiranju zadatka.
 
 Administratori, šefovi smena i zamenici podrazumevano mogu da upravljaju opremom. Svi mogu da je pregledaju.
@@ -368,8 +372,9 @@ Pored naslova strane „Oprema" pređite na **„Statistika"**. Vide je administ
 - **„Oprema sa najviše kvarova"** prikazuje prvih 10. Duža traka znači više kvarova. Obratite pažnju na opremu označenu sa „⚠ Ponavlja se". Imala je najmanje 3 kvara u 30 dana.
 - **„Sva oprema".** Za svaku opremu navedeni su broj popravki kvarova, planskog održavanja, obilazaka i ostalih zadataka, otvoreni zadaci (i oni koji kasne), prosečno vreme do popravke (od unosa do završetka), sati rada, broj predaja, broj unosa u dnevnik smene i poslednji zadatak. Dodirnite zaglavlje kolone da sortirate.
 - **Dodirnite bilo koju opremu** da vidite njene poslove po vremenu. Za svaki piše vrsta, stanje, koje su smene radile, koliko je trajala popravka i šta je svaka smena zapisala u dnevnik (šta je zamenila ili otkrila). Dodirnite broj da otvorite zadatak.
-- Posao se računa jednom i kad je predat više puta.
-- **„Izvoz u Excel"** koristi trenutni jezik interfejsa.
+- „Statistika po delovima” prikazuje „Kvarovi”, „Planirano održavanje”, „Ukupno”, „Otvoreno” i „Ponavlja se”. Deo dobija oznaku ako ima bar 3 kvara u 30 dana. Zadaci bez dela ulaze u „Nerazvrstano”. „Kategorija kvara” prikazuje broj kvarova po kategoriji.
+- Posao se računa jednom i kad je predat više puta. Deo i kategorija kvara uzimaju se iz poslednjeg segmenta.
+- **„Izvoz u Excel”** koristi trenutni jezik interfejsa. List „Lanci zadataka” ima kolone „Delovi” i „Kategorija kvara”.
 
 ## 11. Administratori
 

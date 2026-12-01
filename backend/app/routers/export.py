@@ -136,16 +136,21 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
     ho_out = {h.from_task_id: h for h in hos}
     ho_in = {h.to_task_id: h for h in hos}
 
-    from ..models import Equipment
+    from .. import equipment_parts
+    from ..models import Equipment, EquipmentPart
 
     eq_ids = {t.equipment_id for t in tasks if t.equipment_id}
     eq = {e.id: f"{e.code} {getattr(e, f'name_{lang}') or e.name_zh or e.name_sr or e.name_en or ''}".strip()
           for e in db.scalars(select(Equipment).where(Equipment.id.in_(eq_ids)))} if eq_ids else {}
+    part_ids = {t.equipment_part_id for t in tasks if t.equipment_part_id}
+    parts = {p.id: equipment_parts.name(p, lang) for p in db.scalars(
+        select(EquipmentPart).where(EquipmentPart.id.in_(part_ids)))} if part_ids else {}
+    i = equipment_parts.LANGS.index(lang)
     wb = Workbook()
     # ---- 任务明细 ----
     ws = wb.active
     ws.title = T["sheet_tasks"]
-    _header(ws, T["tasks"])
+    _header(ws, [*T["tasks"], equipment_parts.PART_LABEL[i], equipment_parts.CATEGORY_LABEL[i]])
     for t in tasks:
         content, orig = _text(t, "content", "source_lang", lang)
         leftover, _ = _text(t, "leftover", "leftover_source_lang", lang)
@@ -163,9 +168,10 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
             _local(t.start_at), _local(t.end_at), _hours(t),
             names.get(t.created_by, ""), names.get(t.updated_by, ""), names.get(t.confirmed_by, "") if t.confirmed_by else "",
             "; ".join(ho), reason, len(t.attachments), t.handover_count, eq.get(t.equipment_id, ""),
-            T["kind"].get(t.kind or "other", ""),
+            T["kind"].get(t.kind or "other", ""), parts.get(t.equipment_part_id, ""),
+            equipment_parts.CATEGORIES.get(t.fault_category, ("", "", ""))[i],
         ])
-    widths = [7, 12, 8, 10, 10, 50, 40, 35, 14, 25, 16, 16, 9, 12, 12, 12, 22, 30, 7, 8, 22, 12]
+    widths = [7, 12, 8, 10, 10, 50, 40, 35, 14, 25, 16, 16, 9, 12, 12, 12, 22, 30, 7, 8, 22, 12, 22, 22]
     for i, wdt in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = wdt
     for row in ws.iter_rows(min_row=2):

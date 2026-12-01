@@ -11,6 +11,7 @@ import { useAuth } from '../stores/auth'
 import TransText from './TransText.vue'
 import TaskDetail from './TaskDetail.vue'
 import ShiftTag from './ShiftTag.vue'
+import { colWidth } from '../rowActions'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
@@ -53,16 +54,33 @@ const tlOpen = ref(false)
 const tlEq = ref(null)
 const tl = ref([])
 const tlLoading = ref(false)
-async function openTimeline(row) {
+const breakdown = ref(null)
+const breakdownKeys = {
+  fault: 'eqs.faults', maintenance: 'task.kinds.maintenance', total: 'eqs.total', open: 'eqs.open',
+}
+let timelineRequest = 0
+async function openTimeline(row, refresh = false) {
+  const request = ++timelineRequest
   tlEq.value = row.equipment
-  tl.value = []
+  if (!refresh) {
+    tl.value = []
+    breakdown.value = null
+  }
   tlOpen.value = true
   tlLoading.value = true
-  try {
-    tl.value = (await api.get(`/equipment-stats/${row.equipment.id}/timeline`, { params: { start: range.value[0], end: range.value[1] } })).data
-  } finally {
-    tlLoading.value = false
-  }
+  const params = { start: range.value[0], end: range.value[1] }
+  const base = `/equipment-stats/${row.equipment.id}`
+  const [timeline, parts] = await Promise.allSettled([
+    api.get(base + '/timeline', { params }),
+    api.get(base + '/breakdown', { params }),
+  ])
+  if (request !== timelineRequest) return
+  if (timeline.status === 'fulfilled') tl.value = timeline.value.data
+  if (parts.status === 'fulfilled') breakdown.value = parts.value.data
+  tlLoading.value = false
+}
+function refreshTimeline() {
+  if (tlOpen.value && tlEq.value) openTimeline({ equipment: tlEq.value }, true)
 }
 const detailOpen = ref(false)
 const detailId = ref(null)
@@ -134,6 +152,26 @@ const KIND_TYPE = { fault: 'danger', maintenance: 'warning', inspection: 'succes
 
     <el-drawer v-model="tlOpen" :title="tlEq ? `${tlEq.code} · ${name(tlEq)}` : ''" :size="isNarrow() ? '100%' : '600px'" append-to-body>
       <div v-loading="tlLoading" class="tl-body">
+        <section v-if="breakdown" class="part-breakdown">
+          <h4>{{ t('parts.breakdown') }}</h4>
+          <el-table :data="breakdown.parts" size="small" border>
+            <el-table-column :label="t('parts.part')" min-width="130">
+              <template #default="{ row }">{{ row.part ? localText(row.part).text : t('parts.unclassified') }}</template>
+            </el-table-column>
+            <el-table-column v-for="(key, prop) in breakdownKeys" :key="prop" :prop="prop"
+                             :label="t(key)" :width="colWidth(t(key), ['999'])" align="center" />
+            <el-table-column :label="t('eqs.repeat')" :width="colWidth(t('eqs.repeat'), ['⚠'])" align="center">
+              <template #default="{ row }"><span v-if="row.repeat" :title="t('eqs.repeat')">⚠</span></template>
+            </el-table-column>
+          </el-table>
+          <h4>{{ t('parts.category') }}</h4>
+          <dl class="part-category-counts">
+            <div v-for="(count, key) in breakdown.categories" :key="key">
+              <dt>{{ t(key === 'unclassified' ? 'parts.unclassified' : 'parts.categories.' + key) }}</dt>
+              <dd>{{ count }}</dd>
+            </div>
+          </dl>
+        </section>
         <div v-if="!tlLoading && !tl.length" class="muted">{{ t('eq.noTasks') }}</div>
         <div v-for="c in tl" :key="c.task_id" class="ev">
           <div class="ev-head">
@@ -152,11 +190,16 @@ const KIND_TYPE = { fault: 'danger', maintenance: 'warning', inspection: 'succes
         </div>
       </div>
     </el-drawer>
-    <TaskDetail v-model="detailOpen" :task-id="detailId" />
+    <TaskDetail v-model="detailOpen" :task-id="detailId" @changed="refreshTimeline" />
   </div>
 </template>
 
 <style scoped>
+.part-breakdown { margin-bottom: 16px; }
+.part-category-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.part-category-counts div { display: flex; justify-content: space-between; gap: 4px; padding: 4px 6px; background: var(--el-fill-color-light); }
+.part-category-counts dd { margin: 0; font-variant-numeric: tabular-nums; }
+
 .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .spacer { flex: 1; }
 .hint { margin: 6px 0 10px; }

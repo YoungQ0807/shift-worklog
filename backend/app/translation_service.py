@@ -10,13 +10,13 @@ import threading
 from collections.abc import Callable
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from . import audit, translator
+from . import audit, equipment_parts, translator
 from .config import get_settings
 from .db import SessionLocal
-from .models import GlossaryTerm, Project, Task, utcnow
+from .models import Equipment, EquipmentPart, GlossaryTerm, Project, Task, utcnow
 
 log = logging.getLogger("translation")
 
@@ -50,6 +50,11 @@ def needs_translation(task: Task, field: str) -> bool:
     manual = set(task.manual_fields or [])
     return any(not getattr(task, f"{field}_{l}") and f"{field}_{l}" not in manual
                for l in LANGS if l != lang)
+
+
+def needs_classify(task: Task) -> bool:
+    """关联了设备、还没判断过部件 / 故障分类（人没改过）：不用翻译时也单独让模型判断一次。"""
+    return bool(task.equipment_id) and task.classify_source is None and task.status != "discarded"
 
 
 def pending_fields(task: Task) -> list[str]:
@@ -117,34 +122,62 @@ def _translate_task(task_id: int) -> str:
         if task is None:
             return "missing"
         fields = pending_fields(task)
-        if not fields:
+        # 译文都有了、但还没判断部件 / 故障分类（例如后来才关联设备）：拿原文单独判断一次，只存分类不动译文
+        classify_only = not fields and needs_classify(task)
+        if not fields and not classify_only:
             refresh_status(task)
             db.commit()
             return task.translation_status
         if not translator.is_configured():
             return task.translation_status  # 没配 Key：保持「待翻译」
         glossary = load_glossary(db)
-        jobs = [(f, *source_text(task, f)) for f in fields]
+        jobs = [(f, *source_text(task, f)) for f in (fields or ["content"])]
+        equipment_id, kind = task.equipment_id, task.kind
+        classify_field = "content" if "content" in fields or classify_only else "leftover"
+        classify = None
+        if equipment_id and task.classify_source != "manual" and (classify_only or classify_field in fields) and (
+                classify_field == "content" or task.classify_source is None):
+            parts = db.scalars(equipment_parts.parts_query().where(
+                EquipmentPart.equipment_id == equipment_id, EquipmentPart.is_active.is_(True)))
+            classify = {"parts": [{"id": p.id, "names": equipment_parts.names(p)} for p in parts]}
+            if kind == "fault":
+                classify["fault_categories"] = list(equipment_parts.CATEGORIES)
+            elif not classify["parts"]:
+                classify = None
+        if classify_only and classify is None:  # 这台设备没有部件、也不是故障维修：没什么可判断的，不调接口
+            task.classify_source = "ai"
+            db.commit()
+            return task.translation_status
         db.rollback()  # 调接口期间不占着数据库事务
 
     results, error = {}, None
     with client_factory() as client:
         for field, lang, text in jobs:
             try:
-                results[field] = (text, translator.translate(text, glossary, client=client))
+                options = {"classify": classify} if classify and field == classify_field else {}
+                results[field] = (text, translator.translate(text, glossary, client=client, **options))
             except translator.TranslationError as e:
                 error = str(e)
                 log.warning("translate task %s %s failed: %s", task_id, field, e)
 
     with SessionLocal() as db:
-        task = db.get(Task, task_id)
+        task = db.get(Task, task_id, with_for_update=True)
         if task is None:
             return "missing"
         for field, (text, result) in results.items():
             # 翻译期间原文被改过 → 这次结果作废，等下一轮
             if source_text(task, field)[1] != text:
                 continue
-            _apply(db, task, field, text, result)
+            if field in fields:
+                _apply(db, task, field, text, result)
+            if (classify and field == classify_field and task.classify_source != "manual"
+                    and (task.equipment_id, task.kind) == (equipment_id, kind)):
+                part = db.get(EquipmentPart, result.part_id, with_for_update=True) if result.part_id else None
+                audit.log_changes(db, task, {
+                    "equipment_part_id": part.id if part and part.is_active and part.equipment_id == equipment_id else None,
+                    "fault_category": result.fault_category if kind == "fault" else None,
+                    "classify_source": "ai",
+                }, user_id=None, entity="task", entity_id=task.id, action="translate")
         if error:
             task.translation_attempts = (task.translation_attempts or 0) + 1
             task.translation_error = error[:1000]
@@ -244,36 +277,42 @@ EQUIPMENT_FIELDS = ("name", "area", "note")
 EQUIPMENT_MAX = {"name": 200, "area": 200, "note": 5000}
 
 
-def equipment_missing(e) -> list[str]:
+def equipment_name(text: str, lang: str) -> str:
+    return fit(translator.to_latin(text) if lang == "sr" else text, EQUIPMENT_MAX["name"])
+
+
+def equipment_missing(e, fields=EQUIPMENT_FIELDS) -> list[str]:
     """哪些字段只填了一部分语言（需要翻译补齐）。"""
     out = []
-    for f in EQUIPMENT_FIELDS:
+    for f in fields:
         vals = [getattr(e, f"{f}_{l}") for l in LANGS]
         if any(vals) and not all(vals):
             out.append(f)
     return out
 
 
-def translate_equipment(equipment_id: int) -> str:
+def translate_equipment(equipment_id: int, *, part: bool = False) -> str:
     """把设备名称 / 区域 / 备注空着的语言翻译补上（填了的不动，人工改过的也不会被覆盖）。"""
-    from .models import Equipment
-
+    model = EquipmentPart if part else Equipment
+    fields = ("name",) if part else EQUIPMENT_FIELDS
+    entity = "equipment_part" if part else "equipment"
     with SessionLocal() as db:
-        e = db.get(Equipment, equipment_id)
+        e = db.get(model, equipment_id)
         if e is None:
             return "missing"
         todo = {}
-        for f in equipment_missing(e):
+        for f in equipment_missing(e, fields):
             vals = {l: getattr(e, f"{f}_{l}") for l in LANGS}
-            src_lang = e.source_lang if vals.get(e.source_lang) else next(l for l in LANGS if vals[l])
+            preferred = getattr(e, "source_lang", None)
+            src_lang = preferred if vals.get(preferred) else next(l for l in LANGS if vals[l])
             todo[f] = (src_lang, vals[src_lang])
         if not todo:
-            if e.translation_status != "done":
+            if not part and e.translation_status != "done":
                 e.translation_status = "done"
                 db.commit()
             return "done"
         if not translator.is_configured():
-            return e.translation_status
+            return "pending" if part else e.translation_status
         glossary = load_glossary(db)
     results = {}
     try:
@@ -284,7 +323,7 @@ def translate_equipment(equipment_id: int) -> str:
         log.warning("translate equipment %s failed: %s", equipment_id, err)
         return "pending"
     with SessionLocal() as db:
-        e = db.get(Equipment, equipment_id)
+        e = db.get(model, equipment_id, with_for_update=True)
         if e is None:
             return "missing"
         new = {}
@@ -296,8 +335,9 @@ def translate_equipment(equipment_id: int) -> str:
                     v = fit(results[f].get(l) or text, EQUIPMENT_MAX[f])
                     setattr(e, f"{f}_{l}", v)
                     new[f"{f}_{l}"] = v
-        e.translation_status = "done"
-        audit.log(db, user_id=None, action="translate", entity="equipment", entity_id=e.id, new=new)
+        if not part:
+            e.translation_status = "done"
+        audit.log(db, user_id=None, action="translate", entity=entity, entity_id=e.id, new=new)
         db.commit()
         return "done"
 
@@ -355,6 +395,17 @@ def enqueue_equipment(equipment_id: int) -> None:
     _queue.put(("equipment", equipment_id))
 
 
+def translate_part(part_id: int) -> str:
+    return translate_equipment(part_id, part=True)
+
+
+def enqueue_part(part_id: int) -> None:
+    if not _threads:
+        translate_part(part_id)
+        return
+    _queue.put(("part", part_id))
+
+
 def enqueue_project(project_id: int) -> None:
     if not _threads:
         translate_project(project_id)
@@ -380,7 +431,7 @@ def _work() -> None:
             return
         if isinstance(tid, tuple):  # ("project", id) / ("equipment", id) / ("log", id)
             try:
-                {"equipment": translate_equipment, "log": translate_log, "project": translate_project}[tid[0]](tid[1])
+                {"equipment": translate_equipment, "part": translate_part, "log": translate_log, "project": translate_project}[tid[0]](tid[1])
             except Exception:  # noqa: BLE001
                 log.exception("translate %s %s crashed", *tid)
             continue
@@ -420,12 +471,17 @@ def retry_pending() -> int:
         pids = db.scalars(select(Project.id).where(Project.translation_status == "pending").limit(50)).all()
     for pid in pids:
         enqueue_project(pid)
-    from .models import Equipment
-
     with SessionLocal() as db:
         eids = db.scalars(select(Equipment.id).where(Equipment.translation_status == "pending").limit(50)).all()
     for eid in eids:
         enqueue_equipment(eid)
+    with SessionLocal() as db:
+        part_ids = db.scalars(select(EquipmentPart.id).where(
+            EquipmentPart.is_active.is_(True),
+            or_(EquipmentPart.name_zh.is_(None), EquipmentPart.name_sr.is_(None), EquipmentPart.name_en.is_(None)),
+        ).order_by(EquipmentPart.id).limit(50)).all()
+    for pid in part_ids:
+        enqueue_part(pid)
     from .models import TaskLog
 
     with SessionLocal() as db:

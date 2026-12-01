@@ -256,6 +256,13 @@ function histText(h) {
         <el-tag v-if="task.transferable === false" size="small" type="info" effect="plain">🔒 {{ t('task.notTransferable') }}</el-tag>
       </div>
 
+      <div v-if="task.equipment" class="classification">
+        <span v-if="task.equipment_part" class="classification-part" :title="localText(task.equipment_part).text">{{ t('parts.part') }}: {{ localText(task.equipment_part).text }}</span>
+        <span v-if="task.equipment_part && task.fault_category" aria-hidden="true"> · </span>
+        <span v-if="task.fault_category">{{ t('parts.fault') }}: {{ t('parts.categories.' + task.fault_category) }}</span>
+        <el-tag v-if="task.classify_source === 'ai'" size="small" type="info" effect="plain">{{ t('parts.ai') }}</el-tag>
+      </div>
+
       <el-alert v-if="task.overdue" type="error" :closable="false" show-icon class="mt"
                 :title="`${t('overdue.badge')} · ${t('overdue.hours', { n: Math.floor(task.age_hours) })}${task.handover_count ? ' · ' + t('ho.times', { n: task.handover_count }) : ''}`" />
       <el-alert v-if="task.handover_in" type="info" :closable="false" class="mt"
@@ -370,6 +377,9 @@ function histText(h) {
 </template>
 
 <style scoped>
+.classification { display: flex; align-items: center; gap: 4px; min-height: 24px; font-size: 12px; }
+.classification-part { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.classification > :not(.classification-part) { flex-shrink: 0; }
 .task-parts { min-height: 104px; }
 .task-parts h4 small { margin-inline-start: 8px; font-weight: normal; }
 .task-parts ol { padding-inline-start: 24px; }
