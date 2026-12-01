@@ -2,12 +2,19 @@
 
 import io
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from openpyxl import load_workbook
 
+from app.analysis import build_stats
+from app.db import SessionLocal
+from app.routers import handover as handover_router
+from app.routers.export import build_workbook
+from app.task_service import to_utc
+
 from .conftest import login
+from .test_handover import set_segment
 
 
 @pytest.fixture(scope="module")
@@ -94,3 +101,55 @@ def test_stats(client, admin_h, leader_h, teams):
     # 时间段不对
     assert client.get("/api/equipment-stats", headers=admin_h,
                       params={"start": "2026-01-01", "end": "2025-01-01"}).status_code == 400
+
+
+def test_chain_work_hours_and_worker_attribution(client, admin_h, teams, monkeypatch):
+    now = datetime(2026, 11, 21, 12)
+    monkeypatch.setattr(handover_router, "local_now", lambda: now)
+    monkeypatch.setattr(handover_router, "utcnow", lambda: to_utc(now))
+    machine = eq(client, admin_h, "SEGMENT-PUMP", "Segment pump")
+    team_ids = [teams["T1"], teams["T2"]]
+    workers = [
+        client.post("/api/workers", headers=admin_h, json={"name": f"Segment worker {i}", "team_id": team_id}).json()
+        for i, team_id in enumerate(team_ids)
+    ]
+    first = task(client, admin_h, machine, "fault", team_id=team_ids[0], status="in_progress",
+                 lead_worker_id=workers[0]["id"], recorded_at=now.replace(hour=9).isoformat())
+    with SessionLocal() as db:
+        set_segment(db, first["id"], now.replace(hour=10))
+    response = client.post("/api/handover", headers=admin_h,
+                           json={"task_ids": [first["id"]], "to_team_id": team_ids[1]})
+    assert response.status_code == 200, response.text
+    second_id = response.json()[0]["id"]
+
+    query = {"start": "2026-11-21", "end": "2026-11-24"}
+    def work_hours():
+        items = client.get("/api/equipment-stats", headers=admin_h, params=query).json()["items"]
+        return next(row for row in items if row["equipment"]["id"] == machine)["work_hours"]
+
+    assert work_hours() == 2  # 已移交的段在链未闭环时也计入
+    for path, body in [
+        ("", {"worker_ids": [workers[1]["id"]], "start_at": now.replace(hour=16).isoformat(),
+              "end_at": now.replace(hour=19).isoformat()}),
+        ("/status", {"status": "done"}),
+    ]:
+        method = client.post if path else client.patch
+        r = method(f"/api/tasks/{second_id}{path}", headers=admin_h, json=body)
+        assert r.status_code == 200, r.text
+
+    assert work_hours() == 5
+    chain = client.get(f"/api/tasks/{first['id']}/segments", headers=admin_h).json()
+    assert chain["total_hours"] == 5
+    assert [part["hours"] for part in chain["segments"]] == [2, 3]
+    assert chain["segments"][0]["lead"] == workers[0]["name"]
+    assert chain["segments"][1]["participants"] == [workers[1]["name"]]
+
+    start, end = (date.fromisoformat(query[key]) for key in ("start", "end"))
+    with SessionLocal() as db:
+        stats = build_stats(db, start, end, None, "en")
+        analysis_hours = {row["name"]: row["task_hours"] for row in stats["people"]}
+        for worker, hours in zip(workers, (2, 3)):
+            assert analysis_hours[worker["name"]] == hours
+            book = build_workbook(db, start, end, None, worker["id"], "en")
+            assert book.active.max_row == 2
+            assert book.worksheets[1].cell(row=2, column=12).value == hours

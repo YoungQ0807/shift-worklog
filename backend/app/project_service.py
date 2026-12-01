@@ -199,7 +199,7 @@ def auto_handover(db: Session, now_local: datetime | None = None) -> list[Task]:
         if target is None or target.id == t.team_id:
             continue
         actor = t.project.updated_by if t.project else t.updated_by
-        created += perform_handover(db, [t], target.id, None, t.source_lang, actor, auto=True)
+        created += perform_handover(db, [t], target.id, None, t.source_lang, actor, auto=True, now_local=now_local)
     return created
 
 

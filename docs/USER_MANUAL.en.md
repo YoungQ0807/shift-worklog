@@ -180,12 +180,15 @@ Open "Tasks" or "Home" → "New task".
 - If a translation is inaccurate, use "Correct translation" to edit it. Edited translations are marked "Corrected". Machine translation will not overwrite them.
 
 ### 6.4 Hand over work between shifts
-Pass work your shift could not finish to the next shift:
-1. Open task details → "Hand over", or tick several tasks under "Handover" on the home page → "Hand over selected".
-2. The system picks a **default receiving team** in handover order: Night → Day → Middle → Night. The day team hands over to the same day's Middle shift. You can choose another team. To hand over to **another workshop**, choose its team under "Other workshops".
-3. Fill in "Handover note" if needed. It appears as the open issue on the new task.
-- The original task becomes "Handed over". The receiving team gets a new task with the work, translations and photos. The receiving team assigns its own workers.
-- The system records how often a task was handed over and how long it has been open. When it crosses either limit, it appears in the red overdue warning.
+One job forms one handover chain, with each shift working on one part. If your shift cannot finish the job:
+
+1. In task details, use “Add entry” under “Shift log” to record your progress and anything the next shift should know.
+2. In task details, click “Hand over”, or select several tasks under “Handover” on the home page and click “Hand over selected”.
+3. Confirm the suggested receiving team or choose another team. “Own team (next shift)” sends the job to your team's next shift. To hand it over to another workshop, select its team under “Other workshops”.
+4. For work in progress, “End of this part” defaults to the current time or to the end of the shift if it has already ended. You can change it: no earlier than the start and no later than now (if you stayed on overtime, set it later). If you choose "Own team (next shift)", the new part appears in handover only at your team's next shift. Optionally enter a “Handover note”, which appears as the open issue on the receiving task.
+5. Your shift's part becomes “Handed over”. The next shift gets a new part marked “Not started”, sees the original content, translations, photos and shift log, assigns its workers and clicks “Start” when work begins. “Parts” in task details shows each part's shift, workers, status and hours, along with the total hours.
+
+- The red overdue warning shows how often a task has been handed over. For larger jobs spanning several days, use “Projects” and plan one sub-task per shift.
 
 - **Tasks that cannot be handed over.** Turn off "Can be handed over" when you create or edit a task to keep it with your team. It has no "Hand over" button. On the home page handover, its checkbox is grey and cannot be ticked. The card shows "🔒 not transferable", and it is never handed over automatically. A project's sub-tasks follow its setting.
 

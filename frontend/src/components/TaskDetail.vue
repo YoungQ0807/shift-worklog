@@ -30,6 +30,7 @@ const outbox = useOutbox()
 
 const currentId = ref(null) // 可以在移交链上前后跳转
 const task = ref(null)
+const parts = ref(null)
 const hoOpen = ref(false)
 const trOpen = ref(false)
 const retranslating = ref(false)
@@ -73,8 +74,15 @@ function overlay(tk) {
   return p && p !== tk.status ? { ...tk, status: p, pendingSync: true } : tk
 }
 async function load() {
-  if (!currentId.value) return
-  task.value = overlay((await api.get(`/tasks/${currentId.value}`)).data)
+  const id = currentId.value
+  if (!id) return
+  const [fresh, chain] = await Promise.all([
+    api.get(`/tasks/${id}`),
+    api.get(`/tasks/${id}/segments`, { silent: true }).catch(() => null),
+  ])
+  if (id !== currentId.value) return
+  task.value = overlay(fresh.data)
+  parts.value = chain?.data ?? null
   if (showHistory.value) await loadHistory()
 }
 async function loadHistory() {
@@ -88,6 +96,7 @@ function goTo(id) {
   currentId.value = id
   pollCount = 0
   task.value = null
+  parts.value = null
   history.value = []
   showHistory.value = false
   load()
@@ -183,7 +192,7 @@ async function deletePhoto(p) {
 const shownHistory = computed(() => history.value.filter((h) => {
   if (['source_lang', 'leftover_source_lang'].includes(h.field)) return false
   if (h.action === 'status') return h.field === 'status'
-  if (h.action === 'handover') return h.field === 'to_team'
+  if (h.action === 'handover') return ['to_team', 'end_at'].includes(h.field)
   if (h.action === 'discard') return /^discard_reason_(zh|sr|en)$/.test(h.field)
   return true
 }))
@@ -214,7 +223,7 @@ function fmtVal(f, v) {
 function histText(h) {
   if (h.action === 'attach' || h.action === 'detach') return h.new_value || h.old_value
   if (h.action === 'create') return ''
-  if (h.action === 'handover') return `→ ${teamLabel(h.new_value)}`
+  if (h.action === 'handover' && h.field === 'to_team') return `→ ${teamLabel(h.new_value)}`
   if (h.action === 'discard') return parse(h.new_value)
   if (h.action === 'translate') {
     const v = parse(h.new_value) || {}
@@ -239,6 +248,7 @@ function histText(h) {
         <el-tag :type="STATUS_TYPE[task.status]" effect="dark">{{ t(`status.${task.status}`) }}</el-tag>
         <span class="team">{{ auth.teamLabel(task.team_id) }}</span>
         <ShiftTag :kind="task.shift_kind" />
+        <el-tag v-if="task.source_task_id != null" size="small" effect="plain">{{ t('ho.continued', { n: task.handover_count + 1 }) }}</el-tag>
         <span class="muted">{{ task.shift_date }}</span>
         <el-tag v-if="task.inspection_id" size="small" type="success" effect="plain">{{ t('insp.tag') }} · {{ task.inspection_name }}</el-tag>
         <el-tag v-if="task.equipment" size="small" type="info" effect="plain">⚙ {{ task.equipment.code }} {{ localText(task.equipment.name, task.equipment.source_lang).text }}</el-tag>
@@ -310,6 +320,29 @@ function histText(h) {
 
       <TaskLogs :task="task" />
 
+      <section class="task-parts">
+        <h4>{{ t('ho.parts') }} <small v-if="parts">{{ t('ho.totalHours', { n: parts.total_hours }) }}</small></h4>
+        <ol v-if="parts">
+          <li v-for="part in parts.segments" :key="part.id">
+            <div class="part-line">
+              <span>{{ part.shift_date }}</span>
+              <ShiftTag :kind="part.shift_kind" short />
+              <b>{{ teamLabel(part.team_id) }}</b>
+              <el-tag :type="STATUS_TYPE[part.status]" size="small">{{ t(`status.${part.status}`) }}</el-tag>
+            </div>
+            <div class="part-line">
+              <span v-if="part.lead" :title="t('lead.title')">★ {{ part.lead }}</span>
+              <span v-if="part.participants.length">{{ part.participants.join(', ') }}</span>
+              <span v-if="!part.lead && !part.participants.length" class="muted">{{ t('task.noWorkers') }}</span>
+            </div>
+            <div class="part-line">
+              <span>{{ fmtFull(part.start_at) || '—' }} → {{ fmtFull(part.end_at) || '—' }}</span>
+              <b>{{ part.hours == null ? '—' : t('ho.partHours', { n: part.hours }) }}</b>
+            </div>
+          </li>
+        </ol>
+      </section>
+
       <el-collapse class="mt" @change="(v) => (showHistory = v.includes('h'))">
         <el-collapse-item :title="t('task.history')" name="h">
           <el-timeline v-if="shownHistory.length">
@@ -337,6 +370,11 @@ function histText(h) {
 </template>
 
 <style scoped>
+.task-parts { min-height: 104px; }
+.task-parts h4 small { margin-inline-start: 8px; font-weight: normal; }
+.task-parts ol { padding-inline-start: 24px; }
+.task-parts li { margin-bottom: 6px; padding: 6px; background: var(--el-fill-color-light); overflow-wrap: anywhere; }
+.part-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .team { font-weight: 600; }
 .content { font-size: 16px; line-height: 1.6; margin: 12px 0 4px; white-space: pre-wrap; word-break: break-word; }

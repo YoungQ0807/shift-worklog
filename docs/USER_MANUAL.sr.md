@@ -180,12 +180,15 @@ Otvorite „Zadaci" ili početnu stranu → „Novi zadatak".
 - Ako prevod nije tačan, izaberite „Ispravi prevod" i ispravite ga ručno. Takav prevod dobija oznaku „Ručno ispravljeno". Automatski prevod ga više neće prepisati.
 
 ### 6.4 Predaja posla sledećoj smeni
-Zadatke koje vaša smena nije završila predajte sledećoj:
-1. U detaljima zadatka izaberite „Predaj", ili označite više zadataka u primopredaji na početnoj strani → „Predaj izabrano".
-2. Sistem bira **podrazumevanu ekipu koja prima posao** redom: treća → prva → druga → treća smena. Dnevna ekipa predaje drugoj smeni tog dana. Možete izabrati drugu ekipu. Za predaju **drugom pogonu**, izaberite njegovu ekipu pod „Drugi pogoni".
-3. Po potrebi upišite „Napomena za primopredaju". Prikazaće se kao preostali problem na novom zadatku.
-- Prvobitni zadatak postaje „Predato". Ekipa koja ga prima dobija novi zadatak sa sadržajem, prevodima i slikama. Sama raspoređuje ljude.
-- Sistem beleži koliko puta je zadatak predat i koliko ukupno dugo traje. Kad pređe neki od pragova, pojavljuje se u crvenom upozorenju.
+Jedan posao čini jedan niz predaja, a svaka smena radi jedan deo. Ako posao nije završen u vašoj smeni:
+
+1. U detaljima zadatka, pod „Dnevnik smene”, kliknite na „Dodaj zapis” i zabeležite dokle ste stigli i na šta sledeća smena treba da obrati pažnju.
+2. U detaljima zadatka kliknite na „Predaj” ili označite više zadataka pod „Primopredaja” na početnoj strani i kliknite na „Predaj izabrano”.
+3. Potvrdite predloženu ekipu ili izaberite drugu. Opcija „Svoja ekipa (sledeća smena)” predaje posao sledećoj smeni vaše ekipe. Za predaju drugom pogonu izaberite ekipu pod „Drugi pogoni”.
+4. Za zadatak u toku prikazuje se „Kraj ovog dela”. Podrazumevano je to trenutno vreme ili kraj smene ako je smena već završena. Vreme možete promeniti: najranije na početak, najkasnije na sadašnje vreme (ako ste ostali prekovremeno, pomerite ga kasnije). Ako izaberete „Svoja ekipa (sledeća smena)”, novi deo se u primopredaji pojavljuje tek u sledećoj smeni vaše ekipe. Po želji unesite „Napomena za primopredaju”, koja će se prikazati kao preostali problem na novom zadatku.
+5. Deo vaše smene dobija status „Predato”. Sledeća smena dobija novi deo sa statusom „Nije započeto”, vidi sadržaj, prevode, slike i dnevnik smene, raspoređuje ljude i klikne na „Započni” kada počne rad. U detaljima zadatka, pod „Delovi”, prikazani su smena, ljudi, status i sati rada za svaki deo, kao i ukupni sati.
+
+- Crveno upozorenje prikazuje koliko puta je zadatak predat. Za veće poslove koji traju više dana koristite „Projekti” i planirajte po jedan podzadatak za svaku smenu.
 
 - **Zadaci koji se ne predaju.** Kad pravite ili menjate zadatak, isključite „Može se predati" da ostane vašoj ekipi. Tada nema dugmeta „Predaj". U primopredaji na početnoj strani kvadratić za izbor je siv i ne može da se označi. Na kartici piše „🔒 bez predaje". Takav zadatak se ni automatski ne predaje. Podprojekti prate podešavanje projekta.
 

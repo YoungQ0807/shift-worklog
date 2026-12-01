@@ -122,7 +122,7 @@ function open(id) {
         <span class="od-title">⚠ {{ t('overdue.title') }} ({{ overdue.length }})</span>
       </template>
       <div class="od-list">
-        <TaskCard v-for="task in overdue" :key="task.id" :task="task" @click="open(task.id)" />
+        <TaskCard v-for="task in overdue" :key="task.id" :task="task" show-handover-count @click="open(task.id)" />
       </div>
     </el-card>
 

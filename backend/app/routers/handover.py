@@ -6,9 +6,9 @@ source_task_id 指回原任务；内容、译文、图片带过去，参与人�
 """
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -26,9 +26,9 @@ from ..schemas import (
     TaskOut,
 )
 from ..security import get_current_user, require_admin
-from ..shifts import TeamInfo
+from ..shifts import ORDER, TeamInfo
 from .. import permissions
-from ..task_service import LANGS, OPEN, can_transfer, get_task_or_404, overdue_clause, require, tasks_out, visible_now
+from ..task_service import LANGS, OPEN, aware, can_transfer, get_task_or_404, overdue_clause, require, tasks_out, to_utc, visible_now
 
 router = APIRouter(prefix="/api", tags=["handover"])
 
@@ -40,11 +40,30 @@ def _team_info(sched, team_id: int) -> TeamInfo:
     raise HTTPException(status.HTTP_400_BAD_REQUEST, "team not found")
 
 
+def _segment_end(sched, task: Task, now: datetime) -> datetime:
+    """这一段默认几点结束：现在；已经过了这个任务那个班的下班时间 → 下班时间（下班后补做移交、自动移交不多算）。
+    下班以后才点的开始（例如没移交、第二天接着做）→ 现在，不能比开始还早。"""
+    shift_end = to_utc(sched.shift_window(task.shift_date, task.shift_kind)[1])
+    start = aware(task.start_at) if task.start_at is not None else None
+    if start is not None and start >= shift_end:
+        return now
+    return min(now, shift_end)
+
+
 @router.get("/handover/default", response_model=HandoverDefault)
-def handover_default(team_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def handover_default(team_id: int, task_ids: list[int] = Query(default=[], max_length=200),
+                     db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     sched = load_schedule(db)
+    now = utcnow()
     tgt = sched.default_handover_target(_team_info(sched, team_id), local_now())
-    return HandoverDefault(team_id=team_id, to_team_id=tgt.id if tgt else None)
+    ends = []
+    for tid in dict.fromkeys(task_ids):
+        task = get_task_or_404(db, tid)
+        require(db, task, user, "handover")
+        if task.status == "in_progress":
+            ends.append(_segment_end(sched, task, now))
+    return HandoverDefault(team_id=team_id, to_team_id=tgt.id if tgt else None,
+                           segment_end_default=max(ends, default=None))
 
 
 @router.post("/handover", response_model=list[TaskOut])
@@ -65,7 +84,7 @@ def handover(body: HandoverRequest, db: Session = Depends(get_db),
             raise HTTPException(status.HTTP_409_CONFLICT, "this task cannot be handed over")
         require(db, t, user, "handover")
 
-    created = perform_handover(db, tasks, body.to_team_id, note, lang, user.id)
+    created = perform_handover(db, tasks, body.to_team_id, note, lang, user.id, end_at=body.end_at)
     db.commit()
     for t in created:
         if t.translation_status == "pending":
@@ -74,12 +93,14 @@ def handover(body: HandoverRequest, db: Session = Depends(get_db),
 
 
 def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, note: str | None, lang: str,
-                     actor_id: int, auto: bool = False) -> list[Task]:
+                     actor_id: int, auto: bool = False, *, end_at: datetime | None = None,
+                     now_local: datetime | None = None) -> list[Task]:
     """把一批未完成的任务移交出去（不 commit）。to_team_id 为空 = 按交接顺序的默认接班班组。
     auto=True：系统自动移交（项目子项目下班没做完），留痕的操作人记为「系统」，移交记录的操作人记为 actor_id。"""
     sched = load_schedule(db)
-    now_local = local_now()
-    now = utcnow()
+    now = to_utc(now_local) if now_local is not None else utcnow()
+    now_local = now_local if now_local is not None else local_now()
+    end_at = to_utc(end_at)
     log_user = None if auto else actor_id
     created: list[Task] = []
     for src in tasks:
@@ -87,9 +108,21 @@ def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, not
         target = to_team_id or (default.id if default else None)
         if target is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "no target team")
+        team = _team_info(sched, target)
+        rd, rk = sched.receiving_slot(team, now_local)
         if target == src.team_id:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "cannot hand over to the same team")
-        rd, rk = sched.receiving_slot(_team_info(sched, target), now_local)
+            try:
+                rd, rk = sched.next_shift_of_team(team, rd, rk)
+            except ValueError:  # 不固定班组没安排班：至少放到下一个班次
+                rd, rk = sched.next_shift(rd, rk)
+
+        changes = {"status": "handed_over", "end_at": None}
+        if src.status == "in_progress":
+            start = aware(src.start_at) if src.start_at is not None else None
+            if end_at is not None and (end_at > now or (start is not None and end_at < start)):
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid handover end time")
+            # 手动填的结束时间可以晚于下班时间（留下来加班干的那段也算），最晚到现在
+            changes["end_at"] = end_at if end_at is not None else _segment_end(sched, src, now)
 
         new = Task(
             client_id=str(uuid.uuid4()),
@@ -97,7 +130,7 @@ def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, not
             source_lang=src.source_lang, translation_status=src.translation_status,
             team_id=target, origin_team_id=src.origin_team_id, source_task_id=src.id,
             inspection_id=src.inspection_id, project_id=src.project_id, equipment_id=src.equipment_id, kind=src.kind,
-            status=src.status, shift_date=rd, shift_kind=rk, start_at=src.start_at,
+            status="not_started", shift_date=rd, shift_kind=rk,
             created_by=actor_id, updated_by=actor_id, recorded_at=now, created_at=now, updated_at=now,
             chain_started_at=src.chain_started_at, handover_count=src.handover_count + 1,
             manual_fields=[m for m in (src.manual_fields or []) if not m.startswith("leftover_")]
@@ -131,7 +164,7 @@ def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, not
         ))
         extra = {"to_task_id": new.id, "to_team_id": target,
                  "default_team_id": default.id if default else None, "note": note, "auto": auto}
-        audit.log_changes(db, src, {"status": "handed_over"}, user_id=log_user, entity="task",
+        audit.log_changes(db, src, changes, user_id=log_user, entity="task",
                           entity_id=src.id, action="handover")
         audit.log(db, user_id=log_user, action="handover", entity="task", entity_id=src.id,
                   field="to_team", new=target, extra=extra)
@@ -218,6 +251,9 @@ def board(team_id: int | None = None, db: Session = Depends(get_db), user: User 
     now = utcnow()
     open_tasks = db.scalars(select(Task).options(*opts).where(Task.team_id.in_(ids), Task.status.in_(OPEN), visible_now(now))
                             .order_by(Task.chain_started_at)).all()
+    # 归后面某个班的（例如移交给本班组的下一个班、明天接着做）：到那个班再出现，现在这个班不列出来，免得今天又被点开始
+    slot_key = lambda day, kind: (day, ORDER.index(kind))
+    open_tasks = [t for t in open_tasks if slot_key(t.shift_date, t.shift_kind) <= slot_key(sd, sk)]
     # 本班完成：在班 → 这个班次开始以来；不在班 → 它最近一个已经上过的班次
     dd, dk = d, k
     if not on_duty:
