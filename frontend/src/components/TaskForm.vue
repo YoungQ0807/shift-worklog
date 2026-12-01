@@ -239,10 +239,18 @@ async function addPhotos(files) {
   }
 }
 
+// 完成时间：不能早于开始，也不能晚于现在（用户 2026-12-01；服务器那边晚 5 分钟以内按现在记，这里一样宽）
+function endError() {
+  if (!form.end_at) return ''
+  if (form.start_at && form.end_at < form.start_at) return '< ' + t('task.start')
+  if (dayjs(form.end_at).isAfter(dayjs().add(5, 'minute'))) return t('task.endFuture')
+  return ''
+}
+
 async function save() {
   if (!form.content?.trim()) return
   if (planError.value || (form.booked && planChanged.value && preview.value?.note_code)) return
-  if (!form.booked && form.start_at && form.end_at && form.end_at < form.start_at) return
+  if (!form.booked && endError()) return
   saving.value = true
   try {
     if (props.task) await saveEdit()
@@ -432,8 +440,8 @@ async function saveEdit() {
         <el-form-item :label="t('task.start')">
           <DateTimeField v-model="form.start_at" :value-format="DT" format="MM-DD HH:mm" style="width: 100%" />
         </el-form-item>
-        <el-form-item :label="t('task.end')" :error="form.start_at && form.end_at && form.end_at < form.start_at ? '< ' + t('task.start') : ''">
-          <DateTimeField v-model="form.end_at" :value-format="DT" format="MM-DD HH:mm" style="width: 100%" />
+        <el-form-item :label="t('task.end')" :error="endError()">
+          <DateTimeField v-model="form.end_at" :value-format="DT" format="MM-DD HH:mm" :max="'now'" style="width: 100%" />
         </el-form-item>
       </div>
       <!-- 项目子项目能不能移交跟着项目设置 -->

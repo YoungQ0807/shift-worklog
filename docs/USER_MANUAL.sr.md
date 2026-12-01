@@ -160,7 +160,7 @@ Otvorite „Zadaci" ili početnu stranu → „Novi zadatak".
 - **„Vođa ekipe" i „Učesnici".** Možete izabrati sve ljude na ovoj smeni u pogonu, bez obzira na ekipu. Tu su i oni koji su „Pauza" za ručak i oni kojima radno vreme prelazi u ovu smenu. Na primer, radnici dnevne ekipe sa radnim vremenom 06:00-18:00 mogu se birati u drugoj smeni od 15:00-18:00. Ako je neko na odsustvu, slobodan ili radi drugu smenu, prvo ga rasporedite u ovu smenu u „Prisustvo". Administratori sistema i pogona mogu da biraju radnike u okviru svojih prava.
 - **Ko može da napravi zadatak.** Šef smene glavne ekipe i svi koji rade u toj smeni i imaju pravo „Novi zadatak".
 - **„Status".** Za naknadni unos možete odmah postaviti „U toku" ili „Završeno".
-- Po potrebi popunite „Početak", „Završetak", „Preostali problemi" i dodajte „Slike".
+- Po potrebi popunite „Početak", „Završetak", „Preostali problemi" i dodajte „Slike". „Završetak" ne može biti posle sadašnjeg trenutka.
 - Sistem automatski određuje kojoj smeni pripada zadatak:
   - Ako sada radite, zadatak je u primopredaji trenutne smene. Ako vaša ekipa ne radi tu smenu (na primer, radnik dnevne ekipe radi u 16:00, kad je već druga smena), zadatak ide u primopredaju glavne ekipe druge smene. To piše u obrascu.
   - Ako zadatak unosite do 2 sata posle završetka smene, ide u smenu koja se upravo završila.
