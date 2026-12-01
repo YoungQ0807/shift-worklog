@@ -9,7 +9,7 @@ import logging
 import statistics
 import threading
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 
 import httpx
@@ -73,11 +73,16 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
     elif dept_id is not None:
         wq = wq.where(Worker.department_id == dept_id)
     workers = {w.id: w for w in db.scalars(wq)}
-    for t in tasks:  # 来帮忙的其他班组员工也算
+    tasks_by_worker = defaultdict(list)
+    tasks_by_team = defaultdict(list)
+    for t in tasks:
+        tasks_by_team[t.team_id].append(t)
         for w in t.workers:
-            workers.setdefault(w.id, w)
-    eff = att.effective(db, list(workers.values()), start, end)
+            tasks_by_worker[w.id].append(t)
+            workers.setdefault(w.id, w)  # 来帮忙的其他班组员工也算
+    roster = list(workers.values())
     sched = load_schedule(db)
+    eff = att.effective(db, roster, start, end, sched)
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     daily = {day: dict(date=day.isoformat(), tasks=0, done=0, task_hours=0, overtime_hours=0)
              for day in days}
@@ -89,13 +94,13 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
         day["task_hours"] += _hours(task) or 0
         kinds[task.kind if task.kind in kinds else "other"] += 1
     ot_hours = defaultdict(float)
-    for entry in overtime_service.expand(db, start, end, list(workers.values())):
+    for entry in overtime_service.expand(db, start, end, roster):
         ot_hours[entry.worker_id] += entry.hours
         daily[entry.day]["overtime_hours"] += entry.hours
     for day in daily.values():
         for key in ("task_hours", "overtime_hours"):
             day[key] = round(day[key], 2)
-    planned = att.scheduled_counts(db, list(workers.values()), start, end, sched)
+    planned = att.scheduled_counts(db, roster, start, end, sched)
 
     def overdue(t: Task) -> bool:
         if t.status not in OPEN:
@@ -103,10 +108,11 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
         age = (now - _aware(t.chain_started_at)).total_seconds() / 3600
         return age >= cfg_overdue["overdue_hours"] or t.handover_count >= cfg_overdue["overdue_handovers"]
 
-    periods = work_periods.load(db, [t.id for t in tasks])
+    ids = [t.id for t in tasks]
+    periods = work_periods.load(db, ids)
     people = []
     for w in sorted(workers.values(), key=lambda x: (x.team_id or 999, x.name)):
-        mine = [t for t in tasks if any(x.id == w.id for x in t.workers)]
+        mine = tasks_by_worker.get(w.id, ())
         row = eff[w.id]
         present = sum(1 for a in row.values() if a.status == "present")
         # 按人算：单独设了时间的按他自己的时间（app/work_periods.py）
@@ -135,22 +141,26 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
             "sample_tasks": [_text(t, lang) for t in sorted(mine, key=lambda t: t.created_at)[:SAMPLES_PER_PERSON]],
         })
 
-    ids = [t.id for t in tasks]
+    members_by_name = defaultdict(list)
+    for p in people:
+        members_by_name[p["team"]].append(p)
     hos = list(db.scalars(select(TaskHandover).where(
         TaskHandover.from_task_id.in_(ids) | TaskHandover.to_task_id.in_(ids)))) if ids else []
+    handovers_out = Counter(h.from_team_id for h in hos)
+    handovers_in = Counter(h.to_team_id for h in hos)
     team_rows = []
-    for tid in sorted({t.team_id for t in tasks} | ({team_id} if team_id else set(teams))):
-        tt = [t for t in tasks if t.team_id == tid]
+    for tid in sorted(tasks_by_team.keys() | ({team_id} if team_id else set(teams))):
+        tt = tasks_by_team.get(tid, ())
         done_h = [h for t in tt if t.status == "done" and (h := _hours(t)) is not None]
-        members = [p for p in people if p["team"] == tname(tid)]
+        members = members_by_name.get(tname(tid), ())
         counts = [p["tasks"] for p in members]
         team_rows.append({
             "team": tname(tid),
             "kind": ("main" if teams[tid].is_main else "merged") if tid in teams else "",  # 主班组 / 合并显示的班组
             "tasks": len(tt),
             "by_status": {s: sum(1 for t in tt if t.status == s) for s in ("not_started", "in_progress", "done", "handed_over", "discarded")},
-            "handovers_out": sum(1 for h in hos if h.from_team_id == tid),
-            "handovers_in": sum(1 for h in hos if h.to_team_id == tid),
+            "handovers_out": handovers_out[tid],
+            "handovers_in": handovers_in[tid],
             "open_overdue": sum(1 for t in tt if overdue(t)),
             "max_handover_count": max((t.handover_count for t in tt), default=0),
             "avg_task_hours_done": round(statistics.mean(done_h), 2) if done_h else None,

@@ -5,7 +5,8 @@
 """
 
 import io
-from datetime import date, datetime, timedelta, timezone
+from collections import defaultdict
+from datetime import date, datetime, timezone
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -79,7 +80,9 @@ L = {
 }
 
 HEAD = PatternFill("solid", fgColor="DDEBF7")
-FILLS = {"leave": "FFF2CC", "sick": "FCE4D6", "absent": "F8CBAD", "off": "EDEDED"}
+HEAD_FONT = Font(bold=True)
+HEAD_ALIGNMENT = Alignment(vertical="center", wrap_text=True)
+WRAP_TOP = Alignment(wrap_text=True, vertical="top")
 
 
 def _local(d: datetime | None) -> datetime | None:
@@ -108,9 +111,9 @@ def _hours(t: Task) -> float | None:
 def _header(ws, row: list[str]) -> None:
     ws.append(row)
     for c in ws[ws.max_row]:
-        c.font = Font(bold=True)
+        c.font = HEAD_FONT
         c.fill = HEAD
-        c.alignment = Alignment(vertical="center", wrap_text=True)
+        c.alignment = HEAD_ALIGNMENT
 
 
 def build_workbook(db: Session, start: date, end: date, team_id: int | None, worker_id: int | None,
@@ -178,7 +181,7 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
         row[1].number_format = "yyyy-mm-dd"
         row[10].number_format = row[11].number_format = "yyyy-mm-dd hh:mm"
         for c in (row[5], row[6], row[7], row[17]):
-            c.alignment = Alignment(wrap_text=True, vertical="top")
+            c.alignment = WRAP_TOP
     ws.freeze_panes = "B2"
     ws.auto_filter.ref = ws.dimensions
 
@@ -192,18 +195,19 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
         elif dept_id is not None:
             q = q.where(Worker.department_id == dept_id)
         workers = list(db.scalars(q))
-        seen = {w.id for w in workers}
-        for t in tasks:  # 来帮忙的其他班组员工也算进来
-            for w in t.workers:
-                if w.id not in seen and not team_id:
-                    workers.append(w)
-                    seen.add(w.id)
+    seen = {w.id for w in workers}
+    tasks_by_worker = defaultdict(list)
+    for t in tasks:
+        for w in t.workers:
+            tasks_by_worker[w.id].append(t)
+            if not worker_id and not team_id and w.id not in seen:  # 来帮忙的其他班组员工也算进来
+                workers.append(w)
+                seen.add(w.id)
     workers.sort(key=lambda w: (w.team_id or 999, w.name))
-    eff = att.effective(db, workers, start, end)
     sched = load_schedule(db)
-    days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    eff = att.effective(db, workers, start, end, sched)
     ot_hours = overtime_service.hours_by_worker(db, start, end, workers)
-    periods = work_periods.load(db, [t.id for t in tasks])
+    periods = work_periods.load(db, ids)
     planned = att.scheduled_counts(db, workers, start, end, sched)
 
     # ---- 人员工作量 ----
@@ -212,7 +216,7 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
     for w in workers:
         sched_n = planned[w.id]  # 按排班应上的班次
         present = sum(1 for a in eff[w.id].values() if a.status == "present")
-        mine = [t for t in tasks if any(x.id == w.id for x in t.workers)]
+        mine = tasks_by_worker.get(w.id, ())
         # 按人算：单独设了时间的按他自己的时间，没设的按整段（app/work_periods.py）
         hours = sum(h for t in mine if (h := work_periods.person_hours(t, periods.get(t.id, {}).get(w.id))) is not None)
         ws2.append([
@@ -234,9 +238,10 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
     from .. import attendance_sheet as sheet
 
     team_order = sorted(teams.values(), key=lambda t: (t.sort_order, t.id))
+    groups = sheet.group_by_team(workers, team_order)
     for y, m in sheet.months_between(start, end):
         ws3 = wb.create_sheet(f"{T['sheet_att']} {m:02d}-{y}"[:31])
-        sheet.write_month(ws3, y, m, sheet.group_by_team(workers, team_order), eff)
+        sheet.write_month(ws3, y, m, groups, eff)
 
     # ---- 班次日志（导出的这些任务上写的）----
     from ..models import TaskLog
@@ -257,7 +262,7 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
         ws4.column_dimensions[get_column_letter(i)].width = wdt
         if i in (7, 8, 9):
             for c in ws4[get_column_letter(i)]:
-                c.alignment = Alignment(wrap_text=True, vertical="top")
+                c.alignment = WRAP_TOP
     ws4.freeze_panes = "A2"
     return wb
 
