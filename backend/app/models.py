@@ -17,6 +17,7 @@ from sqlalchemy import (
     Time,
     UniqueConstraint,
     false,
+    func,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -257,6 +258,19 @@ class Equipment(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class EquipmentPart(Base):
+    __tablename__ = "equipment_parts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id", ondelete="CASCADE"), index=True)
+    name_zh: Mapped[str | None] = mapped_column(String(200))
+    name_sr: Mapped[str | None] = mapped_column(String(200))
+    name_en: Mapped[str | None] = mapped_column(String(200))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
+
+
 class WorkerSchedule(Base):
     """员工的班组 / 排班变更记录：从 effective_from 这天起，属于哪个班组、跟班组排班还是按个人循环。
     出勤、工时按当天有效的那条算，所以换班组后以前的出勤不变。"""
@@ -319,6 +333,9 @@ class Task(Base):
     source_task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), nullable=True)
     inspection_id: Mapped[int | None] = mapped_column(ForeignKey("inspection_templates.id"), nullable=True, index=True)
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)  # 属于哪个项目（子项目）
+    equipment_part_id: Mapped[int | None] = mapped_column(ForeignKey("equipment_parts.id"), index=True)
+    fault_category: Mapped[str | None] = mapped_column(String(20))
+    classify_source: Mapped[str | None] = mapped_column(String(6))
     equipment_id: Mapped[int | None] = mapped_column(ForeignKey("equipment.id"), nullable=True, index=True)  # 关联的设备
     # 可移交：False = 这条任务一直留在本班组（不能手动移交、不参加自动移交）。项目子项目还要看项目的设置
     transferable: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())

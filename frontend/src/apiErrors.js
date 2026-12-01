@@ -1,5 +1,16 @@
 // 把服务器返回的英文错误说明翻译成界面语言（只翻用户操作会碰到的；其他的原样显示）
 const T = {
+  part_name: ['请填部件名称', 'Unesite naziv dela', 'Enter a part name'],
+  part_missing: ['部件不存在', 'Deo opreme ne postoji', 'Part not found'],
+  part_used: ['部件已有任务关联，请停用', 'Deo ima povezane zadatke. Deaktivirajte ga', 'This part has tasks. Deactivate it instead'],
+  part_unused: ['未使用的部件可以直接删除', 'Deo koji nije korišćen možete obrisati', 'Delete the unused part'],
+  part_other: ['请选择其他设备', 'Izaberite drugu opremu', 'Choose another equipment'],
+  part_order: ['部件列表已更改，请重试', 'Spisak delova je promenjen. Pokušajte ponovo', 'The parts list changed. Try again'],
+  part_invalid: ['请选择这台设备的在用部件', 'Izaberite aktivni deo ove opreme', 'Choose an active part of this equipment'],
+  class_equipment: ['请先选择设备', 'Prvo izaberite opremu', 'Choose equipment first'],
+  class_kind: ['只有故障维修任务可以填写故障类别', 'Kategorija kvara se bira samo za zadatke popravke kvara', 'Fault category is available for fault tasks'],
+  class_category: ['请选择有效的故障类别', 'Izaberite važeću kategoriju kvara', 'Choose a valid fault category'],
+  eq_manage: ['没有管理设备的权限', 'Nemate dozvolu za upravljanje opremom', 'You do not have permission to manage equipment'],
   booking_lead: ['请输入 0 到 720 之间的整分钟数', 'Unesite ceo broj minuta od 0 do 720', 'Enter a whole number of minutes from 0 to 720'],
   booking_time: ["请选择未来 60 天内的计划开工时间", "Izaberite planirani početak u narednih 60 dana", "Choose a planned start within the next 60 days"],
   booking_scope: ["预订给到时在班的主班组需要车间或全厂的新建任务权限", "Za zakazivanje glavnoj ekipi potrebna je dozvola za kreiranje zadataka u pogonu ili fabrici", "Booking for the main team requires workshop-wide or plant-wide task creation permission"],
@@ -162,7 +173,17 @@ const RULES = [
   [/^equipment code required/, 'eq_code'],
   [/^equipment name required/, 'eq_name'],
   [/^equipment has tasks/, 'eq_used'],
-  [/^unknown equipment/, 'eq_unknown'],
+  [/^(?:unknown equipment|equipment not found)/, 'eq_unknown'],
+  [/^part name required/, 'part_name'],
+  [/^equipment part not found/, 'part_missing'],
+  [/^part has tasks/, 'part_used'],
+  [/^unused part can be deleted/, 'part_unused'],
+  [/^choose another equipment/, 'part_other'],
+  [/^parts list changed/, 'part_order'],
+  [/^invalid equipment part/, 'part_invalid'],
+  [/^classification requires equipment/, 'class_equipment'],
+  [/^fault category requires a fault task/, 'class_kind'],
+  [/^no permission to manage equipment/, 'eq_manage'],
   [/^duplicate code in file: (.*)/, 'eq_dup'],
   [/^missing column: equipment code/, 'eq_col'],
   [/^file too large/, 'file_big'],
@@ -240,6 +261,8 @@ export function translateValidation(detail, locale) {
   if (/password|secret|pin/.test(field) && e.type === 'string_too_short') return T.pw_short[i].replace('{x}', e.ctx?.min_length ?? '')
   if (field === 'planned_at') return T.booking_time[i]
   if (field === 'lead_minutes') return T.booking_lead[i]
+  if (field === 'equipment_part_id') return T.part_invalid[i]
+  if (field === 'fault_category') return T.class_category[i]
   if (field === 'username') return T.bad_username[i]
   return T.bad_input[i].replace('{x}', `${field} ${e.msg || ''}`.trim())
 }

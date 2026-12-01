@@ -114,6 +114,7 @@ class OutCtx:
     who: "permissions.Who | None"  # 当前用户的权限
     projects: dict  # 项目 id → ProjectBrief
     equipment: dict  # 设备 id → EquipmentBrief
+    parts: dict
     log_counts: dict = None  # 任务 id → 整条移交链上的班次日志条数
 
 
@@ -172,10 +173,13 @@ def make_ctx(db: Session, tasks: list[Task], user: User | None = None) -> OutCtx
     insp_ids = {t.inspection_id for t in tasks if t.inspection_id}
     inspections = dict(db.execute(select(InspectionTemplate.id, InspectionTemplate.name)
                                   .where(InspectionTemplate.id.in_(insp_ids))).all()) if insp_ids else {}
+    from .equipment_parts import briefs
+
     return OutCtx(
         inspections=inspections,
         who=permissions.who(db, user) if user is not None else None,
         projects=project_briefs(db, {t.project_id for t in tasks if t.project_id}),
+        parts=briefs(db, {t.equipment_part_id for t in tasks if t.equipment_part_id}),
         equipment=equipment_briefs(db, {t.equipment_id for t in tasks if t.equipment_id}),
         log_counts=log_counts(db, tasks),
         names=names(db),
@@ -245,6 +249,8 @@ def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
         can_correct=perms["correct"],
         perms=perms,
         project=ctx.projects.get(task.project_id),
+        equipment_part_id=task.equipment_part_id, equipment_part=ctx.parts.get(task.equipment_part_id),
+        fault_category=task.fault_category, classify_source=task.classify_source,
         equipment=ctx.equipment.get(task.equipment_id), transferable=can_transfer(task), kind=task.kind or "other",
         log_count=(ctx.log_counts or {}).get(task.id, 0),
         chain_started_at=task.chain_started_at, visible_from=task.visible_from, handover_count=task.handover_count,

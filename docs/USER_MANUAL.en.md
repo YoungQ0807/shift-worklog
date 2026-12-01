@@ -185,8 +185,8 @@ One job forms one handover chain, with each shift working on one part. If your s
 1. In task details, use “Add entry” under “Shift log” to record your progress and anything the next shift should know.
 2. In task details, click “Hand over”, or select several tasks under “Handover” on the home page and click “Hand over selected”.
 3. Confirm the suggested receiving team or choose another team. “Own team (next shift)” sends the job to your team's next shift. To hand it over to another workshop, select its team under “Other workshops”.
-4. For work in progress, “End of this part” defaults to the current time or to the end of the shift if it has already ended. You can change it: no earlier than the start and no later than now (if you stayed on overtime, set it later). If you choose "Own team (next shift)", the new part appears in handover only at your team's next shift. Optionally enter a “Handover note”, which appears as the open issue on the receiving task.
-5. Your shift's part becomes “Handed over”. The next shift gets a new part marked “Not started”, sees the original content, translations, photos and shift log, assigns its workers and clicks “Start” when work begins. “Parts” in task details shows each part's shift, workers, status and hours, along with the total hours.
+4. For work in progress, “End of this stage” defaults to the current time or to the end of the shift if it has already ended. You can change it: no earlier than the start and no later than now (if you stayed on overtime, set it later). If you choose "Own team (next shift)", the new stage appears in handover only at your team's next shift. Optionally enter a “Handover note”, which appears as the open issue on the receiving task.
+5. Your shift's stage becomes “Handed over”. The next shift gets a new stage marked “Not started”, sees the original content, translations, photos and shift log, assigns its workers and clicks “Start” when work begins. “Work stages” in task details shows each stage's shift, workers, status and hours, along with the total hours.
 
 - The red overdue warning shows how often a task has been handed over. For larger jobs spanning several days, use “Projects” and plan one sub-task per shift.
 
@@ -352,11 +352,15 @@ If a result is unclear, tap "Why?". It lists each step **in the order it applies
 
 - **"Add equipment".** Equipment codes must be unique. Name, area and note can be entered in just one language. The system translates the other two after saving. Editing a translation keeps your edit. Editing the original triggers translation again.
 - When you create or edit a task, you can select equipment. The task card shows "⚙ Code Name".
+- Under “Actions”, open **“Components” → “Add part”**. Enter a name in one language. The system translates empty fields after saving. Use “Rename part” to edit the names and clear any fields you want translated again. Use “Move up” and “Move down” under “⋯”. Use “Deactivate” for a part linked to a task and “Delete” for an unused part.
+- Choose **“Copy parts from another equipment”**, pick the source equipment and click “OK”. The system adds its active parts that are missing from this equipment.
+- If task details show **“AI guess”** next to “Part” or “Fault”, click “Edit” to open “Edit task”. Change or clear “Part” and, for a breakdown repair, “Fault category”, then click “Save”. The system preserves manual selections and carries them forward on handover.
 - Click the **task count** to see that equipment's tasks (open / all).
 - **"Export Excel".** Each language has its own column so Serbian colleagues can check the entries.
 - **"Import Excel".** Rows are matched by equipment code. Existing codes are updated and new codes are added. Check the file, then confirm. One bad row blocks the whole import.
   - Headers can be in Chinese, Serbian or English.
   - To specify a language, use a header such as "Name sr". A column with no language uses the current interface language.
+  - In the Excel “Parts” column, separate names with `,`, `，` or `、`. Export lists active parts. Import matches names in the column’s language, adds missing parts and keeps existing ones.
 - Equipment linked to tasks cannot be deleted. If it is no longer used, untick "Active (untick = inactive, can no longer be chosen in tasks)". It will no longer be available when creating tasks.
 
 Administrators, team leaders and deputy leaders can manage equipment by default. Everyone can view it.
@@ -368,8 +372,9 @@ Next to the "Equipment" page title, switch to **"Statistics"**. Administrators, 
 - **"Most breakdowns"** shows the top 10. Longer bars mean more breakdowns. Pay attention to equipment marked "⚠ Recurring". It had 3 or more breakdowns within 30 days.
 - **"All equipment".** For each piece of equipment, see the counts of breakdown repairs, planned maintenance, inspections and other tasks, open tasks (and overdue tasks), average time to fix (from entry to completion), work hours, handovers, shift log entries and the last task. Click a column heading to sort.
 - **Click any piece of equipment** to see its jobs in time order. Each shows type, status, which shifts handled it, time to fix and each shift's logs (what they changed or found). Click the number to open the task.
-- A job counts once even if it was handed over several times.
-- **"Export Excel"** uses the current interface language.
+- “Breakdown by part” shows “Breakdowns”, “Planned maintenance”, “Total”, “Open” and “Recurring”. A part is flagged at 3 or more breakdowns within 30 days. Tasks without a part appear under “Unclassified”. “Fault category” lists the breakdown count in each category.
+- A job counts once even if it was handed over several times. The last segment supplies the part and fault category.
+- **“Export Excel”** uses the current interface language. The “Task chains” sheet includes “Parts” and “Fault category” columns.
 
 ## 11. Administrators
 

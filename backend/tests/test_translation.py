@@ -23,6 +23,7 @@ class FakeDeepSeek:
         self.calls: list[dict] = []
         self.mode = "ok"  # ok / 500 / 400 / timeout / badjson / cyrillic
         self.on_call = None
+        self.classification = {}
 
     @staticmethod
     def detect(text: str) -> str:
@@ -44,9 +45,14 @@ class FakeDeepSeek:
         if self.mode == "400":
             return httpx.Response(400, text="bad request")
         text = body["messages"][-1]["content"]
+        envelope = json.loads(text) if text.startswith('{"text":') else None
+        if envelope and "classify" in envelope:
+            text = envelope["text"]
         src = self.detect(text)
         out = {"source_lang": src, "zh": f"[zh]{text}", "sr": f"[sr]{text}", "en": f"[en]{text}"}
         out[src] = "MODEL COPY (should be replaced by original)"
+        if envelope and "classify" in envelope:
+            out.update(self.classification)
         if self.mode == "cyrillic":
             out["sr"] = "Проверити пумпу"
         content = "not json" if self.mode == "badjson" else json.dumps(out, ensure_ascii=False)

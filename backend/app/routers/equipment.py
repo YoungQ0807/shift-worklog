@@ -7,6 +7,7 @@
 """
 
 import io
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -16,9 +17,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import audit, permissions, translation_service
+from .. import audit, equipment_parts, permissions, translation_service
 from ..db import get_db
-from ..models import Equipment, Task, User, utcnow
+from ..models import Equipment, EquipmentPart, Task, User, utcnow
 from ..schemas import Lang, Trilingual, UTCDateTime
 from ..security import get_current_user
 from ..departments import get_dept
@@ -242,16 +243,170 @@ def _update(db: Session, e: Equipment, body: EquipmentIn) -> dict:
 @router.delete("/{eid}", status_code=204)
 def delete_equipment(eid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """只能删没关联过任务的设备；关联过的请停用。"""
-    e = db.get(Equipment, eid)
-    if e is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND)
-    _require(db, user, e.department_id)
+    e = _part_owner(db, eid, user)
     if db.scalar(select(func.count()).select_from(Task).where(Task.equipment_id == eid)):
         raise HTTPException(status.HTTP_409_CONFLICT, "equipment has tasks; deactivate it instead")
     audit.log(db, user_id=user.id, action="delete", entity="equipment", entity_id=e.id,
               old={"code": e.code, "name": e.name_zh or e.name_sr or e.name_en})
+    for part in _parts(db, eid):
+        _audit_part_deletion(db, user, part)
+        db.delete(part)
+    db.flush()
     db.delete(e)
     db.commit()
+
+
+class PartIn(BaseModel):
+    name: Trilingual | None = None
+    sort_order: int | None = None
+    is_active: bool | None = None
+
+
+class PartOut(BaseModel):
+    id: int
+    name: Trilingual
+    sort_order: int
+    is_active: bool
+    used: bool
+
+
+class PartsCopy(BaseModel):
+    equipment_id: int
+
+
+def _parts(db, eid):
+    return list(db.scalars(equipment_parts.parts_query().where(EquipmentPart.equipment_id == eid)))
+
+
+def _part_owner(db, eid, user=None):
+    equipment = db.get(Equipment, eid, with_for_update=True) if user else db.get(Equipment, eid)
+    if equipment is None:
+        raise HTTPException(404, "equipment not found")
+    if user:
+        _require(db, user, equipment.department_id)
+    return equipment
+
+
+def _part_names(name):
+    name = name or Trilingual()
+    values = {l: translation_service.equipment_name(getattr(name, l) or "", l) or None for l in LANGS}
+    if not any(values.values()):
+        raise HTTPException(400, "part name required")
+    return values
+
+
+def _add_part(db, user, eid, names, order):
+    columns = {f"name_{l}": value for l, value in names.items()}
+    part = EquipmentPart(equipment_id=eid, sort_order=order, **columns)
+    db.add(part)
+    db.flush()
+    audit.log(db, user_id=user.id, action="create", entity="equipment_part", entity_id=part.id,
+              new={"equipment_id": eid, "sort_order": order, **columns})
+    return part.id
+
+
+def _parts_out(db, eid):
+    used = set(db.scalars(select(Task.equipment_part_id).join(
+        EquipmentPart, EquipmentPart.id == Task.equipment_part_id).where(EquipmentPart.equipment_id == eid).distinct()))
+    return [PartOut(id=p.id, name=equipment_parts.brief(p), sort_order=p.sort_order,
+                    is_active=p.is_active, used=p.id in used) for p in _parts(db, eid)]
+
+
+@router.get("/{eid}/parts", response_model=list[PartOut])
+def list_parts(eid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _part_owner(db, eid)
+    return _parts_out(db, eid)
+
+
+@router.post("/{eid}/parts", response_model=list[PartOut], status_code=201)
+def add_part(eid: int, body: PartIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _part_owner(db, eid, user)
+    order = max((p.sort_order for p in _parts(db, eid)), default=-1) + 1
+    pid = _add_part(db, user, eid, _part_names(body.name), order)
+    db.commit()
+    translation_service.enqueue_part(pid)
+    return _parts_out(db, eid)
+
+
+@router.post("/{eid}/parts/copy", response_model=list[PartOut])
+def copy_parts(eid: int, body: PartsCopy, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _part_owner(db, eid, user)
+    _part_owner(db, body.equipment_id)
+    if eid == body.equipment_id:
+        raise HTTPException(400, "choose another equipment")
+    existing = _parts(db, eid)
+    known = {(l, v.casefold()) for p in existing for l, v in equipment_parts.names(p).items() if v}
+    order = max((p.sort_order for p in existing), default=-1) + 1
+    added = []
+    for p in _parts(db, body.equipment_id):
+        names = equipment_parts.names(p)
+        keys = {(l, v.casefold()) for l, v in names.items() if v}
+        if p.is_active and not (known & keys):
+            added.append(_add_part(db, user, eid, names, order))
+            known.update(keys)
+            order += 1
+    db.commit()
+    for pid in added:
+        translation_service.enqueue_part(pid)
+    return _parts_out(db, eid)
+
+
+@router.put("/{eid}/parts/order", response_model=list[PartOut])
+def reorder_parts(eid: int, ids: list[int], db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    _part_owner(db, eid, user)
+    parts = {part.id: part for part in _parts(db, eid)}
+    if len(ids) != len(parts) or set(ids) != parts.keys():
+        raise HTTPException(409, "parts list changed")
+    for order, pid in enumerate(ids):
+        audit.log_changes(db, parts[pid], {"sort_order": order}, user_id=user.id,
+                          entity="equipment_part", entity_id=pid)
+    db.commit()
+    return _parts_out(db, eid)
+
+
+def _part_for_write(db, user, eid, pid):
+    _part_owner(db, eid, user)
+    part = db.get(EquipmentPart, pid, with_for_update=True)
+    if part is None or part.equipment_id != eid:
+        raise HTTPException(404, "equipment part not found")
+    used = db.scalar(select(Task.id).where(Task.equipment_part_id == pid).limit(1)) is not None
+    return part, used
+
+
+@router.patch("/{eid}/parts/{pid}", response_model=list[PartOut])
+def update_part(eid: int, pid: int, body: PartIn, db: Session = Depends(get_db),
+                user: User = Depends(get_current_user)):
+    part, used = _part_for_write(db, user, eid, pid)
+    changes = {}
+    if body.name is not None:
+        changes.update({f"name_{l}": v for l, v in _part_names(body.name).items()})
+    if body.sort_order is not None:
+        changes["sort_order"] = body.sort_order
+    if body.is_active is not None:
+        if not body.is_active and not used and part.is_active:
+            raise HTTPException(409, "unused part can be deleted")
+        changes["is_active"] = body.is_active
+    audit.log_changes(db, part, changes, user_id=user.id, entity="equipment_part", entity_id=pid)
+    db.commit()
+    if body.name is not None:
+        translation_service.enqueue_part(pid)
+        db.expire(part)
+    return _parts_out(db, eid)
+
+
+@router.delete("/{eid}/parts/{pid}", status_code=204)
+def delete_part(eid: int, pid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    part, used = _part_for_write(db, user, eid, pid)
+    if used:
+        raise HTTPException(409, "part has tasks; deactivate it instead")
+    _audit_part_deletion(db, user, part)
+    db.delete(part)
+    db.commit()
+
+
+def _audit_part_deletion(db, user, part):
+    audit.log(db, user_id=user.id, action="delete", entity="equipment_part", entity_id=part.id,
+              old={"equipment_id": part.equipment_id, "name": equipment_parts.names(part)})
 
 
 # ---------------- Excel 导入 / 导出 ----------------
@@ -262,6 +417,7 @@ HEAD = {  # 列 → 三语表头
     "model": ("型号规格", "Model / tip", "Model"),
     "note": ("备注", "Napomena", "Note"),
     "active": ("在用", "Aktivna", "Active"),
+    "parts": equipment_parts.PART_LABEL,
 }
 ALIASES = {"编号": "code", "设备号": "code", "šifra": "code", "code": "code", "型号": "model", "规格": "model",
            "model": "model", "tip": "model", "位置": "area", "area": "area", "oblast": "area", "名字": "name",
@@ -295,12 +451,19 @@ def export_equipment(lang: Lang = "zh", db: Session = Depends(get_db), user: Use
     ws = wb.active
     ws.title = {"zh": "设备台账", "sr": "Oprema", "en": "Equipment"}[lang]
     cols = [("code", None)] + [(f, l) for f in ("name", "area") for l in LANGS] + [("model", None)] + \
-        [("note", l) for l in LANGS] + [("active", None)]
+        [("note", l) for l in LANGS] + [("active", None), ("parts", None)]
     ws.append([HEAD[k][i] + (f" {l}" if l else "") for k, l in cols])
-    for e in db.scalars(_in_dept(select(Equipment), dept).order_by(Equipment.code)).all():
+    equipment = db.scalars(_in_dept(select(Equipment), dept).order_by(Equipment.code)).all()
+    by_equipment = {}
+    for part in db.scalars(equipment_parts.parts_query().where(
+            EquipmentPart.equipment_id.in_([e.id for e in equipment]), EquipmentPart.is_active.is_(True))):
+        by_equipment.setdefault(part.equipment_id, []).append(equipment_parts.name(part, lang))
+    for e in equipment:
         row = []
         for k, l in cols:
-            if k == "code":
+            if k == "parts":
+                row.append(", ".join(by_equipment.get(e.id, [])))
+            elif k == "code":
                 row.append(e.code)
             elif k == "model":
                 row.append(e.model or "")
@@ -309,7 +472,7 @@ def export_equipment(lang: Lang = "zh", db: Session = Depends(get_db), user: Use
             else:
                 row.append(getattr(e, f"{k}_{l}") or "")
         ws.append(row)
-    for col, w in zip("ABCDEFGHIJKLM", (14, 22, 22, 22, 16, 16, 16, 18, 24, 24, 24, 8)):
+    for col, w in zip("ABCDEFGHIJKLM", (14, 22, 22, 22, 16, 16, 16, 18, 24, 24, 24, 8, 35)):
         ws.column_dimensions[col].width = w
     buf = io.BytesIO()
     wb.save(buf)
@@ -359,11 +522,12 @@ async def import_equipment(file: UploadFile = File(...), lang: Lang = Form("zh")
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "missing column: equipment code")
     existing = {e.code: e for e in db.scalars(select(Equipment)).all()}
     errors: list[ImportRowError] = []
-    plan: list[tuple[str, Equipment | None, EquipmentIn]] = []
+    plan: list[tuple[str, Equipment | None, EquipmentIn, list[tuple[str, str]]]] = []
     seen: set[str] = set()
     for n, row in enumerate(rows[1:], start=2):
         vals: dict = {"name": {}, "area": {}, "note": {}}
         code = model = active = None
+        parts = []
         for c, v in zip(cols, row):
             if c is None or v is None or str(v).strip() == "":
                 continue
@@ -373,6 +537,12 @@ async def import_equipment(file: UploadFile = File(...), lang: Lang = Form("zh")
                 code = v
             elif key == "model":
                 model = v
+            elif key == "parts":
+                for item in re.split(r"[,，、]", v):
+                    language = l or lang
+                    clean = translation_service.equipment_name(item, language)
+                    if clean:
+                        parts.append((language, clean))
             elif key == "active":
                 if v.lower() in YES:
                     active = True
@@ -382,7 +552,7 @@ async def import_equipment(file: UploadFile = File(...), lang: Lang = Form("zh")
                     errors.append(ImportRowError(row=n, error=f"bad active value: {v}"))
             else:
                 vals[key][l or lang] = v
-        if code is None and not any(vals[f] for f in vals) and model is None:
+        if code is None and not any(vals[f] for f in vals) and model is None and not parts:
             continue  # 空行
         if not code:
             errors.append(ImportRowError(row=n, error="equipment code required"))
@@ -406,24 +576,37 @@ async def import_equipment(file: UploadFile = File(...), lang: Lang = Form("zh")
             if vals[f]:  # 只更新填了的语言，没填的保持原样
                 cur = {l: (getattr(e, f"{f}_{l}") if e else None) for l in LANGS}
                 setattr(body, f, Trilingual(**(cur | vals[f])))
-        plan.append((code, e, body))
+        plan.append((code, e, body, parts))
     created = updated = unchanged = 0
     if errors:
         return ImportResult(created=0, updated=0, unchanged=0, errors=errors, applied=False)
     touched: list[Equipment] = []
-    for code, e, body in plan:
+    part_ids = []
+    for code, e, body, parts in plan:
         if e is None:
             created += 1
             if not dry_run:
-                touched.append(_create(db, user, code, body, dept))
+                e = _create(db, user, code, body, dept)
+                touched.append(e)
+                for order, (l, name) in enumerate(_missing_parts([], parts)):
+                    part_ids.append(_add_part(db, user, e.id, {l: name}, order))
             continue
         changes = _update(db, e, body)
         changes = {k: v for k, v in changes.items() if getattr(e, k) != v}
-        if not changes:
+        existing_parts = []
+        if parts:
+            if not dry_run:
+                _part_owner(db, e.id, user)
+            existing_parts = _parts(db, e.id)
+        missing = _missing_parts(existing_parts, parts)
+        if not changes and not missing:
             unchanged += 1
             continue
         updated += 1
         if not dry_run:
+            order = max((p.sort_order for p in existing_parts), default=-1) + 1
+            for offset, (l, name) in enumerate(missing):
+                part_ids.append(_add_part(db, user, e.id, {l: name}, order + offset))
             audit.log_changes(db, e, changes, user_id=user.id, entity="equipment", entity_id=e.id)
             e.updated_by, e.updated_at = user.id, utcnow()
             if translation_service.equipment_missing(e):
@@ -435,7 +618,20 @@ async def import_equipment(file: UploadFile = File(...), lang: Lang = Form("zh")
     audit.log(db, user_id=user.id, action="import", entity="equipment", entity_id="xlsx",
               new={"created": created, "updated": updated, "file": file.filename})
     db.commit()
+    for pid in part_ids:
+        translation_service.enqueue_part(pid)
     for e in touched:
         if e.translation_status == "pending":
             translation_service.enqueue_equipment(e.id)
     return ImportResult(created=created, updated=updated, unchanged=unchanged, errors=[], applied=True)
+
+
+def _missing_parts(existing, requested):
+    known = {(l, equipment_parts.name(p, l).casefold()) for p in existing for l in LANGS}
+    missing = []
+    for lang, name in requested:
+        key = (lang, name.casefold())
+        if key not in known:
+            missing.append((lang, name))
+            known.add(key)
+    return missing

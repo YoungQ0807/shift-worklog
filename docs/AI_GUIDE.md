@@ -131,7 +131,7 @@ deploy/Caddyfile, deploy/install/install.html
 - 离线：`client_id`（UUID）去重；`recorded_at` 决定班次；状态修改带 `expect` / `at`。
 - 关联：`project_id`（子项目）、`inspection_id`（巡查生成）、`equipment_id`（设备）。
 - **任务类型** `tasks.kind`（迁移 0020）：fault / maintenance / inspection / other；巡查生成的为 inspection（`inspection_service`、`project_service`），移交时带过去；任务表单里选，导出有「类型」列。
-- **设备统计**（`app/equipment_stats.py`、`routers/equipment_stats.py`，前缀 `/api/equipment-stats`，前端 `EquipmentStats.vue` 在设备台账页「统计」）：按**移交链**计数（第一条 `source_task_id` 为空且班次日期在时间段里），类型 / 状态 / 完成时间看链上最新一条；处理用时是链上有起止时间的各段工时之和，平均录入到完成仍按整条链计算；反复 = 30 天内故障 ≥3 次（滑动窗口）。能看：管理员、`task.view` 为 dept / all、或有 `equipment.manage`
+- **设备统计**（`app/equipment_stats.py`、`routers/equipment_stats.py`，前缀 `/api/equipment-stats`，前端 `EquipmentStats.vue` 在设备台账页「统计」）：按**移交链**计数（第一条 `source_task_id` 为空且班次日期在时间段里），类型 / 状态 / 完成时间看链上最新一条；处理用时是链上有起止时间的各段工时之和，平均录入到完成仍按整条链计算；反复 = 30 天内故障 ≥3 次（滑动窗口）。部件和故障类别取链上最后一段，部件也按相同规则标反复，「未归类」汇总无部件的链。统计 Excel 的任务链表含部件和故障类别。能看：管理员、`task.view` 为 dept / all、或有 `equipment.manage`
 - **班次日志** `task_logs`（迁移 0019，`routers/task_logs.py`）：一条任务多条自由记录，三语列 + `source_lang`，翻译队列项 `("log", id)`（`translation_service.translate_log`，定时重试也包括）；班次按写的时间 `recorded_at` 算（离线最多往前 3 天）；`GET /tasks/{id}/logs` 列整条移交链（`chain_ids`）；写需要 `task_perms` 的 `log`（= 能开始 / 完成或修改，已完成的要 `task.edit_done`）；删 = 写的人或能修改任务的人，软删除；留痕在任务上（action `log` / `log_delete`）。前端 `TaskLogs.vue`，离线走发件箱（type `log`，`client_id` 去重）。导出多一张「班次日志」表。i18n 用 `tlog`（`log` 已被操作记录页占用）
 
 ### 3.5 项目与定期巡查
@@ -139,7 +139,8 @@ deploy/Caddyfile, deploy/install/install.html
 - **定期巡查** `inspection_templates`：周期（每天 / 每 N 天 / 每周几 / 每月几号 / 每年某天 / 每 N 个班）+ 派给谁；每分钟检查，`(巡查项, 触发时间)` 唯一不重复派；有小项目时每次派发生成一个项目。
 
 ### 3.6 其他
-- 设备台账 `equipment`（三语名称 / 区域 / 备注，自动翻译）。
+- 设备台账 `equipment`（三语名称 / 区域 / 备注，自动翻译）。迁移 0027 添加 `equipment_parts`（设备外键、三语名称、顺序、在用状态、创建时间）及 `tasks.equipment_part_id / fault_category / classify_source`（均可空）。部件只有一级，名称走设备名称的翻译队列；关联任务的部件只能停用。
+- 任务 `PATCH` 可提交 `equipment_part_id` 和 `fault_category`，显式传 null 清空，来源置为 `manual`。`translation_service` 在任务翻译的同一请求附上 `classify`，在用部件为候选，故障任务另有故障类别枚举。模型的非法值归空，机器分类来源为 `ai`，人工分类不覆盖。移交复制三个分类字段。
 - 存储与备份：备份目录写进 `data/*.txt` 给 `backup.ps1` 读；原图超过 N 个月归档到另一块盘（`attachments.archived_at`）。
 - 术语表 `glossary` 拼进翻译提示词。
 - AI 分析报告 `ai_reports`。
@@ -240,10 +241,10 @@ npm run build    # 输出到 backend/static
 | 出勤 | `GET/PUT /attendance`、`PUT /attendance/batch`、`POST /attendance/swap`、`GET /attendance/template?month=&team_id=`（出勤月表，`app/attendance_sheet.py` 的 `write_month`，导出 Excel 的出勤也用它）、`POST /attendance/import`（multipart `file` + `month=YYYY-MM`；有「Sap No.」列的是工厂月表，走 `_import_sheet`（日期优先取日期行 → Year / Month → `month`，`_sheet_dates`），否则按老模板；`ImportOut` 多 `month / people / days / cleared`）、`GET /workers/{id}/day`、`/overtime` |
 | 员工 / 账号 | `/workers`（增改、Excel 导入导出、自定义列、头像、`/{id}/schedule`、`/{id}/account`、`/accounts/open-all`）、`/users`、`/roles` |
 | 项目 / 巡查 | `/projects`（`/subs`、`/subs/{id}/assign`、`/people`）、`/inspections`（`/preview`、`/{id}/run-now`、`/{id}/runs`） |
-| 设备 | `/equipment`、`/equipment/export/xlsx`、`/equipment/import/xlsx` |
+| 设备 | `/equipment`、`/equipment/export/xlsx`、`/equipment/import/xlsx`（部件按录入语言合并，只新增）；`GET/POST /equipment/{id}/parts`、`PATCH/DELETE /equipment/{id}/parts/{part_id}`、`PUT /equipment/{id}/parts/order`（完整部件 ID 顺序）、`POST /equipment/{id}/parts/copy`（`{equipment_id}` 为来源，复制在用部件）。写权限同设备管理。 |
 | 导出 / 分析 | `GET /export/tasks`、`/analysis`（`/{id}` 返回 `has_html`，`/{id}/retry`，`GET /{id}/html` 按原报告权限返回 HTML，可传逗号分隔的 `sections`，`?download=1` 下载并写导出日志；未完成或历史 Markdown 报告返回 409） |
 | 班次日志 | `GET/POST /tasks/{id}/logs`、`DELETE /task-logs/{id}` |
-| 设备统计 | `GET /equipment-stats?start&end`、`GET /equipment-stats/{id}/timeline`、`GET /equipment-stats/xlsx` |
+| 设备统计 | `GET /equipment-stats?start&end`、`GET /equipment-stats/{id}/timeline`、`GET /equipment-stats/{id}/breakdown`（按部件统计和故障类别次数）、`GET /equipment-stats/xlsx` |
 | 报警 | `GET /alerts`（管理员：备份失败 / 太久没备份 / 磁盘快满，`app/alerts.py`）；服务停了由 `deploy/windows/watchdog.ps1` 检查 |
 | 设置 | `GET/PUT /settings`（警示阈值）、`/branding`、`/settings/llm`（AI 接口，含 `/test`、`/models`）、`/users/default-password`（`{password, show_on_login}`）、`/storage`（`/check`、`/backup-now`、`/archive-now`、`GET/POST /restore`：列备份 + 上次恢复结果；POST 要 `{file, password}`，重新校验管理员密码，只认备份位置 `db` 里的 `workrecord-YYYYMMDD-HHMM.dump` → 写 `data\restore-request.json` → `schtasks /Run /TN WorkRecordRestore`（`common.ps1` 的 `Register-RestoreTask`，install / update 注册）；`restore.ps1` 把进度和结果写进 `data\restore-status.json`，程序启动时和查状态时 `restore_service.audit_finished` 补一条 `restore` 操作记录（恢复会把 audit_log 也换成备份里的））、`/audit` |
 
@@ -255,7 +256,7 @@ npm run build    # 输出到 backend/static
 
 | 任务 | 频率 |
 |---|---|
-| 翻译重试（任务、项目、设备） | 每 2 分钟 |
+| 翻译重试（任务、项目、设备、部件） | 每 2 分钟 |
 | 定期巡查派发 | 每分钟 |
 | 自动预订激活（`task_plan_service.activate_due`）：按最新排班重新归属主班组、清除 `plan_auto`，系统留痕 `auto_update` | 每分钟 |
 | 项目子项目下班后自动移交；「当班自己加小项目」的空项目下班 30 分钟后关闭为「本班无」 | 每分钟 |

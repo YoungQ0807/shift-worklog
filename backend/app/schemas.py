@@ -13,6 +13,7 @@ UTCDateTime = Annotated[datetime, AfterValidator(_utc)]
 
 Lang = Literal["zh", "sr", "en"]
 TaskKind = Literal["fault", "maintenance", "inspection", "other"]  # 故障维修 / 计划检修 / 巡查 / 其他
+FaultCategory = Literal["electrical", "mechanical", "hydraulic", "lubrication", "instrument", "other"]
 Role = Literal["admin", "staff"]
 
 
@@ -258,6 +259,8 @@ class TaskUpdate(BaseModel):
     leftover_lang: Lang | None = None  # 遗留问题文字的语言（默认同 lang）
     worker_ids: list[int] | None = Field(default=None, max_length=200)
     lead_worker_id: int | None = None  # 传了就改（null = 去掉带队人），不传不改
+    equipment_part_id: int | None = None
+    fault_category: FaultCategory | None = None
     equipment_id: int | None = None  # 传了就改（null = 不关联设备），不传不改
     kind: TaskKind | None = None
     transferable: bool | None = None  # 传了就改
@@ -398,6 +401,10 @@ class TaskOut(BaseModel):
     # 当前用户对这条任务能做什么：edit / status（开始、完成）/ handover / discard / photo（传照片）/ correct（校对译文）
     perms: dict[str, bool] = {}
     project: "ProjectBrief | None" = None  # 属于哪个项目（子项目）
+    equipment_part_id: int | None = None
+    equipment_part: Trilingual | None = None
+    fault_category: FaultCategory | None = None
+    classify_source: Literal["ai", "manual"] | None = None
     equipment: EquipmentBrief | None = None  # 关联的设备
     kind: str = "other"  # 任务类型：fault / maintenance / inspection / other
     log_count: int = 0  # 整条移交链上的班次日志条数（不含删掉的）
