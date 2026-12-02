@@ -71,8 +71,6 @@ def task_perms(w: "permissions.Who | None", task: Task) -> dict[str, bool]:
         "correct": done_ok and w.task_ok("translation.correct", task),
         # 班次日志：能开始 / 完成或修改这条任务的人
         "log": live and done_ok and (w.task_ok("task.status", task) or w.task_ok("task.edit", task)),
-        # 转成项目：能改这条任务、能给这个班组建项目
-        "project": can_make_project(task) and w.task_ok("task.edit", task) and w.team_ok("project.manage", task.team_id),
     }
 
 
@@ -95,11 +93,6 @@ def chain_task_ids(db: Session, task: Task) -> list[int]:
 def is_booked(task: Task) -> bool:
     """预订的普通任务（还没开工、有计划时间；项目子项目的 visible_from 是项目计划开始，不算）。"""
     return task.status == "not_started" and task.visible_from is not None and task.project_id is None
-
-
-def can_make_project(task: Task) -> bool:
-    """能不能「转成项目」：未完成、不是项目子项目、不是巡查生成的、不是预订（用户 2026-12-01）。"""
-    return task.status in OPEN and task.project_id is None and task.inspection_id is None and not is_booked(task)
 
 
 def can_transfer(task: Task) -> bool:
