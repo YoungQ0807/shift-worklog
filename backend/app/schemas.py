@@ -302,7 +302,14 @@ class SegmentWorker(BaseModel):
     hours: float | None
 
 
+HandoverKind = Literal["handover", "continue"]
+
+
 class TaskSegment(BaseModel):
+    kind: HandoverKind | None = None
+    round_no: int | None = None
+    paused: bool = False
+    continued: bool = False
     id: int
     shift_date: date
     shift_kind: str
@@ -334,6 +341,7 @@ class SegmentEdit(BaseModel):
 
 
 class HandoverInfo(BaseModel):
+    kind: HandoverKind = "handover"
     team_id: int  # 对方班组（移入：来自哪个班组；移出：交给哪个班组）
     task_id: int  # 对方任务
     default_team_id: int | None
@@ -349,6 +357,7 @@ class SettingsIO(BaseModel):
 
 
 class TaskStatusChange(BaseModel):
+    end_at: datetime | None = None
     status: Literal["not_started", "in_progress", "done"]
     # 离线时点的：expect = 点的时候看到的状态（服务器上已经变了就拒绝，不覆盖别人的操作）；
     # at = 实际点的时间（开始 / 完成时间按它记，最多往前 3 天）
@@ -389,7 +398,25 @@ class EquipmentBrief(BaseModel):
     source_lang: str
 
 
+class TaskPause(BaseModel):
+    action: Literal["pause", "resume"] = "pause"
+    end_at: datetime | None = None
+
+
+class TaskContinue(BaseModel):
+    end_at: datetime | None = None
+    team_id: int | None = None
+
+
 class TaskOut(BaseModel):
+    paused: bool = False
+    continued: bool = False
+    round_no: int | None = None
+    continue_end_default: UTCDateTime | None = None
+    shift_over: bool = False  # 进行中、而这一段所属的班已经下班了（昨天留下的）：前端把「接着干」放在最前面
+    can_continue: bool = False
+    can_assign_round: bool = False
+    continuation_teams: list[int] = Field(default_factory=list)
     id: int
     client_id: str
     content: Trilingual

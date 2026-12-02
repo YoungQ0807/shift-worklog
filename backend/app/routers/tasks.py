@@ -19,7 +19,7 @@ from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
 from ..db import get_db
 from ..images import InvalidImage, parse_exif_datetime, process_upload
-from ..models import Attachment, AuditLog, EquipmentPart, Task, Team, User, Worker, utcnow
+from ..models import Attachment, AuditLog, EquipmentPart, Task, TaskHandover, Team, User, Worker, utcnow
 from ..schedule_service import load_schedule, local_now
 from ..schemas import (
     AttachmentOut,
@@ -33,6 +33,8 @@ from ..schemas import (
     TaskSegment,
     TaskSegments,
     TaskStatusChange,
+    TaskPause,
+    TaskContinue,
     TaskUpdate,
     WorkPeriodIO,
 )
@@ -316,6 +318,10 @@ def get_task_segments(task_id: int, db: Session = Depends(get_db), user: User = 
     ids = task_service.chain_task_ids(db, task)
     rows = {row.id: row for row in db.scalars(select(Task).where(Task.id.in_(ids))
                                              .options(selectinload(Task.lead), selectinload(Task.workers)))}
+    edges = list(db.scalars(select(TaskHandover).where(TaskHandover.to_task_id.in_(ids))))
+    incoming = {h.to_task_id: h for h in edges}
+    outgoing = {h.from_task_id: h for h in edges}
+    rounds = task_service.round_numbers(incoming, outgoing, ids)
     periods = work_periods.load(db, ids)
     segments = []
     total = person_total = 0.0
@@ -335,6 +341,9 @@ def get_task_segments(task_id: int, db: Session = Depends(get_db), user: User = 
         seg_person = sum(known) if known else None
         person_total += seg_person or 0.0
         segments.append(TaskSegment(
+            kind=incoming[tid].kind if tid in incoming else None,
+            continued=tid in outgoing and outgoing[tid].kind == "continue",
+            paused=task_service.is_paused(row), round_no=rounds.get(tid),
             id=row.id, shift_date=row.shift_date, shift_kind=row.shift_kind, team_id=row.team_id,
             lead=row.lead.name if row.lead else None,
             participants=[x.name for x in row.workers if x.id != row.lead_worker_id],
@@ -364,7 +373,8 @@ def edit_segment(task_id: int, body: SegmentEdit, db: Session = Depends(get_db),
     start = task_service.to_utc(body.start_at)
     if start > now + END_SLACK:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "start_at in the future")
-    if task.status == "in_progress":
+    active = task.status == "in_progress" and not task_service.is_paused(task)
+    if active:
         if body.end_at is not None:  # 进行中的段没有结束时间；要结束就点「完成」或移交
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "segment in progress has no end time")
         end = None
@@ -375,7 +385,7 @@ def edit_segment(task_id: int, body: SegmentEdit, db: Session = Depends(get_db),
     _check_times(start, end)
 
     changes = {"start_at": min(start, now)}
-    if task.status != "in_progress":
+    if not active:
         changes["end_at"] = end
     changed = audit.log_changes(db, task, changes, user_id=user.id, entity="task", entity_id=task.id,
                                 action="segment")
@@ -504,12 +514,18 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
     task = task_service.get_task_or_404(db, task_id, lock=True)
     data = body.model_dump(exclude_unset=True)
     editing_plan = bool(data.keys() & {"planned_at", "lead_minutes", "plan_auto"})
+    w = permissions.who(db, user)
     if editing_plan:
-        permissions.require(task_service.visible(permissions.who(db, user), task))
-    if editing_plan and (task.status != "not_started" or task.handover_count or
+        permissions.require(task_service.visible(w, task))
+    if editing_plan and (task.status != "not_started" or task.source_task_id is not None or task.handover_count or
                          task.project_id is not None or task.inspection_id is not None):
         raise HTTPException(400, "this task cannot change its booking")
-    w = task_service.require(db, task, user, "edit")
+    if not task_service.task_perms(w, task)["edit"]:
+        edge = None
+        if data and data.keys() <= {"lead_worker_id", "worker_ids"} and task.source_task_id is not None:
+            edge = db.scalar(select(TaskHandover).where(TaskHandover.to_task_id == task.id))
+        if not task_service.can_assign_round(w, task, edge):
+            task_service.require(db, task, user, "edit")
     lang = body.lang or user.lang
     changes: dict = {}
     text_changed: dict[str, bool] = {}  # 字段 → 是否重新翻译
@@ -601,7 +617,9 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
                           data.get("lead_worker_id", task.lead_worker_id) is not None):
             raise HTTPException(400, "automatic booking cannot have assigned workers")
 
-    _check_times(changes.get("start_at", task.start_at), changes.get("end_at", task.end_at))
+    start = changes.get("start_at", task.start_at)
+    end = changes.get("end_at", task.end_at)
+    _check_times(task_service.aware(start) if start else None, task_service.aware(end) if end else None)
 
     changed = audit.log_changes(db, task, changes, user_id=user.id, entity="task", entity_id=task.id)
     for field, rt in text_changed.items():
@@ -641,7 +659,7 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
         raise HTTPException(status.HTTP_409_CONFLICT, f"task status changed meanwhile ({task.status})")
     if new not in TRANSITIONS.get(task.status, set()):
         raise HTTPException(status.HTTP_409_CONFLICT, f"cannot go from {task.status} to {new}")
-    now = utcnow()
+    server_now = now = utcnow()
     if body.at is not None:  # 离线时点的：按点的时间记，但不能晚于现在、不早于 3 天前 / 任务录入时间
         at = task_service.to_utc(body.at)
         created = task.created_at
@@ -653,8 +671,12 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
     if new == "in_progress" and task.start_at is None:
         changes["start_at"] = now
     if new == "done":
-        if task.end_at is None:
-            changes["end_at"] = now
+        if body.end_at is not None:
+            end = _end_not_future(body.end_at, server_now)
+            _check_times(task_service.aware(task.start_at) if task.start_at else None, end)
+            changes["end_at"] = end
+        elif task.end_at is None:
+            changes["end_at"] = max(now, task_service.aware(task.start_at)) if task.start_at else now
         if task.start_at is None:
             changes["start_at"] = changes.get("end_at", task.end_at)
         changes["confirmed_by"] = user.id
@@ -662,7 +684,7 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
     if task.status == "done":  # 重新打开：清除完成信息
         changes |= {"end_at": None, "confirmed_by": None, "confirmed_at": None}
     if new == "not_started":
-        changes["start_at"] = None
+        changes.update(start_at=None, end_at=None)
     audit.log_changes(db, task, changes, user_id=user.id, entity="task", entity_id=task.id,
                       action="status")
     work_periods.fit(db, task)  # 起止时间变了（完成、重新打开、退回未开始），单独设的时间跟着剪
@@ -670,6 +692,62 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
     task.updated_at = now
     db.commit()
     return task_service.one_out(db, task_service.get_task_or_404(db, task.id), user)
+
+
+@router.post("/tasks/{task_id}/pause", response_model=TaskOut)
+def pause_task(task_id: int, body: TaskPause, db: Session = Depends(get_db),
+               user: User = Depends(get_current_user)):
+    task = task_service.get_task_or_404(db, task_id, lock=True)
+    task_service.require(db, task, user, "status")
+    if task.status != "in_progress":
+        raise HTTPException(409, f"task is {task.status}")
+    now = utcnow()
+    end = None
+    if body.action == "pause":
+        end = _end_not_future(body.end_at, now) or now
+        if task.start_at is None:
+            raise HTTPException(400, "segment has no start time")
+        _check_times(task_service.aware(task.start_at), end)
+    if audit.log_changes(db, task, {"end_at": end}, user_id=user.id, entity="task",
+                         entity_id=task.id, action=body.action):
+        work_periods.fit(db, task)
+        task.updated_by = user.id
+        task.updated_at = now
+    db.commit()
+    return task_service.one_out(db, task, user)
+
+
+@router.post("/tasks/{task_id}/continue", response_model=TaskOut)
+def continue_task(task_id: int, body: TaskContinue, db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user)):
+    from .handover import perform_handover
+
+    task = task_service.get_task_or_404(db, task_id, lock=True)
+    w = permissions.who(db, user)
+    perms = task_service.task_perms(w, task)
+    permissions.require(perms["status"] or perms["edit"] or task_service.visible(w, task), "not your team's task")
+    if task.status != "in_progress":
+        raise HTTPException(409, f"task is {task.status}")
+    sched = load_schedule(db)
+    now = local_now()
+    (target, d, k), on_duty = task_service.continuation_slot(db, sched, w, now)
+    if body.team_id is not None:
+        if sched.team(body.team_id) is None:
+            raise HTTPException(400, "team not found")
+        permissions.require(body.team_id in task_service.continuation_teams(w, sched))
+        target = body.team_id
+        d, k = sched.receiving_slot(sched.team(target), now)
+    permissions.require(task_service.can_continue(w, task, target, on_duty), "not your team's task")
+    if target is None:
+        raise HTTPException(400, "no continuation team; select a team")
+    if db.scalar(select(TaskHandover.id).where(TaskHandover.from_task_id == task.id)) is not None:
+        raise HTTPException(409, "task already has a following segment")
+    created, = perform_handover(db, [task], target, None, user.lang, user.id, end_at=body.end_at,
+                                now_local=now, kind="continue", receiving_slot=(d, k), now=utcnow())
+    db.commit()
+    if created.translation_status == "pending":
+        translation_service.enqueue(created.id)
+    return task_service.one_out(db, created, user)
 
 
 @router.get("/tasks/{task_id}/history", response_model=list[HistoryOut])

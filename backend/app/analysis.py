@@ -145,6 +145,7 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
     for p in people:
         members_by_name[p["team"]].append(p)
     hos = list(db.scalars(select(TaskHandover).where(
+        TaskHandover.kind == "handover",
         TaskHandover.from_task_id.in_(ids) | TaskHandover.to_task_id.in_(ids)))) if ids else []
     handovers_out = Counter(h.from_team_id for h in hos)
     handovers_in = Counter(h.to_team_id for h in hos)

@@ -104,7 +104,7 @@ Na računaru koristite gornju traku. Na telefonu su dole kartice „Početna" / 
 1. Dodirnite karticu zadatka da otvorite detalje.
 2. Kad počnete sa radom, dodirnite **„Započni"**. Status postaje „U toku", a sistem beleži vreme početka.
 3. Kad završite, dodirnite **„Završi"**. U prozoru „Potvrditi da je posao završen?" možete napisati i neobavezan unos u **dnevnik smene** (na primer, „Zamenjena 3 valjka. Još 2 se čudno čuju"). Unos se automatski prevodi i ulazi u izvoz. Kad dodirnete „Završi", sistem beleži vreme završetka i ko je potvrdio.
-4. Ako ste pogrešili, dok je zadatak u toku izaberite „Vrati na nije započeto".
+4. Ako ste pogrešili, dok je zadatak u toku u „Još ▾" izaberite „Vrati na nije započeto".
 
 > Kad je zadatak „Završeno", može ga menjati samo administrator.
 
@@ -189,13 +189,14 @@ Jedan posao čini jedan niz predaja, a svaka smena radi jedan deo. Ako posao nij
 5. Etapa vaše smene dobija status „Predato”. Sledeća smena dobija novu etapu sa statusom „Nije započeto”, vidi sadržaj, prevode, slike i dnevnik smene, raspoređuje ljude i klikne na „Započni” kada počne rad. U detaljima zadatka, pod „Etape rada”, prikazani su smena, ljudi, status i sati rada za svaku etapu, kao i ukupni sati.
 6. **Izmena etape**: u „Etape rada” dodirnite „Izmeni” pored etape da promenite početak / kraj, vođu ekipe i učesnike. Predate i završene etape može da menja samo ko sme da menja završene zadatke (podrazumevano administrator); etapa u toku se menja kao i obično.
 7. **Vreme po osobi**: svako se podrazumevano računa od početka do kraja etape. Ako je neko odlazio (npr. na ručak, radio pre i posle podne), u „Izmeni” u njegovom redu dodirnite „Posebno vreme” i upišite periode kada je radio (najviše 4, unutar etape). Ko još radi, kraj poslednjeg perioda može ostati prazan (= do kraja etape). „Cela etapa” vraća podrazumevano. U etapama se vide sati svake osobe i „Ukupno ljudi”.
+8. **Posao od više dana („Danas do ovde" / „Nastavi rad")**: posao se ne predaje drugoj smeni, nego se isti posao sledećeg dana nastavlja sa drugim ljudima (npr. podizanje koje sme samo prva smena). Na kraju dana u detaljima zadatka izaberite „Danas do ovde" i unesite današnji završetak (podrazumevano sada); zadatak ostaje „U toku", na kartici piše „⏸ Danas do ovde 14:50", a ti radnici se više ne računaju kao zauzeti. Ako se istog dana vratite na posao, u „Još ▾" izaberite „Nastavi danas". Sledećeg dana na istom zadatku izaberite „Nastavi rad" (prvo dugme u detaljima je uvek „sledeći korak": „Započni" kod nezapočetog, „Danas do ovde" kod zadatka u toku danas, „Nastavi rad" kod pauziranog ili jučerašnjeg; drugo dugme je uvek „Završi"): potvrdite završetak prethodnog puta (podrazumevano vreme pauze, a ako pauza nije upisana, kraj te smene; može se promeniti). Sistem otvara novi „2. put" i formu za izmenu: prvo izaberite vođu ekipe i učesnike, a „Započni" kad počne rad. I druga ekipa može da nastavi; novi put pripada njenoj ekipi. Prethodni putevi su označeni „Nastavljeno", a u „Etape rada" vide se svi putevi, sati po osobi i ukupno. „Nastavi rad" se ne računa kao predaja, ali crveno upozorenje i dalje računa vreme od prvog puta. Podzadatak projekta sa „Danas do ovde" se posle smene ne predaje automatski. Ova dva dugmeta rade samo uz mrežu.
 
-- Crveno upozorenje prikazuje koliko puta je zadatak predat. Za veće poslove koji traju više dana koristite „Projekti” i planirajte po jedan podzadatak za svaku smenu.
+- Crveno upozorenje prikazuje koliko puta je zadatak predat („Nastavi rad" se ne računa). Za velike poslove od više dana koji se dele na više delova možete koristiti i „Projekti”.
 
 - **Zadaci koji se ne predaju.** Kad pravite ili menjate zadatak, isključite „Može se predati" da ostane vašoj ekipi. Tada nema dugmeta „Predaj". U primopredaji na početnoj strani kvadratić za izbor je siv i ne može da se označi. Na kartici piše „🔒 bez predaje". Takav zadatak se ni automatski ne predaje. Podprojekti prate podešavanje projekta.
 
 ### 6.5 Odbacivanje zadatka
-Za zadatak koji više ne treba raditi izaberite „Odbaci". **Obavezno unesite razlog.** Posle odbacivanja zadatak se ne može menjati.
+Za zadatak koji više ne treba raditi u detaljima zadatka u „Još ▾" izaberite „Odbaci". **Obavezno unesite razlog.** Posle odbacivanja zadatak se ne može menjati.
 
 ### 6.6 Šta još može šef smene
 - Prisustvo: upisuje odsustva, menja smene, grupno raspoređuje ljude i upisuje prekovremeni rad za svoju ekipu (vidi odeljak 8).

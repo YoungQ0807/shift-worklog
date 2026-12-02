@@ -9,9 +9,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from . import app_settings, permissions, roster
 from .config import get_settings
-from .models import Attachment, InspectionTemplate, Task, TaskHandover, User, utcnow
+from .models import Attachment, InspectionTemplate, Task, TaskHandover, User, Worker, utcnow
 from .schemas import AttachmentOut, EquipmentBrief, HandoverInfo, ProjectBrief, TaskOut, Trilingual, WorkerOut
 from .security import file_token
+from .shifts import Schedule
 
 
 LANGS = ("zh", "sr", "en")
@@ -115,6 +116,60 @@ def aware(d: datetime) -> datetime:
     return d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)
 
 
+def is_paused(task: Task) -> bool:
+    return task.status == "in_progress" and task.end_at is not None
+
+
+def segment_end(sched, task: Task, now: datetime) -> datetime:
+    """默认结束时间：暂停时间，或现在与下班时间中较早的一个。"""
+    if is_paused(task):
+        return aware(task.end_at)
+    shift_end = to_utc(sched.shift_window(task.shift_date, task.shift_kind)[1])
+    if task.start_at is not None and aware(task.start_at) >= shift_end:
+        return now
+    return min(now, shift_end)
+
+
+def continuation_teams(w: "permissions.Who | None", sched: Schedule) -> list[int]:
+    if w is None or w.scope("task.create") not in ("dept", "all"):
+        return []
+    return [team.id for team in sched.teams if w.team_ok("task.create", team.id)]
+
+
+def continuation_slot(db: Session, sched: Schedule, w: "permissions.Who", local: datetime):
+    """按录任务的归属规则找接续班次，同时返回录入人此刻是否在岗。"""
+    worker = db.get(Worker, w.worker_id) if w.worker_id else None
+    team = sched.team(w.user.team_id) if w.user.team_id is not None else None
+    slot = roster.entry_slot(db, sched, worker, team, local)
+    current = roster.current(db, sched, worker, local) if worker is not None else None
+    return slot, current is not None
+
+
+def can_continue(w: "permissions.Who | None", task: Task, team_id: int | None, on_duty: bool) -> bool:
+    if task.status != "in_progress" or w is None:
+        return False
+    perms = task_perms(w, task)
+    return perms["status"] or perms["edit"] or (on_duty and w.team_ok("task.create", team_id) and visible(w, task))
+
+
+def can_assign_round(w: "permissions.Who | None", task: Task, edge: TaskHandover | None) -> bool:
+    return bool(w and task.created_by == w.user.id and task.status == "not_started"
+                and edge and edge.kind == "continue")
+
+
+def round_numbers(incoming: dict, outgoing: dict, ids) -> dict[int, int]:
+    rounds = {}
+    for tid in ids:
+        cur = tid
+        n = 1
+        while (edge := incoming.get(cur)) is not None and edge.kind == "continue":
+            n += 1
+            cur = edge.from_task_id
+        if n > 1 or ((edge := outgoing.get(tid)) is not None and edge.kind == "continue"):
+            rounds[tid] = n
+    return rounds
+
+
 def segment_hours(task: Task) -> float | None:
     if task.start_at is not None and task.end_at is not None:
         return (aware(task.end_at) - aware(task.start_at)).total_seconds() / 3600
@@ -136,6 +191,10 @@ class OutCtx:
     projects: dict  # 项目 id → ProjectBrief
     equipment: dict  # 设备 id → EquipmentBrief
     parts: dict
+    rounds: dict[int, int]
+    sched: Schedule | None
+    continue_slot: tuple[int | None, bool]
+    continue_targets: list[int]
     log_counts: dict = None  # 任务 id → 整条移交链上的班次日志条数
 
 
@@ -191,6 +250,19 @@ def make_ctx(db: Session, tasks: list[Task], user: User | None = None,
     ids = [t.id for t in tasks]
     hos = db.scalars(select(TaskHandover).where(
         or_(TaskHandover.from_task_id.in_(ids), TaskHandover.to_task_id.in_(ids)))).all() if ids else []
+    incoming = {h.to_task_id: h for h in hos}
+    outgoing = {h.from_task_id: h for h in hos}
+    parents = {h.from_task_id for h in incoming.values() if h.kind == "continue"} - set(ids)
+    if parents:
+        ancestors = select(TaskHandover.from_task_id, TaskHandover.to_task_id).where(
+            TaskHandover.to_task_id.in_(parents), TaskHandover.kind == "continue",
+        ).cte(recursive=True)
+        ancestors = ancestors.union(select(TaskHandover.from_task_id, TaskHandover.to_task_id)
+                                    .join(ancestors, TaskHandover.to_task_id == ancestors.c.from_task_id)
+                                    .where(TaskHandover.kind == "continue"))
+        incoming.update({h.to_task_id: h for h in db.scalars(
+            select(TaskHandover).join(ancestors, TaskHandover.to_task_id == ancestors.c.to_task_id)
+        )})
     cfg = app_settings.get_all(db)
     insp_ids = {t.inspection_id for t in tasks if t.inspection_id}
     inspections = dict(db.execute(select(InspectionTemplate.id, InspectionTemplate.name)
@@ -199,7 +271,15 @@ def make_ctx(db: Session, tasks: list[Task], user: User | None = None,
 
     if who is None and user is not None:
         who = permissions.who(db, user)
+    from .schedule_service import load_schedule, local_now
+
+    sched = load_schedule(db) if any(t.status == "in_progress" for t in tasks) else None
+    slot, on_duty = continuation_slot(db, sched, who, local_now()) if sched and who else ((None, None, None), False)
     return OutCtx(
+        rounds=round_numbers(incoming, outgoing, ids),
+        sched=sched,
+        continue_slot=(slot[0], on_duty),
+        continue_targets=continuation_teams(who, sched) if sched else [],
         inspections=inspections,
         who=who,
         projects=project_briefs(db, {t.project_id for t in tasks if t.project_id}),
@@ -234,6 +314,7 @@ def ho_info(h: TaskHandover | None, incoming: bool, names: dict[int, str]) -> Ha
     if h is None:
         return None
     return HandoverInfo(
+        kind=h.kind,
         team_id=h.from_team_id if incoming else h.to_team_id,
         task_id=h.from_task_id if incoming else h.to_task_id,
         default_team_id=h.default_team_id, note=h.note, note_lang=h.note_lang,
@@ -249,6 +330,15 @@ def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
     overdue = late_start or task.status in OPEN and (age >= ctx.overdue_hours or task.handover_count >= ctx.overdue_handovers)
     return TaskOut(
         id=task.id, client_id=task.client_id,
+        paused=is_paused(task),
+        continued=ctx.ho_from.get(task.id) is not None and ctx.ho_from[task.id].kind == "continue",
+        round_no=ctx.rounds.get(task.id),
+        can_continue=can_continue(ctx.who, task, *ctx.continue_slot),
+        continuation_teams=ctx.continue_targets if task.status == "in_progress" else [],
+        can_assign_round=can_assign_round(ctx.who, task, ctx.ho_to.get(task.id)),
+        continue_end_default=segment_end(ctx.sched, task, ctx.now) if task.status == "in_progress" else None,
+        shift_over=bool(task.status == "in_progress" and ctx.sched is not None
+                        and to_utc(ctx.sched.shift_window(task.shift_date, task.shift_kind)[1]) <= ctx.now),
         content=Trilingual(zh=task.content_zh, sr=task.content_sr, en=task.content_en),
         source_lang=task.source_lang,
         leftover=Trilingual(zh=task.leftover_zh, sr=task.leftover_sr, en=task.leftover_en),
@@ -300,7 +390,7 @@ def one_out(db: Session, task: Task, user: User) -> TaskOut:
 
 def get_task_or_404(db: Session, task_id: int, *, lock: bool = False) -> Task:
     task = db.get(Task, task_id, options=[selectinload(Task.workers), selectinload(Task.attachments)],
-                  with_for_update={"of": Task} if lock else None)
+                  with_for_update={"of": Task} if lock else None, populate_existing=lock)
     if task is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     return task

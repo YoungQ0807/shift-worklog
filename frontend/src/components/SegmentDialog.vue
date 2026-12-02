@@ -27,7 +27,7 @@ const busy = ref(false)
 const workers = ref([])
 const assignable = ref(null) // { restricted, worker_ids }
 
-const open = computed(() => props.segment?.status === 'in_progress') // 进行中：没有结束时间
+const open = computed(() => props.segment?.status === 'in_progress' && !props.segment?.paused) // 进行中：没有结束时间
 const fmt = (v) => (v ? dayjs(v).format(DT) : null)
 
 watch(visible, async (v) => {

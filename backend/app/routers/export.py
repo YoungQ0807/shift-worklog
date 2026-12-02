@@ -31,6 +31,7 @@ router = APIRouter(prefix="/api", tags=["export"])
 
 L = {
     "zh": {
+        "continue": "接着干",
         "sheet_tasks": "任务明细", "sheet_load": "人员工作量", "sheet_att": "出勤", "sheet_logs": "班次日志",
         "logs": ["任务编号", "记录时间", "班次日期", "班次", "班组", "记录人", "内容", "原文", "工作内容"],
         "tasks": ["编号", "班次日期", "班次", "班组", "状态", "工作内容", "原文", "遗留问题", "带队人员", "参与人员", "开始时间",
@@ -38,7 +39,7 @@ L = {
         "load": ["姓名", "工号", "班组", "排班班次", "实际出勤", "请假", "病假", "缺勤", "参与任务", "已完成", "未完成",
                  "任务工时合计(小时)", "加班(小时)"],
         "att": ["姓名", "工号", "班组"],
-        "status": {"not_started": "未开始", "in_progress": "进行中", "done": "已完成", "handed_over": "已移交", "discarded": "已废弃"},
+        "status": {"not_started": "未开始", "in_progress": "进行中", "done": "已完成", "handed_over": "已移交", "continued": "已接续", "discarded": "已废弃"},
         "shift": {"day": "白班", "middle": "中班", "night": "夜班", "off": "休息"},
         "kind": {"fault": "故障维修", "maintenance": "计划检修", "inspection": "巡查", "other": "其他"},
         "code": {"day": "白", "middle": "中", "night": "夜", "off": "休", "leave": "假", "sick": "病", "absent": "缺", None: ""},
@@ -46,6 +47,7 @@ L = {
         "legend": "白/中/夜 = 出勤班次，休 = 休息，假 = 请假，病 = 病假，缺 = 缺勤；斜体 = 手工修改或导入",
     },
     "sr": {
+        "continue": "Nastavi rad",
         "sheet_tasks": "Zadaci", "sheet_load": "Opterećenje", "sheet_att": "Prisustvo", "sheet_logs": "Dnevnik smene",
         "logs": ["Br. zadatka", "Vreme", "Datum smene", "Smena", "Ekipa", "Upisao", "Sadržaj", "Original", "Opis posla"],
         "tasks": ["Br.", "Datum smene", "Smena", "Ekipa", "Status", "Opis posla", "Original", "Preostali problemi",
@@ -54,7 +56,7 @@ L = {
         "load": ["Ime", "Matični br.", "Ekipa", "Smene po rasporedu", "Prisutan", "Odsustvo", "Bolovanje", "Izostanak",
                  "Zadaci", "Završeno", "Nezavršeno", "Ukupno sati", "Prekovremeno (h)"],
         "att": ["Ime", "Matični br.", "Ekipa"],
-        "status": {"not_started": "Nije započeto", "in_progress": "U toku", "done": "Završeno", "handed_over": "Predato", "discarded": "Odbačeno"},
+        "status": {"not_started": "Nije započeto", "in_progress": "U toku", "done": "Završeno", "handed_over": "Predato", "continued": "Nastavljeno", "discarded": "Odbačeno"},
         "shift": {"day": "Prva", "middle": "Druga", "night": "Treća", "off": "Slobodno"},
         "kind": {"fault": "Kvar", "maintenance": "Planirano održavanje", "inspection": "Obilazak", "other": "Ostalo"},
         "code": {"day": "P", "middle": "D", "night": "T", "off": "S", "leave": "O", "sick": "B", "absent": "I", None: ""},
@@ -62,6 +64,7 @@ L = {
         "legend": "P/D/T = prva/druga/treća smena, S = slobodno, O = odsustvo, B = bolovanje, I = izostanak; kurziv = ručno ili uvezeno",
     },
     "en": {
+        "continue": "Continue work",
         "sheet_tasks": "Tasks", "sheet_load": "Workload", "sheet_att": "Attendance", "sheet_logs": "Shift log",
         "logs": ["Task no.", "Time", "Shift date", "Shift", "Team", "Written by", "Note", "Original", "Work"],
         "tasks": ["No.", "Shift date", "Shift", "Team", "Status", "Work", "Original", "Open issues", "Lead", "Workers", "Start",
@@ -70,7 +73,7 @@ L = {
         "load": ["Name", "Employee no.", "Team", "Scheduled shifts", "Present", "Leave", "Sick", "Absent", "Tasks",
                  "Done", "Open", "Task hours", "Overtime (h)"],
         "att": ["Name", "Employee no.", "Team"],
-        "status": {"not_started": "Not started", "in_progress": "In progress", "done": "Done", "handed_over": "Handed over", "discarded": "Discarded"},
+        "status": {"not_started": "Not started", "in_progress": "In progress", "done": "Done", "handed_over": "Handed over", "continued": "Continued", "discarded": "Discarded"},
         "shift": {"day": "Day", "middle": "Middle", "night": "Night", "off": "Off"},
         "kind": {"fault": "Breakdown repair", "maintenance": "Planned maintenance", "inspection": "Inspection", "other": "Other"},
         "code": {"day": "D", "middle": "M", "night": "N", "off": "O", "leave": "L", "sick": "S", "absent": "A", None: ""},
@@ -160,12 +163,17 @@ def build_workbook(db: Session, start: date, end: date, team_id: int | None, wor
         reason, _ = _text(t, "discard_reason", "discard_reason_lang", lang)
         ho = []
         if t.id in ho_in:
-            ho.append(f"{T['from']} {tname(ho_in[t.id].from_team_id)} (#{ho_in[t.id].from_task_id})")
+            edge = ho_in[t.id]
+            label = T["continue"] if edge.kind == "continue" else T["from"]
+            ho.append(f"{label} {tname(edge.from_team_id)} (#{edge.from_task_id})")
         if t.id in ho_out:
-            ho.append(f"{T['to']} {tname(ho_out[t.id].to_team_id)} (#{ho_out[t.id].to_task_id})")
+            edge = ho_out[t.id]
+            label = T["continue"] if edge.kind == "continue" else T["to"]
+            ho.append(f"{label} {tname(edge.to_team_id)} (#{edge.to_task_id})")
+        stage = "continued" if t.id in ho_out and ho_out[t.id].kind == "continue" else t.status
         ws.append([
             t.id, t.shift_date, T["shift"].get(t.shift_kind, t.shift_kind), tname(t.team_id),
-            T["status"].get(t.status, t.status), content, orig if orig != content else "", leftover,
+            T["status"].get(stage, stage), content, orig if orig != content else "", leftover,
             next((w.name for w in t.workers if w.id == t.lead_worker_id), ""),
             ", ".join(w.name for w in t.workers if w.id != t.lead_worker_id),
             _local(t.start_at), _local(t.end_at), _hours(t),

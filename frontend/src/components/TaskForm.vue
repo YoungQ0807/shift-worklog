@@ -27,6 +27,7 @@ const emit = defineEmits(['saved'])
 const { t, locale } = useI18n()
 const auth = useAuth()
 // 选班组：管理员、车间管理员（新建任务范围是本车间 / 全厂）、当前车间里没有自己班组的人
+const assignOnly = computed(() => props.task?.can_assign_round && !props.task.can_edit)
 const chooseTeam = computed(() => auth.isAdmin || !auth.hasOwnTeamHere || auth.wide('task.create'))
 const outbox = useOutbox()
 
@@ -43,7 +44,7 @@ const toLocal = (iso) => (iso ? dayjs(iso).format(DT) : null)
 const canAuto = computed(() => auth.deptOk('task.create') || (auth.user?.perms?.['task.create'] === 'team'
   && (auth.departments.length <= 1 || auth.user?.department_id === auth.dept)))
 const canBook = computed(() => auth.can('task.create') && (!props.task || (
-  props.task.status === 'not_started' && !props.task.handover_count &&
+  props.task.status === 'not_started' && !props.task.source_task_id && !props.task.handover_count &&
   !props.task.project && !props.task.inspection_id &&
   (auth.teamOk('task.create', props.task.team_id) || canAuto.value)
 )))
@@ -363,55 +364,58 @@ async function saveEdit() {
           <el-option v-for="tm in auth.teams" :key="tm.id" :label="localName(tm)" :value="tm.id" />
         </el-select>
       </el-form-item>
-      <el-form-item :label="t('task.content')" required>
-        <el-input v-model="form.content" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }"
-                  :placeholder="t('task.contentPh')" maxlength="5000" />
-      </el-form-item>
-      <el-form-item :label="t('task.kind')">
-        <el-radio-group v-model="form.kind" size="small">
-          <el-radio-button v-for="k in ['fault', 'maintenance', 'inspection', 'other']" :key="k" :value="k">{{ t('task.kinds.' + k) }}</el-radio-button>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item :label="t('eq.one')">
-        <el-select v-model="form.equipment_id" @change="equipmentChanged" filterable clearable :placeholder="t('eq.pick')" style="width: 100%">
-          <el-option v-for="e in equipment" :key="e.id" :label="eqLabel(e)" :value="e.id" />
-        </el-select>
-      </el-form-item>
-      <div v-if="props.task" class="two">
-        <el-form-item :label="t('parts.part')" :style="{ visibility: form.equipment_id ? 'visible' : 'hidden' }">
-          <el-select v-model="form.equipment_part_id" clearable filterable :aria-label="t('parts.part')" style="width: 100%">
-            <el-option v-for="p in partOptions" :key="p.id" :value="p.id" :label="localText(p.name).text" />
+      <el-form-item v-if="assignOnly" :label="t('task.content')">{{ form.content }}</el-form-item>
+      <template v-else>
+        <el-form-item :label="t('task.content')" required>
+          <el-input v-model="form.content" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }"
+                    :placeholder="t('task.contentPh')" maxlength="5000" />
+        </el-form-item>
+        <el-form-item :label="t('task.kind')">
+          <el-radio-group v-model="form.kind" size="small">
+            <el-radio-button v-for="k in ['fault', 'maintenance', 'inspection', 'other']" :key="k" :value="k">{{ t('task.kinds.' + k) }}</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item :label="t('eq.one')">
+          <el-select v-model="form.equipment_id" @change="equipmentChanged" filterable clearable :placeholder="t('eq.pick')" style="width: 100%">
+            <el-option v-for="e in equipment" :key="e.id" :label="eqLabel(e)" :value="e.id" />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('parts.category')" :style="{ visibility: form.equipment_id && form.kind === 'fault' ? 'visible' : 'hidden' }">
-          <el-select v-model="form.fault_category" clearable :aria-label="t('parts.category')" style="width: 100%">
-            <el-option v-for="k in faultCategories" :key="k" :value="k" :label="t('parts.categories.' + k)" />
-          </el-select>
-        </el-form-item>
-      </div>
-      <el-form-item v-if="canBook">
-        <el-switch v-model="form.booked" class="booking-switch" :active-text="t('booking.switch')" />
-      </el-form-item>
-      <template v-if="form.booked">
-        <div class="two">
-          <el-form-item :label="t('booking.start')" required>
-            <DateTimeField v-model="form.planned_at" :value-format="DT" format="MM-DD HH:mm"
-                           :disabled-date="disablePlanDay" :min="dayjs()" :max="planLimit(dayjs())" :show-now="false" style="width: 100%" />
+        <div v-if="props.task" class="two">
+          <el-form-item :label="t('parts.part')" :style="{ visibility: form.equipment_id ? 'visible' : 'hidden' }">
+            <el-select v-model="form.equipment_part_id" clearable filterable :aria-label="t('parts.part')" style="width: 100%">
+              <el-option v-for="p in partOptions" :key="p.id" :value="p.id" :label="localText(p.name).text" />
+            </el-select>
           </el-form-item>
-          <el-form-item :label="t('booking.lead')">
-            <el-input-number v-model="form.lead_minutes" :min="0" :max="720" :precision="0" />
+          <el-form-item :label="t('parts.category')" :style="{ visibility: form.equipment_id && form.kind === 'fault' ? 'visible' : 'hidden' }">
+            <el-select v-model="form.fault_category" clearable :aria-label="t('parts.category')" style="width: 100%">
+              <el-option v-for="k in faultCategories" :key="k" :value="k" :label="t('parts.categories.' + k)" />
+            </el-select>
           </el-form-item>
         </div>
-        <el-form-item :label="t('booking.receiver')">
-          <div>
-            <el-radio-group v-model="form.plan_auto" size="small">
-              <el-radio-button v-if="canAuto" :value="true">{{ t('booking.auto') }}</el-radio-button>
-              <el-radio-button :value="false">{{ t('booking.fixed') }}</el-radio-button>
-            </el-radio-group>
-            <small v-if="task && !autoBooking" class="booking-team">{{ localName(auth.teamById(fixedTeam)) }}</small>
-          </div>
+        <el-form-item v-if="canBook">
+          <el-switch v-model="form.booked" class="booking-switch" :active-text="t('booking.switch')" />
         </el-form-item>
-        <div class="booking-preview muted small" aria-live="polite" :title="previewText">{{ previewText }}</div>
+        <template v-if="form.booked">
+          <div class="two">
+            <el-form-item :label="t('booking.start')" required>
+              <DateTimeField v-model="form.planned_at" :value-format="DT" format="MM-DD HH:mm"
+                             :disabled-date="disablePlanDay" :min="dayjs()" :max="planLimit(dayjs())" :show-now="false" style="width: 100%" />
+            </el-form-item>
+            <el-form-item :label="t('booking.lead')">
+              <el-input-number v-model="form.lead_minutes" :min="0" :max="720" :precision="0" />
+            </el-form-item>
+          </div>
+          <el-form-item :label="t('booking.receiver')">
+            <div>
+              <el-radio-group v-model="form.plan_auto" size="small">
+                <el-radio-button v-if="canAuto" :value="true">{{ t('booking.auto') }}</el-radio-button>
+                <el-radio-button :value="false">{{ t('booking.fixed') }}</el-radio-button>
+              </el-radio-group>
+              <small v-if="task && !autoBooking" class="booking-team">{{ localName(auth.teamById(fixedTeam)) }}</small>
+            </div>
+          </el-form-item>
+          <div class="booking-preview muted small" aria-live="polite" :title="previewText">{{ previewText }}</div>
+        </template>
       </template>
       <div class="hint muted small" aria-live="polite">
         <template v-if="autoBooking">{{ t('booking.assignLater') }}</template>
@@ -440,7 +444,7 @@ async function saveEdit() {
           <el-radio-button v-for="s in ['not_started', 'in_progress', 'done']" :key="s" :value="s">{{ t(`status.${s}`) }}</el-radio-button>
         </el-radio-group>
       </el-form-item>
-      <div v-if="!form.booked" class="two">
+      <div v-if="!assignOnly && !form.booked" class="two">
         <el-form-item :label="t('task.start')">
           <DateTimeField v-model="form.start_at" :value-format="DT" format="MM-DD HH:mm" style="width: 100%" />
         </el-form-item>
@@ -449,13 +453,13 @@ async function saveEdit() {
         </el-form-item>
       </div>
       <!-- 项目子项目能不能移交跟着项目设置 -->
-      <el-form-item v-if="!task?.project" :label="t('task.transferable')">
+      <el-form-item v-if="!assignOnly && !task?.project" :label="t('task.transferable')">
         <div class="tr-row">
           <el-switch v-model="form.transferable" />
           <small class="muted">{{ form.transferable ? '' : t('task.transferableHint') }}</small>
         </div>
       </el-form-item>
-      <el-form-item :label="t('task.leftover')">
+      <el-form-item v-if="!assignOnly" :label="t('task.leftover')">
         <el-input v-model="form.leftover" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" maxlength="5000" />
       </el-form-item>
       <el-form-item v-if="!task" :label="t('photo.title')">
