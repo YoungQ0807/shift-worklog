@@ -413,6 +413,7 @@ class TaskOut(BaseModel):
     continued: bool = False
     round_no: int | None = None
     continue_end_default: UTCDateTime | None = None
+    shift_over: bool = False  # 进行中、而这一段所属的班已经下班了（昨天留下的）：前端把「接着干」放在最前面
     can_continue: bool = False
     can_assign_round: bool = False
     continuation_teams: list[int] = Field(default_factory=list)

@@ -337,6 +337,8 @@ def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
         continuation_teams=ctx.continue_targets if task.status == "in_progress" else [],
         can_assign_round=can_assign_round(ctx.who, task, ctx.ho_to.get(task.id)),
         continue_end_default=segment_end(ctx.sched, task, ctx.now) if task.status == "in_progress" else None,
+        shift_over=bool(task.status == "in_progress" and ctx.sched is not None
+                        and to_utc(ctx.sched.shift_window(task.shift_date, task.shift_kind)[1]) <= ctx.now),
         content=Trilingual(zh=task.content_zh, sr=task.content_sr, en=task.content_en),
         source_lang=task.source_lang,
         leftover=Trilingual(zh=task.leftover_zh, sr=task.leftover_sr, en=task.leftover_en),

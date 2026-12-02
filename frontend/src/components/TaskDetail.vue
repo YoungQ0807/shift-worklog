@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
   ElAlert, ElButton, ElCollapse, ElCollapseItem, ElDescriptions,
-  ElDescriptionsItem, ElDialog, ElDrawer, ElForm, ElFormItem, ElIcon, ElInput, ElOption, ElSelect,
+  ElDescriptionsItem, ElDialog, ElDrawer, ElDropdown, ElDropdownItem, ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput, ElOption, ElSelect,
   ElMessage, ElMessageBox, ElSkeleton, ElTag, ElTimeline,
   ElTimelineItem,
 } from 'element-plus'
@@ -184,6 +184,33 @@ async function setStatus(status, endAt) {
   } finally {
     busy.value = false
   }
+}
+// 「接着干」放最前面：已暂停，或这一段的班已经下班了（昨天留下的）
+const needsContinue = computed(() => !!task.value && task.value.status === 'in_progress' && task.value.can_continue
+  && (task.value.paused || task.value.shift_over))
+// 「更多」里的少用操作
+const moreItems = computed(() => {
+  const tk = task.value
+  if (!tk) return []
+  const items = []
+  const offline = !net.online || tk.pendingSync
+  if (tk.perms?.status && tk.status === 'in_progress') {
+    if (tk.paused) items.push({ key: 'resume', label: t('continuation.resume'), disabled: offline })
+    else if (needsContinue.value) items.push({ key: 'pause', label: t('continuation.pause'), disabled: offline })
+    items.push({ key: 'undo', label: t('task.undo_start') })
+  }
+  if (tk.can_continue && tk.status === 'in_progress' && !needsContinue.value) {
+    items.push({ key: 'continue', label: t('continuation.continue'), disabled: offline })
+  }
+  if (tk.perms?.discard) items.push({ key: 'discard', label: t('ho.discard') })
+  return items
+})
+function runMore(key) {
+  if (key === 'resume') changeWork('resume')
+  else if (key === 'pause') askWork('pause')
+  else if (key === 'undo') setStatus('not_started')
+  else if (key === 'continue') askWork('continue')
+  else if (key === 'discard') discard()
 }
 const workOpen = ref(false)
 const workAction = ref('pause')
@@ -372,24 +399,27 @@ function histText(h) {
 
       <el-alert v-if="task.pendingSync" type="warning" :closable="false" class="mt" show-icon :title="t('outbox.pendingStatus')" />
       <div v-if="task.status === 'done' && !task.perms?.edit && !task.perms?.status" class="muted small mt">🔒 {{ t('task.doneLocked') }}</div>
-      <div v-if="task.perms?.status || task.perms?.edit || task.can_assign_round || task.perms?.handover || task.perms?.discard || task.can_continue" class="actions">
+      <div v-if="task.perms?.status || task.perms?.edit || task.can_assign_round || task.perms?.handover || task.perms?.discard || needsContinue" class="actions">
+        <!-- 最多 5 个按钮：常用的放外面，少用的收进「更多」。暂停了或昨天留下的，「接着干」放最前面 -->
+        <el-button v-if="needsContinue" type="primary" :disabled="!net.online || task.pendingSync || busy" @click="askWork('continue')">{{ t('continuation.continue') }}</el-button>
         <template v-if="task.perms?.status">
-        <el-button v-if="task.status === 'not_started'" type="warning" :loading="busy" @click="setStatus('in_progress')">{{ t('task.start_action') }}</el-button>
-        <el-button v-if="['not_started', 'in_progress'].includes(task.status)" type="success" :loading="busy" @click="askDone">{{ t('task.done_action') }}</el-button>
-        <el-button v-if="task.status === 'in_progress'" :disabled="!net.online || task.pendingSync" :loading="busy"
-                   @click="task.paused ? changeWork('resume') : askWork('pause')">
-          <span class="pause-label">
-            <span :class="{ 'reserve-space': task.paused }" :aria-hidden="task.paused">{{ t('continuation.pause') }}</span>
-            <span :class="{ 'reserve-space': !task.paused }" :aria-hidden="!task.paused">{{ t('continuation.resume') }}</span>
-          </span>
-        </el-button>
-        <el-button v-if="task.status === 'in_progress'" :loading="busy" @click="setStatus('not_started')">{{ t('task.undo_start') }}</el-button>
-        <el-button v-if="task.status === 'done'" :loading="busy" @click="setStatus('in_progress')">{{ t('task.reopen') }}</el-button>
+          <el-button v-if="task.status === 'not_started'" type="warning" :loading="busy" @click="setStatus('in_progress')">{{ t('task.start_action') }}</el-button>
+          <el-button v-if="['not_started', 'in_progress'].includes(task.status)" type="success" :loading="busy" @click="askDone">{{ t('task.done_action') }}</el-button>
+          <el-button v-if="task.status === 'in_progress' && !task.paused && !needsContinue" :disabled="!net.online || task.pendingSync" :loading="busy"
+                     @click="askWork('pause')">{{ t('continuation.pause') }}</el-button>
+          <el-button v-if="task.status === 'done'" :loading="busy" @click="setStatus('in_progress')">{{ t('task.reopen') }}</el-button>
         </template>
-        <el-button v-if="task.can_continue && task.status === 'in_progress'" :disabled="!net.online || task.pendingSync || busy" @click="askWork('continue')">{{ t('continuation.continue') }}</el-button>
         <el-button v-if="task.perms?.edit || task.can_assign_round" @click="editOpen = true">{{ t('common.edit') }}</el-button>
         <el-button v-if="task.perms?.handover" type="primary" plain @click="hoOpen = true">{{ t('ho.handover') }}</el-button>
-        <el-button v-if="task.perms?.discard" type="danger" plain @click="discard">{{ t('ho.discard') }}</el-button>
+        <el-dropdown v-if="moreItems.length" trigger="click" @command="runMore">
+          <el-button :loading="busy">{{ t('menu.more') }} ▾</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="m in moreItems" :key="m.key" :command="m.key" :disabled="m.disabled"
+                                :class="{ 'td-more-danger': m.key === 'discard' }">{{ m.label }}</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
 
       <el-descriptions :column="1" border size="small" class="meta">
@@ -518,8 +548,7 @@ function histText(h) {
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .actions .el-button + .el-button { margin-left: 0; }
 .reserve-space { visibility: hidden; }
-.pause-label { display: grid; }
-.pause-label > span { grid-area: 1 / 1; }
+:global(.td-more-danger) { color: var(--el-color-danger) !important; }
 .meta { margin: 12px 0; }
 .wtag { margin: 2px 4px 2px 0; }
 .pre { white-space: pre-wrap; }
