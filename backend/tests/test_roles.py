@@ -89,8 +89,7 @@ def test_member_team_login_and_permissions(client, admin_h, teams, roles):
     assert mine["perms"]["edit"] and mine["perms"]["status"]
     # 成员：能看本班组的，能开始 / 完成自己的，不能改、不能动别人的、不能新建
     seen = client.get(f"/api/tasks/{mine['id']}", headers=mh).json()
-    assert seen["perms"] == {"edit": False, "status": True, "handover": False, "discard": False, "photo": True, "correct": False, "log": True,
-                             "project": False}
+    assert seen["perms"] == {"edit": False, "status": True, "handover": False, "discard": False, "photo": True, "correct": False, "log": True}
     assert client.get(f"/api/tasks/{mine['id']}/segments", headers=mh).status_code == 200
     outside = next(team_id for code, team_id in teams.items() if code.startswith("T") and team_id != tid)
     other_team_task = client.post("/api/tasks", headers=admin_h, json={

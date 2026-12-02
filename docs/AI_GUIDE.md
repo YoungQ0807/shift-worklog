@@ -243,7 +243,7 @@ npm run build    # 输出到 backend/static
 | 访问地址 | `GET/PUT /server-address`（管理员）：`{hosts, pending, candidates, status, windows}`；PUT 校验格式（同 set-address.ps1）→ 写 `data\site-hosts-request.txt` → `schtasks /Run /TN WorkRecordSetAddress`（`common.ps1` 的 `Register-AddressTask`，install / update 注册）；不是 Windows / 任务不存在 409 |
 | 出勤 | `GET/PUT /attendance`、`PUT /attendance/batch`、`POST /attendance/swap`、`GET /attendance/template?month=&team_id=`（出勤月表，`app/attendance_sheet.py` 的 `write_month`，导出 Excel 的出勤也用它）、`POST /attendance/import`（multipart `file` + `month=YYYY-MM`；有「Sap No.」列的是工厂月表，走 `_import_sheet`（日期优先取日期行 → Year / Month → `month`，`_sheet_dates`），否则按老模板；`ImportOut` 多 `month / people / days / cleared`）、`GET /workers/{id}/day`、`/overtime` |
 | 员工 / 账号 | `/workers`（增改、Excel 导入导出、自定义列、头像、`/{id}/schedule`、`/{id}/account`、`/accounts/open-all`）、`/users`、`/roles` |
-| 项目 / 巡查 | `/projects`（`/subs`、`/subs/{id}/assign`、`/people`、`POST /from-task/{task_id}`：任务连同移交链转成新项目的第一个子项目，body `{name?, lang?}`）、`/inspections`（`/preview`、`/{id}/run-now`、`/{id}/runs`） |
+| 项目 / 巡查 | `/projects`（`/subs`、`/subs/{id}/assign`、`/people`）、`/inspections`（`/preview`、`/{id}/run-now`、`/{id}/runs`） |
 | 设备 | `/equipment`、`/equipment/export/xlsx`、`/equipment/import/xlsx`（部件按录入语言合并，只新增）；`GET/POST /equipment/{id}/parts`、`PATCH/DELETE /equipment/{id}/parts/{part_id}`、`PUT /equipment/{id}/parts/order`（完整部件 ID 顺序）、`POST /equipment/{id}/parts/copy`（`{equipment_id}` 为来源，复制在用部件）。写权限同设备管理。 |
 | 导出 / 分析 | `GET /export/tasks`、`/analysis`（`/{id}` 返回 `has_html`，`/{id}/retry`，`GET /{id}/html` 按原报告权限返回 HTML，可传逗号分隔的 `sections`，`?download=1` 下载并写导出日志；未完成或历史 Markdown 报告返回 409） |
 | 班次日志 | `GET/POST /tasks/{id}/logs`、`DELETE /task-logs/{id}` |
