@@ -118,7 +118,7 @@ def build(db: Session, equipment: list[Equipment], start: date, end: date, now: 
         for c in cs:
             r.counts[c.kind] = r.counts.get(c.kind, 0) + 1
             r.total += 1
-            r.handovers += len(c.tasks) - 1
+            r.handovers += c.last.handover_count - c.root.handover_count
             r.logs += sum(log_counts.get(t.id, 0) for t in c.tasks)
             r.last_at = max(r.last_at or c.started, c.started)
             if c.last.status in OPEN:

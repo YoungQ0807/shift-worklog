@@ -153,7 +153,7 @@ def reschedule_subs(db: Session, project: Project) -> None:
     future = start is not None and start > now
     at = to_local(start) if future else local_now()
     for t in db.scalars(select(Task).where(Task.project_id == project.id, Task.status == "not_started",
-                                           Task.handover_count == 0)):
+                                           Task.source_task_id.is_(None), Task.handover_count == 0)):
         team = sched.team(t.team_id)
         worker = db.get(Worker, t.lead_worker_id) if t.lead_worker_id else None
         slot = next_slot_of_worker(db, sched, worker, at) if worker else None
@@ -173,7 +173,8 @@ def due_for_auto_handover(db: Session, now_local: datetime) -> list[Task]:
     sched = load_schedule(db)
     d, k = sched.shift_at(now_local)
     rows = db.scalars(select(Task).join(Project, Project.id == Task.project_id).where(
-        Task.status.in_(OPEN), Project.transferable.is_(True), Task.transferable.is_(True))).all()
+        (Task.status == "not_started") | ((Task.status == "in_progress") & Task.end_at.is_(None)),
+        Project.transferable.is_(True), Task.transferable.is_(True))).all()
     out = []
     for t in rows:
         team = sched.team(t.team_id)
@@ -193,7 +194,10 @@ def auto_handover(db: Session, now_local: datetime | None = None) -> list[Task]:
     sched = load_schedule(db)
     d, k = sched.shift_at(now_local)
     created = []
-    for t in due_for_auto_handover(db, now_local):
+    for candidate in due_for_auto_handover(db, now_local):
+        t = db.get(Task, candidate.id, with_for_update={"of": Task}, populate_existing=True)
+        if t is None or t.status not in OPEN or (t.status == "in_progress" and t.end_at is not None):
+            continue
         team = sched.team(t.team_id)
         target = sched.main_team_on(d, k, team.dept if team else ALL)
         if target is None or target.id == t.team_id:

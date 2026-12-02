@@ -459,6 +459,8 @@ class TaskHandover(Base):
 
     __tablename__ = "task_handovers"
 
+    kind: Mapped[str] = mapped_column(String(10), server_default="handover")
+
     id: Mapped[int] = mapped_column(primary_key=True)
     from_task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), unique=True)
     to_task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), unique=True)

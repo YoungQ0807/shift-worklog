@@ -5,19 +5,20 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
   ElAlert, ElButton, ElCollapse, ElCollapseItem, ElDescriptions,
-  ElDescriptionsItem, ElDialog, ElDrawer, ElIcon, ElInput,
+  ElDescriptionsItem, ElDialog, ElDrawer, ElForm, ElFormItem, ElIcon, ElInput, ElOption, ElSelect,
   ElMessage, ElMessageBox, ElSkeleton, ElTag, ElTimeline,
   ElTimelineItem,
 } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import api from '../api'
-import { onNetworkRecovery } from '../net'
+import { net, onNetworkRecovery } from '../net'
 import { localName, localText } from '../i18n'
-import { fmtFull, isNarrow, STATUS_TYPE } from '../format'
+import { fmtFull, fmtTime, isNarrow, STATUS_TYPE } from '../format'
 import { preparePhotos } from '../photo'
 import { useAuth } from '../stores/auth'
 import { useOutbox } from '../stores/outbox'
 import { translateError } from '../apiErrors'
+import DateTimeField from './DateTimeField.vue'
 import PhotoPicker from './PhotoPicker.vue'
 import ShiftTag from './ShiftTag.vue'
 import TaskForm from './TaskForm.vue'
@@ -79,7 +80,7 @@ const busy = ref(false)
 // 离线时点了开始 / 完成、还没同步的：先按点的状态显示，标「待同步」
 function overlay(tk) {
   const p = tk && outbox.pendingStatus(tk.id)
-  return p && p !== tk.status ? { ...tk, status: p, pendingSync: true } : tk
+  return p && p !== tk.status ? { ...tk, status: p, paused: false, pendingSync: true } : tk
 }
 async function load() {
   const id = currentId.value
@@ -137,8 +138,12 @@ async function changed() {
 // 点「完成」：弹出确认窗口，可以顺手写一条班次日志（选填）。写了就先存日志（自动翻译、导出里有），再改成已完成
 const doneOpen = ref(false)
 const doneLog = ref('')
+const doneEnd = ref(null)
+const savedDoneEnd = ref(null)
 function askDone() {
   doneLog.value = ''
+  savedDoneEnd.value = task.value.paused ? new Date(task.value.end_at) : null
+  doneEnd.value = savedDoneEnd.value
   doneOpen.value = true
 }
 async function confirmDone() {
@@ -157,17 +162,18 @@ async function confirmDone() {
   }
   busy.value = false
   doneOpen.value = false
-  await setStatus('done')
+  const endAt = doneEnd.value && +doneEnd.value !== +savedDoneEnd.value ? doneEnd.value.toISOString() : undefined
+  await setStatus('done', endAt)
 }
 
-async function setStatus(status) {
+async function setStatus(status, endAt) {
   busy.value = true
   try {
-    const res = await outbox.submitStatus(task.value, status)
+    const res = await outbox.submitStatus(task.value, status, endAt)
     if (res) {
       await changed()
     } else { // 断网：存在手机上，联网后自动提交
-      task.value = { ...task.value, status, pendingSync: true }
+      task.value = { ...task.value, status, paused: false, pendingSync: true }
       ElMessage.warning({ message: t(outbox.queuedMsg('outbox.statusSaved')), duration: 5000 })
       emit('changed')
     }
@@ -179,6 +185,49 @@ async function setStatus(status) {
     busy.value = false
   }
 }
+const workOpen = ref(false)
+const workAction = ref('pause')
+const workEnd = ref(null)
+const workDefault = ref(null)
+const workTeam = ref(null)
+
+function askWork(action) {
+  workAction.value = action
+  workDefault.value = action === 'continue' && task.value.continue_end_default
+    ? new Date(task.value.continue_end_default) : new Date()
+  workEnd.value = workDefault.value
+  workTeam.value = null
+  workOpen.value = true
+}
+
+async function changeWork(action = workAction.value) {
+  if (!net.online || busy.value) return
+  busy.value = true
+  const id = task.value.id
+  try {
+    const endpoint = action === 'continue' ? 'continue' : 'pause'
+    const end = action === 'resume' || (action === 'continue' && +workEnd.value === +workDefault.value)
+      ? undefined : workEnd.value?.toISOString()
+    const body = action === 'continue' ? { end_at: end, team_id: workTeam.value } : { action, end_at: end }
+    const { data } = await api.post(`/tasks/${id}/${endpoint}`, body)
+    workOpen.value = false
+    if (visible.value && currentId.value === id) {
+      task.value = data
+      if (action === 'continue') {
+        currentId.value = data.id
+        pollCount = 0
+        editOpen.value = true
+      }
+      await load()
+    }
+    emit('changed')
+  } catch {
+    // API errors are displayed by the shared interceptor.
+  } finally {
+    busy.value = false
+  }
+}
+
 // 发件箱同步完了 → 重新读一次
 watch(() => outbox.lastSyncedTaskIds.length, () => visible.value && task.value && load())
 
@@ -220,7 +269,7 @@ async function deletePhoto(p) {
 const shownHistory = computed(() => history.value.filter((h) => {
   if (['source_lang', 'leftover_source_lang'].includes(h.field)) return false
   if (h.action === 'status') return h.field === 'status'
-  if (h.action === 'handover') return ['to_team', 'end_at'].includes(h.field)
+  if (['handover', 'continue'].includes(h.action)) return !h.field || ['to_team', 'end_at'].includes(h.field)
   if (h.action === 'discard') return /^discard_reason_(zh|sr|en)$/.test(h.field)
   return true
 }))
@@ -254,7 +303,7 @@ function fmtVal(f, v) {
 function histText(h) {
   if (h.action === 'attach' || h.action === 'detach') return h.new_value || h.old_value
   if (h.action === 'create') return ''
-  if (h.action === 'handover' && h.field === 'to_team') return `→ ${teamLabel(h.new_value)}`
+  if (['handover', 'continue'].includes(h.action) && h.field === 'to_team') return `→ ${teamLabel(h.new_value)}`
   if (h.action === 'discard') return parse(h.new_value)
   if (h.action === 'translate') {
     const v = parse(h.new_value) || {}
@@ -263,7 +312,7 @@ function histText(h) {
   if (h.action === 'retranslate') return ''
   if (h.action === 'log') return fmtVal('', h.new_value)
   if (h.action === 'log_delete') return fmtVal('', h.old_value)
-  if (h.action === 'receive') {
+  if (h.action === 'receive' || (h.action === 'continue' && !h.field)) {
     const v = parse(h.new_value) || {}
     return `${teamLabel(v.from_team_id)} → ${teamLabel(v.to_team_id)}${v.note ? ' · ' + v.note : ''}`
   }
@@ -276,10 +325,11 @@ function histText(h) {
   <el-drawer v-model="visible" :size="isNarrow() ? '100%' : '560px'" :title="task ? `#${task.id}` : ''" append-to-body>
     <div v-if="task" class="detail">
       <div class="head">
-        <el-tag :type="STATUS_TYPE[task.status]" effect="dark">{{ t(`status.${task.status}`) }}</el-tag>
+        <el-tag :type="task.continued ? 'info' : STATUS_TYPE[task.status]" effect="dark">{{ task.continued ? t('continuation.continued') : t(`status.${task.status}`) }}</el-tag>
         <span class="team">{{ auth.teamLabel(task.team_id) }}</span>
         <ShiftTag :kind="task.shift_kind" />
-        <el-tag v-if="task.source_task_id != null" size="small" effect="plain">{{ t('ho.continued', { n: task.handover_count + 1 }) }}</el-tag>
+        <el-tag v-if="task.round_no" size="small" effect="plain">{{ t('continuation.round', { n: task.round_no }) }}</el-tag>
+        <el-tag v-else-if="task.source_task_id != null" size="small" effect="plain">{{ t('ho.continued', { n: task.handover_count + 1 }) }}</el-tag>
         <span class="muted">{{ task.shift_date }}</span>
         <el-tag v-if="task.inspection_id" size="small" type="success" effect="plain">{{ t('insp.tag') }} · {{ task.inspection_name }}</el-tag>
         <el-tag v-if="task.equipment" size="small" type="info" effect="plain">⚙ {{ task.equipment.code }} {{ localText(task.equipment.name, task.equipment.source_lang).text }}</el-tag>
@@ -298,11 +348,11 @@ function histText(h) {
       <el-alert v-if="task.overdue" type="error" :closable="false" show-icon class="mt"
                 :title="`${t('overdue.badge')} · ${t('overdue.hours', { n: Math.floor(task.age_hours) })}${task.handover_count ? ' · ' + t('ho.times', { n: task.handover_count }) : ''}`" />
       <el-alert v-if="task.handover_in" type="info" :closable="false" class="mt"
-                :title="`${t('ho.from', { team: teamLabel(task.handover_in.team_id) })} · ${$pn(task.handover_in.by_name)} · ${fmtFull(task.handover_in.at)}`">
+                :title="`${task.handover_in.kind === 'continue' ? t('continuation.round', { n: task.round_no }) : t('ho.from', { team: teamLabel(task.handover_in.team_id) })} · ${$pn(task.handover_in.by_name)} · ${fmtFull(task.handover_in.at)}`">
         <el-button link type="primary" @click="goTo(task.handover_in.task_id)">{{ t('ho.viewSource') }} #{{ task.handover_in.task_id }}</el-button>
       </el-alert>
       <el-alert v-if="task.handover_out" type="warning" :closable="false" class="mt"
-                :title="`${t('ho.toTeam', { team: teamLabel(task.handover_out.team_id) })} · ${$pn(task.handover_out.by_name)} · ${fmtFull(task.handover_out.at)}`">
+                :title="`${task.continued ? t('continuation.continue') : t('ho.toTeam', { team: teamLabel(task.handover_out.team_id) })} · ${$pn(task.handover_out.by_name)} · ${fmtFull(task.handover_out.at)}`">
         <div v-if="task.handover_out.note" class="pre">{{ task.handover_out.note }}</div>
         <el-button link type="primary" @click="goTo(task.handover_out.task_id)">{{ t('ho.viewTarget') }} #{{ task.handover_out.task_id }}</el-button>
       </el-alert>
@@ -322,14 +372,22 @@ function histText(h) {
 
       <el-alert v-if="task.pendingSync" type="warning" :closable="false" class="mt" show-icon :title="t('outbox.pendingStatus')" />
       <div v-if="task.status === 'done' && !task.perms?.edit && !task.perms?.status" class="muted small mt">🔒 {{ t('task.doneLocked') }}</div>
-      <div v-if="task.perms?.status || task.perms?.edit || task.perms?.handover || task.perms?.discard" class="actions">
+      <div v-if="task.perms?.status || task.perms?.edit || task.can_assign_round || task.perms?.handover || task.perms?.discard || task.can_continue" class="actions">
         <template v-if="task.perms?.status">
         <el-button v-if="task.status === 'not_started'" type="warning" :loading="busy" @click="setStatus('in_progress')">{{ t('task.start_action') }}</el-button>
         <el-button v-if="['not_started', 'in_progress'].includes(task.status)" type="success" :loading="busy" @click="askDone">{{ t('task.done_action') }}</el-button>
+        <el-button v-if="task.status === 'in_progress'" :disabled="!net.online || task.pendingSync" :loading="busy"
+                   @click="task.paused ? changeWork('resume') : askWork('pause')">
+          <span class="pause-label">
+            <span :class="{ 'reserve-space': task.paused }" :aria-hidden="task.paused">{{ t('continuation.pause') }}</span>
+            <span :class="{ 'reserve-space': !task.paused }" :aria-hidden="!task.paused">{{ t('continuation.resume') }}</span>
+          </span>
+        </el-button>
         <el-button v-if="task.status === 'in_progress'" :loading="busy" @click="setStatus('not_started')">{{ t('task.undo_start') }}</el-button>
         <el-button v-if="task.status === 'done'" :loading="busy" @click="setStatus('in_progress')">{{ t('task.reopen') }}</el-button>
         </template>
-        <el-button v-if="task.perms?.edit" @click="editOpen = true">{{ t('common.edit') }}</el-button>
+        <el-button v-if="task.can_continue && task.status === 'in_progress'" :disabled="!net.online || task.pendingSync || busy" @click="askWork('continue')">{{ t('continuation.continue') }}</el-button>
+        <el-button v-if="task.perms?.edit || task.can_assign_round" @click="editOpen = true">{{ t('common.edit') }}</el-button>
         <el-button v-if="task.perms?.handover" type="primary" plain @click="hoOpen = true">{{ t('ho.handover') }}</el-button>
         <el-button v-if="task.perms?.discard" type="danger" plain @click="discard">{{ t('ho.discard') }}</el-button>
       </div>
@@ -344,7 +402,10 @@ function histText(h) {
           <span v-if="!task.workers.length" class="muted">{{ t('task.noWorkers') }}</span>
         </el-descriptions-item>
         <el-descriptions-item :label="t('task.start')">{{ fmtFull(task.start_at) }}</el-descriptions-item>
-        <el-descriptions-item :label="t('task.end')">{{ fmtFull(task.end_at) }}</el-descriptions-item>
+        <el-descriptions-item :label="t('task.end')">
+          <span v-if="task.status === 'in_progress'" :class="{ 'reserve-space': !task.paused }" :aria-hidden="!task.paused">⏸ {{ t('continuation.pause') }} {{ task.end_at ? fmtTime(task.end_at).slice(-5) : '00:00' }}</span>
+          <template v-else>{{ fmtFull(task.end_at) }}</template>
+        </el-descriptions-item>
         <el-descriptions-item v-if="task.confirmed_by" :label="t('task.confirmedBy')">{{ $pn(task.confirmed_by_name) }} · {{ fmtFull(task.confirmed_at) }}</el-descriptions-item>
         <el-descriptions-item :label="t('task.publisher')">{{ $pn(task.created_by_name) }} · {{ fmtFull(task.recorded_at) }}</el-descriptions-item>
         <el-descriptions-item :label="t('task.updater')">{{ $pn(task.updated_by_name) }} · {{ fmtFull(task.updated_at) }}</el-descriptions-item>
@@ -367,7 +428,8 @@ function histText(h) {
               <span>{{ part.shift_date }}</span>
               <ShiftTag :kind="part.shift_kind" short />
               <b>{{ teamLabel(part.team_id) }}</b>
-              <el-tag :type="STATUS_TYPE[part.status]" size="small">{{ t(`status.${part.status}`) }}</el-tag>
+              <el-tag :type="part.continued ? 'info' : STATUS_TYPE[part.status]" size="small">{{ part.continued ? t('continuation.continued') : t(`status.${part.status}`) }}</el-tag>
+              <el-tag v-if="part.round_no" size="small" effect="plain">{{ t('continuation.round', { n: part.round_no }) }}</el-tag>
             </div>
             <div class="part-line">
               <span>{{ fmtFull(part.start_at) || '—' }} → {{ fmtFull(part.end_at) || '—' }}</span>
@@ -397,12 +459,33 @@ function histText(h) {
     </div>
     <el-skeleton v-else :rows="6" animated />
     <el-dialog v-model="doneOpen" :title="t('task.confirmDone')" width="min(480px, 94vw)" append-to-body>
+      <el-form v-if="task?.paused" label-position="top">
+        <el-form-item :label="t('task.end')">
+          <DateTimeField v-model="doneEnd" :min="task.start_at" :max="'now'" :clearable="false" style="width: 100%" />
+        </el-form-item>
+      </el-form>
       <template v-if="task?.perms?.log">
         <el-input v-model="doneLog" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" maxlength="5000" :placeholder="t('tlog.placeholder')" />
       </template>
       <template #footer>
         <el-button @click="doneOpen = false">{{ t('common.cancel') }}</el-button>
         <el-button type="success" :loading="busy" @click="confirmDone">{{ t('task.done_action') }}</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="workOpen" :title="t('continuation.' + workAction)" width="min(480px, 94vw)" append-to-body>
+      <el-form v-if="task" label-position="top">
+        <el-form-item :label="t(workAction === 'continue' ? 'continuation.previousEnd' : 'task.end')">
+          <DateTimeField v-model="workEnd" :min="task.start_at" :max="'now'" :clearable="false" style="width: 100%" />
+        </el-form-item>
+        <el-form-item v-if="workAction === 'continue' && task.continuation_teams?.length" :label="t('exp.team')">
+          <el-select v-model="workTeam" :placeholder="t('continuation.autoTeam')" filterable clearable style="width: 100%">
+            <el-option v-for="id in task.continuation_teams" :key="id" :value="id" :label="teamLabel(id)" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="workOpen = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="busy" :disabled="!net.online || !workEnd" @click="changeWork()">{{ t('common.confirm') }}</el-button>
       </template>
     </el-dialog>
     <TaskForm v-if="task" v-model="editOpen" :task="task" @saved="changed" />
@@ -434,6 +517,9 @@ function histText(h) {
 .small { font-size: 12px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .actions .el-button + .el-button { margin-left: 0; }
+.reserve-space { visibility: hidden; }
+.pause-label { display: grid; }
+.pause-label > span { grid-area: 1 / 1; }
 .meta { margin: 12px 0; }
 .wtag { margin: 2px 4px 2px 0; }
 .pre { white-space: pre-wrap; }

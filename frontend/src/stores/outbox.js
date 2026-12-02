@@ -66,12 +66,12 @@ export const useOutbox = defineStore('outbox', {
 
     /** 开始 / 完成任务（离线也能点）：expect = 点的时候看到的状态，at = 点的时间。
      *  快速同步时返回新任务；仍在发送或离线时返回 null */
-    async submitStatus(task, status) {
+    async submitStatus(task, status, endAt) {
       const auth = useAuth()
       const expect = this.pendingStatus(task.id) || task.status
       const entry = {
         key: uuid(), user_id: auth.user.id, type: 'status', task: null, task_id: task.id,
-        status, expect, at: new Date().toISOString(), label: task.content?.[task.source_lang] || task.content?.zh || '',
+        status, expect, end_at: endAt, at: new Date().toISOString(), label: task.content?.[task.source_lang] || task.content?.zh || '',
         photos: [], saved_at: Date.now(), error: null,
       }
       return this.saveEntry(entry)
@@ -130,7 +130,7 @@ export const useOutbox = defineStore('outbox', {
         if (entry.type === 'log') {
           task = (await api.post(`/tasks/${entry.task_id}/logs`, entry.log, { silent: true })).data
         } else if (entry.type === 'status') {
-          task = (await api.post(`/tasks/${entry.task_id}/status`, { status: entry.status, expect: entry.expect, at: entry.at }, { silent: true })).data
+          task = (await api.post(`/tasks/${entry.task_id}/status`, { status: entry.status, expect: entry.expect, at: entry.at, end_at: entry.end_at }, { silent: true })).data
         } else if (entry.task_id == null) {
           task = (await api.post('/tasks', entry.task, { silent: true })).data
           entry.task_id = task.id

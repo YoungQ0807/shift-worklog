@@ -119,7 +119,7 @@ function details(e) {
     if (['source_lang', 'leftover_source_lang', 'discard_reason_lang'].includes(c.field)) continue
     if (c.action === 'status' && c.field !== 'status') continue
     if (c.action === 'discard' && !/^discard_reason_/.test(c.field || '')) continue
-    if (c.action === 'handover' && c.field === 'status') continue
+    if (['handover', 'continue'].includes(c.action) && c.field === 'status') continue
     if (c.action === 'translate') continue
     if (c.action === 'create' || c.action === 'auto_create' || c.action === 'receive') continue
     if ((c.action === 'attach' || c.action === 'detach') && (c.new_value || c.old_value)) {

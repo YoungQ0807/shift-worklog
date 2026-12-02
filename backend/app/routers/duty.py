@@ -225,7 +225,8 @@ def _row(w: Worker, st: str, support: bool, tid, placed: _Placed, ot: dict, mine
     for t in mine:
         task_slot = (t.shift_date, t.shift_kind)
         if task_slot in slots:
-            current.append(t)
+            if t.status != "in_progress" or t.end_at is None:
+                current.append(t)
         elif _slot_order(task_slot) < earliest:
             leftover.append(t)
         # Future slots and gaps between worked slots are ignored.
