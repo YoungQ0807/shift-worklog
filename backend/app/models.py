@@ -199,7 +199,7 @@ class Worker(Base):
 
 
 class MaintenanceWindow(Base):
-    """一个车间已经确定的月度 / 年度检修日期（包含结束当天）。"""
+    """车间月度检修的精确起止时间；日期列保留给旧客户端。"""
 
     __tablename__ = "maintenance_windows"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -207,6 +207,8 @@ class MaintenanceWindow(Base):
     kind: Mapped[str] = mapped_column(String(10))
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date] = mapped_column(Date)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="1970-01-01 00:00:00+00:00")
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default="1970-01-01 00:00:00+00:00")
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     updated_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

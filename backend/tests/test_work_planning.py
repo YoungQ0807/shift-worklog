@@ -325,19 +325,21 @@ def test_waiting_project_never_becomes_busy_or_auto_hands_over(client, workshop,
     assert task(client, workshop, item)["status"] == "not_started"
 
 
-def test_window_types_departments_and_request_retries_stay_separate(client, workshop, clock, admin_h):
+def test_legacy_annual_normalizes_while_departments_and_retries_stay_separate(client, workshop, clock, admin_h):
     monthly = make_task(client, workshop, work_plan={"mode": "monthly"})
     annual = make_task(client, workshop, work_plan={"mode": "annual"})
+    assert annual["work_plan"]["mode"] == "monthly"
     window = make_window(client, workshop, "monthly", "2027-01-14", "2027-01-16")
     assert task(client, workshop, monthly)["work_plan"]["maintenance_window_id"] == window["id"]
-    assert task(client, workshop, annual)["work_plan"]["maintenance_window_id"] is None
+    assert task(client, workshop, annual)["work_plan"]["maintenance_window_id"] == window["id"]
     other = client.post("/api/departments", headers=admin_h, json={"name_en": "Other shutdown " + uuid4().hex[:8]}).json()
     other_h = {**admin_h, "X-Department": str(other["id"])}
     response = client.post(f"{BASE}/windows", headers=other_h, json={
         "kind": "annual", "start_date": "2027-01-14", "end_date": "2027-01-16",
     })
     assert response.status_code == 201, response.text
-    assert task(client, workshop, annual)["work_plan"]["maintenance_window_id"] is None
+    assert response.json()["kind"] == "monthly"
+    assert task(client, workshop, annual)["work_plan"]["maintenance_window_id"] == window["id"]
     assert window["id"] not in ids(client.get(f"{BASE}/windows", headers=other_h).json())
     assert monthly["id"] not in ids(client.get(f"{BASE}/reminders", headers=other_h).json()["waiting"])
     forbidden = client.put(f"{BASE}/windows/{window['id']}", headers=other_h, json={

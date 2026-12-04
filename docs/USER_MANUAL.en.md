@@ -140,7 +140,6 @@ By default, team leaders and deputies manage work for **their own team** and any
 
 ### 6.1 Home
 - **Red overdue warning.** Normal open tasks more than 24 hours old from their first entry, or handed over 3 or more times, appear at the top in red. The administrator can change both limits. Work with a duration or maintenance plan uses its own deadline instead of these limits.
-- **Work plan.** Long-running work and work due in the current maintenance period appear as normal reminders. Future maintenance work stays in the waiting list (see 7.3).
 - **Shift cards.** See the team working now (all teams working together are listed, for example, "Team 3 + Day team") and the team taking over next. Two rows show the counts on shift, busy, assigned and free: **👔 "Managers"** (managers working now, see below) and **👷 "Electricians"** (team members, with counts for those on leave and on break).
   - **Managers** can assign tasks to all teams in the workshop. Their role has "Create tasks" set to "own workshop" or "whole plant", as with workshop administrators. They do not follow a team schedule. **Set a personal cycle for each under "Workers" → "Long-term schedule"**. For example, use a 7-day cycle of Day Day Day Day Day Off Off and offset day 1 so their days off differ. The system uses this to tell whether they are on shift. The list of people warns you if anyone has no schedule.
   - Tap a card to see **who is on shift**. The **managers on shift** appear first, then the team leaders and deputies, then each person grouped by team, with their photo, status and open tasks.
@@ -209,7 +208,7 @@ If a task no longer needs doing, use "Discard" under "More ▾" in the task deta
 
 ## 7. Projects and scheduled inspections
 
-Both are tabs on the "Projects" page. The "Shutdown planning" tab also holds monthly and annual shutdown dates and work waiting for maintenance.
+Both are tabs on the "Projects" page. The "Shutdown planning" tab also holds monthly shutdown times and work waiting for maintenance.
 
 | | "Projects" | "Scheduled inspections" |
 |---|---|---|
@@ -252,19 +251,21 @@ Team leaders can only assign sub-tasks to their own team and teams shown togethe
 Team leaders can only manage inspections assigned to their own team as a fixed team. They can view the rest.
 - **"Can be handed over" switch.** Turn it off to keep generated tasks (or projects, if there are sub-items) with the assigned team. They cannot be handed over. The inspection list shows "not transferable" below the name of these inspections.
 
-### 7.3 Long-running work and work waiting for maintenance
+### 7.3 Long-running work and work waiting for monthly shutdown
 
 When creating or editing a task or project, choose its "Completion plan":
 
 - **Regular work:** keep the existing overdue rules.
-- **Expected duration:** enter the number of days, such as 30 or 60. These are calendar days, with the day you set the plan counted as day 1. A future booking or project starts counting on its planned start date. Until the end of the due date, neither the usual hour limit nor repeated handovers trigger an overdue warning. The work appears as a normal reminder on the home page. Ordinary edits, handovers and continuing work do not restart the clock. Changing the number of days keeps the original start date.
-- **Wait for monthly shutdown / Wait for annual shutdown:** keep the work in the task list and the maintenance waiting list, without putting it in the current to-do list, counting people as busy or showing an overdue warning. You can register the work before the maintenance dates are known.
+- **Expected duration:** enter the number of calendar days, such as 30 or 60. The day the plan is set counts as day 1; a future booking or project counts from its planned start. Until the due date ends, the usual hour limit and repeated handovers do not trigger overdue warnings. Work stays in the normal current-team to-do list; there is no separate home-page work-plan section. Ordinary edits, handovers and continuing work do not restart the clock. Changing the number of days keeps the original start date.
+- **Wait for monthly shutdown:** register the work before the shutdown time is known. It stays in the task list and the shutdown waiting list, without entering current to-do lists, counting people as busy or showing overdue warnings.
 
-Once dates are confirmed, a workshop administrator or someone with workshop-wide project management permission opens "Projects" → "Shutdown planning" → "Add shutdown dates" and adds a monthly or annual shutdown period with start and end dates. Existing waiting work of the same type in that workshop is linked automatically. Work added after the dates is linked too. At the start of the maintenance period, it appears on the home page and in normal to-do lists. The last maintenance day is included; unfinished work becomes overdue the following day. The original task and records are kept. This does not create a new copy every month or year.
+Once the time is confirmed, a workshop administrator or someone with workshop-wide project management permission opens "Projects" → "Shutdown planning" → "Add shutdown time" and enters the start and finish, including hours and minutes. Use factory local time. For example, 10 January at 08:30 to 11 January at 18:00. Work appears in the appropriate team's normal to-do list at 08:30 and becomes overdue only if unfinished when the end time is reached. Existing waiting work is linked automatically; either the work or the shutdown can be registered first, without creating duplicate tasks.
 
-Sub-tasks use their project's completion plan. Edit the project to change its duration. The system prevents moving a maintenance period into the future or deleting it if doing so would hide work that has already started.
+Only monthly shutdown remains. Existing annual shutdown work and periods are combined into monthly shutdown, keeping their records and links. Existing date-only periods retain their original time range and can be edited to precise times.
 
-For work only done on regular day shifts, turn off handover, use "Stop for today" at the end of the day and continue the same work next time. For work passed between shifts, leave handover enabled and hand it over as usual. Both keep the same deadline.
+Sub-tasks share their project's completion plan. Edit the project to change it. The system prevents moving or deleting a shutdown period if that would hide work already started.
+
+For work only done on regular day shifts, turn off handover, use "Stop for today" when finishing for the day and continue the same work next time. For work passed between shifts, leave handover enabled. Both keep the same deadline.
 
 ## 8. Attendance, shift changes and overtime
 

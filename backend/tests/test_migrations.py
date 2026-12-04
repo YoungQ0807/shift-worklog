@@ -67,6 +67,108 @@ def test_migrations_match_models(engine):
         assert migrate.schema_diff(c) == []
 
 
+def test_0031_preserves_annual_records_links_and_whole_day_times(engine, monkeypatch):
+    """旧年度记录归并月度但不删行，跨夏令时的整日期间按工厂时区回填。"""
+    import json
+    from datetime import datetime, timezone
+
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "app_timezone", "Europe/Belgrade")
+    cfg = migrate.alembic_config()
+    with engine.begin() as connection:
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, "0030")
+        _seed(connection)
+        connection.execute(text(
+            "INSERT INTO maintenance_windows (id, department_id, kind, start_date, end_date, created_by, "
+            "updated_by, created_at, updated_at) VALUES "
+            "(7, 1, 'annual', '2027-03-27', '2027-03-28', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+        connection.execute(text(
+            "INSERT INTO work_plans (id, department_id, mode, starts_at, due_at, maintenance_window_id) VALUES "
+            "(9, 1, 'annual', '2027-03-26 23:00:00+00:00', '2027-03-28 22:00:00+00:00', 7)"))
+        connection.execute(text(
+            "INSERT INTO projects (id, name_zh, source_lang, translation_status, team_id, work_plan_id, created_by, "
+            "updated_by, created_at, updated_at) VALUES "
+            "(1, '旧年度检修', 'zh', 'done', 1, 9, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+        connection.execute(text("UPDATE tasks SET work_plan_id=9, project_id=1 WHERE id=1"))
+    migrate.upgrade(engine)
+
+    def instant(value):
+        parsed = value if isinstance(value, datetime) else datetime.fromisoformat(value)
+        return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+
+    with engine.connect() as connection:
+        assert migrate.current_revision(connection) == "0031"
+        assert migrate.schema_diff(connection) == []
+        window = connection.execute(text("SELECT kind, starts_at, ends_at FROM maintenance_windows WHERE id=7")).one()
+        assert window.kind == "monthly"
+        assert instant(window.starts_at) == datetime(2027, 3, 26, 23, tzinfo=timezone.utc)
+        assert instant(window.ends_at) == datetime(2027, 3, 28, 22, tzinfo=timezone.utc)
+        plan = connection.execute(text("SELECT mode, maintenance_window_id, starts_at, due_at FROM work_plans WHERE id=9")).one()
+        assert plan.mode == "monthly" and plan.maintenance_window_id == 7
+        assert instant(plan.starts_at) == instant(window.starts_at)
+        assert instant(plan.due_at) == instant(window.ends_at)
+        assert connection.execute(text("SELECT work_plan_id, project_id FROM tasks WHERE id=1")).one() == (9, 1)
+        assert connection.execute(text("SELECT work_plan_id FROM projects WHERE id=1")).scalar() == 9
+        log = connection.execute(text("SELECT new_value FROM audit_log WHERE entity='system' AND entity_id='0031'")).scalar()
+        assert json.loads(log) == {"mode": "monthly", "records_preserved": True, "bound_waiting_plans": 0}
+
+
+def test_0031_binds_only_unassigned_work_to_the_nearest_live_window_in_its_department(engine):
+    import json
+    from datetime import datetime, timedelta, timezone
+
+    day = datetime.now(timezone.utc).date() + timedelta(days=30)
+    cfg = migrate.alembic_config()
+    with engine.begin() as connection:
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, "0030")
+        _seed(connection)
+        connection.execute(text(
+            "INSERT INTO departments (id, code, name_zh, name_sr, name_en, sort_order, is_active, created_at) "
+            "VALUES (2, 'OTHER', '其他车间', 'Drugi pogon', 'Other workshop', 1, true, CURRENT_TIMESTAMP)"))
+        for wid, dept, kind, start in (
+            (6, 1, "monthly", day - timedelta(days=60)),
+            (7, 1, "monthly", day),
+            (8, 1, "annual", day + timedelta(days=7)),
+            (9, 2, "monthly", day - timedelta(days=1)),
+        ):
+            connection.execute(text(
+                "INSERT INTO maintenance_windows (id, department_id, kind, start_date, end_date, created_by, "
+                "updated_by, created_at, updated_at) VALUES "
+                "(:id, :dept, :kind, :start, :end, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"),
+                {"id": wid, "dept": dept, "kind": kind, "start": start.isoformat(), "end": (start + timedelta(days=1)).isoformat()})
+        for pid, mode, window in ((1, "annual", None), (2, "monthly", None), (3, "duration", None),
+                                  (4, "annual", 8), (5, "annual", None)):
+            connection.execute(text(
+                "INSERT INTO work_plans (id, department_id, mode, maintenance_window_id, starts_at, due_at) VALUES "
+                "(:id, 1, :mode, :window, :start, :end)"),
+                {"id": pid, "mode": mode, "window": window,
+                 "start": "2027-01-01 09:45:00+00:00" if window or pid == 5 else None,
+                 "end": "2027-01-02 10:30:00+00:00" if window or pid == 5 else None})
+        connection.execute(text("UPDATE tasks SET work_plan_id=1 WHERE id=1"))
+    migrate.upgrade(engine)
+    with engine.connect() as connection:
+        rows = {row.id: row for row in connection.execute(text(
+            "SELECT id, mode, maintenance_window_id, starts_at, due_at FROM work_plans ORDER BY id"))}
+        assert set(rows) == {1, 2, 3, 4, 5}
+        window = connection.execute(text("SELECT starts_at, ends_at FROM maintenance_windows WHERE id=7")).one()
+        for pid in (1, 2):
+            assert rows[pid].mode == "monthly" and rows[pid].maintenance_window_id == 7
+            assert rows[pid].starts_at == window.starts_at and rows[pid].due_at == window.ends_at
+        assert rows[3].mode == "duration" and rows[3].maintenance_window_id is None
+        assert rows[4].maintenance_window_id == 8
+        assert str(rows[4].starts_at).startswith("2027-01-01 09:45:00")
+        assert str(rows[4].due_at).startswith("2027-01-02 10:30:00")
+        assert rows[5].mode == "monthly" and rows[5].maintenance_window_id is None
+        assert str(rows[5].starts_at).startswith("2027-01-01 09:45:00")
+        assert str(rows[5].due_at).startswith("2027-01-02 10:30:00")
+        assert connection.execute(text("SELECT work_plan_id FROM tasks WHERE id=1")).scalar() == 1
+        log = connection.execute(text("SELECT new_value FROM audit_log WHERE entity='system' AND entity_id='0031'")).scalar()
+        assert json.loads(log)["bound_waiting_plans"] == 2
+
+
 def test_audit_trigger_installed_by_migration(engine):
     migrate.upgrade(engine)
     with engine.connect() as c:

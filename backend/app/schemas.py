@@ -230,17 +230,27 @@ class Trilingual(BaseModel):
 
 
 class WorkPlanIn(BaseModel):
-    mode: Literal["normal", "duration", "monthly", "annual"] = "normal"
+    mode: Literal["normal", "duration", "monthly"] = "normal"
     days: int | None = Field(default=None, ge=1, le=3650, strict=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy_annual(cls, value):
+        # 旧手机发件箱里已经保存的年度检修统一归入月度检修。
+        if isinstance(value, dict) and value.get("mode") == "annual":
+            return {**value, "mode": "monthly"}
+        return value
 
 
 class WorkPlanOut(BaseModel):
-    mode: Literal["duration", "monthly", "annual"]
+    mode: Literal["duration", "monthly"]
     days: int | None = None
     starts_at: UTCDateTime | None = None
     due_at: UTCDateTime | None = None
     starts_on: date | None = None
     due_on: date | None = None
+    starts_local: str | None = None
+    due_local: str | None = None
     maintenance_window_id: int | None = None
     waiting: bool = False
 
