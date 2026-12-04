@@ -19,6 +19,9 @@ import { translateError, translateValidation } from '../apiErrors'
 import DateTimeField from './DateTimeField.vue'
 import LocalPhotos from './LocalPhotos.vue'
 import PhotoPicker from './PhotoPicker.vue'
+import WorkPlanFields from './WorkPlanFields.vue'
+import WorkPlanBadge from './WorkPlanBadge.vue'
+import { isMaintenancePlan, planBody, planInput, validWorkPlan } from '../workPlanning'
 
 // preset：新建时预先填好的人员 / 班组（首页「人员状态」里快捷添加任务用）{ worker_ids, lead_worker_id, team_id }
 const props = defineProps({ task: { type: Object, default: null }, preset: { type: Object, default: null } })
@@ -36,6 +39,15 @@ const form = reactive({})
 const photos = ref([])
 const saving = ref(false)
 const original = ref({})
+const maintenanceWaiting = computed(() => isMaintenancePlan(form.work_plan))
+const workPlanOk = computed(() => validWorkPlan(form.work_plan))
+watch(() => form.work_plan?.mode, () => {
+  if (!maintenanceWaiting.value) return
+  form.booked = false
+  if (props.task) return
+  form.status = 'not_started'
+  form.start_at = form.end_at = null
+})
 
 const DT = 'YYYY-MM-DDTHH:mm:ssZ'
 const toLocal = (iso) => (iso ? dayjs(iso).format(DT) : null)
@@ -105,13 +117,13 @@ async function init() {
       team_id: tk.team_id, booked: canBook.value && !!tk.visible_from,
       planned_at: tk.visible_from ? toLocal(tk.chain_started_at) : null,
       lead_minutes: tk.visible_from ? dayjs(tk.chain_started_at).diff(tk.visible_from, 'minute') : 30,
-      plan_auto: !!tk.plan_auto,
+      plan_auto: !!tk.plan_auto, work_plan: planInput(tk.work_plan),
     }
-    Object.assign(form, { ...original.value, worker_ids: [...original.value.worker_ids] })
+    Object.assign(form, { ...original.value, work_plan: { ...original.value.work_plan }, worker_ids: [...original.value.worker_ids] })
   } else {
     original.value = {}
     Object.assign(form, {
-      booked: false, planned_at: null, lead_minutes: 30, plan_auto: auth.deptOk('task.create'), // 班长默认「固定班组」（本班组），车间管理员默认自动
+      work_plan: planInput(null), booked: false, planned_at: null, lead_minutes: 30, plan_auto: auth.deptOk('task.create'), // 班长默认「固定班组」（本班组），车间管理员默认自动
       client_id: uuid(), content: '', leftover: '', status: 'not_started',
       worker_ids: [...(props.preset?.worker_ids || [])], lead_worker_id: props.preset?.lead_worker_id ?? null,
       equipment_id: props.preset?.equipment_id ?? null, kind: props.preset?.kind || 'other', transferable: true, start_at: null, end_at: null, team_id: props.preset?.team_id ?? (auth.hasOwnTeamHere ? auth.user.team_id : auth.teams[0]?.id),
@@ -253,7 +265,7 @@ function endError() {
 }
 
 async function save() {
-  if (!form.content?.trim()) return
+  if (!form.content?.trim() || !workPlanOk.value) return
   if (planError.value || (form.booked && planChanged.value && preview.value?.note_code)) return
   if (!form.booked && endError()) return
   saving.value = true
@@ -276,7 +288,7 @@ async function saveNew() {
     worker_ids: form.worker_ids, lead_worker_id: form.lead_worker_id || null, status: form.status, start_at: form.start_at || null,
     equipment_id: form.equipment_id || null, kind: form.kind, transferable: form.transferable,
     end_at: form.end_at || null, leftover: form.leftover?.trim() || null,
-    recorded_at: new Date().toISOString(),
+    recorded_at: new Date().toISOString(), work_plan: planBody(form.work_plan),
     ...(chooseTeam.value ? { team_id: form.team_id } : {}),
     ...(form.booked ? {
       planned_at: form.planned_at, lead_minutes: form.lead_minutes, plan_auto: form.plan_auto,
@@ -312,6 +324,7 @@ async function saveEdit() {
     if (part !== (sameEquipment ? o.equipment_part_id : null)) patch.equipment_part_id = part
     if (form.kind === 'fault' && category !== o.fault_category) patch.fault_category = category
   }
+  if (!props.task.project && JSON.stringify(planBody(form.work_plan)) !== JSON.stringify(planBody(o.work_plan))) patch.work_plan = planBody(form.work_plan)
   if (form.transferable !== o.transferable) patch.transferable = form.transferable
   if (form.kind !== o.kind) patch.kind = form.kind
   if (form.start_at !== o.start_at) patch.start_at = form.start_at || null
@@ -392,7 +405,13 @@ async function saveEdit() {
             </el-select>
           </el-form-item>
         </div>
-        <el-form-item v-if="canBook">
+        <template v-if="!task?.project">
+          <WorkPlanFields v-model="form.work_plan" :started="!!task?.start_at || task?.status === 'in_progress'" />
+        </template>
+        <el-form-item v-else :label="t('workPlan.label')">
+          <div><WorkPlanBadge :plan="task.work_plan" /><p class="muted small">{{ t('workPlan.projectHint') }}</p></div>
+        </el-form-item>
+        <el-form-item v-if="canBook && !maintenanceWaiting">
           <el-switch v-model="form.booked" class="booking-switch" :active-text="t('booking.switch')" />
         </el-form-item>
         <template v-if="form.booked">
@@ -439,12 +458,12 @@ async function saveEdit() {
           </el-option-group>
         </el-select>
       </el-form-item>
-      <el-form-item v-if="!task && !form.booked" :label="t('task.status')">
+      <el-form-item v-if="!task && !form.booked && !maintenanceWaiting" :label="t('task.status')">
         <el-radio-group v-model="form.status">
           <el-radio-button v-for="s in ['not_started', 'in_progress', 'done']" :key="s" :value="s">{{ t(`status.${s}`) }}</el-radio-button>
         </el-radio-group>
       </el-form-item>
-      <div v-if="!assignOnly && !form.booked" class="two">
+      <div v-if="!assignOnly && !form.booked && (!maintenanceWaiting || (task && !task.work_plan?.waiting))" class="two">
         <el-form-item :label="t('task.start')">
           <DateTimeField v-model="form.start_at" :value-format="DT" format="MM-DD HH:mm" style="width: 100%" />
         </el-form-item>
@@ -469,7 +488,7 @@ async function saveEdit() {
     </el-form>
     <template #footer>
       <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" :loading="saving || preparing" :disabled="!form.content?.trim() || !!planError || (form.booked && planChanged && !!preview?.note_code)" @click="save">{{ t('common.save') }}</el-button>
+      <el-button type="primary" :loading="saving || preparing" :disabled="!form.content?.trim() || !workPlanOk || !!planError || (form.booked && planChanged && !!preview?.note_code)" @click="save">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
 </template>

@@ -138,6 +138,8 @@ deploy/Caddyfile, deploy/install/install.html
 - **班次日志** `task_logs`（迁移 0019，`routers/task_logs.py`）：一条任务多条自由记录，三语列 + `source_lang`，翻译队列项 `("log", id)`（`translation_service.translate_log`，定时重试也包括）；班次按写的时间 `recorded_at` 算（离线最多往前 3 天）；`GET /tasks/{id}/logs` 列整条移交链（`chain_ids`）；写需要 `task_perms` 的 `log`（= 能开始 / 完成或修改，已完成的要 `task.edit_done`）；删 = 写的人或能修改任务的人，软删除；留痕在任务上（action `log` / `log_delete`）。前端 `TaskLogs.vue`，离线走发件箱（type `log`，`client_id` 去重）。导出多一张「班次日志」表。i18n 用 `tlog`（`log` 已被操作记录页占用）
 
 ### 3.5 项目与定期巡查
+
+- **完成安排 / 检修安排（迁移 0030）**：`work_plans` 由 `tasks.work_plan_id` / `projects.work_plan_id` 引用，整条移交 / 接续链及项目子任务共享同一计划；`mode=duration/monthly/annual`，普通工作为空或内部 normal。工期起点持久保存，截止点是工厂当地最后一天后的零点转 UTC，不能用固定 24 小时相加替代自然日。`maintenance_windows` 保存车间、月度 / 年度、起止日期；先建窗口或先建待检修工作都自动关联。`planning_service.py` 统一计划可见性及超时的 SQL / Python 判定，`task_service.visible_now` / `overdue_clause` / `task_out`、AI 分析、设备统计、项目自动移交都使用同一规则；不要只改卡片颜色。`routers/work_planning.py` 提供 `/api/work-planning/windows`（GET / POST、`/{id}` PUT / DELETE）和 `/reminders`（`{active, waiting}`，均按权限和当前车间过滤）。窗口写权限沿用 `project.manage` dept / all，所有变动留痕。开始前隐藏检修任务，不能通过移动 / 删除窗口静默藏起已开工任务。前端任务 / 项目共用完成安排控件，首页正常提醒，项目页检修标签管理窗口及等待清单。
 - **项目** `projects`：多个子项目（子项目就是任务）；全部完成或废弃才闭合（只看每条移交链的最新一条）；可移交的子项目下班 30 分钟后自动移交给在班主班组。计划开始（`start_at` / `lead_minutes`）的子项目带 `tasks.visible_from`，到时间前待办和人员忙碌不算（`task_service.visible_now()`）；`open_items` 项目属于一个班（`shift_date / shift_kind`）。
 - **定期巡查** `inspection_templates`：周期（每天 / 每 N 天 / 每周几 / 每月几号 / 每年某天 / 每 N 个班）+ 派给谁；每分钟检查，`(巡查项, 触发时间)` 唯一不重复派；有小项目时每次派发生成一个项目。
 

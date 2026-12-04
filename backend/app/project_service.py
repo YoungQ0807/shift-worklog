@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import attendance_service as att
-from . import audit, translation_service
+from . import audit, planning_service, translation_service
 from .db import SessionLocal
 from .models import Project, Task, Worker, utcnow
 from .schedule_service import load_schedule, local_now
@@ -127,6 +127,7 @@ def create_sub(db: Session, project: Project, content: str, lang: str, user_id: 
     t = Task(
         client_id=str(uuid.uuid4()), source_lang=lang, team_id=team_id, origin_team_id=team_id,
         project_id=project.id, inspection_id=inspection_id, status="not_started", shift_date=slot[0], shift_kind=slot[1],
+        work_plan_id=project.work_plan_id,
         created_by=user_id, updated_by=user_id, recorded_at=recorded_at or now, created_at=now, updated_at=now,
         translation_status="pending", chain_started_at=start if future else (recorded_at or now), handover_count=0,
         manual_fields=[], kind="inspection" if inspection_id else "other",
@@ -171,10 +172,14 @@ def reschedule_subs(db: Session, project: Project) -> None:
 def due_for_auto_handover(db: Session, now_local: datetime) -> list[Task]:
     """可移交项目里，所在班次已经结束 AUTO_GRACE 以上、班组现在不在班、还没做完的子项目。"""
     sched = load_schedule(db)
+    from .task_service import visible_now
+
+    now_utc = now_local.replace(tzinfo=planning_service.get_settings().tz).astimezone(timezone.utc)
     d, k = sched.shift_at(now_local)
     rows = db.scalars(select(Task).join(Project, Project.id == Task.project_id).where(
         (Task.status == "not_started") | ((Task.status == "in_progress") & Task.end_at.is_(None)),
-        Project.transferable.is_(True), Task.transferable.is_(True))).all()
+        Project.transferable.is_(True), Task.transferable.is_(True),
+        visible_now(now_utc))).all()
     out = []
     for t in rows:
         team = sched.team(t.team_id)
@@ -197,6 +202,9 @@ def auto_handover(db: Session, now_local: datetime | None = None) -> list[Task]:
     for candidate in due_for_auto_handover(db, now_local):
         t = db.get(Task, candidate.id, with_for_update={"of": Task}, populate_existing=True)
         if t is None or t.status not in OPEN or (t.status == "in_progress" and t.end_at is not None):
+            continue
+        now_utc = now_local.replace(tzinfo=planning_service.get_settings().tz).astimezone(timezone.utc)
+        if planning_service.waiting(t.work_plan, now_utc) or (t.visible_from and _aware(t.visible_from) > now_utc):
             continue
         team = sched.team(t.team_id)
         target = sched.main_team_on(d, k, team.dept if team else ALL)

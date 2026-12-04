@@ -106,7 +106,9 @@ def build(db: Session, equipment: list[Equipment], start: date, end: date, now: 
     if all_ids:
         log_counts = dict(db.execute(select(TaskLog.task_id, func.count()).where(
             TaskLog.task_id.in_(all_ids), TaskLog.deleted_at.is_(None)).group_by(TaskLog.task_id)).all())
-    overdue_h = float(app_settings.get(db, "overdue_hours") or 24)
+    from . import planning_service
+
+    cfg = app_settings.get_all(db)
     rows = []
     for e in equipment:
         cs = by_eq.get(e.id, [])
@@ -123,7 +125,7 @@ def build(db: Session, equipment: list[Equipment], start: date, end: date, now: 
             r.last_at = max(r.last_at or c.started, c.started)
             if c.last.status in OPEN:
                 r.open += 1
-                if (now - c.started).total_seconds() / 3600 > overdue_h:
+                if planning_service.is_overdue(c.last, now, cfg["overdue_hours"], cfg["overdue_handovers"]):
                     r.overdue += 1
             if c.done_at:
                 if c.kind != "inspection":

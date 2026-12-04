@@ -139,7 +139,8 @@ Veliki tekst zadatka je na jeziku koji trenutno koristite u sistemu. Ispod je si
 Šefovi smena i zamenici po podrazumevanim pravima vode posao **svoje ekipe** i ekipa koje se tog dana prikazuju zajedno sa njom, na primer dnevne ekipe u prvoj smeni.
 
 ### 6.1 Početna strana
-- **Crveno upozorenje.** Na vrhu su crveno označeni nezavršeni zadaci za koje je od prvog unosa prošlo više od 24 sata ili koji su predati najmanje 3 puta. Administrator može da promeni oba praga.
+- **Crveno upozorenje.** Kod redovnog posla, nezavršeni zadaci stariji od 24 sata od prvog unosa ili predati najmanje 3 puta označeni su crveno na vrhu. Administrator može da promeni oba praga. Posao sa planiranim trajanjem ili remontom koristi svoj rok umesto tih pragova.
+- **Plan rada.** Dugotrajni poslovi i poslovi za tekući remont prikazuju se kao redovni podsetnici. Budući remontni poslovi ostaju na listi čekanja (vidi 7.3).
 - **Kartice smena.** Prikazuju ekipe koje sada rade (zajedno ako rade istu smenu, na primer „Smena 3 + Dnevna smena") i ekipu koja preuzima sledeću smenu. U dva reda piše koliko je ljudi na smeni, zauzeto, raspoređeno ili slobodno: **👔 „Rukovodstvo"** (rukovodioci koji sada rade, vidi ispod) i **👷 „Električari"** (članovi ekipe, uz broj odsutnih i onih na pauzi).
   - **Rukovodioci** mogu da dodele posao svim ekipama pogona. Pravo „Novi zadatak" za njihovu ulogu je „svoj pogon" ili „cela fabrika", na primer kod administratora pogona. Oni ne prate raspored ekipe. **Svakoj osobi odredite lični ciklus u „Radnici" → „Dugoročni raspored"**. Na primer, ciklus od 7 dana može biti: prva smena, prva smena, prva smena, prva smena, prva smena, slobodno, slobodno. Pomerite dan 1 za svakog da im slobodni dani budu različiti. Sistem po tom ciklusu određuje ko je na smeni. Ako neko nema raspored, u pregledu radnika se pojavljuje upozorenje.
   - Dodirnite karticu da vidite **ko je na smeni**. Na vrhu su **rukovodioci na smeni**, zatim šefovi smena i zamenici, pa radnici po ekipama sa slikom, stanjem i zadacima na kojima rade.
@@ -189,7 +190,7 @@ Jedan posao čini jedan niz predaja, a svaka smena radi jedan deo. Ako posao nij
 5. Etapa vaše smene dobija status „Predato”. Sledeća smena dobija novu etapu sa statusom „Nije započeto”, vidi sadržaj, prevode, slike i dnevnik smene, raspoređuje ljude i klikne na „Započni” kada počne rad. U detaljima zadatka, pod „Etape rada”, prikazani su smena, ljudi, status i sati rada za svaku etapu, kao i ukupni sati.
 6. **Izmena etape**: u „Etape rada” dodirnite „Izmeni” pored etape da promenite početak / kraj, vođu ekipe i učesnike. Predate i završene etape može da menja samo ko sme da menja završene zadatke (podrazumevano administrator); etapa u toku se menja kao i obično.
 7. **Vreme po osobi**: svako se podrazumevano računa od početka do kraja etape. Ako je neko odlazio (npr. na ručak, radio pre i posle podne), u „Izmeni” u njegovom redu dodirnite „Posebno vreme” i upišite periode kada je radio (najviše 4, unutar etape). Ko još radi, kraj poslednjeg perioda može ostati prazan (= do kraja etape). „Cela etapa” vraća podrazumevano. U etapama se vide sati svake osobe i „Ukupno ljudi”.
-8. **Posao od više dana („Danas do ovde" / „Nastavi rad")**: posao se ne predaje drugoj smeni, nego se isti posao sledećeg dana nastavlja sa drugim ljudima (npr. podizanje koje sme samo prva smena). Na kraju dana u detaljima zadatka izaberite „Danas do ovde" i unesite današnji završetak (podrazumevano sada); zadatak ostaje „U toku", na kartici piše „⏸ Danas do ovde 14:50", a ti radnici se više ne računaju kao zauzeti. Ako se istog dana vratite na posao, u „Još ▾" izaberite „Nastavi danas". Sledećeg dana na istom zadatku izaberite „Nastavi rad" (prvo dugme u detaljima je uvek „sledeći korak": „Započni" kod nezapočetog, „Danas do ovde" kod zadatka u toku danas, „Nastavi rad" kod pauziranog ili jučerašnjeg; drugo dugme je uvek „Završi"): potvrdite završetak prethodnog puta (podrazumevano vreme pauze, a ako pauza nije upisana, kraj te smene; može se promeniti). Sistem otvara novi „2. put" i formu za izmenu: prvo izaberite vođu ekipe i učesnike, a „Započni" kad počne rad. I druga ekipa može da nastavi; novi put pripada njenoj ekipi. Prethodni putevi su označeni „Nastavljeno", a u „Etape rada" vide se svi putevi, sati po osobi i ukupno. „Nastavi rad" se ne računa kao predaja, ali crveno upozorenje i dalje računa vreme od prvog puta. Podzadatak projekta sa „Danas do ovde" se posle smene ne predaje automatski. Ova dva dugmeta rade samo uz mrežu.
+8. **Posao od više dana („Danas do ovde" / „Nastavi rad")**: posao se ne predaje drugoj smeni, nego se isti posao sledećeg dana nastavlja sa drugim ljudima (npr. podizanje koje sme samo prva smena). Na kraju dana u detaljima zadatka izaberite „Danas do ovde" i unesite današnji završetak (podrazumevano sada); zadatak ostaje „U toku", na kartici piše „⏸ Danas do ovde 14:50", a ti radnici se više ne računaju kao zauzeti. Ako se istog dana vratite na posao, u „Još ▾" izaberite „Nastavi danas". Sledećeg dana na istom zadatku izaberite „Nastavi rad" (prvo dugme u detaljima je uvek „sledeći korak": „Započni" kod nezapočetog, „Danas do ovde" kod zadatka u toku danas, „Nastavi rad" kod pauziranog ili jučerašnjeg; drugo dugme je uvek „Završi"): potvrdite završetak prethodnog puta (podrazumevano vreme pauze, a ako pauza nije upisana, kraj te smene; može se promeniti). Sistem otvara novi „2. put" i formu za izmenu: prvo izaberite vođu ekipe i učesnike, a „Započni" kad počne rad. I druga ekipa može da nastavi; novi put pripada njenoj ekipi. Prethodni putevi su označeni „Nastavljeno", a u „Etape rada" vide se svi putevi, sati po osobi i ukupno. „Nastavi rad" se ne računa kao predaja. Redovan posao koristi vreme prvog unosa, a posao sa planiranim trajanjem ili remontom svoj planirani rok. Podzadatak projekta sa „Danas do ovde" se posle smene ne predaje automatski. Ova dva dugmeta rade samo uz mrežu.
 
 - Crveno upozorenje prikazuje koliko puta je zadatak predat („Nastavi rad" se ne računa). Za velike poslove od više dana koji se dele na više delova možete koristiti i „Projekti”.
 
@@ -208,7 +209,7 @@ Za zadatak koji više ne treba raditi u detaljima zadatka u „Još ▾" izaberi
 
 ## 7. Projekti i periodični obilasci
 
-Obe kartice su na strani „Projekti".
+Obe kartice su na strani „Projekti". Kartica „Plan remonta" sadrži mesečne i godišnje termine i listu poslova koji čekaju remont.
 
 | | „Projekti" | „Periodični obilasci" |
 |---|---|---|
@@ -250,6 +251,20 @@ Obe kartice su na strani „Projekti".
 
 Šefovi smena mogu da upravljaju samo obilascima koji su stalno dodeljeni njihovoj ekipi. Ostale mogu da pregledaju.
 - **Opcija „Može se predati".** Kad je isključite, zadaci koje obilazak napravi (ili projekti ako ima stavki) ostaju ekipi kojoj su dodeljeni. Ne mogu se predati. Na listi obilazaka ispod naziva stoji „bez predaje".
+
+### 7.3 Dugotrajni poslovi i poslovi koji čekaju remont
+
+Pri dodavanju ili izmeni zadatka ili projekta izaberite „Plan završetka":
+
+- **Redovan posao:** ostaju postojeća pravila za prekoračenje roka.
+- **Predviđeno trajanje:** unesite broj dana, na primer 30 ili 60. Računaju se kalendarski dani; dan postavljanja plana je prvi dan. Kod budućeg rezervisanog zadatka ili projekta računa se od planiranog početka. Do kraja poslednjeg dana nema upozorenja zbog broja sati ili ponovljenih predaja. Posao se normalno prikazuje u planu rada na početnoj strani. Obična izmena, predaja i nastavak rada ne pokreću rok iznova. Promena broja dana zadržava prvobitni datum početka.
+- **Čeka mesečni / godišnji remont:** posao ostaje na listi zadataka i listi čekanja za remont, ali se još ne pojavljuje među tekućim obavezama, radnici zbog njega nisu zauzeti i nema upozorenja o prekoračenju. Možete ga upisati i pre nego što su datumi poznati.
+
+Kada se datumi potvrde, administrator pogona ili osoba koja upravlja projektima celog pogona otvara „Projekti" → „Plan remonta" → „Dodaj termin remonta" i upisuje tip, početni i završni datum. Sistem automatski povezuje postojeće poslove istog tipa u tom pogonu. Povezuje i naknadno dodate poslove. Od prvog dana remonta prikazuju se na početnoj strani i među redovnim obavezama. Poslednji dan je uključen; nezavršen posao prekoračuje rok tek sledećeg dana. Ostaju isti zadatak i zapisi, bez stvaranja nove kopije svakog meseca ili godine.
+
+Podprojekti koriste zajednički plan projekta. Trajanje menjajte u projektu. Sistem sprečava pomeranje remonta u budućnost ili brisanje termina ako bi se time sakrio već započet posao.
+
+Za rad samo u stalnoj dnevnoj smeni isključite predaju, na kraju dana izaberite „Danas do ovde", a pri sledećem dolasku „Nastavi rad". Za rad u više smena ostavite predaju uključenu i predajte posao sledećoj smeni. U oba slučaja ostaje isti rok.
 
 ## 8. Prisustvo, promene smena i prekovremeni rad
 

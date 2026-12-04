@@ -229,7 +229,24 @@ class Trilingual(BaseModel):
     en: str | None = None
 
 
+class WorkPlanIn(BaseModel):
+    mode: Literal["normal", "duration", "monthly", "annual"] = "normal"
+    days: int | None = Field(default=None, ge=1, le=3650, strict=True)
+
+
+class WorkPlanOut(BaseModel):
+    mode: Literal["duration", "monthly", "annual"]
+    days: int | None = None
+    starts_at: UTCDateTime | None = None
+    due_at: UTCDateTime | None = None
+    starts_on: date | None = None
+    due_on: date | None = None
+    maintenance_window_id: int | None = None
+    waiting: bool = False
+
+
 class TaskCreate(BaseModel):
+    work_plan: WorkPlanIn | None = None
     planned_at: datetime | None = None
     lead_minutes: int = Field(default=30, ge=0, le=720)
     plan_auto: bool = False
@@ -250,6 +267,7 @@ class TaskCreate(BaseModel):
 
 
 class TaskUpdate(BaseModel):
+    work_plan: WorkPlanIn | None = None
     planned_at: datetime | None = None
     lead_minutes: int = Field(default=30, ge=0, le=720)
     plan_auto: bool = False
@@ -409,6 +427,7 @@ class TaskContinue(BaseModel):
 
 
 class TaskOut(BaseModel):
+    work_plan: WorkPlanOut | None = None
     paused: bool = False
     continued: bool = False
     round_no: int | None = None

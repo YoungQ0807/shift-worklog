@@ -139,7 +139,8 @@ The large text on each task is in your current interface language. The smaller t
 By default, team leaders and deputies manage work for **their own team** and any teams shown together with it that day, such as the day team on the Day shift.
 
 ### 6.1 Home
-- **Red overdue warning.** Open tasks more than 24 hours old from their first entry, or handed over 3 or more times, appear at the top in red. The administrator can change both limits.
+- **Red overdue warning.** Normal open tasks more than 24 hours old from their first entry, or handed over 3 or more times, appear at the top in red. The administrator can change both limits. Work with a duration or maintenance plan uses its own deadline instead of these limits.
+- **Work plan.** Long-running work and work due in the current maintenance period appear as normal reminders. Future maintenance work stays in the waiting list (see 7.3).
 - **Shift cards.** See the team working now (all teams working together are listed, for example, "Team 3 + Day team") and the team taking over next. Two rows show the counts on shift, busy, assigned and free: **👔 "Managers"** (managers working now, see below) and **👷 "Electricians"** (team members, with counts for those on leave and on break).
   - **Managers** can assign tasks to all teams in the workshop. Their role has "Create tasks" set to "own workshop" or "whole plant", as with workshop administrators. They do not follow a team schedule. **Set a personal cycle for each under "Workers" → "Long-term schedule"**. For example, use a 7-day cycle of Day Day Day Day Day Off Off and offset day 1 so their days off differ. The system uses this to tell whether they are on shift. The list of people warns you if anyone has no schedule.
   - Tap a card to see **who is on shift**. The **managers on shift** appear first, then the team leaders and deputies, then each person grouped by team, with their photo, status and open tasks.
@@ -189,7 +190,7 @@ One job forms one handover chain, with each shift working on one part. If your s
 5. Your shift's stage becomes “Handed over”. The next shift gets a new stage marked “Not started”, sees the original content, translations, photos and shift log, assigns its workers and clicks “Start” when work begins. “Work stages” in task details shows each stage's shift, workers, status and hours, along with the total hours.
 6. **Edit a stage**: in “Work stages”, tap “Edit” next to a stage to change its start / end, lead and participants. Handed-over and done stages can be edited only by people allowed to edit done tasks (administrators by default); a stage in progress is edited as usual.
 7. **Time per person**: everyone counts from the stage start to its end by default. If someone left in between (e.g. lunch, worked morning and afternoon), in “Edit” tap “Set own time” in their row and enter the periods they actually worked (up to 4, within the stage). If still working, leave the last end empty (= to the end of the stage). “Whole stage” goes back to the default. The stages show each person's hours and the person-hours total.
-8. **Jobs that take several days ("Stop for today" / "Continue work")**: the job is not handed to another shift; the same job is continued another day, possibly by other people (e.g. lifting work only the day shift may do). At the end of the day choose "Stop for today" in the task details and enter today's end time (default now). The task stays "In progress", the card shows "⏸ Stop for today 14:50" and those people no longer count as busy. If you come back the same day, choose "Resume today" under "More ▾". The next day choose "Continue work" on the same task (the first button in the details is always the next step: "Start" when not started, "Stop for today" while in progress today, "Continue work" when stopped or left from yesterday; the second button is always "Done"): confirm when the previous round ended (default the stop time, or the end of that shift if nobody stopped it; you can change it). A new "Round 2" opens in the edit form: pick the lead and workers first, and press "Start" when work begins. Another team can also continue; the new round then belongs to that team. Earlier rounds show "Continued", and "Work stages" lists every round with hours per person and the total. "Continue work" does not count as a handover, but the red overdue warning still counts time from the first round. A project sub-task stopped for today is not handed over automatically after the shift. Both buttons need a network connection.
+8. **Jobs that take several days ("Stop for today" / "Continue work")**: the job is not handed to another shift; the same job is continued another day, possibly by other people (e.g. lifting work only the day shift may do). At the end of the day choose "Stop for today" in the task details and enter today's end time (default now). The task stays "In progress", the card shows "⏸ Stop for today 14:50" and those people no longer count as busy. If you come back the same day, choose "Resume today" under "More ▾". The next day choose "Continue work" on the same task (the first button in the details is always the next step: "Start" when not started, "Stop for today" while in progress today, "Continue work" when stopped or left from yesterday; the second button is always "Done"): confirm when the previous round ended (default the stop time, or the end of that shift if nobody stopped it; you can change it). A new "Round 2" opens in the edit form: pick the lead and workers first, and press "Start" when work begins. Another team can also continue; the new round then belongs to that team. Earlier rounds show "Continued", and "Work stages" lists every round with hours per person and the total. "Continue work" does not count as a handover. Normal work uses the first entry time for overdue checks; work with a duration or maintenance plan uses its planned deadline. A project sub-task stopped for today is not handed over automatically after the shift. Both buttons need a network connection.
 
 - The red overdue warning shows how often a task has been handed over ("Continue work" does not count). Large jobs spanning several days that split into many parts can also use "Projects".
 
@@ -208,7 +209,7 @@ If a task no longer needs doing, use "Discard" under "More ▾" in the task deta
 
 ## 7. Projects and scheduled inspections
 
-Both are tabs on the "Projects" page.
+Both are tabs on the "Projects" page. The "Shutdown planning" tab also holds monthly and annual shutdown dates and work waiting for maintenance.
 
 | | "Projects" | "Scheduled inspections" |
 |---|---|---|
@@ -250,6 +251,20 @@ Team leaders can only assign sub-tasks to their own team and teams shown togethe
 
 Team leaders can only manage inspections assigned to their own team as a fixed team. They can view the rest.
 - **"Can be handed over" switch.** Turn it off to keep generated tasks (or projects, if there are sub-items) with the assigned team. They cannot be handed over. The inspection list shows "not transferable" below the name of these inspections.
+
+### 7.3 Long-running work and work waiting for maintenance
+
+When creating or editing a task or project, choose its "Completion plan":
+
+- **Regular work:** keep the existing overdue rules.
+- **Expected duration:** enter the number of days, such as 30 or 60. These are calendar days, with the day you set the plan counted as day 1. A future booking or project starts counting on its planned start date. Until the end of the due date, neither the usual hour limit nor repeated handovers trigger an overdue warning. The work appears as a normal reminder on the home page. Ordinary edits, handovers and continuing work do not restart the clock. Changing the number of days keeps the original start date.
+- **Wait for monthly shutdown / Wait for annual shutdown:** keep the work in the task list and the maintenance waiting list, without putting it in the current to-do list, counting people as busy or showing an overdue warning. You can register the work before the maintenance dates are known.
+
+Once dates are confirmed, a workshop administrator or someone with workshop-wide project management permission opens "Projects" → "Shutdown planning" → "Add shutdown dates" and adds a monthly or annual shutdown period with start and end dates. Existing waiting work of the same type in that workshop is linked automatically. Work added after the dates is linked too. At the start of the maintenance period, it appears on the home page and in normal to-do lists. The last maintenance day is included; unfinished work becomes overdue the following day. The original task and records are kept. This does not create a new copy every month or year.
+
+Sub-tasks use their project's completion plan. Edit the project to change its duration. The system prevents moving a maintenance period into the future or deleting it if doing so would hide work that has already started.
+
+For work only done on regular day shifts, turn off handover, use "Stop for today" at the end of the day and continue the same work next time. For work passed between shifts, leave handover enabled and hand it over as usual. Both keep the same deadline.
 
 ## 8. Attendance, shift changes and overtime
 

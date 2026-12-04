@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from .. import audit, departments, permissions, roster, task_service, translation_service, work_periods
+from .. import audit, departments, permissions, planning_service, roster, task_service, translation_service, work_periods
 from ..departments import get_dept
 from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
@@ -491,6 +491,14 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
     _check_equipment(db, body.equipment_id)
     task.equipment_id = body.equipment_id
     task.transferable = body.transferable
+    if body.work_plan and body.work_plan.mode in planning_service.MAINTENANCE and planned is not None:
+        raise HTTPException(400, "maintenance plan cannot use booking")
+    task.work_plan = planning_service.save_plan(
+        db, body.work_plan, None, department_id=departments.dept_of_team(db, team_id), user_id=user.id,
+        anchor=planned or recorded, allow_past_anchor=True,
+    )
+    if body.status != "not_started" or start_at is not None or end_at is not None:
+        planning_service.require_started(task.work_plan, now)
     db.add(task)
     db.flush()
     audit.log(db, user_id=user.id, action="create", entity="task", entity_id=task.id, new={
@@ -498,6 +506,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
         "status": body.status, "worker_ids": member_ids, "lead_worker_id": lead_id, "equipment_id": body.equipment_id,
         "kind": body.kind,
         "transferable": body.transferable,
+        "work_plan": planning_service.snapshot(task.work_plan),
         "start_at": start_at, "end_at": end_at, "leftover": task.leftover_source_lang and body.leftover.strip(),
         "recorded_at": recorded, "shift": f"{shift_date} {shift_kind}",
         **({"planned_at": planned, "lead_minutes": body.lead_minutes, "plan_auto": plan_auto} if planned else {}),
@@ -526,6 +535,8 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
             edge = db.scalar(select(TaskHandover).where(TaskHandover.to_task_id == task.id))
         if not task_service.can_assign_round(w, task, edge):
             task_service.require(db, task, user, "edit")
+    if "work_plan" in data and task.project_id is not None:
+        raise HTTPException(400, "change work plan on project")
     lang = body.lang or user.lang
     changes: dict = {}
     text_changed: dict[str, bool] = {}  # 字段 → 是否重新翻译
@@ -621,7 +632,35 @@ def update_task(task_id: int, body: TaskUpdate, db: Session = Depends(get_db),
     end = changes.get("end_at", task.end_at)
     _check_times(task_service.aware(start) if start else None, task_service.aware(end) if end else None)
 
+    changed_plan = False
+    if "work_plan" in data:
+        value = body.work_plan
+        if value and value.mode in planning_service.MAINTENANCE and planned is not None:
+            raise HTTPException(400, "maintenance plan cannot use booking")
+        chain = task_service.chain_task_ids(db, task)
+        started = db.scalar(select(Task.id).where(Task.id.in_(chain), Task.start_at.is_not(None)).limit(1)) is not None
+        old_plan = planning_service.snapshot(task.work_plan)
+        plan = planning_service.save_plan(db, value, task.work_plan,
+            department_id=departments.dept_of_team(db, task.team_id), user_id=user.id,
+            anchor=planned or utcnow(), started=started)
+        task.work_plan = plan
+        # 给已有的跨班段第一次设工期时，也把整条链接到同一份计划。
+        if plan is not None:
+            for segment in db.scalars(select(Task).where(Task.id.in_(chain))):
+                segment.work_plan = plan
+        new_plan = planning_service.snapshot(plan)
+        changed_plan = old_plan != new_plan
+        if changed_plan:
+            audit.log(db, user_id=user.id, action="update", entity="task", entity_id=task.id,
+                      field="work_plan", old=old_plan, new=new_plan)
+    if start is not None:
+        planning_service.require_started(task.work_plan, utcnow())
+    if (editing_plan and "planned_at" in data and task.work_plan and task.work_plan.mode == "duration"
+            and task.status == "not_started" and task.start_at is None):
+        planning_service.move_duration_start(db, task.work_plan, planned or utcnow(), user.id)
+        changed_plan = True
     changed = audit.log_changes(db, task, changes, user_id=user.id, entity="task", entity_id=task.id)
+    changed |= changed_plan
     for field, rt in text_changed.items():
         translation_service.mark_text_changed(task, field, retranslate=rt)
 
@@ -660,6 +699,8 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
     if new not in TRANSITIONS.get(task.status, set()):
         raise HTTPException(status.HTTP_409_CONFLICT, f"cannot go from {task.status} to {new}")
     server_now = now = utcnow()
+    if new in ("in_progress", "done"):
+        planning_service.require_started(task.work_plan, now)
     if body.at is not None:  # 离线时点的：按点的时间记，但不能晚于现在、不早于 3 天前 / 任务录入时间
         at = task_service.to_utc(body.at)
         created = task.created_at

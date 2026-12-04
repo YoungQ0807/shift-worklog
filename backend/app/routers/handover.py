@@ -126,6 +126,7 @@ def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, not
             content_zh=src.content_zh, content_sr=src.content_sr, content_en=src.content_en,
             source_lang=src.source_lang, translation_status=src.translation_status,
             team_id=target, origin_team_id=src.origin_team_id, source_task_id=src.id,
+            work_plan_id=src.work_plan_id,
             inspection_id=src.inspection_id, project_id=src.project_id, equipment_id=src.equipment_id, kind=src.kind,
             equipment_part_id=src.equipment_part_id, fault_category=src.fault_category,
             classify_source=src.classify_source,

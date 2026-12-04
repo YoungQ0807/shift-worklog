@@ -198,6 +198,34 @@ class Worker(Base):
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True, index=True)
 
 
+class MaintenanceWindow(Base):
+    """一个车间已经确定的月度 / 年度检修日期（包含结束当天）。"""
+
+    __tablename__ = "maintenance_windows"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    updated_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorkPlan(Base):
+    """整条移交链 / 项目共用工期。普通计划复原后保留同一记录，使历史段也同步。"""
+
+    __tablename__ = "work_plans"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), index=True)
+    mode: Mapped[str] = mapped_column(String(10))
+    days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    maintenance_window_id: Mapped[int | None] = mapped_column(ForeignKey("maintenance_windows.id"), nullable=True, index=True)
+
+
 class Project(Base):
     """项目：下面有多个子项目（子项目就是普通任务，tasks.project_id 指向这里）。
     所有子项目都完成（或废弃）才算完成。可移交的项目，子项目本班没做完会在下班后自动移交给下一个班组。"""
@@ -205,6 +233,8 @@ class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    work_plan_id: Mapped[int | None] = mapped_column(ForeignKey("work_plans.id"), nullable=True, index=True)
+    work_plan: Mapped[WorkPlan | None] = relationship(lazy="selectin")
     name_zh: Mapped[str | None] = mapped_column(Text, nullable=True)
     name_sr: Mapped[str | None] = mapped_column(Text, nullable=True)
     name_en: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -308,6 +338,8 @@ class Task(Base):
     __tablename__ = "tasks"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    work_plan_id: Mapped[int | None] = mapped_column(ForeignKey("work_plans.id"), nullable=True, index=True)
+    work_plan: Mapped[WorkPlan | None] = relationship(lazy="selectin")
     # 客户端生成的 UUID，离线草稿重复提交时用来去重
     client_id: Mapped[str] = mapped_column(String(36), unique=True, index=True)
 

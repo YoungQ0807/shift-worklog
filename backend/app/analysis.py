@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from . import attendance_service as att, work_periods
-from . import app_settings, llm_config, overtime_service, translation_service
+from . import app_settings, llm_config, overtime_service, planning_service, translation_service
 from .analysis_html import KINDS, LABELS, PRIORITIES
 from .db import SessionLocal
 from .models import AiReport, Task, TaskHandover, Team, Worker, utcnow
@@ -103,10 +103,7 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
     planned = att.scheduled_counts(db, roster, start, end, sched)
 
     def overdue(t: Task) -> bool:
-        if t.status not in OPEN:
-            return False
-        age = (now - _aware(t.chain_started_at)).total_seconds() / 3600
-        return age >= cfg_overdue["overdue_hours"] or t.handover_count >= cfg_overdue["overdue_handovers"]
+        return planning_service.is_overdue(t, now, cfg_overdue["overdue_hours"], cfg_overdue["overdue_handovers"])
 
     ids = [t.id for t in tasks]
     periods = work_periods.load(db, ids)
@@ -179,7 +176,9 @@ def build_stats(db: Session, start: date, end: date, team_id: int | None, lang: 
             "task_hours": "end - start; a task with several workers counts its full hours for each worker",
             "daily_task_hours": "end - start counted once per task, regardless of number of workers",
             "attendance": "default from the shift schedule; only leave/sick/absent/swaps are recorded explicitly",
-            "overdue": f"open and (older than {cfg_overdue['overdue_hours']} h since first entry or handed over >= {cfg_overdue['overdue_handovers']} times)",
+            "overdue": ("open planned work: only after its inclusive planned end; "
+                        f"ordinary work: older than {cfg_overdue['overdue_hours']} h since first entry or "
+                        f"handed over >= {cfg_overdue['overdue_handovers']} times, or booked start reached"),
             "tasks_without_times": "tasks without start/end time contribute 0 hours",
         },
         "totals": {
