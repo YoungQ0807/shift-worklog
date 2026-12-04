@@ -1,6 +1,6 @@
 """任务 / 项目共用工期、检修日期和统一的警示判定。
 
-工期按工厂自然日算，检修结束日期包含当天。计划属于整条链，不会在移交或接着干时重计。
+工期按工厂自然日算，月度检修按精确起止时间。计划属于整条链，不会在移交或接着干时重计。
 """
 
 from datetime import date, datetime, time, timedelta, timezone
@@ -15,7 +15,7 @@ from .models import MaintenanceWindow, Task, WorkPlan, utcnow
 from .schemas import WorkPlanIn, WorkPlanOut
 
 OPEN = ("not_started", "in_progress")
-MAINTENANCE = ("monthly", "annual")
+MAINTENANCE = ("monthly",)
 
 
 def aware(value: datetime) -> datetime:
@@ -27,7 +27,7 @@ def midnight(day: date) -> datetime:
 
 
 def window_times(window: MaintenanceWindow) -> tuple[datetime, datetime]:
-    return midnight(window.start_date), midnight(window.end_date + timedelta(days=1))
+    return aware(window.starts_at), aware(window.ends_at)
 
 
 def duration_due(starts_at: datetime, days: int) -> datetime:
@@ -44,9 +44,11 @@ def out(plan: WorkPlan | None, now: datetime | None = None) -> WorkPlanOut | Non
         return None
     tz = get_settings().tz
     starts_on = aware(plan.starts_at).astimezone(tz).date() if plan.starts_at else None
-    due_on = aware(plan.due_at).astimezone(tz).date() - timedelta(days=1) if plan.due_at else None
+    due_on = (aware(plan.due_at) - timedelta(microseconds=1)).astimezone(tz).date() if plan.due_at else None
+    starts_local = aware(plan.starts_at).astimezone(tz).strftime("%Y-%m-%dT%H:%M") if plan.starts_at else None
+    due_local = aware(plan.due_at).astimezone(tz).strftime("%Y-%m-%dT%H:%M") if plan.due_at else None
     return WorkPlanOut(mode=plan.mode, days=plan.days, starts_at=plan.starts_at, due_at=plan.due_at,
-                       starts_on=starts_on, due_on=due_on,
+                       starts_on=starts_on, due_on=due_on, starts_local=starts_local, due_local=due_local,
                        maintenance_window_id=plan.maintenance_window_id, waiting=waiting(plan, now or utcnow()))
 
 
@@ -56,11 +58,10 @@ def snapshot(plan: WorkPlan | None) -> dict | None:
 
 
 def next_window(db: Session, department_id: int, kind: str, now: datetime, *, lock: bool = True) -> MaintenanceWindow | None:
-    today = aware(now).astimezone(get_settings().tz).date()
     query = select(MaintenanceWindow).where(
         MaintenanceWindow.department_id == department_id, MaintenanceWindow.kind == kind,
-        MaintenanceWindow.end_date >= today,
-    ).order_by(MaintenanceWindow.start_date, MaintenanceWindow.id).limit(1)
+        MaintenanceWindow.ends_at > aware(now),
+    ).order_by(MaintenanceWindow.starts_at, MaintenanceWindow.id).limit(1)
     return db.scalar(query.with_for_update() if lock else query)
 
 

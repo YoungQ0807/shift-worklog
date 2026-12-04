@@ -2,13 +2,13 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElFormItem, ElInputNumber, ElOption, ElSelect } from 'element-plus'
-import { isMaintenancePlan } from '../workPlanning'
+import { isMaintenancePlan, planMode } from '../workPlanning'
 
 const model = defineModel({ type: Object, required: true })
 const props = defineProps({ started: Boolean, disabled: Boolean })
 const { t } = useI18n()
 const mode = computed({
-  get: () => model.value?.mode || 'normal',
+  get: () => planMode(model.value),
   set: (value) => { model.value = { mode: value, days: model.value?.days ?? 30 } },
 })
 const days = computed({
@@ -21,8 +21,8 @@ const days = computed({
   <el-form-item :label="t('workPlan.label')" class="work-plan-fields">
     <div class="work-plan-controls">
       <el-select v-model="mode" :disabled="disabled" class="work-plan-select">
-        <el-option v-for="value in ['normal', 'duration', 'monthly', 'annual']" :key="value" :value="value"
-                   :label="t('workPlan.modes.' + value)" :disabled="started && ['monthly', 'annual'].includes(value) && mode !== value" />
+        <el-option v-for="value in ['normal', 'duration', 'monthly']" :key="value" :value="value"
+                   :label="t('workPlan.modes.' + value)" :disabled="started && value === 'monthly' && mode !== value" />
       </el-select>
       <div v-if="mode === 'duration'" class="work-plan-days">
         <el-input-number v-model="days" :disabled="disabled" :min="1" :max="3650" :precision="0" :aria-label="t('workPlan.days')" />
