@@ -56,11 +56,11 @@ function logout() {
           <el-input v-model="form.old" type="password" show-password autocomplete="current-password" />
         </el-form-item>
         <el-form-item :label="t('users.newPassword')" :error="err">
-          <el-input v-model="form.next" type="password" show-password autocomplete="new-password" :inputmode="pin ? 'numeric' : 'text'"
+          <el-input v-model="form.next" type="password" show-password autocomplete="new-password" inputmode="text"
                     :placeholder="`≥ ${min}`" />
         </el-form-item>
         <el-form-item :label="t('cp.again')">
-          <el-input v-model="form.again" type="password" show-password autocomplete="new-password" :inputmode="pin ? 'numeric' : 'text'" />
+          <el-input v-model="form.again" type="password" show-password autocomplete="new-password" inputmode="text" />
         </el-form-item>
         <el-button type="primary" native-type="submit" size="large" :loading="saving" style="width: 100%"
                    :disabled="!form.old || !form.next || !!err || form.again !== form.next">{{ t('common.save') }}</el-button>

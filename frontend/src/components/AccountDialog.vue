@@ -66,7 +66,7 @@ async function unlock() {
           <el-input v-model="form.username" :disabled="!auth.deptOk('worker.manage')" autocomplete="off" />
         </el-form-item>
         <el-form-item :label="acc.user_id ? t('acc.newSecret') : (pin ? t('acc.pin') : t('users.password'))">
-          <el-input v-model="form.password" type="password" show-password autocomplete="new-password" :inputmode="pin ? 'numeric' : 'text'"
+          <el-input v-model="form.password" type="password" show-password autocomplete="new-password" inputmode="text"
                     :placeholder="`≥ ${minLen}`" />
         </el-form-item>
       </el-form>

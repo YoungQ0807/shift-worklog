@@ -62,7 +62,7 @@ There are two ways to sign in.
 - **First sign-in.** Use the "Default password" set by your administrator. It appears at the bottom of the sign-in page unless the administrator hides it. You must **change your password first** before you can continue. The new password must differ from the default password.
 - **Language.** Choose one in the top right of the sign-in page. The system uses and remembers the language you choose on your first sign-in. It uses that language automatically next time. To change it after sign-in, use the right side of the top bar on a computer, or the first row of "More" on a phone.
   - Management account passwords must be at least 6 characters long.
-  - Personal account passwords must be at least 4 characters long. Digits are allowed.
+  - Personal account passwords must be at least 4 characters long and may contain English letters, digits, or both. When signing in, changing or resetting a password on a phone, you can switch between letters and digits on the keyboard.
 - After 5 wrong passwords in a row, the person's account is locked for 10 minutes. Other accounts are unaffected. Ask an administrator to unlock it if you need it urgently.
 - If you forget your password, ask your team leader or an administrator to reset it. You must change it the next time you sign in.
 - **Personal accounts** sign out automatically after 30 minutes of inactivity. If several people share a phone, use "Switch person" in the menu.

@@ -62,7 +62,7 @@ Postoje dva načina prijave.
 - **Prva prijava.** Koristite „Lozinka" koju je postavio administrator. Piše na dnu strane za prijavu ako je administrator nije sakrio. Da biste nastavili, **prvo promenite lozinku**. Nova lozinka mora da se razlikuje od početne.
 - **Jezik.** Izaberite jezik gore desno na strani za prijavu. Sistem koristi i pamti jezik koji izaberete pri prvoj prijavi. Sledeći put ga automatski koristi. Posle prijave promenite jezik desno u gornjoj traci na računaru. Na telefonu je izbor u prvom redu menija „Još".
   - Lozinka za nalog rukovodstva ima najmanje 6 znakova.
-  - Lozinka za lični nalog ima najmanje 4 znaka. Može da bude od cifara.
+  - Lozinka za lični nalog ima najmanje 4 znaka i može sadržati engleska slova, cifre ili njihovu kombinaciju. Pri prijavi, promeni ili resetovanju lozinke na telefonu možete prebacivati tastaturu između slova i cifara.
 - Posle 5 pogrešnih unosa zaredom, nalog se zaključava na 10 minuta. Ostali mogu da nastave da rade. Ako je hitno, tražite da administrator otključa nalog.
 - Ako zaboravite lozinku, tražite da je šef smene ili administrator resetuje. Pri sledećoj prijavi prvo je promenite.
 - **Lični nalog** se automatski odjavljuje posle 30 minuta bez aktivnosti. Ako više ljudi koristi isti telefon, u meniju izaberite „Promeni osobu".

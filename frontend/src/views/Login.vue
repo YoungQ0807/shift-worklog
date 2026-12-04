@@ -165,7 +165,7 @@ const teamLabel = computed(() => teams.value.find((x) => x.id === teamId.value))
         </template>
         <el-form v-if="person" class="pinform" @submit.prevent="submitPin">
           <div class="who"><b>{{ person.name }}</b> · {{ t('login.yourPassword') }}</div>
-          <el-input ref="pinInput" v-model="pin" type="password" inputmode="numeric" autocomplete="off" size="large" show-password />
+          <el-input ref="pinInput" v-model="pin" type="password" inputmode="text" autocomplete="off" size="large" show-password />
           <el-button type="primary" native-type="submit" size="large" :loading="loading" :disabled="!pin" style="width: 100%">{{ t('login.submit') }}</el-button>
         </el-form>
       </div>
