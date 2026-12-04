@@ -7,7 +7,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import app_settings, permissions, roster
+from . import app_settings, permissions, planning_service, roster
 from .config import get_settings
 from .models import Attachment, InspectionTemplate, Task, TaskHandover, User, Worker, utcnow
 from .schemas import AttachmentOut, EquipmentBrief, HandoverInfo, ProjectBrief, TaskOut, Trilingual, WorkerOut
@@ -297,17 +297,14 @@ def make_ctx(db: Session, tasks: list[Task], user: User | None = None,
 
 def visible_now(now: datetime | None = None):
     """还没到显示时间的预订和计划子项目不显示（待办、人员状态忙碌）。"""
-    return or_(Task.visible_from.is_(None), Task.visible_from <= (now or utcnow()))
+    now = now or utcnow()
+    return or_(Task.visible_from.is_(None), Task.visible_from <= now) & planning_service.visible_clause(now)
 
 
 def overdue_clause(db: Session, now: datetime):
     """SQL 条件：未完成且达到时长、移交次数或计划开工警示。"""
     cfg = app_settings.get_all(db)
-    return (Task.status.in_(OPEN)) & or_(
-        Task.chain_started_at <= now - timedelta(hours=cfg["overdue_hours"]),
-        Task.handover_count >= cfg["overdue_handovers"],
-        (Task.status == "not_started") & Task.visible_from.is_not(None) & (Task.chain_started_at <= now),
-    )
+    return planning_service.overdue_clause(now, cfg["overdue_hours"], cfg["overdue_handovers"])
 
 
 def ho_info(h: TaskHandover | None, incoming: bool, names: dict[int, str]) -> HandoverInfo | None:
@@ -326,9 +323,10 @@ def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
     names = ctx.names
     perms = task_perms(ctx.who, task)
     age = (ctx.now - aware(task.chain_started_at)).total_seconds() / 3600
-    late_start = task.status == "not_started" and task.visible_from is not None and age >= 0
-    overdue = late_start or task.status in OPEN and (age >= ctx.overdue_hours or task.handover_count >= ctx.overdue_handovers)
+    late_start = (task.work_plan is None or task.work_plan.mode == "normal") and task.status == "not_started" and task.visible_from is not None and age >= 0
+    overdue = planning_service.is_overdue(task, ctx.now, ctx.overdue_hours, ctx.overdue_handovers)
     return TaskOut(
+        work_plan=planning_service.out(task.work_plan, ctx.now),
         id=task.id, client_id=task.client_id,
         paused=is_paused(task),
         continued=ctx.ho_from.get(task.id) is not None and ctx.ho_from[task.id].kind == "continue",

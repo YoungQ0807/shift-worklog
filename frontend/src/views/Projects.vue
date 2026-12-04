@@ -20,6 +20,10 @@ import DateTimeField from '../components/DateTimeField.vue'
 import TaskDetail from '../components/TaskDetail.vue'
 import TargetPicker from '../components/TargetPicker.vue'
 import Inspections from './Inspections.vue'
+import MaintenancePlanning from '../components/MaintenancePlanning.vue'
+import WorkPlanFields from '../components/WorkPlanFields.vue'
+import WorkPlanBadge from '../components/WorkPlanBadge.vue'
+import { isMaintenancePlan, planBody, planInput, validWorkPlan } from '../workPlanning'
 import { useRoute, useRouter } from 'vue-router'
 
 const { t, locale } = useI18n()
@@ -27,8 +31,11 @@ const auth = useAuth()
 // 两个标签：项目 / 定期巡查（定期巡查有小项目时，每次派发生成一个项目）
 const route = useRoute()
 const router = useRouter()
-const tab = ref(route.query.tab === 'inspections' ? 'inspections' : 'projects')
-watch(tab, (v) => router.replace({ query: v === 'inspections' ? { tab: v } : {} }))
+const tabs = ['projects', 'inspections', 'maintenance']
+const tab = ref(tabs.includes(route.query.tab) ? route.query.tab : 'projects')
+watch(tab, (v) => router.replace({ query: { ...route.query, tab: v === 'projects' ? undefined : v } }))
+watch(() => route.query.tab, (v) => { if (tabs.includes(v)) tab.value = v })
+const maintenanceRef = ref()
 const state = ref('open')
 const rows = ref([])
 const loading = ref(false)
@@ -55,7 +62,7 @@ async function loadPeople() {
 
 const name = (p) => localText(p.name, p.source_lang).text
 const pct = (p) => (p.total ? Math.round(((p.done + p.discarded) / p.total) * 100) : 0)
-const overdue = (p) => !p.closed_at && p.deadline && p.deadline < dayjs().format('YYYY-MM-DD')
+const overdue = (p) => !p.closed_at && (p.work_plan ? !p.work_plan.waiting && p.work_plan.due_at && dayjs(p.work_plan.due_at).isBefore(dayjs()) : p.deadline && p.deadline < dayjs().format('YYYY-MM-DD'))
 // 计划开始时间还没到：子项目到「开始时间 - 提前分钟」才出现在待办里
 const LEADS = [0, 15, 30, 60, 120, 240]
 const pending = (p) => p.start_at && dayjs(p.start_at).isAfter(dayjs())
@@ -73,15 +80,16 @@ const formOpen = ref(false)
 const form = reactive({})
 const blankSub = () => ({ content: '', target: { mode: 'team', team_id: auth.user?.team_id ?? null, worker_id: null } })
 function openCreate() {
-  Object.assign(form, { name: '', transferable: true, deadline: null, start_at: null, lead_minutes: 30, team_id: auth.hasOwnTeamHere ? auth.user.team_id : auth.teams[0]?.id, subs: [blankSub()] })
+  Object.assign(form, { work_plan: planInput(null), name: '', transferable: true, deadline: null, start_at: null, lead_minutes: 30, team_id: auth.hasOwnTeamHere ? auth.user.team_id : auth.teams[0]?.id, subs: [blankSub()] })
   loadPeople()
   formOpen.value = true
 }
 const subBody = (s) => ({ content: s.content.trim(), ...(s.target.mode === 'team' ? { team_id: s.target.team_id } : { worker_id: s.target.worker_id }) })
 const subOk = (s) => s.content.trim() && (s.target.mode === 'team' ? s.target.team_id : s.target.worker_id)
-const formOk = computed(() => form.name?.trim() && form.subs?.length && form.subs.every(subOk))
+const formOk = computed(() => form.name?.trim() && form.subs?.length && form.subs.every(subOk) && validWorkPlan(form.work_plan))
+watch(() => form.work_plan?.mode, () => { if (isMaintenancePlan(form.work_plan)) form.start_at = null })
 async function create() {
-  const body = { name: form.name.trim(), lang: locale.value, transferable: form.transferable, deadline: form.deadline || null,
+  const body = { name: form.name.trim(), lang: locale.value, transferable: form.transferable, deadline: form.work_plan?.mode === 'normal' ? form.deadline || null : null, work_plan: planBody(form.work_plan),
     start_at: form.start_at ? new Date(form.start_at).toISOString() : null, lead_minutes: form.lead_minutes,
     subs: form.subs.map(subBody), ...(auth.wide('project.manage') || !auth.hasOwnTeamHere ? { team_id: form.team_id } : {}) }
   const p = (await api.post('/projects', body)).data
@@ -140,6 +148,20 @@ async function saveAssign() {
   ElMessage.success(t('common.saved'))
   reloadDetail()
 }
+const planOpen = ref(false)
+const editingPlan = ref(planInput(null))
+const planSaving = ref(false)
+function editPlan() { editingPlan.value = planInput(detail.value.work_plan); planOpen.value = true }
+async function savePlan() {
+  if (!validWorkPlan(editingPlan.value)) return
+  planSaving.value = true
+  try {
+    detail.value = (await api.patch('/projects/' + detail.value.id, { work_plan: planBody(editingPlan.value), ...(isMaintenancePlan(editingPlan.value) ? { start_at: null } : {}), ...(editingPlan.value.mode === 'normal' ? {} : { deadline: null }) })).data
+    planOpen.value = false
+    ElMessage.success(t('common.saved'))
+    await load()
+  } finally { planSaving.value = false }
+}
 const taskOpen = ref(false)
 const taskId = ref(null)
 function openTask(task) { taskId.value = task.id; taskOpen.value = true }
@@ -151,8 +173,10 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
     <el-tabs v-model="tab">
       <el-tab-pane :label="t('proj.title')" name="projects" />
       <el-tab-pane :label="t('insp.title')" name="inspections" lazy />
+      <el-tab-pane :label="t('workPlan.maintenanceTab')" name="maintenance" lazy />
     </el-tabs>
     <Inspections v-if="tab === 'inspections'" embedded @open-project="openDetail" />
+    <MaintenancePlanning v-else-if="tab === 'maintenance'" ref="maintenanceRef" @open-task="(id) => openTask({ id })" />
     <template v-else>
     <div class="toolbar">
       <span style="flex: 1" />
@@ -178,7 +202,8 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
           <el-tag v-if="!p.closed_at && pending(p)" size="small" type="warning">⏰ {{ startText(p) }}</el-tag>
           <span class="muted small grow" />
           <span v-if="p.open_items && p.shift_date" class="muted small">{{ p.shift_date.slice(5) }} {{ t(`shift.${p.shift_kind}`) }}</span>
-          <span v-if="p.deadline" class="muted small">{{ t('proj.deadline') }} {{ p.deadline }}</span>
+          <WorkPlanBadge :plan="p.work_plan" />
+          <span v-if="p.deadline && !p.work_plan" class="muted small">{{ t('proj.deadline') }} {{ p.deadline }}</span>
         </div>
         <el-progress :percentage="pct(p)" :status="p.closed_at ? 'success' : undefined" :stroke-width="10" />
         <div class="muted small">{{ t('proj.counts', { done: p.done, total: p.total, open: p.open }) }}<template v-if="p.discarded"> · {{ t('proj.discarded', { n: p.discarded }) }}</template> · {{ $pn(p.created_by_name) }}</div>
@@ -199,8 +224,9 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
             <small class="muted">{{ form.transferable ? t('proj.transferableHint') : t('proj.fixedHint') }}</small>
           </div>
         </el-form-item>
-        <el-form-item :label="t('proj.deadline')"><el-date-picker v-model="form.deadline" value-format="YYYY-MM-DD" /></el-form-item>
-        <el-form-item :label="t('proj.start')">
+        <WorkPlanFields v-model="form.work_plan" />
+        <el-form-item v-if="form.work_plan?.mode === 'normal'" :label="t('proj.deadline')"><el-date-picker v-model="form.deadline" value-format="YYYY-MM-DD" /></el-form-item>
+        <el-form-item v-if="!isMaintenancePlan(form.work_plan)" :label="t('proj.start')">
           <div class="start-row">
             <DateTimeField v-model="form.start_at" format="YYYY-MM-DD HH:mm" :placeholder="t('proj.startNow')"
                            :disabled-date="pastDate" :min="dayjs().startOf('day')" clearable style="width: 210px" />
@@ -241,11 +267,15 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
           <div class="muted small">{{ t('proj.counts', { done: detail.done, total: detail.total, open: detail.open }) }}<template v-if="detail.discarded"> · {{ t('proj.discarded', { n: detail.discarded }) }}</template></div>
           <div class="row">
             <el-tag effect="plain">{{ localName(auth.teamById(detail.team_id)) }}</el-tag>
-            <span v-if="detail.deadline" :class="{ red: overdue(detail) }">{{ t('proj.deadline') }} {{ detail.deadline }}</span>
+            <span v-if="detail.deadline && !detail.work_plan" :class="{ red: overdue(detail) }">{{ t('proj.deadline') }} {{ detail.deadline }}</span>
             <el-tag v-if="detail.closed_at" type="success">{{ t('proj.closedTag') }} {{ dayjs(detail.closed_at).format('MM-DD HH:mm') }}</el-tag>
             <el-tag v-if="detail.closed_empty" type="info">{{ t('proj.emptyTag') }}</el-tag>
           </div>
-          <div v-if="!detail.open_items && !detail.closed_at && (detail.can_manage || detail.start_at)" class="row">
+          <div class="row">
+            <WorkPlanBadge :plan="detail.work_plan" />
+            <el-button v-if="detail.can_manage && !detail.closed_at && !detail.open_items" size="small" @click="editPlan">{{ t('workPlan.editPlan') }}</el-button>
+          </div>
+          <div v-if="!isMaintenancePlan(detail.work_plan) && !detail.open_items && !detail.closed_at && (detail.can_manage || detail.start_at)" class="row">
             <span>{{ t('proj.start') }}</span>
             <DateTimeField :model-value="detail.start_at ? new Date(detail.start_at) : null" format="YYYY-MM-DD HH:mm"
                            :placeholder="t('proj.startNow')" :disabled-date="pastDate" :min="dayjs().startOf('day')" :disabled="!detail.can_manage"
@@ -302,7 +332,14 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
       </template>
     </el-dialog>
 
-    <TaskDetail v-model="taskOpen" :task-id="taskId" @changed="reloadDetail" />
+    <el-dialog v-model="planOpen" :title="t('workPlan.editPlan')" width="min(540px, 94vw)" append-to-body>
+      <el-form label-position="top"><WorkPlanFields v-model="editingPlan" :started="detail?.subs?.some((s) => s.start_at || s.status === 'in_progress')" /></el-form>
+      <template #footer>
+        <el-button @click="planOpen = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="planSaving" :disabled="!validWorkPlan(editingPlan)" @click="savePlan">{{ t('workPlan.savePlan') }}</el-button>
+      </template>
+    </el-dialog>
+    <TaskDetail v-model="taskOpen" :task-id="taskId" @changed="() => { reloadDetail(); maintenanceRef?.load() }" />
   </div>
 </template>
 

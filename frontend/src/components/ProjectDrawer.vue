@@ -1,4 +1,5 @@
 <script setup>
+import WorkPlanBadge from './WorkPlanBadge.vue'
 import { ElButton, ElDrawer, ElProgress, ElTag } from 'element-plus'
 // 项目详情（首页交接班里点项目文件夹打开）：项目信息、进度、全部小项目；点小项目打开任务详情，右上角「添加小项目」
 import { computed, ref, watch } from 'vue'
@@ -47,6 +48,7 @@ function changed() { load(); emit('changed') }
           <span class="pd-grow" />
           <el-button v-if="p.can_add" type="primary" size="small" @click="emit('add', p)">+ {{ t('proj.addItem') }}</el-button>
         </div>
+        <WorkPlanBadge :plan="p.work_plan" />
         <el-progress :percentage="pct" :status="p.closed_at ? 'success' : undefined" :stroke-width="12" />
         <div class="pd-muted">
           {{ t('proj.counts', { done: p.done, total: p.total, open: p.open }) }}<template v-if="p.discarded"> · {{ t('proj.discarded', { n: p.discarded }) }}</template>

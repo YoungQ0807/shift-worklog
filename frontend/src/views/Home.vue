@@ -16,6 +16,7 @@ import TaskDetail from '../components/TaskDetail.vue'
 import TaskForm from '../components/TaskForm.vue'
 import HandoverBoard from '../components/HandoverBoard.vue'
 import DutyDrawer from '../components/DutyDrawer.vue'
+import HomeWorkPlans from '../components/HomeWorkPlans.vue'
 
 const { t } = useI18n()
 const auth = useAuth()
@@ -24,6 +25,7 @@ const duty = ref({ current: null, next: null })
 const overdue = ref([])
 const today = ref(null)
 const boardRef = ref()
+const workPlansRef = ref()
 
 async function load() {
   const [od, nw] = await Promise.all([api.get('/overdue'), api.get('/shifts/now')])
@@ -98,6 +100,7 @@ const drawerRef = ref()
 function refreshAll() {
   load()
   boardRef.value?.load()
+  workPlansRef.value?.load()
   if (dutyOpen.value) drawerRef.value?.load()
 }
 const afterAdd = refreshAll
@@ -126,6 +129,8 @@ function open(id) {
         <TaskCard v-for="task in overdue" :key="task.id" :task="task" show-handover-count @click="open(task.id)" />
       </div>
     </el-card>
+
+    <HomeWorkPlans ref="workPlansRef" @open-task="open" />
 
     <div v-if="cards" class="cards">
       <el-card v-for="c in cards" :key="c.key" shadow="hover"
@@ -172,7 +177,7 @@ function open(id) {
       </el-collapse-item>
     </el-collapse>
 
-    <HandoverBoard ref="boardRef" :team-id="boardTeam" @changed="load" @reset="boardTeam = 0" />
+    <HandoverBoard ref="boardRef" :team-id="boardTeam" @changed="refreshAll" @reset="boardTeam = 0" />
 
 
     <DutyDrawer ref="drawerRef" v-model="dutyOpen" :which="dutyWhich" @add="quickAdd" @open-task="open"

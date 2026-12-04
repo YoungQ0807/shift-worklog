@@ -1,4 +1,6 @@
 <script setup>
+import WorkPlanBadge from './WorkPlanBadge.vue'
+import { workPlanText } from '../workPlanning'
 // 任务详情抽屉：内容、状态操作、人员、时间、图片、班次日志、修改记录
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -196,7 +198,7 @@ const mainAction = computed(() => {
   const offline = !net.online || tk.pendingSync
   if (needsContinue.value) return { key: 'continue', type: 'primary', disabled: offline || busy.value, run: () => askWork('continue') }
   if (!tk.perms?.status) return null
-  if (tk.status === 'not_started') return { key: 'start', type: 'warning', disabled: false, run: () => setStatus('in_progress') }
+  if (tk.status === 'not_started') return { key: 'start', type: 'warning', disabled: !!tk.work_plan?.waiting, run: () => setStatus('in_progress') }
   if (tk.status === 'in_progress' && !tk.paused) return { key: 'pause', type: 'default', disabled: offline, run: () => askWork('pause') }
   return null
 })
@@ -326,6 +328,7 @@ function fieldLabel(f) {
 }
 function fmtVal(f, v) {
   v = parse(v)
+  if (f === 'work_plan') return workPlanText(v, t)
   if (v == null || v === '') return '∅'
   if (Array.isArray(v)) return v.join('、') || '∅'
   if (['start_at', 'end_at', 'chain_started_at', 'visible_from'].includes(f)) return fmtFull(String(v).replace(' ', 'T'))
@@ -377,6 +380,7 @@ function histText(h) {
         <el-tag v-if="task.transferable === false" size="small" type="info" effect="plain">🔒 {{ t('task.notTransferable') }}</el-tag>
       </div>
 
+      <div v-if="task.work_plan" class="mt"><WorkPlanBadge :plan="task.work_plan" /></div>
       <div v-if="task.equipment" class="classification">
         <span v-if="task.equipment_part" class="classification-part" :title="localText(task.equipment_part).text">{{ t('parts.part') }}: {{ localText(task.equipment_part).text }}</span>
         <span v-if="task.equipment_part && task.fault_category" aria-hidden="true"> · </span>
@@ -385,7 +389,7 @@ function histText(h) {
       </div>
 
       <el-alert v-if="task.overdue" type="error" :closable="false" show-icon class="mt"
-                :title="`${t('overdue.badge')} · ${t('overdue.hours', { n: Math.floor(task.age_hours) })}${task.handover_count ? ' · ' + t('ho.times', { n: task.handover_count }) : ''}`" />
+                :title="task.work_plan ? t('workPlan.plannedLate') : `${t('overdue.badge')} · ${t('overdue.hours', { n: Math.floor(task.age_hours) })}${task.handover_count ? ' · ' + t('ho.times', { n: task.handover_count }) : ''}`" />
       <el-alert v-if="task.handover_in" type="info" :closable="false" class="mt"
                 :title="`${task.handover_in.kind === 'continue' ? t('continuation.round', { n: task.round_no }) : t('ho.from', { team: teamLabel(task.handover_in.team_id) })} · ${$pn(task.handover_in.by_name)} · ${fmtFull(task.handover_in.at)}`">
         <el-button link type="primary" @click="goTo(task.handover_in.task_id)">{{ t('ho.viewSource') }} #{{ task.handover_in.task_id }}</el-button>
@@ -423,7 +427,7 @@ function histText(h) {
           </span>
         </el-button>
         <template v-if="task.perms?.status">
-          <el-button v-if="['not_started', 'in_progress'].includes(task.status)" type="success" :loading="busy" @click="askDone">{{ t('task.done_action') }}</el-button>
+          <el-button v-if="['not_started', 'in_progress'].includes(task.status)" type="success" :loading="busy" :disabled="!!task.work_plan?.waiting" @click="askDone">{{ t('task.done_action') }}</el-button>
           <el-button v-if="task.status === 'done'" :loading="busy" @click="setStatus('in_progress')">{{ t('task.reopen') }}</el-button>
         </template>
         <el-button v-if="task.perms?.edit || task.can_assign_round" @click="editOpen = true">{{ t('common.edit') }}</el-button>

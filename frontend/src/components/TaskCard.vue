@@ -1,4 +1,5 @@
 <script setup>
+import WorkPlanBadge from './WorkPlanBadge.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Picture } from '@element-plus/icons-vue'
@@ -32,7 +33,7 @@ const planned = computed(() => props.task.visible_from && (props.task.status ===
       <span class="muted">{{ task.shift_date.slice(5) }}</span>
       <el-tag v-if="task.late_start" type="danger" size="small" effect="plain">⏰ {{ t('booking.late', { at: fmtTime(task.chain_started_at) }) }}</el-tag>
       <el-tag v-else-if="planned" type="warning" size="small" effect="plain">⏰ {{ t('proj.startTag', { t: fmtTime(task.chain_started_at) }) }}</el-tag>
-      <el-tag v-if="task.overdue && !task.late_start" type="danger" size="small" effect="dark">{{ t('overdue.badge') }} {{ Math.floor(task.age_hours) }}h</el-tag>
+      <el-tag v-if="task.overdue && !task.late_start" type="danger" size="small" effect="dark">{{ task.work_plan ? t('workPlan.plannedLate') : t('overdue.badge') + ' ' + Math.floor(task.age_hours) + 'h' }}</el-tag>
       <el-tag v-if="task.inspection_id" size="small" type="success" effect="plain">{{ t('insp.tag') }}</el-tag>
       <el-tag v-if="task.project" size="small" type="primary" effect="plain" class="ptag">📁 {{ localText(task.project.name, task.project.source_lang).text }} {{ task.project.done }}/{{ task.project.total }}</el-tag>
       <el-tag v-if="task.kind === 'fault' || task.kind === 'maintenance'" size="small" :type="task.kind === 'fault' ? 'danger' : 'warning'" effect="plain" class="ptag">{{ t('task.kinds.' + task.kind) }}</el-tag>
@@ -44,6 +45,7 @@ const planned = computed(() => props.task.visible_from && (props.task.status ===
       <el-tag v-if="showHandoverCount && task.handover_count > 0" size="small" type="danger" effect="plain">{{ t('ho.times', { n: task.handover_count }) }}</el-tag>
       <el-tag v-if="task.handover_in?.kind !== 'continue' && task.handover_in" size="small" effect="plain">← {{ auth.teamLabel(task.handover_in.team_id) }}</el-tag>
       <el-tag v-if="!task.continued && task.handover_out" size="small" type="warning" effect="plain">→ {{ auth.teamLabel(task.handover_out.team_id) }}</el-tag>
+      <WorkPlanBadge :plan="task.work_plan" />
       <span class="spacer" />
       <span v-if="task.attachments.length" class="muted"><el-icon><Picture /></el-icon> {{ task.attachments.length }}</span>
     </div>
