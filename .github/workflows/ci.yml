@@ -24,7 +24,14 @@ jobs:
       - run: pip install -r backend/requirements-dev.txt
       - name: pytest
         working-directory: backend
-        run: python -m pytest -q
+        run: python -m pytest -q --junitxml=pytest-results.xml
+      - name: 保留失败测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-sqlite
+          path: backend/pytest-results.xml
+          retention-days: 7
 
   backend-postgres:
     name: 后端测试（PostgreSQL 16）
@@ -54,7 +61,14 @@ jobs:
         run: PGPASSWORD=wrtest psql -h 127.0.0.1 -U wrtest -d wrtest -c "CREATE DATABASE wrmig"
       - name: pytest
         working-directory: backend
-        run: python -m pytest -q
+        run: python -m pytest -q --junitxml=pytest-results.xml
+      - name: 保留失败测试报告
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-postgres
+          path: backend/pytest-results.xml
+          retention-days: 7
 
   frontend:
     name: 前端构建

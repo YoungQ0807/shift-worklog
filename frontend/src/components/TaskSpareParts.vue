@@ -9,7 +9,14 @@ const props=defineProps({task:{type:Object,required:true}})
 const emit=defineEmits(['changed'])
 const {t}=useI18n(),auth=useAuth()
 const requestOpen=ref(false),list=ref()
-const canRequest=computed(()=>auth.can('spare.request')&&(props.task.can_edit||props.task.perms?.status||auth.deptOk('spare.request')))
+const canRequest=computed(()=>{
+ const scope=auth.scope('spare.request')
+ if(scope==='self'){
+  const workerId=auth.user?.worker_id
+  return !!workerId&&(props.task.lead?.id===workerId||props.task.workers?.some(w=>w.id===workerId))
+ }
+ return ['team','dept','all'].includes(scope)&&auth.teamOk('spare.request',props.task.team_id)
+})
 function changed(){list.value?.load();emit('changed')}
 </script>
 <template>
