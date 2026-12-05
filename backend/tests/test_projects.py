@@ -111,6 +111,9 @@ def test_auto_handover_after_shift(client, admin_h, teams):
         db.commit()
         created = project_service.auto_handover(db, now)
         db.commit()
+        # The suite shares its database; other earlier projects can also be due.
+        # Check both projects from this case without assuming the queue is empty.
+        created = [c for c in created if c.project_id in {p["id"], fixed["id"]}]
         assert [c.project_id for c in created] == [p["id"]]
         new = created[0]
         assert aware(t.end_at) == to_utc(window[1])

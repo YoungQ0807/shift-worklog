@@ -40,6 +40,7 @@ const main = computed(() => [
   { name: 'schedule', label: t('nav.schedule'), icon: Clock },
   { name: 'projects', label: t('proj.title'), icon: Folder },
   { name: 'equipment', label: t('eq.title'), icon: Setting },
+  ...(auth.can('spare.view') ? [{ name: 'spares', label: t('spare.title'), icon: Setting }] : []),
   ...(!auth.isAdmin && !auth.can('worker.manage') && auth.can('worker.pin') ? [{ name: 'workers', label: t('nav2.workers') }] : []), // 班长：给成员重设个人密码
 ])
 const admin = computed(() => auth.isAdmin ? [

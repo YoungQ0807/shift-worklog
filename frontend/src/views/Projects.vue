@@ -23,6 +23,7 @@ import Inspections from './Inspections.vue'
 import MaintenancePlanning from '../components/MaintenancePlanning.vue'
 import WorkPlanFields from '../components/WorkPlanFields.vue'
 import WorkPlanBadge from '../components/WorkPlanBadge.vue'
+import EquipmentSparePreview from '../components/EquipmentSparePreview.vue'
 import { isMaintenancePlan, planBody, planInput, validWorkPlan } from '../workPlanning'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -53,6 +54,8 @@ onMounted(load)
 // 选人用：员工名单 + 每个人下一个班
 const workers = ref([])
 const slots = ref({})
+const equipment = ref([])
+async function loadEquipment() { equipment.value = (await api.get('/equipment')).data }
 async function loadPeople() {
   if (workers.value.length) return
   const [w, p] = await Promise.all([api.get('/workers'), api.get('/projects/people')])
@@ -80,8 +83,9 @@ const formOpen = ref(false)
 const form = reactive({})
 const blankSub = () => ({ content: '', target: { mode: 'team', team_id: auth.user?.team_id ?? null, worker_id: null } })
 function openCreate() {
-  Object.assign(form, { work_plan: planInput(null), name: '', transferable: true, deadline: null, start_at: null, lead_minutes: 30, team_id: auth.hasOwnTeamHere ? auth.user.team_id : auth.teams[0]?.id, subs: [blankSub()] })
+  Object.assign(form, { work_plan: planInput(null), name: '', equipment_id: null, transferable: true, deadline: null, start_at: null, lead_minutes: 30, team_id: auth.hasOwnTeamHere ? auth.user.team_id : auth.teams[0]?.id, subs: [blankSub()] })
   loadPeople()
+  loadEquipment()
   formOpen.value = true
 }
 const subBody = (s) => ({ content: s.content.trim(), ...(s.target.mode === 'team' ? { team_id: s.target.team_id } : { worker_id: s.target.worker_id }) })
@@ -89,7 +93,7 @@ const subOk = (s) => s.content.trim() && (s.target.mode === 'team' ? s.target.te
 const formOk = computed(() => form.name?.trim() && form.subs?.length && form.subs.every(subOk) && validWorkPlan(form.work_plan))
 watch(() => form.work_plan?.mode, () => { if (isMaintenancePlan(form.work_plan)) form.start_at = null })
 async function create() {
-  const body = { name: form.name.trim(), lang: locale.value, transferable: form.transferable, deadline: form.work_plan?.mode === 'normal' ? form.deadline || null : null, work_plan: planBody(form.work_plan),
+  const body = { name: form.name.trim(), equipment_id: form.equipment_id || null, lang: locale.value, transferable: form.transferable, deadline: form.work_plan?.mode === 'normal' ? form.deadline || null : null, work_plan: planBody(form.work_plan),
     start_at: form.start_at ? new Date(form.start_at).toISOString() : null, lead_minutes: form.lead_minutes,
     subs: form.subs.map(subBody), ...(auth.wide('project.manage') || !auth.hasOwnTeamHere ? { team_id: form.team_id } : {}) }
   const p = (await api.post('/projects', body)).data
@@ -105,6 +109,7 @@ const detail = ref(null)
 async function openDetail(id) {
   detail.value = (await api.get(`/projects/${id}`)).data
   detailOpen.value = true
+  loadEquipment()
   loadPeople()
 }
 // 从任务详情跳过来（「转成项目」、点任务上的 📁）：直接打开这个项目（已经在项目页时也一样）
@@ -117,6 +122,10 @@ watch(() => route.query.open, (v) => {
 }, { immediate: true })
 async function reloadDetail() {
   if (detail.value) detail.value = (await api.get(`/projects/${detail.value.id}`)).data
+  load()
+}
+async function setEquipment(v) {
+  detail.value = (await api.patch(`/projects/${detail.value.id}`, { equipment_id: v || null })).data
   load()
 }
 async function setTransferable(v) {
@@ -215,6 +224,7 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
     <el-dialog v-model="formOpen" :title="t('proj.add')" width="min(760px, 96vw)" :fullscreen="isNarrow()" append-to-body :close-on-click-modal="false">
       <el-form label-width="auto">
         <el-form-item :label="t('proj.name')"><el-input v-model="form.name" maxlength="200" /></el-form-item>
+        <el-form-item :label="t('spare.equipment')"><div class="col" style="width:100%"><el-select v-model="form.equipment_id" clearable filterable style="width:100%"><el-option v-for="e in equipment" :key="e.id" :value="e.id" :label="e.code+' · '+localText(e.name,e.source_lang).text" /></el-select><EquipmentSparePreview :equipment-id="form.equipment_id" /></div></el-form-item>
         <el-form-item v-if="auth.wide('project.manage') || !auth.hasOwnTeamHere" :label="t('proj.team')">
           <el-select v-model="form.team_id" style="width: 160px"><el-option v-for="tm in auth.teams" :key="tm.id" :label="localName(tm)" :value="tm.id" /></el-select>
         </el-form-item>
@@ -263,6 +273,7 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
     <el-drawer v-model="detailOpen" :size="isNarrow() ? '100%' : '640px'" :title="detail ? name(detail) : ''" append-to-body>
       <template v-if="detail">
         <div class="dhead">
+          <div class="row"><el-select :model-value="detail.equipment_id" clearable filterable :disabled="!detail.can_manage" :placeholder="t('spare.equipment')" style="width:min(100%,320px)" @update:model-value="setEquipment"><el-option v-for="e in equipment" :key="e.id" :value="e.id" :label="e.code+' · '+localText(e.name,e.source_lang).text" /></el-select><EquipmentSparePreview :equipment-id="detail.equipment_id" /></div>
           <el-progress :percentage="pct(detail)" :status="detail.closed_at ? 'success' : undefined" :stroke-width="12" />
           <div class="muted small">{{ t('proj.counts', { done: detail.done, total: detail.total, open: detail.open }) }}<template v-if="detail.discarded"> · {{ t('proj.discarded', { n: detail.discarded }) }}</template></div>
           <div class="row">

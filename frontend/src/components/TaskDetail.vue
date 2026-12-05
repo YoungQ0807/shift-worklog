@@ -29,6 +29,7 @@ import HandoverDialog from './HandoverDialog.vue'
 import SegmentDialog from './SegmentDialog.vue'
 import TransText from './TransText.vue'
 import TaskLogs from './TaskLogs.vue'
+import TaskSpareParts from './TaskSpareParts.vue'
 import TranslationEditor from './TranslationEditor.vue'
 
 const props = defineProps({ taskId: { type: Number, default: null } })
@@ -469,6 +470,7 @@ function histText(h) {
       <TaskPhotos :photos="task.attachments" :can-delete="(p) => p.can_delete" @delete="deletePhoto" />
       <PhotoPicker v-if="task.perms?.photo" class="mt" @pick="addPhotos" />
 
+      <TaskSpareParts :task="task" @changed="emit('changed')" />
       <TaskLogs :task="task" />
 
       <section class="task-parts">

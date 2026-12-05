@@ -1,12 +1,14 @@
 """首页：带队人员、常白班搭班权限、合并的交接班、在岗人员、头像。"""
 
 import io
+import sys
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from PIL import Image
 
+from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Task, utcnow
 from app.routers import duty as duty_router
@@ -15,6 +17,24 @@ from app.schedule_service import load_schedule, local_now
 from .conftest import login
 
 LOGIN = {"T1": "t1_leader1", "T2": "t2_leader1", "T3": "t3_leader1", "T4": "t4_leader1", "DAY": "day_leader1"}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def fixed_module_clock(client):
+    """Pairing fixtures and API handlers must use the same weekday/day shift."""
+    local = datetime(2026, 11, 23, 10)
+    instant = local.replace(tzinfo=get_settings().tz).astimezone(timezone.utc)
+    patch = pytest.MonkeyPatch()
+    for name, module in list(sys.modules.items()):
+        if name.startswith("app.") or module is sys.modules[__name__]:
+            if hasattr(module, "local_now"):
+                patch.setattr(module, "local_now", lambda: local)
+            if hasattr(module, "utcnow"):
+                patch.setattr(module, "utcnow", lambda: instant)
+    try:
+        yield
+    finally:
+        patch.undo()
 
 
 @pytest.fixture(scope="module")

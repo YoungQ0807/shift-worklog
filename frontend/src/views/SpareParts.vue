@@ -1,0 +1,103 @@
+<script setup>
+import { computed,onMounted,ref,watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute,useRouter } from 'vue-router'
+import { ElButton,ElCheckbox,ElDescriptions,ElDescriptionsItem,ElDrawer,ElInput,ElMessageBox,ElOption,ElPagination,ElSelect,ElTable,ElTableColumn,ElTabPane,ElTabs,ElTag } from 'element-plus'
+import api from '../api'
+import { net,onNetworkRecovery } from '../net'
+import { localText } from '../i18n'
+import { fmtFull } from '../format'
+import { useAuth } from '../stores/auth'
+import { useActionsWidth,useNarrow } from '../rowActions'
+import { qty,spareName } from '../spareUi'
+import RowActions from '../components/RowActions.vue'
+import SpareForm from '../components/SpareForm.vue'
+import SpareActionDialog from '../components/SpareActionDialog.vue'
+import SpareUsageRequest from '../components/SpareUsageRequest.vue'
+import SpareUsageList from '../components/SpareUsageList.vue'
+import SpareExcelDialog from '../components/SpareExcelDialog.vue'
+import TaskDetail from '../components/TaskDetail.vue'
+const {t}=useI18n(),auth=useAuth(),route=useRoute(),router=useRouter(),narrow=useNarrow()
+const stockStatus=ref('all')
+const tab=ref('catalog'),q=ref(''),equipmentId=ref(Number(route.query.equipment_id)||null),includeInactive=ref(false),equipment=ref([]),rows=ref([]),total=ref(0),page=ref(1),loading=ref(false)
+const formOpen=ref(false),editing=ref(null),actionOpen=ref(false),actionKind=ref('receive'),actionPart=ref(null),actionMovement=ref(null),requestOpen=ref(false),requestPart=ref(null),excelOpen=ref(false),detailOpen=ref(false),detail=ref(null)
+const usageStatus=ref('pending'),usageList=ref(),movements=ref([]),movementTotal=ref(0),movementPage=ref(1),taskOpen=ref(false),taskId=ref(null)
+const actW=useActionsWidth(()=>[t('spare.receive'),t('spare.issue'),t('spare.details'),t('common.edit')])
+const moveW=useActionsWidth(()=>[t('spare.reverse')])
+async function load(){loading.value=true;try{const r=(await api.get('/spares',{params:{q:q.value||undefined,equipment_id:equipmentId.value||undefined,include_inactive:includeInactive.value,stock_status:stockStatus.value,page:page.value,page_size:50}})).data;rows.value=r.items||[];total.value=r.total||0}finally{loading.value=false}}
+async function loadMovements(){const r=(await api.get('/spares/movements',{params:{page:movementPage.value,page_size:30}})).data;movements.value=r.items||[];movementTotal.value=r.total||0}
+async function loadEquipment(){equipment.value=(await api.get('/equipment')).data}
+onMounted(()=>{load();loadEquipment()})
+watch(()=>route.query.equipment_id,v=>{equipmentId.value=Number(v)||null;page.value=1;load()})
+watch(equipmentId,v=>{router.replace({query:{...route.query,equipment_id:v||undefined}});page.value=1;load()})
+watch(()=>auth.dept,()=>{equipmentId.value=null;rows.value=[];page.value=1;load();loadEquipment();if(tab.value==='records')loadMovements()})
+watch(tab,v=>{if(v==='records')loadMovements()})
+onNetworkRecovery(()=>{load();usageList.value?.load();if(tab.value==='records')loadMovements()})
+let searchTimer
+function search(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{page.value=1;load()},250)}
+function edit(part=null){editing.value=part;formOpen.value=true}
+function act(part,kind){actionPart.value=part;actionMovement.value=null;actionKind.value=kind;actionOpen.value=true}
+function issue(part){requestPart.value=part;requestOpen.value=true}
+async function show(part){detail.value=(await api.get(`/spares/${part.id}`)).data;detailOpen.value=true}
+async function changed(){await load();usageList.value?.load();if(tab.value==='records')await loadMovements();if(detailOpen.value&&detail.value)detail.value=(await api.get(`/spares/${detail.value.id}`)).data}
+function requested(){usageStatus.value='pending';tab.value='records';changed()}
+function openTask(id){taskId.value=id;taskOpen.value=true}
+function actions(p){return [ ...(p.can_stock?[{label:t('spare.receive'),type:'primary',onClick:()=>act(p,'receive')}]:[]),...(p.can_request&&auth.wide('spare.request')?[{label:t('spare.issue'),onClick:()=>issue(p)}]:[]),{label:t('spare.details'),onClick:()=>show(p)},...(p.can_manage?[{label:t('common.edit'),onClick:()=>edit(p)}]:[])]}
+async function remove(){try{await ElMessageBox.confirm(t('spare.deleteConfirm'),t('common.confirm'),{type:'warning'})}catch{return}await api.delete(`/spares/${detail.value.id}`);detailOpen.value=false;changed()}
+function reverse(row){actionPart.value=null;actionMovement.value=row;actionKind.value='reverse';actionOpen.value=true}
+const detailActions=computed(()=>detail.value?[...(detail.value.can_stock?[{label:t('spare.transfer'),onClick:()=>act(detail.value,'transfer')}]:[]),...(detail.value.can_adjust?[{label:t('spare.count'),onClick:()=>act(detail.value,'count')}]:[]),...(detail.value.can_manage?[{label:t('common.edit'),onClick:()=>edit(detail.value)},...(!detail.value.balances.some(b=>b.initialized)?[{label:t('common.delete'),type:'danger',onClick:remove}]:[])]:[])]:[])
+</script>
+<template>
+ <div class="page spare-page">
+  <h1 class="page-title">{{t('spare.title')}}</h1>
+  <el-tabs v-model="tab"><el-tab-pane name="catalog" :label="t('spare.catalog')" /><el-tab-pane name="records" :label="t('spare.records')" /></el-tabs>
+  <p v-if="!net.online" class="sp-offline">{{t('spare.online')}}</p>
+  <template v-if="tab==='catalog'">
+   <div class="toolbar">
+    <el-input v-model="q" :placeholder="t('spare.search')" clearable @input="search" />
+    <el-select v-model="equipmentId" filterable clearable :placeholder="t('spare.allEquipment')"><el-option v-for="e in equipment" :key="e.id" :value="e.id" :label="e.code+' · '+localText(e.name,e.source_lang).text" /></el-select>
+    <el-select v-model="stockStatus" @change="page=1;load()"><el-option v-for="s in ['all','in_stock','low']" :key="s" :value="s" :label="t('spare.'+({all:'stockAll',in_stock:'inStock',low:'low'}[s]))" /></el-select>
+    <el-checkbox v-model="includeInactive" @change="page=1;load()">{{t('spare.showInactive')}}</el-checkbox>
+    <el-button v-if="auth.can('spare.import_export')" @click="excelOpen=true">{{t('spare.excel')}}</el-button>
+    <el-button v-if="auth.can('spare.manage')" type="primary" @click="edit()">+ {{t('spare.add')}}</el-button>
+   </div>
+   <div v-if="narrow" v-loading="loading" class="sp-cards">
+    <p v-if="!rows.length&&!loading" class="sp-muted">{{t('spare.none')}}</p>
+    <article v-for="p in rows" :key="p.id" class="sp-card">
+     <div class="sp-card-title" @click="show(p)"><img v-if="p.photo_url" :src="p.photo_url" :alt="spareName(p)" /><div><b>{{spareName(p)}}</b><div>{{p.model}}</div><small>{{p.code}}</small></div><el-tag v-if="p.low_stock" type="warning" size="small">{{t('spare.low')}}</el-tag></div>
+     <div class="sp-stock"><span>{{t('spare.onHand')}} <b>{{qty(p.quantity)}}</b></span><span>{{t('spare.reserved')}} <b>{{qty(p.reserved_qty)}}</b></span><span>{{t('spare.available')}} <b>{{qty(p.available_qty)}}</b> {{t('spare.units.'+p.unit)}}</span></div>
+     <p class="sp-muted sp-locations">{{p.balances.map(b=>b.location+' '+qty(b.available_qty)).join(' · ')}}</p>
+     <RowActions :items="actions(p)" :max="2" />
+    </article>
+   </div>
+   <el-table v-else v-loading="loading" :data="rows" border size="small" :empty-text="t('spare.none')">
+    <el-table-column prop="code" :label="t('spare.code')" width="130" /><el-table-column :label="t('spare.name')" min-width="180"><template #default="{row}"><el-button link type="primary" @click="show(row)">{{spareName(row)}}</el-button><el-tag v-if="!row.is_active" type="info" size="small">{{t('spare.inactive')}}</el-tag></template></el-table-column>
+    <el-table-column prop="model" :label="t('spare.model')" min-width="180" /><el-table-column :label="t('spare.onHand')" min-width="90"><template #default="{row}">{{qty(row.quantity)}}</template></el-table-column><el-table-column :label="t('spare.reserved')" min-width="120"><template #default="{row}">{{qty(row.reserved_qty)}}</template></el-table-column><el-table-column :label="t('spare.available')" min-width="100"><template #default="{row}"><b>{{qty(row.available_qty)}}</b> {{t('spare.units.'+row.unit)}} <el-tag v-if="row.low_stock" type="warning" size="small">{{t('spare.low')}}</el-tag></template></el-table-column>
+    <el-table-column :label="t('spare.location')" min-width="150"><template #default="{row}">{{row.balances.map(b=>b.location).join(' · ')}}</template></el-table-column>
+    <el-table-column :label="t('common.actions')" :width="actW" fixed="right"><template #default="{row}"><RowActions :items="actions(row)" :max="3" /></template></el-table-column>
+   </el-table>
+   <el-pagination v-if="total>50" v-model:current-page="page" :page-size="50" :total="total" layout="prev,pager,next" @current-change="load" />
+  </template>
+  <template v-else>
+   <div class="sp-record-head"><h3>{{t('spare.pendingTitle')}}</h3><el-select v-model="usageStatus"><el-option v-for="s in ['pending','confirmed','cancelled','']" :key="s" :value="s" :label="t(s?'spare.'+s:'spare.allStatuses')" /></el-select></div>
+   <SpareUsageList ref="usageList" :status="usageStatus" @changed="changed" @open-task="openTask" />
+   <div class="sp-record-head"><h3>{{t('spare.records')}}</h3><el-button v-if="auth.can('spare.import_export')" @click="excelOpen=true">{{t('spare.excel')}}</el-button></div>
+   <div v-if="narrow" class="sp-moves"><article v-for="m in movements" :key="m.id" class="sp-card"><b>{{spareName(m.spare||m)}} {{m.spare?.model||m.model||m.code||''}}</b><div>{{t('spare.kinds.'+m.kind)}} · {{qty(m.quantity)}} · {{m.location}}</div><div class="sp-muted">{{qty(m.before_qty)}} → {{qty(m.after_qty)}} · {{$pn(m.user_name)}} · {{fmtFull(m.at)}}</div><el-button v-if="m.can_reverse" size="small" @click="reverse(m)">{{t('spare.reverse')}}</el-button></article></div>
+   <el-table v-else :data="movements" border size="small" :empty-text="t('spare.noRecords')"><el-table-column :label="t('spare.time')" width="160"><template #default="{row}">{{fmtFull(row.at)}}</template></el-table-column><el-table-column :label="t('spare.name')" min-width="180"><template #default="{row}">{{spareName(row.spare||row)||row.code}}</template></el-table-column><el-table-column :label="t('spare.kind')" min-width="120"><template #default="{row}">{{t('spare.kinds.'+row.kind)}}</template></el-table-column><el-table-column prop="location" :label="t('spare.location')" min-width="130" /><el-table-column :label="t('spare.change')" min-width="100"><template #default="{row}">{{qty(row.quantity)}}</template></el-table-column><el-table-column :label="t('spare.before')" min-width="100"><template #default="{row}">{{qty(row.before_qty)}}</template></el-table-column><el-table-column :label="t('spare.after')" min-width="100"><template #default="{row}">{{qty(row.after_qty)}}</template></el-table-column><el-table-column prop="user_name" :label="t('spare.operator')" min-width="120" /><el-table-column :label="t('common.actions')" :width="moveW" fixed="right"><template #default="{row}"><RowActions :items="row.can_reverse?[{label:t('spare.reverse'),onClick:()=>reverse(row)}]:[]" /></template></el-table-column></el-table>
+   <el-pagination v-if="movementTotal>30" v-model:current-page="movementPage" :page-size="30" :total="movementTotal" layout="prev,pager,next" @current-change="loadMovements" />
+  </template>
+  <el-drawer v-model="detailOpen" :title="detail?detail.code+' · '+spareName(detail):''" :size="narrow?'100%':'600px'" append-to-body>
+   <template v-if="detail"><img v-if="detail.photo_url" class="sp-detail-photo" :src="detail.photo_url" :alt="spareName(detail)" /><p>{{detail.model}}</p>
+    <div class="sp-stock"><span>{{t('spare.onHand')}} <b>{{qty(detail.quantity)}}</b></span><span>{{t('spare.reserved')}} <b>{{qty(detail.reserved_qty)}}</b></span><span>{{t('spare.available')}} <b>{{qty(detail.available_qty)}}</b></span></div>
+    <el-descriptions :column="1" border class="sp-detail"><el-descriptions-item :label="t('spare.minimum')">{{qty(detail.minimum_qty)}}</el-descriptions-item><el-descriptions-item :label="t('spare.equipment')">{{(detail.equipment||[]).map(e=>e.code+' '+localText(e.name,e.source_lang).text).join(' · ')||'—'}}</el-descriptions-item><el-descriptions-item :label="t('spare.note')">{{localText(detail.note||{},detail.source_lang).text||'—'}}</el-descriptions-item></el-descriptions>
+    <h4>{{t('spare.location')}}</h4><div v-for="b in detail.balances" :key="b.id" class="sp-balance"><b>{{b.location}}</b><span>{{t('spare.onHand')}} {{qty(b.quantity)}} · {{t('spare.reserved')}} {{qty(b.reserved_qty)}} · {{t('spare.available')}} {{qty(b.available_qty)}}</span></div>
+    <div class="sp-main-actions"><el-button v-if="detail.can_stock" type="primary" @click="act(detail,'receive')">{{t('spare.receive')}}</el-button><el-button v-if="detail.can_request && auth.wide('spare.request')" @click="issue(detail)">{{t('spare.issue')}}</el-button><RowActions :items="detailActions" :max="2" /></div>
+    <SpareUsageList :spare-id="detail.id" @changed="changed" @open-task="openTask" />
+   </template>
+  </el-drawer>
+  <SpareForm v-model="formOpen" :part="editing" @saved="changed" /><SpareActionDialog v-model="actionOpen" :kind="actionKind" :part="actionPart" :movement="actionMovement" @saved="changed" /><SpareUsageRequest v-model="requestOpen" :part="requestPart" @saved="requested" /><SpareExcelDialog v-model="excelOpen" :filters="{q:q||undefined,equipment_id:equipmentId||undefined,include_inactive:includeInactive,stock_status:stockStatus}" @saved="changed" /><TaskDetail v-model="taskOpen" :task-id="taskId" @changed="changed" />
+ </div>
+</template>
+<style scoped>
+.spare-page .toolbar .el-input{width:260px}.spare-page .toolbar .el-select{width:230px}.sp-cards{display:flex;flex-direction:column;gap:10px}.sp-card{background:#fff;border:1px solid #e4e7ed;border-radius:8px;padding:12px;overflow-wrap:anywhere}.sp-card-title{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.sp-card-title>div{min-width:0;flex:1;line-height:1.6}.sp-card-title img{width:58px;height:58px;object-fit:contain}.sp-card-title small,.sp-muted{color:#909399;font-size:13px;line-height:1.6}.sp-stock{display:flex;flex-wrap:wrap;gap:8px 18px;line-height:1.8;margin:8px 0}.sp-stock b{color:#303133}.sp-locations{margin:4px 0 8px}.sp-record-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0}.sp-record-head h3{margin:0}.sp-record-head .el-select{width:220px}.sp-moves{display:flex;flex-direction:column;gap:8px}.sp-detail-photo{width:100%;max-height:230px;object-fit:contain}.sp-detail{margin-top:14px}.sp-balance{display:flex;flex-direction:column;line-height:1.7;margin-bottom:8px}.sp-main-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}.sp-offline{color:#e6a23c;line-height:1.6}@media(max-width:767px){.spare-page .toolbar .el-input,.spare-page .toolbar .el-select{width:100%}.sp-stock{gap:4px 12px}.sp-record-head .el-select{width:100%}}
+</style>

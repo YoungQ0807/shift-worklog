@@ -4,11 +4,13 @@ import elEn from 'element-plus/es/locale/lang/en'
 import elSrCyr from 'element-plus/es/locale/lang/sr'
 import { deepLatin } from './translit'
 import workPlanningMessages from './workPlanningMessages'
+import spareMessages from './spareMessages'
 
 // 塞尔维亚语一律用拉丁字母（sr-Latn）。塞语文案请塞方同事校对。
 const messages = {
   zh: {
     workPlan: workPlanningMessages.zh,
+    spare: spareMessages.zh,
     app: { title: '工作记录系统' },
     dept: { title: '车间', portal: '全厂导航', choose: '请选择车间', onDuty: '此刻在班', teams: '{n} 个班组', noTeams: '还没有班组',
       switch: '切换车间', current: '当前车间', other: '其他车间', manage: '车间管理', add: '新增车间', name: '车间名称',
@@ -297,6 +299,7 @@ const messages = {
   },
   sr: {
     workPlan: workPlanningMessages.sr,
+    spare: spareMessages.sr,
     app: { title: 'Radni dnevnik' },
     dept: { title: 'Pogon', portal: 'Pogoni fabrike', choose: 'Izaberite pogon', onDuty: 'Sada u smeni', teams: '{n} ekipa', noTeams: 'Još nema ekipa',
       switch: 'Promeni pogon', current: 'Trenutni pogon', other: 'Drugi pogoni', manage: 'Pogoni', add: 'Novi pogon', name: 'Naziv pogona',
@@ -585,6 +588,7 @@ const messages = {
   },
   en: {
     workPlan: workPlanningMessages.en,
+    spare: spareMessages.en,
     app: { title: 'Work Log' },
     dept: { title: 'Workshop', portal: 'Plant overview', choose: 'Choose a workshop', onDuty: 'On shift now', teams: '{n} teams', noTeams: 'No teams yet',
       switch: 'Switch workshop', current: 'Current workshop', other: 'Other workshops', manage: 'Workshops', add: 'New workshop', name: 'Workshop name',
@@ -880,6 +884,11 @@ export const LANGS = [
 ]
 
 export const elementLocales = { zh: elZh, en: elEn, sr: deepLatin(elSrCyr) }
+
+for (const lang of ['zh', 'sr', 'en']) {
+  Object.assign(messages[lang].rp.perms, spareMessages[lang].perms)
+  Object.assign(messages[lang].log.ent, { spare: spareMessages[lang].title, spare_usage: spareMessages[lang].usageTitle, spare_movement: spareMessages[lang].records, spare_import: spareMessages[lang].excel })
+}
 
 export const i18n = createI18n({
   legacy: false,

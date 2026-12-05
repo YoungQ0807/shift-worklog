@@ -78,8 +78,9 @@ Na računaru koristite gornju traku. Na telefonu su dole kartice „Početna" / 
 | „Zadaci" | Spisak zadataka, pretragu, filtere i dodavanje zadataka | Svi (članovi vide samo zadatke svoje ekipe i one u kojima učestvuju) |
 | „Prisustvo" | Dnevnu smenu svakog radnika, odsustva, promene smena i prekovremeni rad | Svi |
 | „Raspored" | „Kalendar smena", „Promena smene ekipe", „Ekipe", „Vreme smena", praznike | Svi (prava određuju šta mogu da menjaju) |
-| „Projekti" | Dve kartice: „Projekti" / „Periodični obilasci" | Svi |
+| „Projekti" | „Projekti" / „Periodični obilasci" / „Plan remonta" | Svi |
 | „Oprema" | Spisak opreme i zadatke po opremi | Svi |
+| „Rezervni delovi" | Delove, zahteve za potvrdu, promene zaliha i Excel | Osobe sa pravom pregleda, za trenutni pogon |
 | „Upravljanje" (padajući meni) | „Radnici", „Rečnik", „Uloge i prava", „Nalozi", „Evidencija izmena", „Podešavanja" | Administratori sistema (administratori pogona imaju pristup spisku radnika; šefovi smena mogu da otvore spisak radnika radi resetovanja lozinki članova) |
 
 > Kad ima više pogona, trenutni pogon piše u gornjoj traci pored naziva sistema. Početna strana, primopredaja, zadaci, prisustvo, raspored, projekti, obilasci i oprema prikazuju podatke samo za trenutni pogon (vidi odeljak 12).
@@ -395,6 +396,25 @@ Pored naslova strane „Oprema" pređite na **„Statistika"**. Vide je administ
 - „Statistika po delovima” prikazuje „Kvarovi”, „Planirano održavanje”, „Ukupno”, „Otvoreno” i „Ponavlja se”. Deo dobija oznaku ako ima bar 3 kvara u 30 dana. Zadaci bez dela ulaze u „Nerazvrstano”. „Kategorija kvara” prikazuje broj kvarova po kategoriji.
 - Posao se računa jednom i kad je predat više puta. Deo i kategorija kvara uzimaju se iz poslednjeg segmenta.
 - **„Izvoz u Excel”** koristi trenutni jezik interfejsa. List „Lanci zadataka” ima kolone „Delovi” i „Kategorija kvara”.
+
+### 10.2 Rezervni delovi
+
+Otvorite „Rezervni delovi" u gornjoj traci ili preko „Još" na telefonu. Postoje dve kartice: „Spisak delova" i „Promene zaliha". Članovi vide zalihe svog pogona i traže materijal za svoje zadatke. Upravljanje podacima, potvrda izdavanja, popis i Excel zahtevaju odgovarajuća prava; administrator sistema može ovlastiti osobe koje izdaju materijal.
+
+Prvo dodajte deo, pa unesite prijem na lokaciju. Unesite naziv, model, jedinicu i odgovarajuću opremu; slika nije obavezna, a prazna šifra se automatski dodeljuje. Ista šifra može imati više lokacija i zbirnu količinu. Izmena naziva ili modela ne menja stanje zaliha. Komadi i kompleti su celi brojevi; metri, kilogrami i litri mogu imati decimale. Negativne zalihe nisu dozvoljene.
+
+**Materijal za zadatak knjiži se samo jednom:**
+1. U odgovarajućoj opremi dela izaberite kuglični mlin. Pri pravljenju remontnog projekta izaberite mlin; podzadaci nasleđuju opremu. U zadatku se prvo nude njeni delovi, a možete pretražiti i sve delove.
+2. U materijalu zadatka potražite model, na primer `6ES7532-5HF00-0AB0`, izaberite lokaciju i količinu 1, pa „Zatraži materijal". Ovo rezerviše raspoloživu količinu. Zadatak i zalihe prikazuju isti zahtev koji čeka potvrdu.
+3. Ovlašćena osoba bira „Potvrdi izdavanje" na istom zahtevu. Ponovljena potvrda, pokušaj ili druga ulazna strana ne skidaju količinu ponovo. Ne pravite posebno ručno izdavanje za istu upotrebu: sistem vraća postojeći zapis. Dodatnu količinu izričito dodajte, uz razlog, samo kad zaista treba još materijala.
+4. Ako ima 5 komada, zahtev za 1 daje: stanje 5, rezervisano 1, raspoloživo 4. Potvrda daje: stanje 4, rezervisano 0, raspoloživo i dalje 4. Otkazivanje zahteva oslobađa rezervaciju.
+5. Neupotrebljen i ispravan višak vratite preko prvobitnog izdavanja, najviše do preostale količine. Predaja i nastavak rada čuvaju istoriju materijala cele radne celine bez novog skidanja. Izbor opreme samo preporučuje delove i ne izdaje ih automatski.
+
+I ručni zahtev sa strane zaliha prolazi istu potvrdu. Popis unosi stvarnu količinu i razlog, pa pravi korektivni zapis; ne prepisuje istoriju i ne sme spustiti stanje ispod rezervisane količine. Premeštanje čuva ukupan broj. Ovlašćena ispravka stornira prijem, popis ili premeštanje, uz očuvan original; za izdat materijal koristite povrat.
+
+**Excel:** preuzmite `.xlsx` šablon na izabranom jeziku, popunite, učitajte za pregled, proverite greške sa brojevima redova i potvrdite. Neispravna serija ne upisuje ništa. Podaci o delovima, početno stanje i popis su odvojeni. Podaci ne menjaju količine; početno stanje važi samo za nekorišćene lokacije i ista serija se ne knjiži dvaput. Popis sadrži verziju, pa se pri naknadnoj promeni zaliha mora ponovo proveriti. Šifre unosite kao tekst da sačuvate početne nule. Izvoze se detaljno / zbirno stanje, promene zaliha i popisni list.
+
+Promene zaliha potvrđuju se uz mrežu. Bez mreže podaci mogu biti keširani; sačuvan unos nije uspešno izdavanje. Po povratku veze osvežite raspoloživu količinu i potvrdite.
 
 ## 11. Administratori
 

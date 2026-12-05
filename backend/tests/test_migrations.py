@@ -99,7 +99,7 @@ def test_0031_preserves_annual_records_links_and_whole_day_times(engine, monkeyp
         return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
 
     with engine.connect() as connection:
-        assert migrate.current_revision(connection) == "0031"
+        assert migrate.current_revision(connection) == migrate.head_revision()
         assert migrate.schema_diff(connection) == []
         window = connection.execute(text("SELECT kind, starts_at, ends_at FROM maintenance_windows WHERE id=7")).one()
         assert window.kind == "monthly"
@@ -489,3 +489,27 @@ def test_equipment_parts_migration_preserves_existing_tasks(engine):
         assert "equipment_parts" not in inspect(conn).get_table_names()
         assert conn.execute(text("SELECT content_zh FROM tasks")).scalar_one() == "检查球磨机"
         assert conn.execute(text("SELECT count(*) FROM task_workers")).scalar_one() == 1
+
+
+
+def test_0032_inherits_engineer_request_scope_without_granting_stock_authority(engine):
+    """Existing workshop engineers may request for their tasks but do not gain stock authority."""
+    import json
+    from app.models import Role
+
+    cfg = migrate.alembic_config()
+    with engine.begin() as connection:
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, "0031")
+        connection.execute(Role.__table__.insert().values(code="engineer_stock_test", name_zh="工程师",
+            name_sr="Inzenjer", name_en="Engineer", permissions={"task.create": "dept", "task.edit": "dept",
+            "task.status": "self", "equipment.manage": "dept"}, login_mode="password", show_on_top=False,
+            sort_order=0, is_builtin=False))
+    migrate.upgrade(engine)
+    with engine.connect() as connection:
+        value = connection.execute(text("SELECT permissions FROM roles WHERE code='engineer_stock_test'")).scalar_one()
+        value = json.loads(value) if isinstance(value, str) else value
+        assert value["spare.view"] == "dept" and value["spare.request"] == "dept"
+        assert value["task.edit"] == "dept"
+        for field in ("stock", "manage", "adjust", "import_export"):
+            assert value["spare." + field] == "none"
