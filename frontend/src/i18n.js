@@ -279,6 +279,7 @@ const messages = {
       by: '{name} 设置于 {at}', note: '备注：{note}',
     },
     duty: {
+      noMatch: '这个班次没有符合所选状态的人员。',
       breaks: '（{b} 休息）', backAt: '休息中，{t} 回来', startsAt: '{t} 上班', doneToday: '今天已下班', managers: '管理 {n} 人', mgrShort: '管理', staffShort: '电工', mgrTitle: '管理人员', mgrNoSched: '这些管理人员还没设排班，系统不知道他们什么时候在班：{names}。请到「员工名册 → 长期排班」给他们设个人循环。', onDuty: '在岗 {n} 人', offHours: '休息中 {n}', untilT: '到 {t}', untilHint: '算在别的班，这个班次里上到 {t}', busy: '忙碌 {n}', idle: '空闲 {n}', absent: '请假/缺勤 {n}', title: '{shift} 人员状态', support: '支援',
       assigned: '已安排 {n}', leftover: '遗留 {n} 条',
       st: { off_hours: '休息中', busy: '忙碌', assigned: '已安排', idle: '空闲', leave: '请假', sick: '病假', absent: '缺勤', off: '调休' },
@@ -568,6 +569,7 @@ const messages = {
       by: 'Postavio/la {name}, {at}', note: 'Napomena: {note}',
     },
     duty: {
+      noMatch: 'Niko u ovoj smeni nema izabrani status.',
       breaks: ' (pauza {b})', backAt: 'Pauza, vraća se u {t}', startsAt: 'Počinje u {t}', doneToday: 'Završio za danas', managers: 'Rukovodstvo {n}', mgrShort: 'Rukovodstvo', staffShort: 'Električari', mgrTitle: 'Rukovodstvo', mgrNoSched: 'Ovi rukovodioci još nemaju raspored, pa sistem ne zna kad su na smeni: {names}. Podesite im lični ciklus u „Radnici → Dugoročni raspored”.', onDuty: 'Na smeni {n}', offHours: 'Pauza {n}', untilT: 'do {t}', untilHint: 'Radi u drugoj smeni; u ovoj je do {t}', busy: 'Zauzeto {n}', idle: 'Slobodno {n}', absent: 'Odsutno {n}', title: '{shift} – stanje radnika', support: 'Pomoć',
       assigned: 'Raspoređeno {n}', leftover: 'Zaostalo: {n}',
       st: { off_hours: 'Pauza', busy: 'Zauzet', assigned: 'Raspoređen', idle: 'Slobodan', leave: 'Odsustvo', sick: 'Bolovanje', absent: 'Izostanak', off: 'Slobodan dan' },
@@ -857,6 +859,7 @@ const messages = {
       by: 'Set by {name} at {at}', note: 'Note: {note}',
     },
     duty: {
+      noMatch: 'No one in this shift has the selected status.',
       breaks: ' (break {b})', backAt: 'On break, back at {t}', startsAt: 'Starts at {t}', doneToday: 'Done for today', managers: '{n} managers', mgrShort: 'Managers', staffShort: 'Electricians', mgrTitle: 'Managers', mgrNoSched: 'These managers have no schedule yet, so the system cannot tell when they are on shift: {names}. Give them a personal cycle under “Workers → Long-term schedule”.', onDuty: '{n} on shift', offHours: '{n} on break', untilT: 'until {t}', untilHint: 'Belongs to another shift; here until {t}', busy: '{n} busy', idle: '{n} free', absent: '{n} absent', title: '{shift} – people', support: 'Support',
       assigned: '{n} assigned', leftover: '{n} left over',
       st: { off_hours: 'On break', busy: 'Busy', assigned: 'Assigned', idle: 'Free', leave: 'Leave', sick: 'Sick', absent: 'Absent', off: 'Day off' },

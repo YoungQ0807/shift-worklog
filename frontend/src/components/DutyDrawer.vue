@@ -4,6 +4,7 @@ import { ElAlert, ElButton, ElCheckbox, ElDrawer, ElTag } from 'element-plus'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
+import DutyFilterTag from './DutyFilterTag.vue'
 import { localName, localText } from '../i18n'
 import { isNarrow } from '../format'
 import { useAuth } from '../stores/auth'
@@ -29,17 +30,32 @@ const roles = ref([])
 const roleName = (id) => { const r = roles.value.find((x) => x.id === id); return r ? r[`name_${locale.value}`] : '' }
 const topTitle = computed(() => roles.value.filter((r) => r.show_on_top).map((r) => r[`name_${locale.value}`]).join(' / '))
 
+const status = ref('all')
+let requestId = 0
 async function load() {
+  const id = ++requestId
+  const which = props.which
   if (!roles.value.length) api.get('/roles', { silent: true }).then((r) => { roles.value = r.data }).catch(() => {})
   loading.value = true
   try {
-    data.value = (await api.get('/duty', { params: { which: props.which } })).data
-    emit('loaded', props.which, data.value) // 首页卡片上的人数跟着更新
+    const response = await api.get('/duty', { params: { which } })
+    if (id !== requestId) return
+    data.value = response.data
+    emit('loaded', which, data.value) // 首页卡片上的人数跟着更新
   } finally {
-    loading.value = false
+    if (id === requestId) loading.value = false
   }
 }
-watch(visible, (v) => { if (v) { picked.value = []; load() } })
+watch(visible, (open) => {
+  if (open) {
+    status.value = 'all'
+    picked.value = []
+    data.value = null
+    load()
+  } else {
+    requestId++
+  }
+})
 defineExpose({ load })
 
 // 「为什么？」：这个人这个班次日的排班是怎么来的
@@ -52,7 +68,30 @@ const teamName = (id) => localName(auth.teamById(id))
 const ST_TYPE = { busy: 'warning', assigned: 'primary', idle: 'success', leave: 'info', sick: 'info', absent: 'danger', off: 'info', off_hours: 'info' }
 // 休息中的人（午休、还没到点）也能勾选、安排任务，只是不算在岗
 const isOnDuty = (r) => ['busy', 'assigned', 'idle'].includes(r.status)
+function matches(row) {
+  if (status.value === 'all') return true
+  if (status.value === 'onDuty') return isOnDuty(row)
+  if (status.value === 'absent') return !isOnDuty(row) && row.status !== 'off_hours'
+  return row.status === status.value
+}
+// DutyCounts reports on-duty managers separately from the staff status totals.
+const managers = computed(() => {
+  const rows = data.value?.managers ?? []
+  if (status.value === 'managers') return rows.filter(isOnDuty)
+  return status.value === 'all' ? rows : []
+})
+const top = computed(() => (data.value?.top ?? []).filter(matches))
+const teams = computed(() => (data.value?.teams ?? [])
+  .map(team => ({ ...team, workers: team.workers.filter(matches) }))
+  .filter(team => team.workers.length))
 const canPick = (r) => data.value?.can_add && (isOnDuty(r) || r.status === 'off_hours')
+// A filtered-out or newly unavailable worker must not receive a bulk action.
+watch([managers, top, teams], () => {
+  if (!picked.value.length) return
+  const rows = [...managers.value, ...top.value, ...teams.value.flatMap(team => team.workers)]
+  const eligible = new Set(rows.filter(canPick).map(r => r.worker.id))
+  picked.value = picked.value.filter(id => eligible.has(id))
+})
 function toggle(id, v) {
   picked.value = v ? [...picked.value, id] : picked.value.filter((x) => x !== id)
 }
@@ -90,25 +129,24 @@ function addTask() {
       <template v-if="data">
         <div class="counts">
           <ShiftTag :kind="data.shift_kind" />
-          <el-tag v-if="data.managers?.length" type="primary" effect="dark">{{ t('duty.managers', { n: data.counts.managers ?? 0 }) }}</el-tag>
-          <el-tag type="primary">{{ t('duty.onDuty', { n: data.counts.on_duty }) }}</el-tag>
+          <DutyFilterTag v-if="data.managers?.length || status === 'managers'" v-model="status" value="managers" type="primary" effect="dark">{{ t('duty.managers', { n: data.counts.managers ?? 0 }) }}</DutyFilterTag>
+          <DutyFilterTag v-model="status" value="onDuty" type="primary">{{ t('duty.onDuty', { n: data.counts.on_duty }) }}</DutyFilterTag>
           <div class="work-counts">
-            <el-tag type="warning">{{ t('duty.busy', { n: data.counts.busy }) }}</el-tag>
-            <el-tag type="primary">{{ t('duty.assigned', { n: data.counts.assigned ?? 0 }) }}</el-tag>
-            <el-tag type="success">{{ t('duty.idle', { n: data.counts.idle }) }}</el-tag>
+            <DutyFilterTag v-model="status" value="busy" type="warning">{{ t('duty.busy', { n: data.counts.busy }) }}</DutyFilterTag>
+            <DutyFilterTag v-model="status" value="assigned" type="primary">{{ t('duty.assigned', { n: data.counts.assigned ?? 0 }) }}</DutyFilterTag>
+            <DutyFilterTag v-model="status" value="idle" type="success">{{ t('duty.idle', { n: data.counts.idle }) }}</DutyFilterTag>
           </div>
-          <el-tag v-if="data.counts.absent" type="info">{{ t('duty.absent', { n: data.counts.absent }) }}</el-tag>
-          <el-tag v-if="data.counts.off_hours" type="info" effect="plain">{{ t('duty.offHours', { n: data.counts.off_hours }) }}</el-tag>
+          <DutyFilterTag v-if="data.counts.absent || status === 'absent'" v-model="status" value="absent" type="info">{{ t('duty.absent', { n: data.counts.absent }) }}</DutyFilterTag>
+          <DutyFilterTag v-if="data.counts.off_hours || status === 'off_hours'" v-model="status" value="off_hours" type="info" effect="plain">{{ t('duty.offHours', { n: data.counts.off_hours }) }}</DutyFilterTag>
         </div>
         <div v-if="data.can_add" class="muted small">{{ t('duty.select') }}</div>
-        <div v-if="!data.teams.some((x) => x.workers.length) && !data.top.length && !data.managers?.length" class="muted">{{ t('duty.none') }}</div>
+        <div v-if="!teams.length && !top.length && !managers.length" class="muted">{{ t(status === 'all' ? 'duty.none' : 'duty.noMatch') }}</div>
 
-        <el-alert v-if="data.managers_unscheduled?.length && (auth.isAdmin || auth.deptOk('worker.manage'))" type="warning" :closable="false" show-icon class="mgr-note"
+        <el-alert v-if="status === 'all' && data.managers_unscheduled?.length && (auth.isAdmin || auth.deptOk('worker.manage'))" type="warning" :closable="false" show-icon class="mgr-note"
                   :title="t('duty.mgrNoSched', { names: data.managers_unscheduled.join('、') })" />
-        <!-- 最上面：管理人员（能给整个车间派活的人，按个人排班在班），2026-11-26 -->
-        <section v-if="data.managers?.length" class="team top mgr">
-          <h4>{{ t('duty.mgrTitle') }} <el-tag size="small" round>{{ data.managers.length }}</el-tag></h4>
-          <div v-for="r in data.managers" :key="r.worker.id" :class="['person', `s-${r.status}`]">
+        <section v-if="managers.length" class="team top mgr">
+          <h4>{{ t('duty.mgrTitle') }} <el-tag size="small" round>{{ managers.length }}</el-tag></h4>
+          <div v-for="r in managers" :key="r.worker.id" :class="['person', `s-${r.status}`]">
             <el-checkbox v-if="canPick(r)" :model-value="picked.includes(r.worker.id)" @change="(v) => toggle(r.worker.id, v)" />
             <span v-else class="nocheck" />
             <WorkerAvatar :worker="r.worker" :size="40" />
@@ -134,9 +172,9 @@ function addTask() {
           </div>
         </section>
         <!-- 上面一块：班长、副班长等「首页单独显示」的角色 -->
-        <section v-if="data.top.length" class="team top">
-          <h4>{{ topTitle }} <el-tag size="small" round>{{ data.top.length }}</el-tag></h4>
-          <div v-for="r in data.top" :key="r.worker.id" :class="['person', `s-${r.status}`]">
+        <section v-if="top.length" class="team top">
+          <h4>{{ topTitle }} <el-tag size="small" round>{{ top.length }}</el-tag></h4>
+          <div v-for="r in top" :key="r.worker.id" :class="['person', `s-${r.status}`]">
             <el-checkbox v-if="canPick(r)" :model-value="picked.includes(r.worker.id)" @change="(v) => toggle(r.worker.id, v)" />
             <span v-else class="nocheck" />
             <WorkerAvatar :worker="r.worker" :size="40" />
@@ -162,8 +200,8 @@ function addTask() {
           </div>
         </section>
 
-        <section v-for="team in data.teams.filter((x) => x.workers.length)" :key="team.team_id" class="team">
-          <h4>{{ teamName(team.team_id) }} <el-tag size="small" round>{{ team.workers.filter(isOnDuty).length }}</el-tag></h4>
+        <section v-for="team in teams" :key="team.team_id" class="team">
+          <h4>{{ teamName(team.team_id) }} <el-tag size="small" round>{{ status === 'all' ? team.workers.filter(isOnDuty).length : team.workers.length }}</el-tag></h4>
           <div v-for="r in team.workers" :key="r.worker.id" :class="['person', `s-${r.status}`]">
             <el-checkbox v-if="canPick(r)" :model-value="picked.includes(r.worker.id)" @change="(v) => toggle(r.worker.id, v)" />
             <span v-else class="nocheck" />
