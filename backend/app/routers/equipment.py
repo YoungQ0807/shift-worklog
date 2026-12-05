@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import audit, equipment_parts, permissions, translation_service
+from .. import audit, equipment_parts, permissions, translation_service, usage
 from ..db import get_db
 from ..models import Equipment, EquipmentPart, Task, User, utcnow
 from ..schemas import Lang, Trilingual, UTCDateTime
@@ -246,6 +246,8 @@ def delete_equipment(eid: int, db: Session = Depends(get_db), user: User = Depen
     e = _part_owner(db, eid, user)
     if db.scalar(select(func.count()).select_from(Task).where(Task.equipment_id == eid)):
         raise HTTPException(status.HTTP_409_CONFLICT, "equipment has tasks; deactivate it instead")
+    if usage.equipment_refs(db, eid):
+        raise HTTPException(status.HTTP_409_CONFLICT, "equipment has related records; deactivate it instead")
     audit.log(db, user_id=user.id, action="delete", entity="equipment", entity_id=e.id,
               old={"code": e.code, "name": e.name_zh or e.name_sr or e.name_en})
     for part in _parts(db, eid):

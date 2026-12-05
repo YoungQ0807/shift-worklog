@@ -4,9 +4,12 @@
 """
 
 from datetime import date, datetime, time, timezone
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
+    Numeric,
+    CheckConstraint,
     Boolean,
     Date,
     DateTime,
@@ -233,6 +236,8 @@ class Project(Base):
     所有子项目都完成（或废弃）才算完成。可移交的项目，子项目本班没做完会在下班后自动移交给下一个班组。"""
 
     __tablename__ = "projects"
+
+    equipment_id: Mapped[int | None] = mapped_column(ForeignKey("equipment.id"), nullable=True, index=True)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     work_plan_id: Mapped[int | None] = mapped_column(ForeignKey("work_plans.id"), nullable=True, index=True)
@@ -628,4 +633,108 @@ class InspectionRun(Base):
     team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id"), nullable=True)
     status: Mapped[str] = mapped_column(String(10))  # created / skipped（补派时跳过的旧次数）/ manual / failed
     note: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SparePart(Base):
+    __tablename__ = "spare_parts"
+    __table_args__ = (UniqueConstraint("department_id", "code"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), index=True)
+    code: Mapped[str] = mapped_column(String(80))
+    name_zh: Mapped[str | None] = mapped_column(Text)
+    name_sr: Mapped[str | None] = mapped_column(Text)
+    name_en: Mapped[str | None] = mapped_column(Text)
+    note_zh: Mapped[str | None] = mapped_column(Text)
+    note_sr: Mapped[str | None] = mapped_column(Text)
+    note_en: Mapped[str | None] = mapped_column(Text)
+    source_lang: Mapped[str] = mapped_column(String(5), default="zh", server_default="zh")
+    model: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    unit: Mapped[str] = mapped_column(String(12), default="piece", server_default="piece")
+    minimum_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=0, server_default="0")
+    photo_path: Mapped[str | None] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    updated_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    equipment: Mapped[list[Equipment]] = relationship(secondary="spare_equipment", lazy="selectin")
+    balances: Mapped[list["SpareBalance"]] = relationship(back_populates="part", lazy="selectin")
+
+
+class SpareEquipment(Base):
+    __tablename__ = "spare_equipment"
+    spare_id: Mapped[int] = mapped_column(ForeignKey("spare_parts.id"), primary_key=True)
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id"), primary_key=True)
+
+
+class SpareBalance(Base):
+    __tablename__ = "spare_balances"
+    __table_args__ = (UniqueConstraint("spare_id", "location"),
+        CheckConstraint("quantity >= 0 AND reserved_qty >= 0 AND quantity >= reserved_qty", name="valid_stock"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    spare_id: Mapped[int] = mapped_column(ForeignKey("spare_parts.id"), index=True)
+    location: Mapped[str] = mapped_column(String(120))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=0, server_default="0")
+    reserved_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=0, server_default="0")
+    version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    initialized: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    part: Mapped[SparePart] = relationship(back_populates="balances")
+
+
+class SpareUsage(Base):
+    __tablename__ = "spare_usages"
+    __table_args__ = (CheckConstraint("quantity > 0 AND returned_qty >= 0 AND returned_qty <= quantity", name="valid_usage"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(36), unique=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), index=True)
+    spare_id: Mapped[int] = mapped_column(ForeignKey("spare_parts.id"), index=True)
+    balance_id: Mapped[int] = mapped_column(ForeignKey("spare_balances.id"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3))
+    returned_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=0, server_default="0")
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), index=True)
+    task_root_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), index=True)
+    equipment_id: Mapped[int | None] = mapped_column(ForeignKey("equipment.id"), index=True)
+    worker_id: Mapped[int | None] = mapped_column(ForeignKey("workers.id"))
+    requested_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    status: Mapped[str] = mapped_column(String(12), default="pending", server_default="pending", index=True)
+    confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    active_key: Mapped[str | None] = mapped_column(String(120), unique=True)
+
+
+class SpareMovement(Base):
+    __tablename__ = "spare_movements"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(100), unique=True)
+    group_id: Mapped[str] = mapped_column(String(100), index=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), index=True)
+    spare_id: Mapped[int] = mapped_column(ForeignKey("spare_parts.id"), index=True)
+    balance_id: Mapped[int] = mapped_column(ForeignKey("spare_balances.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3))
+    before_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3))
+    after_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3))
+    usage_id: Mapped[int | None] = mapped_column(ForeignKey("spare_usages.id"), index=True)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), index=True)
+    equipment_id: Mapped[int | None] = mapped_column(ForeignKey("equipment.id"))
+    worker_id: Mapped[int | None] = mapped_column(ForeignKey("workers.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    source_movement_id: Mapped[int | None] = mapped_column(ForeignKey("spare_movements.id"), unique=True)
+
+
+class SpareImportBatch(Base):
+    __tablename__ = "spare_import_batches"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    mode: Mapped[str] = mapped_column(String(12))
+    lang: Mapped[str] = mapped_column(String(5))
+    payload: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(12), default="draft", server_default="draft")
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

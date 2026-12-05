@@ -14,14 +14,14 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import audit, permissions, planning_service, project_service, translation_service
 from ..db import get_db
-from ..models import Project, Task, Team, User, Worker, utcnow
+from ..models import Equipment, Project, SpareUsage, Task, Team, User, Worker, utcnow
 from ..schedule_service import load_schedule, local_now
 from ..departments import get_dept
 from .. import departments
-from ..schemas import Lang, TaskOut, Trilingual, UTCDateTime, WorkPlanIn, WorkPlanOut
+from ..schemas import EquipmentBrief, Lang, TaskOut, Trilingual, UTCDateTime, WorkPlanIn, WorkPlanOut
 from ..security import get_current_user
 from ..worker_history import Timelines
-from ..task_service import LANGS, OPEN, get_task_or_404, tasks_out
+from ..task_service import LANGS, OPEN, equipment_briefs, get_task_or_404, tasks_out
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -33,6 +33,7 @@ class SubIn(BaseModel):
 
 
 class ProjectIn(BaseModel):
+    equipment_id: int | None = None
     work_plan: WorkPlanIn | None = None
     name: str = Field(min_length=1, max_length=200)
     lang: Lang = "zh"
@@ -45,6 +46,7 @@ class ProjectIn(BaseModel):
 
 
 class ProjectUpdate(BaseModel):
+    equipment_id: int | None = None
     work_plan: WorkPlanIn | None = None
     name: str | None = Field(default=None, min_length=1, max_length=200)
     lang: Lang | None = None
@@ -65,6 +67,8 @@ class AssignIn(BaseModel):
 
 
 class ProjectOut(BaseModel):
+    equipment_id: int | None = None
+    equipment: EquipmentBrief | None = None
     work_plan: WorkPlanOut | None = None
     id: int
     name: Trilingual
@@ -101,8 +105,11 @@ class PersonSlot(BaseModel):
     on_now: bool  # 现在这个班就在上
 
 
-def _out(db: Session, p: Project, prog, who, names) -> ProjectOut:
+def _out(db: Session, p: Project, prog, who, names, equipment=None) -> ProjectOut:
+    if equipment is None:
+        equipment = equipment_briefs(db, {p.equipment_id} if p.equipment_id else set())
     return ProjectOut(
+        equipment_id=p.equipment_id, equipment=equipment.get(p.equipment_id),
         work_plan=planning_service.out(p.work_plan),
         id=p.id, name=Trilingual(zh=p.name_zh, sr=p.name_sr, en=p.name_en), source_lang=p.source_lang,
         translation_status=p.translation_status, transferable=p.transferable, team_id=p.team_id, deadline=p.deadline,
@@ -159,6 +166,16 @@ def _check_target(who, team_id: int) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot assign to that team")
 
 
+def _check_equipment(db: Session, equipment_id: int | None, team_id: int) -> None:
+    if equipment_id is None:
+        return
+    equipment = db.get(Equipment, equipment_id)
+    if equipment is None or not equipment.is_active:
+        raise HTTPException(400, "equipment not found")
+    if equipment.department_id != departments.dept_of_team(db, team_id):
+        raise HTTPException(400, "equipment belongs to another department")
+
+
 def _visible(db: Session, who, p: Project) -> bool:
     vis = who.visible_team_ids()
     if vis is None or p.team_id in vis:
@@ -189,7 +206,8 @@ def list_projects(state: str = Query(default="open", pattern="^(open|closed|all)
     if any(project_service.refresh_closed(db, p, prog[p.id]) for p in rows):
         db.commit()
     names = _names(db)
-    return [_out(db, p, prog[p.id], who, names) for p in rows]
+    equipment = equipment_briefs(db, {p.equipment_id for p in rows if p.equipment_id})
+    return [_out(db, p, prog[p.id], who, names, equipment) for p in rows]
 
 
 @router.post("", response_model=ProjectDetail, status_code=201)
@@ -204,11 +222,12 @@ def create_project(body: ProjectIn, db: Session = Depends(get_db), user: User = 
     targets = [_target_team(db, s) for s in body.subs]
     for tid, _w in targets:
         _check_target(who, tid)
+    _check_equipment(db, body.equipment_id, team_id)
     now = utcnow()
     p = Project(source_lang=body.lang, translation_status="pending", transferable=body.transferable, team_id=team_id,
                 deadline=body.deadline, created_by=user.id, updated_by=user.id, created_at=now, updated_at=now,
                 start_at=_utc(body.start_at) if body.start_at and _utc(body.start_at) > now else None,
-                lead_minutes=body.lead_minutes)
+                lead_minutes=body.lead_minutes, equipment_id=body.equipment_id)
     if body.work_plan and body.work_plan.mode in planning_service.MAINTENANCE and p.start_at is not None:
         raise HTTPException(400, "maintenance plan cannot use booking")
     p.work_plan = planning_service.save_plan(db, body.work_plan, None,
@@ -219,7 +238,7 @@ def create_project(body: ProjectIn, db: Session = Depends(get_db), user: User = 
     audit.log(db, user_id=user.id, action="create", entity="project", entity_id=p.id,
               new={"name": body.name.strip(), "transferable": body.transferable, "team_id": team_id,
                    "deadline": str(body.deadline) if body.deadline else None, "subs": len(body.subs),
-                   "work_plan": planning_service.snapshot(p.work_plan),
+                   "work_plan": planning_service.snapshot(p.work_plan), "equipment_id": p.equipment_id,
                    "start_at": p.start_at.isoformat() if p.start_at else None, "lead_minutes": body.lead_minutes})
     subs = [project_service.create_sub(db, p, s.content, body.lang, user.id, team_id=tid, worker=w)
             for s, (tid, w) in zip(body.subs, targets)]
@@ -266,6 +285,20 @@ def update_project(pid: int, body: ProjectUpdate, db: Session = Depends(get_db),
     permissions.require(who.team_ok("project.manage", p.team_id))
     data = body.model_dump(exclude_unset=True)
     changes = {k: data[k] for k in ("transferable", "deadline", "lead_minutes") if k in data}
+    if "equipment_id" in data:
+        if data["equipment_id"] != p.equipment_id:
+            _check_equipment(db, data["equipment_id"], p.team_id)
+            # Do not rewrite an actual work segment or a material request's equipment history.
+            inherited = db.scalars(select(Task).where(
+                Task.project_id == p.id, Task.status == "not_started", Task.source_task_id.is_(None),
+                Task.equipment_id == p.equipment_id,
+                ~select(SpareUsage.id).where(SpareUsage.task_id == Task.id, SpareUsage.status != "cancelled").exists(),
+            ))
+            for sub in inherited:
+                if audit.log_changes(db, sub, {"equipment_id": data["equipment_id"]}, user_id=user.id,
+                                     entity="task", entity_id=sub.id):
+                    sub.updated_by, sub.updated_at = user.id, utcnow()
+        changes["equipment_id"] = data["equipment_id"]
     if "start_at" in data:
         st = _utc(data["start_at"])
         changes["start_at"] = st if st and st > utcnow() else None

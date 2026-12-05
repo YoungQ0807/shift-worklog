@@ -10,13 +10,13 @@ import threading
 from collections.abc import Callable
 
 import httpx
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
 from . import audit, equipment_parts, translator
 from .config import get_settings
 from .db import SessionLocal
-from .models import Equipment, EquipmentPart, GlossaryTerm, Project, Task, utcnow
+from .models import Equipment, EquipmentPart, GlossaryTerm, Project, SparePart, Task, utcnow
 
 log = logging.getLogger("translation")
 
@@ -191,8 +191,10 @@ def _translate_task(task_id: int) -> str:
 # 录入 / 修改后把任务放进队列，由后台线程翻译：请求立即返回、不占数据库连接，
 # 同时调用翻译接口的数量也有上限（WORKERS 个）。没有启动后台线程时（如测试）直接当场翻译。
 WORKERS = 2
-_queue: "queue.Queue[int | None]" = queue.Queue()
+_queue: "queue.Queue[int | tuple[str, int] | None]" = queue.Queue()
 _queued: set[int] = set()
+_spare_queued: set[int] = set()
+_spare_running: set[int] = set()
 _threads: list[threading.Thread] = []
 
 
@@ -424,6 +426,98 @@ def enqueue(task_id: int) -> None:
     _queue.put(task_id)
 
 
+
+# ---------------- 备件名称 / 备注（只在后台补空缺，保存和Excel事务不访问AI） ----------------
+def _spare_missing_clause():
+    fields = []
+    for field in ("name", "note"):
+        columns = [getattr(SparePart, f"{field}_{lang}") for lang in LANGS]
+        fields.append(and_(or_(*(and_(col.is_not(None), col != "") for col in columns)),
+                           or_(*(or_(col.is_(None), col == "") for col in columns))))
+    return or_(*fields)
+
+
+def enqueue_spare(spare_id: int) -> None:
+    """Always queue: never fall back to synchronous translation in an API thread."""
+    if not translator.is_configured():
+        return
+    with _lock:
+        if spare_id in _spare_queued or spare_id in _spare_running:
+            return
+        _spare_queued.add(spare_id)
+    _queue.put(("spare", spare_id))
+
+
+def translate_spare(spare_id: int) -> str:
+    with _lock:
+        if spare_id in _spare_running:
+            return "running"
+        _spare_running.add(spare_id)
+        _spare_queued.discard(spare_id)
+    try:
+        return _translate_spare(spare_id)
+    finally:
+        with _lock:
+            _spare_running.discard(spare_id)
+
+
+def _translate_spare(spare_id: int) -> str:
+    if not translator.is_configured():
+        return "pending"
+    with SessionLocal() as db:
+        part = db.get(SparePart, spare_id)
+        if part is None:
+            return "missing"
+        preferred = part.source_lang
+        todo = {}
+        for field in equipment_missing(part, ("name", "note")):
+            values = {lang: getattr(part, f"{field}_{lang}") for lang in LANGS}
+            src_lang = preferred if values.get(preferred) else next(lang for lang in LANGS if values[lang])
+            todo[field] = (src_lang, values[src_lang])
+        if not todo:
+            return "done"
+        glossary = load_glossary(db)
+        # No database transaction remains open while calling an external API.
+    results = {}
+    try:
+        with client_factory() as client:
+            for field, (_, text) in todo.items():
+                results[field] = translator.translate(text, glossary, client=client)
+    except translator.TranslationError as error:
+        log.warning("translate spare %s failed: %s", spare_id, error)
+        return "pending"
+    with SessionLocal() as db:
+        part = db.get(SparePart, spare_id, with_for_update=True)
+        if part is None:
+            return "missing"
+        stale = False
+        for field, (src_lang, text) in todo.items():
+            if part.source_lang != preferred or getattr(part, f"{field}_{src_lang}") != text:
+                stale = True
+                continue
+            filled = {}
+            for lang in LANGS:
+                target = getattr(SparePart, f"{field}_{lang}")
+                translated = results[field].get(lang)
+                if lang == src_lang or not translated:
+                    continue
+                # The conditional update also protects a manual edit that wins
+                # a race on SQLite, where SELECT FOR UPDATE is not a lock.
+                changed = db.execute(update(SparePart).where(
+                    SparePart.id == spare_id, SparePart.source_lang == preferred,
+                    getattr(SparePart, f"{field}_{src_lang}") == text,
+                    or_(target.is_(None), target == ""),
+                ).values({target.key: translated}).execution_options(synchronize_session=False))
+                if changed.rowcount:
+                    filled[target.key] = translated
+            if filled:
+                audit.log(db, user_id=None, action="translate", entity="spare_part", entity_id=spare_id,
+                          field=field, new=filled)
+        db.commit()
+        db.refresh(part)
+        return "stale" if stale else "done" if not equipment_missing(part, ("name", "note")) else "pending"
+
+
 def _work() -> None:
     while True:
         tid = _queue.get()
@@ -431,7 +525,7 @@ def _work() -> None:
             return
         if isinstance(tid, tuple):  # ("project", id) / ("equipment", id) / ("log", id)
             try:
-                {"equipment": translate_equipment, "part": translate_part, "log": translate_log, "project": translate_project}[tid[0]](tid[1])
+                {"equipment": translate_equipment, "part": translate_part, "spare": translate_spare, "log": translate_log, "project": translate_project}[tid[0]](tid[1])
             except Exception:  # noqa: BLE001
                 log.exception("translate %s %s crashed", *tid)
             continue
@@ -482,6 +576,11 @@ def retry_pending() -> int:
         ).order_by(EquipmentPart.id).limit(50)).all()
     for pid in part_ids:
         enqueue_part(pid)
+    with SessionLocal() as db:
+        spare_ids = db.scalars(select(SparePart.id).where(
+            SparePart.is_active.is_(True), _spare_missing_clause()).order_by(SparePart.id).limit(50)).all()
+    for sid in spare_ids:
+        enqueue_spare(sid)
     from .models import TaskLog
 
     with SessionLocal() as db:

@@ -5,6 +5,7 @@ import RowActions from '../components/RowActions.vue'
 import { useActionsWidth } from '../rowActions'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import {
   ElAlert, ElButton, ElCheckbox, ElDialog, ElDrawer,
   ElForm, ElFormItem, ElIcon, ElInput, ElMessage,
@@ -23,7 +24,10 @@ import EquipmentParts from '../components/EquipmentParts.vue'
 import EquipmentStats from '../components/EquipmentStats.vue'
 
 const { t, locale } = useI18n()
-const actW = useActionsWidth(() => [t('common.edit'), t('parts.title')])
+const actW = useActionsWidth(() => [t('common.edit'), t('parts.title'), t('spare.seeParts')])
+const router = useRouter()
+function openSpares(row) { router.push({ name: 'spares', query: { equipment_id: row.id } }) }
+function rowActions(row) { return [...(row.can_manage ? [{ label: t('common.edit'), type: 'primary', onClick: () => openEdit(row) }, { label: t('parts.title'), onClick: () => openParts(row) }] : []), ...(auth.can('spare.view') ? [{ label: t('spare.seeParts'), onClick: () => openSpares(row) }] : [])] }
 const auth = useAuth()
 const canManage = computed(() => auth.can('equipment.manage'))
 // 设备统计：能看本车间所有任务的人、能管设备的人（和后端 equipment_stats._check 一致）
@@ -194,8 +198,8 @@ const fileInput = ref(null)
       <el-table-column :label="t('eq.note')" min-width="160" show-overflow-tooltip>
         <template #default="{ row }">{{ tx(row, 'note').text }}</template>
       </el-table-column>
-      <el-table-column v-if="canManage" :label="t('common.actions')" :width="actW" fixed="right">
-        <template #default="{ row }"><RowActions v-if="row.can_manage" :items="[{ label: t('common.edit'), type: 'primary', onClick: () => openEdit(row) }, { label: t('parts.title'), onClick: () => openParts(row) }]" /></template>
+      <el-table-column v-if="canManage || auth.can('spare.view')" :label="t('common.actions')" :width="actW" fixed="right">
+        <template #default="{ row }"><RowActions :items="rowActions(row)" :max="2" /></template>
       </el-table-column>
     </el-table>
 
@@ -234,6 +238,7 @@ const fileInput = ref(null)
     </el-dialog>
 
     <el-drawer v-model="taskDrawer" :title="cur ? `${cur.code} · ${tx(cur, 'name').text}` : ''" size="min(560px, 100%)" append-to-body>
+      <el-button v-if="cur && auth.can('spare.view')" class="mb" @click="openSpares(cur)">{{ t('spare.seeParts') }}</el-button>
       <div v-if="cur" class="muted small mb">{{ tx(cur, 'area').text }} {{ cur.model }}</div>
       <div v-if="!tasks.length" class="muted">{{ t('eq.noTasks') }}</div>
       <TaskCard v-for="task in tasks" :key="task.id" :task="task" class="tc" @click="openTask(task)" />

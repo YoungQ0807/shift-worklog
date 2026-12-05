@@ -2,16 +2,35 @@
 用户 2026-11-28 要的。"""
 
 from datetime import datetime, timedelta, timezone
+import sys
 
 import pytest
 from sqlalchemy import select
 
 from app import project_service
+from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Project, Task
 from app.schedule_service import load_schedule, local_now
 
 from .conftest import login
+
+
+@pytest.fixture(scope="module", autouse=True)
+def fixed_module_clock(client):
+    """Keep scheduling stable; explicit manual dispatches may advance a microsecond."""
+    state = {"local": datetime(2026, 11, 23, 10)}
+    patch = pytest.MonkeyPatch()
+    for name, module in list(sys.modules.items()):
+        if name.startswith("app.") or module is sys.modules[__name__]:
+            if hasattr(module, "local_now"):
+                patch.setattr(module, "local_now", lambda: state["local"])
+            if hasattr(module, "utcnow"):
+                patch.setattr(module, "utcnow", lambda: state["local"].replace(tzinfo=get_settings().tz).astimezone(timezone.utc))
+    try:
+        yield state
+    finally:
+        patch.undo()
 
 
 @pytest.fixture(scope="module")
@@ -28,8 +47,17 @@ def board_ids(client, h, team_id):
     return {t["id"] for t in b["todo"] + b["received"]}, b
 
 
-def test_project_with_future_start_hidden_until_lead(client, admin_h, teams):
-    now = datetime.now(timezone.utc)
+def test_project_with_future_start_hidden_until_lead(client, admin_h, teams, monkeypatch):
+    # Test the lead-time rule away from a shift boundary. A real-clock +20 min
+    # can belong to the next shift, which the board intentionally hides.
+    local = local_now().replace(hour=10, minute=0, second=0, microsecond=0)
+    now = local.replace(tzinfo=get_settings().tz).astimezone(timezone.utc)
+    for name, module in list(sys.modules.items()):
+        if name.startswith("app."):
+            if hasattr(module, "utcnow"):
+                monkeypatch.setattr(module, "utcnow", lambda: now)
+            if hasattr(module, "local_now"):
+                monkeypatch.setattr(module, "local_now", lambda: local)
     later = now + timedelta(days=3)
     r = client.post("/api/projects", headers=admin_h, json={
         "name": "周一开始的检修", "lang": "zh", "team_id": teams["T1"], "start_at": iso(later), "lead_minutes": 30,
@@ -70,7 +98,7 @@ def test_project_with_future_start_hidden_until_lead(client, admin_h, teams):
     assert not ids & {s["id"] for s in r.json()["subs"]}
 
 
-def test_open_items_inspection(client, admin_h, teams):
+def test_open_items_inspection(client, admin_h, teams, fixed_module_clock):
     """停送电：定期巡查勾「小项目由当班自己添加」→ 每次派发一个空项目，出现在这个班的交接班里，当班往里加；
     下班后一个都没有 → 自动关闭为「本班无」。"""
     body = {"name": "停送电", "content": "", "lang": "zh", "kind": "shift", "shift_kinds": ["day", "middle", "night"],
@@ -102,9 +130,16 @@ def test_open_items_inspection(client, admin_h, teams):
     h3 = login(client, "t3_leader1", "t3_leader1")
     assert client.post(f"/api/projects/{pid}/subs", headers=h3, json={"lang": "zh", "subs": [{"content": "x"}]}).status_code == 403
     # 下班后：空的关闭为「本班无」，有小项目的不动
-    run2 = client.post(f"/api/inspections/{t['id']}/run-now", headers=admin_h).json()
+    # Manual dispatch uses its microsecond timestamp as an occurrence key.
+    fixed_module_clock["local"] += timedelta(microseconds=1)
+    response = client.post(f"/api/inspections/{t['id']}/run-now", headers=admin_h)
+    assert response.status_code == 200, response.text
+    run2 = response.json()
+    empty = client.get(f"/api/projects/{run2['project_id']}", headers=admin_h).json()
     with SessionLocal() as db:
-        closed = project_service.close_empty_open_projects(db, local_now() + timedelta(days=2))
+        schedule = load_schedule(db)
+        shift_end = schedule.shift_window(datetime.fromisoformat(empty["shift_date"]).date(), empty["shift_kind"])[1]
+        closed = project_service.close_empty_open_projects(db, shift_end + timedelta(minutes=31))
         db.commit()
         ids = {x.id for x in closed}
         assert run2["project_id"] in ids and pid not in ids
@@ -117,7 +152,7 @@ def test_open_items_inspection(client, admin_h, teams):
 def test_weekly_inspection_waits_for_start_date(client, admin_h, teams):
     """每周的巡查设了「从哪天开始」：那天之前一次都不派（下一次派发时间在开始日期以后）。"""
     from datetime import date
-    start = date.today() + timedelta(days=10)
+    start = local_now().date() + timedelta(days=10)
     r = client.post("/api/inspections", headers=admin_h, json={
         "name": "每周一检查", "content": "检查", "lang": "zh", "kind": "weekly", "weekdays": [0, 1, 2, 3, 4, 5, 6],
         "at_time": "08:00", "start_date": str(start), "assign": "fixed", "team_id": teams["T1"]})

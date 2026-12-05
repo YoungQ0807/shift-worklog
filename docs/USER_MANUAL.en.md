@@ -78,8 +78,9 @@ On a computer, use the top navigation bar. On a phone, the bottom tabs are "Home
 | "Tasks" | Task list, search, filters and task creation | Everyone (members only see their team's tasks and tasks they take part in) |
 | "Attendance" | Each person's shift by day, leave, shift changes and overtime | Everyone |
 | "Schedule" | "Shift calendar", "Team shift change", "Teams", "Shift times", holidays | Everyone (permissions determine what you can change) |
-| "Projects" | Two tabs: "Projects" / "Scheduled inspections" | Everyone |
+| "Projects" | "Projects" / "Scheduled inspections" / "Shutdown planning" | Everyone |
 | "Equipment" | Equipment list and tasks for each piece of equipment | Everyone |
+| "Spare parts" | Parts catalog, pending material, stock records and Excel | Users with spare viewing permission, in the current workshop |
 | "Admin" (drop-down) | "Workers", "Glossary", "Roles & permissions", "Accounts", "Audit log", "Settings" | System administrators (workshop administrators have access to the roster; team leaders can open the roster to reset members' passwords) |
 
 > With multiple workshops, the current workshop appears beside the system name in the top bar. Home, handover, tasks, attendance, schedule, projects, inspections and equipment show only the current workshop (see section 12).
@@ -395,6 +396,25 @@ Next to the "Equipment" page title, switch to **"Statistics"**. Administrators, 
 - “Breakdown by part” shows “Breakdowns”, “Planned maintenance”, “Total”, “Open” and “Recurring”. A part is flagged at 3 or more breakdowns within 30 days. Tasks without a part appear under “Unclassified”. “Fault category” lists the breakdown count in each category.
 - A job counts once even if it was handed over several times. The last segment supplies the part and fault category.
 - **“Export Excel”** uses the current interface language. The “Task chains” sheet includes “Parts” and “Fault category” columns.
+
+### 10.2 Spare parts
+
+Open "Spare parts" in the top navigation, or "More" on a phone. There are two tabs: "Parts catalog" and "Stock records". Members can view their workshop's stock and request material for their own tasks. Catalog management, stock confirmation, counts and Excel operations require the relevant permissions. System administrators can authorize designated stock handlers in Roles & permissions.
+
+Create the part first, then receive stock into a location. Enter its name, model, unit and applicable equipment; photos are optional and an empty code is generated automatically. One code can have several locations, with a total shown. Editing catalog information never overwrites stock. Pieces and sets use whole numbers; metres, kilograms and litres allow decimals. Negative stock is not allowed.
+
+**Task material is issued only once:**
+1. Link the part to the ball mill in its applicable equipment. Choose the ball mill when creating a maintenance project; sub-tasks inherit the equipment. Task details recommend its parts, with an option to search all parts.
+2. In task material, search a model such as `6ES7532-5HF00-0AB0`, select a location and quantity 1, and press "Request material". This reserves availability. The task and stock page show the same pending request; it is not yet an issue.
+3. An authorized handler presses "Confirm issue" on that request. Repeated confirmation, retrying or confirming from another entry point does not deduct again. Do not register a second manual issue for the same task use: the system returns the existing record. Explicitly add further material, with a reason, only when another item is actually needed.
+4. With 5 on hand, requesting 1 gives 5 on hand, 1 reserved and 4 available. Confirmation gives 4 on hand, 0 reserved and still 4 available. Cancelling a pending request releases its reservation.
+5. Return unused, serviceable material against the original issue, up to its remaining quantity. Handovers and continuing work retain the complete task-chain material history without another deduction. Equipment matching is a recommendation and never issues material automatically.
+
+Manual requests on the stock page use the same confirmation flow. Counts record the actual quantity and a reason, creating adjustment records rather than overwriting history. Counts cannot reduce stock below reserved quantities. Location transfers keep the total unchanged. Authorized corrections reverse receipts, counts or transfers while retaining the original record; issued material uses returns.
+
+**Excel:** download the current-language `.xlsx` template, fill it, upload for preview, review errors with original row numbers, then confirm. An invalid batch writes nothing. Catalog, initial stock and counts are separate modes. Catalog updates do not change quantities; initial stock is only for unused locations and the same batch cannot be applied twice; count sheets carry a version and must be rechecked if stock changed after export. Enter codes as text to preserve leading zeros. Export stock details / totals, movement records and count sheets.
+
+Stock changes need online confirmation. Offline values may be cached; saved input is not a successful issue. Reconnect, refresh availability and confirm.
 
 ## 11. Administrators
 

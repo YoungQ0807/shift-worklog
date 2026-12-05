@@ -150,6 +150,15 @@ deploy/Caddyfile, deploy/install/install.html
 - 术语表 `glossary` 拼进翻译提示词。
 - AI 分析报告 `ai_reports`。
 
+### 3.7 备件、预留和确认出库（迁移0032）
+
+- `spare_parts` 保存当前车间内唯一编码、三语名称 / 备注、型号、单位、最低库存和照片；`spare_equipment` 是多对多适用设备，和设备结构表 `equipment_parts` 区分。`projects.equipment_id` 为子任务提供默认设备，项目改设备不重写已开始、已移交或已发生用料的段。
+- `spare_balances` 按物料 / 库位记现有、预留及版本，约束 `quantity >= reserved_qty >= 0`；三位小数，件 / 套为整数。`SpareUsage` pending只预留，confirm原子改状态并把现有 / 预留同时减少，唯一出库流水键保证重复确认不重扣。普通同任务链同物料复用申请，追加需明确标志和原因；退回累计不得超过已确认数量。`spare_service.change_balance` 的SQL条件和更新都按三位精度计算，不能只在Python检查。
+- `spare_movements` 追加流水；盘点携带版本且不能覆盖预留，调库同事务处理两处余额，冲销关联原记录并防重复。`spare_import_batches` 保存24小时预检快照和幂等结果；资料 / 期初 / 盘点分离，提交时再校验版本、权限与编码，有错整批回滚。工作簿中编码、型号等按文本保存，导出不执行用户文本公式。
+- 路由 `/api/spares` 提供台账、图片、申请、确认 / 取消 / 退回及收盘调库；Excel静态路由先于动态物料路由注册。`spare.view/request/manage/stock/adjust/import_export` 独立授权，全部数据按车间限定；带task_id时先验证当前任务可见再取整链，跨车间只返回历史用料摘要，不返回原库库存 / 库位 / 照片，也不允许借当前车间确认原库记录。
+- 三语名称 / 备注只在提交事务里保存，commit后 `enqueue_spare` 交既有翻译队列，重试查询仍缺译列。翻译前后核对原文快照，仅填仍空缺的列，不覆盖人工内容；禁止在Excel事务内对每行同步调用LLM。照片保留完整比例，采用独立签名URL。
+- 前端 `SpareParts.vue` 两标签，`TaskSpareParts` / `SpareUsageRequest` / `SpareUsageList` 复用同一申请。库存写操作需联网人工确认，对话框的client_id在失败重试时保留；不要接入自动离线扣库队列。现有 / 预留 / 可用三数分别显示，确认后可用不会再次减少。
+
 ## 4. 必须遵守的规则（不变量）
 
 1. **权限只走 `permissions.who(db, user)`**：`scope(perm)` / `has` / `team_ok` / `task_ok` / `dept_ok` / `teams_in` / `visible_team_ids`。范围有 dept（本车间）时不要再写 `scope == "all"` 这种判断，用 `team_ok` / `dept_ok`；「像管理员一样不受限」用 `scope in ("dept", "all")`。新功能要在 `PERMS` 里加权限名和可选范围，在 `LEADER_PERMS` / `MEMBER_PERMS` 给默认值，**迁移里给已有角色补默认值**，前端 `i18n.js` 的 `rp.perms` 里加三语名称（key 里的 `.` 换成 `_`）。前端用 `auth.can(perm)` / `auth.scope(perm)` / `auth.teamOk(perm, teamId)` / `auth.deptOk(perm)` / `auth.wide(perm)` 控制显示，但后端必须再校验。

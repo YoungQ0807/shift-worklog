@@ -13,7 +13,7 @@ from .config import get_settings
 from .routers import analysis as analysis_router, attendance, departments as departments_router, branding, duty, equipment, equipment_stats, explain as explain_router, task_logs, overtime, inspections, audit_log, auth, export, handover, llm_settings, projects, roles, schedule, server_address as server_address_router, storage, tasks, translation, users, workers
 from .seed import seed, seed_glossary
 from .security import require_admin
-from .routers import work_planning
+from .routers import work_planning, spares, spares_excel
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"  # 前端构建产物
 
@@ -50,6 +50,8 @@ app.include_router(users.router)
 app.include_router(roles.router)
 app.include_router(projects.router)
 app.include_router(work_planning.router)
+app.include_router(spares_excel.router)
+app.include_router(spares.router)
 app.include_router(equipment.router)
 app.include_router(equipment_stats.router)
 app.include_router(storage.router)

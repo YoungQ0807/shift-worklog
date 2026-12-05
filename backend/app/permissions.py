@@ -21,6 +21,12 @@ RANK = {s: i for i, s in enumerate(SCOPES)}
 
 # 权限 → 可选的范围（顺序 = 页面上的列顺序）
 PERMS: dict[str, tuple[str, ...]] = {
+    "spare.view": ("none", "dept", "all"),
+    "spare.request": ("none", "self", "team", "dept", "all"),
+    "spare.manage": ("none", "dept", "all"),
+    "spare.stock": ("none", "dept", "all"),
+    "spare.adjust": ("none", "dept", "all"),
+    "spare.import_export": ("none", "dept", "all"),
     "task.view": ("team", "dept", "all"),  # 看任务（任务列表、交接班、警示）
     "task.create": ("none", "team", "dept", "all"),  # 新建任务
     "task.edit": ("none", "self", "team", "dept", "all"),  # 改内容、带队人、参与人员、时间
@@ -47,6 +53,7 @@ PERMS: dict[str, tuple[str, ...]] = {
 }
 
 LEADER_PERMS = {
+    "spare.view": "dept", "spare.request": "team", "spare.manage": "none", "spare.stock": "none", "spare.adjust": "none", "spare.import_export": "none",
     "task.view": "dept", "task.create": "team", "task.edit": "team", "task.status": "team",
     "task.handover": "team", "task.discard": "team", "task.edit_done": "none",
     "photo.upload": "team", "photo.delete": "team", "translation.correct": "team",
@@ -57,6 +64,8 @@ LEADER_PERMS = {
 }
 MEMBER_PERMS = {k: ("team" if k == "task.view" else "self" if k in ("task.status", "photo.upload", "photo.delete")
                     else "none") for k in PERMS}
+
+MEMBER_PERMS.update({"spare.view": "dept", "spare.request": "self"})
 
 # 车间管理员：本车间里什么都能做（相当于本车间的管理员）
 DEPT_ADMIN_PERMS = {k: ("dept" if "dept" in v else [s for s in v if s != "all"][-1]) for k, v in PERMS.items()}
