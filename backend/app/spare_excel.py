@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 
 from fastapi import HTTPException
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,8 @@ HEAD = {
     "code": ("备件编码", "Šifra rezervnog dela", "Spare code"),
     "name": ("名称", "Naziv", "Name"),
     "model": ("规格型号", "Model / tip", "Model"),
+    "technical_parameters": ("主要技术参数", "Glavni tehnički parametri", "Main technical parameters"),
+    "manufacturer": ("生产厂家", "Proizvođač", "Manufacturer"),
     "unit": ("单位", "Jedinica", "Unit"),
     "minimum_qty": ("最低库存", "Minimalna zaliha", "Minimum stock"),
     "equipment_codes": ("适用设备编号", "Šifre odgovarajuće opreme", "Applicable equipment codes"),
@@ -54,6 +56,9 @@ for _key, _labels in HEAD.items():
     ALIASES.update({label.casefold(): (_key, None) for label in _labels})
 ALIASES.update({"编码": ("code", None), "物料编码": ("code", None), "code": ("code", None),
                 "型号": ("model", None), "期初数量": ("quantity", None),
+                "技术参数": ("technical_parameters", None), "technical parameters": ("technical_parameters", None),
+                "main parameters": ("technical_parameters", None), "tehnički parametri": ("technical_parameters", None),
+                "制造商": ("manufacturer", None), "生产厂商": ("manufacturer", None), "厂家": ("manufacturer", None),
                 "opening quantity": ("quantity", None), "početna količina": ("quantity", None),
                 "实盘数": ("count_qty", None), "actual quantity": ("count_qty", None),
                 "expected_version": ("version", None), "expected_quantity": ("expected_qty", None)})
@@ -85,6 +90,8 @@ ERRORS = {
     "reason": ("请填写盘点差异原因", "Unesite razlog popisne razlike", "Enter the stock-count difference reason"),
     "formula": ("导入单元格不能包含公式，请粘贴为值", "Ćelija ne sme sadržati formulu; nalepite vrednosti", "Import cells cannot contain formulas; paste values instead"),
     "long_model": ("规格型号最多200个字符", "Model može imati najviše 200 znakova", "Model must be at most 200 characters"),
+    "long_parameters": ("主要技术参数最多10000个字符", "Glavni tehnički parametri mogu imati najviše 10000 znakova", "Main technical parameters must be at most 10000 characters"),
+    "long_manufacturer": ("生产厂家最多200个字符", "Proizvođač može imati najviše 200 znakova", "Manufacturer must be at most 200 characters"),
 }
 MOVEMENTS = {
     "initial": ("期初入库", "Početna zaliha", "Opening stock"), "receive": ("入库", "Prijem", "Receipt"),
@@ -233,6 +240,15 @@ def preview(db: Session, user: User, dept: int, content: bytes, mode: str, lang:
                     normalized["data"]["model"] = _text(values["model"])
                     if len(normalized["data"]["model"]) > 200:
                         errors.append(_err("long_model", lang))
+                for field, limit, error_key in (("technical_parameters", 10000, "long_parameters"),
+                                                 ("manufacturer", 200, "long_manufacturer")):
+                    value = values.get(field)
+                    if value is not None and str(value).strip():
+                        # Preserve technical notation and line breaks, without
+                        # interpreting an empty cell as an instruction to erase.
+                        normalized["data"][field] = str(value)
+                        if len(str(value)) > limit:
+                            errors.append(_err(error_key, lang))
                 raw_unit = _text(values.get("unit"))
                 unit = UNIT_KEYS.get(raw_unit.casefold()) if raw_unit else (part.unit if part else "piece")
                 if unit is None:
@@ -388,8 +404,8 @@ def _sheet(wb, title, columns, lang):
         cell.fill = PatternFill("solid", fgColor="284B63")
     ws.freeze_panes = "A2"
     for number, (key, _) in enumerate(columns, 1):
-        ws.column_dimensions[ws.cell(1, number).column_letter].width = 30 if key in ("name", "model", "note", "equipment_codes", "reason") else 21
-        if key in ("code", "name", "model", "unit", "equipment_codes", "note", "location", "reason"):
+        ws.column_dimensions[ws.cell(1, number).column_letter].width = 50 if key == "technical_parameters" else 30 if key in ("name", "model", "manufacturer", "note", "equipment_codes", "reason") else 21
+        if key in ("code", "name", "model", "technical_parameters", "manufacturer", "unit", "equipment_codes", "note", "location", "reason"):
             ws.column_dimensions[ws.cell(1, number).column_letter].number_format = "@"
     return ws
 
@@ -400,6 +416,8 @@ def _append(ws, values):
         if isinstance(value, str):
             cell.data_type = "s"
             cell.number_format = "@"
+            if ws.cell(1, cell.column).value in HEAD["technical_parameters"]:
+                cell.alignment = Alignment(wrap_text=True, vertical="top")
         elif isinstance(value, (Decimal, float)):
             cell.number_format = "0.###"
 
@@ -417,10 +435,10 @@ def template(db: Session, dept: int, mode: str, lang: str):
         return count_sheet(db, dept, lang)
     wb = Workbook()
     wb.remove(wb.active)
-    keys = ("code", "name", "model", "unit", "minimum_qty", "equipment_codes", "note") if mode == "catalog" else ("code", "location", "quantity", "note")
+    keys = ("code", "name", "model", "technical_parameters", "manufacturer", "unit", "minimum_qty", "equipment_codes", "note") if mode == "catalog" else ("code", "location", "quantity", "note")
     ws = _sheet(wb, {"zh": "备件资料" if mode == "catalog" else "期初库存", "sr": "Podaci" if mode == "catalog" else "Početna zaliha", "en": "Spare data" if mode == "catalog" else "Opening stock"}[_lang(lang)], [(key, None) for key in keys], lang)
     for column, key in enumerate(keys, 1):
-        if key in ("code", "name", "model", "unit", "equipment_codes", "note", "location"):
+        if key in ("code", "name", "model", "technical_parameters", "manufacturer", "unit", "equipment_codes", "note", "location"):
             for row in range(2, 1002):
                 ws.cell(row, column).number_format = "@"
     return _bytes(wb)
@@ -429,9 +447,9 @@ def template(db: Session, dept: int, mode: str, lang: str):
 def inventory_export(db: Session, dept: int, lang: str, q="", equipment_id=None, include_inactive=False, stock_status="all"):
     wb = Workbook()
     wb.remove(wb.active)
-    columns = [("code", None)] + [("name", l) for l in LANGS] + [(key, None) for key in ("model", "unit", "minimum_qty", "equipment_codes")] + [("note", l) for l in LANGS] + [(key, None) for key in ("quantity", "reserved_qty", "available_qty")]
+    columns = [("code", None)] + [("name", l) for l in LANGS] + [(key, None) for key in ("model", "technical_parameters", "manufacturer", "unit", "minimum_qty", "equipment_codes")] + [("note", l) for l in LANGS] + [(key, None) for key in ("quantity", "reserved_qty", "available_qty")]
     ws = _sheet(wb, {"zh": "备件汇总", "sr": "Pregled delova", "en": "Spare summary"}[_lang(lang)], columns, lang)
-    detail = _sheet(wb, {"zh": "库位库存", "sr": "Zalihe po mestu", "en": "Stock by location"}[_lang(lang)], [(key, None) for key in ("code", "model", "location", "quantity", "reserved_qty", "available_qty", "balance_id", "version")], lang)
+    detail = _sheet(wb, {"zh": "库位库存", "sr": "Zalihe po mestu", "en": "Stock by location"}[_lang(lang)], [(key, None) for key in ("code", "model", "technical_parameters", "manufacturer", "location", "quantity", "reserved_qty", "available_qty", "balance_id", "version")], lang)
     unit_index = LANGS.index(_lang(lang))
     query = select(SparePart).where(SparePart.department_id == dept)
     if not include_inactive:
@@ -439,6 +457,7 @@ def inventory_export(db: Session, dept: int, lang: str, q="", equipment_id=None,
     if q.strip():
         pattern = "%" + q.strip() + "%"
         query = query.where(or_(SparePart.code.ilike(pattern), SparePart.model.ilike(pattern),
+                                SparePart.technical_parameters.ilike(pattern), SparePart.manufacturer.ilike(pattern),
                                 *[getattr(SparePart, "name_" + l).ilike(pattern) for l in LANGS]))
     if equipment_id is not None:
         query = query.where(SparePart.equipment.any(id=equipment_id))
@@ -450,11 +469,13 @@ def inventory_export(db: Session, dept: int, lang: str, q="", equipment_id=None,
             continue
         if stock_status == "low" and available >= Decimal(str(part.minimum_qty)):
             continue
-        values = [part.code, *[getattr(part, f"name_{l}") or "" for l in LANGS], part.model, UNITS.get(part.unit, (part.unit,) * 3)[unit_index], part.minimum_qty,
+        values = [part.code, *[getattr(part, f"name_{l}") or "" for l in LANGS], part.model, part.technical_parameters, part.manufacturer,
+                  UNITS.get(part.unit, (part.unit,) * 3)[unit_index], part.minimum_qty,
                   "; ".join(e.code for e in part.equipment), *[getattr(part, f"note_{l}") or "" for l in LANGS], quantity, reserved, quantity - reserved]
         _append(ws, values)
         for balance in sorted(part.balances, key=lambda b: b.location):
-            _append(detail, [part.code, part.model, balance.location, balance.quantity, balance.reserved_qty,
+            _append(detail, [part.code, part.model, part.technical_parameters, part.manufacturer,
+                             balance.location, balance.quantity, balance.reserved_qty,
                              Decimal(str(balance.quantity)) - Decimal(str(balance.reserved_qty)), balance.id, balance.version])
     return _bytes(wb)
 
@@ -463,11 +484,12 @@ def count_sheet(db: Session, dept: int, lang: str):
     wb = Workbook()
     wb.remove(wb.active)
     ws = _sheet(wb, {"zh": "盘点表", "sr": "Popis", "en": "Stock count"}[_lang(lang)], [(key, None) for key in
-        ("code", "model", "location", "unit", "balance_id", "version", "expected_qty", "count_qty", "reason")], lang)
+        ("code", "model", "technical_parameters", "manufacturer", "location", "unit", "balance_id", "version", "expected_qty", "count_qty", "reason")], lang)
     unit_index = LANGS.index(_lang(lang))
     for part in db.scalars(select(SparePart).where(SparePart.department_id == dept, SparePart.is_active.is_(True)).order_by(SparePart.code)):
         for balance in sorted(part.balances, key=lambda b: b.location):
-            _append(ws, [part.code, part.model, balance.location, UNITS.get(part.unit, (part.unit,) * 3)[unit_index],
+            _append(ws, [part.code, part.model, part.technical_parameters, part.manufacturer,
+                         balance.location, UNITS.get(part.unit, (part.unit,) * 3)[unit_index],
                          balance.id, balance.version, balance.quantity, None, ""])
     return _bytes(wb)
 
@@ -479,7 +501,7 @@ def movement_export(db: Session, dept: int, lang: str, spare_id=None, task_ids=N
     wb = Workbook()
     wb.remove(wb.active)
     ws = _sheet(wb, {"zh": "出入库记录", "sr": "Promene zaliha", "en": "Stock movements"}[_lang(lang)], [(key, None) for key in
-        ("movement_id", "at", "kind", "code", "model", "location", "quantity", "before_qty", "after_qty", "user", "worker", "task_id", "equipment", "usage_id", "note")], lang)
+        ("movement_id", "at", "kind", "code", "model", "technical_parameters", "manufacturer", "location", "quantity", "before_qty", "after_qty", "user", "worker", "task_id", "equipment", "usage_id", "note")], lang)
     query = select(SpareMovement).where(SpareMovement.department_id == dept)
     if spare_id is not None:
         query = query.where(SpareMovement.spare_id == spare_id)
@@ -498,6 +520,7 @@ def movement_export(db: Session, dept: int, lang: str, spare_id=None, task_ids=N
         equipment = db.get(Equipment, movement.equipment_id) if movement.equipment_id else None
         _append(ws, [movement.id, _aware(movement.at).astimezone(get_settings().tz).strftime("%Y-%m-%d %H:%M"),
                      MOVEMENTS.get(movement.kind, (movement.kind,) * 3)[index], part.code, part.model,
+                     part.technical_parameters, part.manufacturer,
                      balance.location, movement.quantity, movement.before_qty, movement.after_qty,
                      actor.full_name if actor else "", worker.name if worker else "", movement.task_id,
                      equipment.code if equipment else "", movement.usage_id, movement.note])

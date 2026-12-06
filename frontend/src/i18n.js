@@ -887,7 +887,9 @@ export const elementLocales = { zh: elZh, en: elEn, sr: deepLatin(elSrCyr) }
 
 for (const lang of ['zh', 'sr', 'en']) {
   Object.assign(messages[lang].rp.perms, spareMessages[lang].perms)
-  Object.assign(messages[lang].log.ent, { spare: spareMessages[lang].title, spare_usage: spareMessages[lang].usageTitle, spare_movement: spareMessages[lang].records, spare_import: spareMessages[lang].excel })
+  Object.assign(messages[lang].log.ent, { spare: spareMessages[lang].title, spare_part: spareMessages[lang].title, spare_issue: spareMessages[lang].issues, spare_usage: spareMessages[lang].usageTitle, spare_movement: spareMessages[lang].records, spare_import: spareMessages[lang].excel })
+  Object.assign(messages[lang].log.verb, { self_check: { zh: '检查了', sr: 'proverio', en: 'checked' }[lang] })
+  Object.assign(messages[lang].log.field, { technical_parameters: spareMessages[lang].technicalParameters, manufacturer: spareMessages[lang].manufacturer })
 }
 
 export const i18n = createI18n({
