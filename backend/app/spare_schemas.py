@@ -11,6 +11,8 @@ class SpareIn(BaseModel):
     name: Trilingual
     lang: Lang = "zh"
     model: str = Field(default="", max_length=200)
+    technical_parameters: str = Field(default="", max_length=10000)
+    manufacturer: str = Field(default="", max_length=200)
     unit: Unit = "piece"
     minimum_qty: Decimal = Field(default=Decimal(0), ge=0, max_digits=18, decimal_places=3)
     equipment_ids: list[int] = Field(default_factory=list, max_length=200)
@@ -22,6 +24,8 @@ class SpareUpdate(BaseModel):
     name: Trilingual | None = None
     lang: Lang | None = None
     model: str | None = Field(default=None, max_length=200)
+    technical_parameters: str | None = Field(default=None, max_length=10000)
+    manufacturer: str | None = Field(default=None, max_length=200)
     unit: Unit | None = None
     minimum_qty: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=3)
     equipment_ids: list[int] | None = Field(default=None, max_length=200)

@@ -80,7 +80,7 @@ On a computer, use the top navigation bar. On a phone, the bottom tabs are "Home
 | "Schedule" | "Shift calendar", "Team shift change", "Teams", "Shift times", holidays | Everyone (permissions determine what you can change) |
 | "Projects" | "Projects" / "Scheduled inspections" / "Shutdown planning" | Everyone |
 | "Equipment" | Equipment list and tasks for each piece of equipment | Everyone |
-| "Spare parts" | Parts catalog, pending material, stock records and Excel | Users with spare viewing permission, in the current workshop |
+| "Spare parts" | Parts catalog, pending material, stock records, issues and Excel | Users with spare viewing permission, in the current workshop |
 | "Admin" (drop-down) | "Workers", "Glossary", "Roles & permissions", "Accounts", "Audit log", "Settings" | System administrators (workshop administrators have access to the roster; team leaders can open the roster to reset members' passwords) |
 
 > With multiple workshops, the current workshop appears beside the system name in the top bar. Home, handover, tasks, attendance, schedule, projects, inspections and equipment show only the current workshop (see section 12).
@@ -399,9 +399,11 @@ Next to the "Equipment" page title, switch to **"Statistics"**. Administrators, 
 
 ### 10.2 Spare parts
 
-Open "Spare parts" in the top navigation, or "More" on a phone. There are two tabs: "Parts catalog" and "Stock records". Members can view their workshop's stock and request material for their own tasks. Catalog management, stock confirmation, counts and Excel operations require the relevant permissions. System administrators can authorize designated stock handlers in Roles & permissions.
+Open "Spare parts" in the top navigation, or "More" on a phone. There are three tabs: "Parts catalog", "Stock records" and "Issues". Members can view their workshop's stock and request material for their own tasks. Catalog management, stock confirmation, counts and Excel operations require the relevant permissions. System administrators can authorize designated stock handlers in Roles & permissions.
 
-Create the part first, then receive stock into a location. Enter its name, model, unit and applicable equipment; photos are optional and an empty code is generated automatically. One code can have several locations, with a total shown. Editing catalog information never overwrites stock. Pieces and sets use whole numbers; metres, kilograms and litres allow decimals. Negative stock is not allowed.
+Create the part first, then receive stock into a location. Enter its name, model, main technical parameters, manufacturer, unit and applicable equipment; photos are optional and an empty code is generated automatically. One code can have several locations, with a total shown. Editing catalog information never overwrites stock. Pieces and sets use whole numbers; metres, kilograms and litres allow decimals. Negative stock is not allowed.
+
+The details drawer has separate "Main technical parameters" and "Manufacturer" fields, with long parameters wrapping in full. Keep the model, parameters and manufacturer as recorded in the source. Equipment selectors and details show area, equipment code and name. Check the workshop and area for equipment with the same name. An installed quantity describes the equipment configuration and is not warehouse stock.
 
 **Task material is issued only once:**
 1. Link the part to the ball mill in its applicable equipment. Choose the ball mill when creating a maintenance project; sub-tasks inherit the equipment. Task details recommend its parts, with an option to search all parts.
@@ -412,7 +414,17 @@ Create the part first, then receive stock into a location. Enter its name, model
 
 Manual requests on the stock page use the same confirmation flow. Counts record the actual quantity and a reason, creating adjustment records rather than overwriting history. Counts cannot reduce stock below reserved quantities. Location transfers keep the total unchanged. Authorized corrections reverse receipts, counts or transfers while retaining the original record; issued material uses returns.
 
-**Excel:** download the current-language `.xlsx` template, fill it, upload for preview, review errors with original row numbers, then confirm. An invalid batch writes nothing. Catalog, initial stock and counts are separate modes. Catalog updates do not change quantities; initial stock is only for unused locations and the same batch cannot be applied twice; count sheets carry a version and must be rechecked if stock changed after export. Enter codes as text to preserve leading zeros. Export stock details / totals, movement records and count sheets.
+**Excel:** download the current-language `.xlsx` template, fill it, upload for preview, review errors with original row numbers, then confirm. An invalid batch writes nothing. Catalog, initial stock and counts are separate modes. Catalog updates do not change quantities; initial stock is only for unused locations and the same batch cannot be applied twice; count sheets carry a version and must be rechecked if stock changed after export. Enter codes as text to preserve leading zeros. Export stock details / totals, movement records and count sheets. Catalog templates and inventory exports include technical parameters and manufacturer. Older catalog templates without these columns remain usable; blank update cells do not clear existing information.
+
+**Issues and manual self-check**
+
+Open "Issues" to review "Needs review" findings, switch to "Resolved", or search problems, sources and notes. Each record retains the original problem, source file / worksheet / row and source data. Authorized managers can use "Add note" for a new finding, then "Notes and status" to record the result, link the relevant part or equipment and change its status. "Edit part" opens the actual catalog record so its parameters, manufacturer or equipment links can be corrected. Editing an issue note alone does not change the catalog or stock.
+
+Users with part-management permission can select "Run self-check" for current-workshop part information, equipment, task / project / worker links, and consistency between balances, reservations and movement records. System administrators also check roles / accounts, the database migration version, and existing backup / disk health information. The page shows the scope actually checked and when it finished. The check records findings and does not automatically change quantities, equipment ownership or source information.
+
+Repeated checks reuse an existing finding. A self-check finding can resolve when a later check confirms the correction, or reopen if the problem remains. Manual and imported notes and their review status are retained. Global role / account, database and backup / disk findings are visible only to system administrators; current-workshop findings follow the viewing permissions.
+
+**Upgrade compatibility:** technical information held in older notes using the compatibility format is placed into the new fields during upgrade, retaining its source. The drawer and edit form show only the user-written note; saving them preserves the internal source record. An upgrade does not convert installed equipment quantities into stock or overwrite receipt, issue or count records.
 
 Stock changes need online confirmation. Offline values may be cached; saved input is not a successful issue. Reconnect, refresh availability and confirm.
 

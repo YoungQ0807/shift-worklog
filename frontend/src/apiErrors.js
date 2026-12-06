@@ -1,5 +1,8 @@
 // 把服务器返回的英文错误说明翻译成界面语言（只翻用户操作会碰到的；其他的原样显示）
 const T = {
+  spare_issue_changed: ['异常记录已变化，请刷新后重新核对', 'Zapis nepravilnosti je promenjen. Osvežite i proverite ponovo', 'The issue record changed. Refresh and check again'],
+  spare_issue_link: ['请选择本车间的备件或设备', 'Izaberite deo ili opremu ovog pogona', 'Choose a part or equipment from this workshop'],
+  spare_issue_raw: ['原始数据过长，请缩短后再保存', 'Izvorni podaci su predugački. Skratite ih pre čuvanja', 'The original data is too long. Shorten it before saving'],
   sp_equipment_related: ['设备有关联项目或备件记录，请停用', 'Oprema ima povezane projekte ili delove. Deaktivirajte je', 'This equipment has linked projects or spare records. Deactivate it'],
   spx_0: ["数量无效，请检查单位和小数位数", "Neispravna količina; proverite jedinicu i decimale", "Invalid quantity; check the unit and decimal places"],
   spx_1: ["请填写有效库位", "Unesite ispravnu lokaciju", "Enter a valid location"],
@@ -24,7 +27,7 @@ const T = {
   spx_20: ["该申请已处理，请刷新查看原记录", "Zahtev je već obrađen. Osvežite postojeći zapis", "This request was already processed. Refresh the existing record"],
   spx_21: ["退回数量不能超过尚未退回的领用数量", "Povrat ne sme preći nevraćenu izdatu količinu", "The return cannot exceed the issued quantity not yet returned"],
   spx_22: ["该记录不能直接冲销，请查看已处理记录或使用退回", "Zapis se ne može direktno stornirati. Proverite obradu ili koristite povrat", "This record cannot be reversed directly. Check its status or use Return"],
-  spx_23: ["备件已有库存或使用记录，请停用而非删除", "Deo ima zalihe ili promet. Deaktivirajte ga umesto brisanja", "This part has stock or usage records. Deactivate it instead of deleting"],
+  spx_23: ["备件已有库存、用料或关联记录，请停用而非删除", "Deo ima zalihe, promet ili povezane zapise. Deaktivirajte ga umesto brisanja", "This part has stock, usage or linked records. Deactivate it instead of deleting"],
   spx_24: ["请选择有效的导入类型", "Izaberite važeću vrstu uvoza", "Choose a valid import type"],
   spx_25: ["Excel文件过大，请拆分后上传", "Excel datoteka je prevelika. Podelite je", "The Excel file is too large. Split it before uploading"],
   spx_26: ["无法读取Excel文件，请使用xlsx模板", "Excel nije čitljiv. Koristite xlsx obrazac", "The Excel file cannot be read. Use the xlsx template"],
@@ -203,6 +206,9 @@ const T = {
   self: ['不能降级或停用自己', 'Ne možete sebi oduzeti prava', 'You cannot demote or disable yourself'],
 }
 const RULES = [
+  [/^spare issue changed$/, 'spare_issue_changed'],
+  [/^spare issue link invalid$/, 'spare_issue_link'],
+  [/^spare issue raw data too large$/, 'spare_issue_raw'],
   [/^equipment has related records; deactivate it instead$/, "sp_equipment_related"],
   [/^spare quantity invalid$/, "spx_0"],
   [/^spare location invalid$/, "spx_1"],
@@ -406,6 +412,7 @@ const IDX = { zh: 0, sr: 1, en: 2 }
 /** detail：服务器的英文说明；t：vue-i18n 的 t（翻译任务状态用） */
 // 「用过了不能删」里的表名 → 人能看懂的说法（同一种说法只出现一次）
 const REFS = {
+  spare_issues: ['备件异常记录', 'Evidencija nepravilnosti delova', 'spare issue records'],
   spare_parts: ['备件资料', 'podaci o delovima', 'spare details'], spare_usages: ['备件用料', 'zahtevi za delove', 'spare requests'], spare_movements: ['库存流水', 'promene zaliha', 'stock records'], spare_import_batches: ['备件导入', 'uvoz delova', 'spare imports'],
   tasks: ['任务', 'zadaci', 'tasks'], task_workers: ['任务', 'zadaci', 'tasks'], task_logs: ['班次日志', 'dnevnik smene', 'shift log'],
   attendance: ['出勤记录', 'prisustvo', 'attendance'], overtime: ['加班', 'prekovremeni rad', 'overtime'],

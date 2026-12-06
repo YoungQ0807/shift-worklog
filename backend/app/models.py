@@ -651,6 +651,8 @@ class SparePart(Base):
     source_lang: Mapped[str] = mapped_column(String(5), default="zh", server_default="zh")
     model: Mapped[str] = mapped_column(String(200), default="", server_default="")
     unit: Mapped[str] = mapped_column(String(12), default="piece", server_default="piece")
+    technical_parameters: Mapped[str] = mapped_column(Text, default="", server_default="")
+    manufacturer: Mapped[str] = mapped_column(String(200), default="", server_default="")
     minimum_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=0, server_default="0")
     photo_path: Mapped[str | None] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
@@ -738,3 +740,31 @@ class SpareImportBatch(Base):
     status: Mapped[str] = mapped_column(String(12), default="draft", server_default="draft")
     result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SpareIssue(Base):
+    """Durable source questions and self-check findings, never stock movements."""
+    __tablename__ = "spare_issues"
+    __table_args__ = (UniqueConstraint("department_id", "source_key"),
+                     CheckConstraint("status IN ('open', 'resolved')", name="valid_issue_status"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    department_id: Mapped[int] = mapped_column(ForeignKey("departments.id"), index=True)
+    source_key: Mapped[str] = mapped_column(String(180))
+    origin: Mapped[str] = mapped_column(String(20), default="manual", server_default="manual", index=True)
+    visibility: Mapped[str] = mapped_column(String(12), default="department", server_default="department")
+    category: Mapped[str] = mapped_column(String(20), default="other", server_default="other")
+    problem: Mapped[str] = mapped_column(Text)
+    note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(12), default="open", server_default="open", index=True)
+    source_file: Mapped[str | None] = mapped_column(String(255))
+    source_sheet: Mapped[str | None] = mapped_column(String(128))
+    source_row: Mapped[int | None] = mapped_column(Integer)
+    raw: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    spare_id: Mapped[int | None] = mapped_column(ForeignKey("spare_parts.id"), index=True)
+    equipment_id: Mapped[int | None] = mapped_column(ForeignKey("equipment.id"), index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    updated_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    resolved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

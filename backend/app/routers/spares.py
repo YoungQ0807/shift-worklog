@@ -12,7 +12,7 @@ from ..config import get_settings
 from ..db import get_db
 from ..departments import get_dept
 from ..images import InvalidImage, process_spare_photo
-from ..models import SparePart, SpareBalance, SpareUsage, SpareMovement, Task, User
+from ..models import SparePart, SpareBalance, SpareUsage, SpareMovement, SpareIssue, Task, User
 from ..security import get_current_user, verify_spare_photo_token
 from ..spare_schemas import SpareIn, SpareUpdate, UsageIn, ReceiveIn, CountIn, TransferIn, ReturnIn, ReverseIn
 
@@ -73,6 +73,7 @@ def catalog(q: str = "", equipment_id: int | None = None, stock_status: Literal[
     if q.strip():
         text = "%" + q.strip() + "%"
         query = query.where(or_(SparePart.code.ilike(text), SparePart.model.ilike(text),
+             SparePart.technical_parameters.ilike(text), SparePart.manufacturer.ilike(text),
              SparePart.name_zh.ilike(text), SparePart.name_sr.ilike(text), SparePart.name_en.ilike(text)))
     if equipment_id is not None:
         svc.check_equipment(db, equipment_id, dept)
@@ -211,7 +212,8 @@ def delete(spare_id: int, db: Session = Depends(get_db), user: User = Depends(ge
     svc.require(permissions.who(db, user), "spare.manage", dept)
     part = svc.get_part(db, spare_id, dept, lock=True)
     if db.scalar(select(SpareUsage.id).where(SpareUsage.spare_id == part.id).limit(1)) or db.scalar(
-        select(SpareMovement.id).where(SpareMovement.spare_id == part.id).limit(1)) or any(b.quantity or b.reserved_qty for b in part.balances):
+        select(SpareMovement.id).where(SpareMovement.spare_id == part.id).limit(1)) or db.scalar(
+        select(SpareIssue.id).where(SpareIssue.spare_id == part.id).limit(1)) or any(b.quantity or b.reserved_qty for b in part.balances):
         raise HTTPException(409, "spare already used")
     audit.log(db, user_id=user.id, action="delete", entity="spare_part", entity_id=part.id, old={"code": part.code})
     part.equipment = []
