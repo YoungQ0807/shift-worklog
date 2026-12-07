@@ -1,0 +1,201 @@
+<script setup>
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import {
+  ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElMessage,
+  ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag,
+} from 'element-plus'
+import api from '../api'
+import { localText } from '../i18n'
+import { fmtFull } from '../format'
+import { onNetworkRecovery } from '../net'
+import { useAuth } from '../stores/auth'
+import { useActionsWidth, useNarrow } from '../rowActions'
+import { uuid } from '../offline'
+import { asItems, requireStockOnline, spareEquipmentLabel, spareName } from '../spareUi'
+import RowActions from './RowActions.vue'
+
+const emit = defineEmits(['count', 'open-spare', 'edit-spare'])
+const { t, te } = useI18n()
+const auth = useAuth()
+const narrow = useNarrow()
+const canManage = computed(() => auth.deptOk('spare.manage'))
+const status = ref('open'), q = ref(''), page = ref(1)
+const rows = ref([]), total = ref(0), openCount = ref(0)
+const loading = ref(false), checking = ref(false)
+const lastCheck = ref(null)
+const dialog = ref(false), saving = ref(false), editing = ref(null), formLoading = ref(false)
+const form = reactive({})
+const parts = ref([]), equipment = ref([])
+const categories = ['model', 'equipment', 'data', 'import', 'stock', 'system', 'other']
+let loadSequence = 0, editSequence = 0, searchTimer
+const actionWidth = useActionsWidth(() => [t('spare.alert.edit'), t(canManage.value ? 'spare.alert.editPart' : 'spare.alert.viewPart')])
+const rowCanManage = row => typeof row.can_manage === 'boolean' ? row.can_manage : canManage.value
+const categoryLabel = value => te('spare.alert.categories.' + value) ? t('spare.alert.categories.' + value) : value
+const equipmentName = spareEquipmentLabel
+const source = row => [row.source_file, row.source_sheet, row.source_row ? t('spare.alert.sourceRow', { n: row.source_row }) : ''].filter(Boolean).join(' · ')
+const rawText = row => row.raw && Object.keys(row.raw).length ? JSON.stringify(row.raw, null, 2) : ''
+const checkedModules = computed(() => {
+  const values = lastCheck.value?.modules_checked || []
+  const keys = Array.isArray(values) ? values : Object.keys(values)
+  return keys.map(key => te('spare.alert.modules.' + key) ? t('spare.alert.modules.' + key) : key).join(' · ')
+})
+
+async function load() {
+  if (!auth.user) return
+  const sequence = ++loadSequence, department = auth.dept
+  loading.value = true
+  try {
+    const data = (await api.get('/spares/issues', { params: { status: status.value, q: q.value || undefined, page: page.value, page_size: 30 } })).data
+    if (sequence !== loadSequence || department !== auth.dept) return
+    rows.value = data.items || []
+    total.value = data.total || 0
+    openCount.value = data.open_count || 0
+    emit('count', openCount.value)
+  } finally { if (sequence === loadSequence) loading.value = false }
+}
+function search() { clearTimeout(searchTimer); searchTimer = setTimeout(() => { page.value = 1; load() }, 250) }
+async function check() {
+  if (checking.value || !requireStockOnline(t)) return
+  checking.value = true
+  try {
+    const result = (await api.post('/spares/self-check', {}, { timeout: 120000 })).data
+    lastCheck.value = result
+    ElMessage.success(t('spare.alert.checked', { n: result.scanned || 0, open: result.open_count || 0 }))
+    page.value = 1
+    status.value = 'open'
+    await load()
+  } finally { checking.value = false }
+}
+async function searchParts(text = '') {
+  parts.value = asItems((await api.get('/spares', { params: { q: text || undefined, include_inactive: true, page_size: 100 } })).data)
+  const related = editing.value?.spare
+  if (related && related.id === form.spare_id && !parts.value.some(part => part.id === related.id)) parts.value.unshift(related)
+}
+async function edit(row = null) {
+  if (!canManage.value || (row && !rowCanManage(row))) return
+  const sequence = ++editSequence
+  editing.value = row
+  Object.assign(form, { client_id: uuid(), category: row?.category || 'other', problem: row?.problem || '', note: row?.note || '', status: row?.status || 'open', spare_id: row?.spare_id || null, equipment_id: row?.equipment_id || null })
+  dialog.value = true
+  formLoading.value = true
+  try {
+    const [found, machines] = await Promise.all([
+      api.get('/spares', { params: { include_inactive: true, page_size: 100 } }),
+      api.get('/equipment'),
+    ])
+    if (sequence !== editSequence) return
+    parts.value = asItems(found.data)
+    equipment.value = asItems(machines.data)
+    if (row?.spare && !parts.value.some(p => p.id === row.spare_id)) parts.value.unshift(row.spare)
+    if (row?.equipment && !equipment.value.some(e => e.id === row.equipment_id)) equipment.value.unshift(row.equipment)
+  } finally { if (sequence === editSequence) formLoading.value = false }
+}
+const valid = computed(() => !formLoading.value && (editing.value || form.problem?.trim()))
+async function save() {
+  if (!valid.value || saving.value || !requireStockOnline(t)) return
+  saving.value = true
+  try {
+    const body = { note: form.note?.trim() || '', spare_id: form.spare_id || null, equipment_id: form.equipment_id || null }
+    if (editing.value) await api.patch(`/spares/issues/${editing.value.id}`, { ...body, status: form.status })
+    else await api.post('/spares/issues', { ...body, client_id: form.client_id, category: form.category, problem: form.problem.trim() })
+    dialog.value = false
+    ElMessage.success(t('common.saved'))
+    await load()
+  } finally { saving.value = false }
+}
+function actions(row) {
+  return [
+    ...(row.spare_id ? [{ label: t(rowCanManage(row) ? 'spare.alert.editPart' : 'spare.alert.viewPart'), onClick: () => emit(rowCanManage(row) ? 'edit-spare' : 'open-spare', row.spare_id) }] : []),
+    ...(rowCanManage(row) ? [{ label: t('spare.alert.edit'), type: 'primary', onClick: () => edit(row) }] : []),
+  ]
+}
+onMounted(load)
+watch(status, () => { page.value = 1; if (!checking.value) load() })
+watch(() => auth.dept, () => { ++editSequence; dialog.value = false; rows.value = []; parts.value = []; equipment.value = []; lastCheck.value = null; page.value = 1; load() })
+onNetworkRecovery(load)
+onUnmounted(() => { clearTimeout(searchTimer); ++loadSequence; ++editSequence })
+defineExpose({ load })
+</script>
+
+<template>
+  <section class="spare-issues" v-loading="loading">
+    <p class="spi-hint">{{ t('spare.alert.hint') }}</p>
+    <div class="toolbar">
+      <el-input v-model="q" :placeholder="t('spare.alert.search')" clearable @input="search" />
+      <el-select v-model="status" :disabled="checking" :aria-label="t('spare.alert.status')">
+        <el-option v-for="value in ['open', 'resolved', 'all']" :key="value" :value="value" :label="t('spare.alert.statuses.' + value)" />
+      </el-select>
+      <el-button v-if="canManage" type="primary" :loading="checking" @click="check">{{ t('spare.alert.check') }}</el-button>
+      <el-button v-if="canManage" @click="edit()">{{ t('spare.alert.add') }}</el-button>
+    </div>
+    <p class="spi-count">{{ t('spare.alert.openCount', { n: openCount }) }}</p>
+    <p v-if="lastCheck" class="spi-checked">
+      {{ t('spare.alert.lastChecked') }} {{ fmtFull(lastCheck.checked_at) }}
+      <span v-if="checkedModules"> · {{ t('spare.alert.scope') }}：{{ checkedModules }}</span>
+    </p>
+    <div v-if="narrow" class="spi-cards">
+      <p v-if="!rows.length && !loading" class="spi-muted">{{ t('spare.alert.none') }}</p>
+      <article v-for="row in rows" :key="row.id" class="spi-card">
+        <div class="spi-head"><el-tag :type="row.status === 'open' ? 'warning' : 'success'" size="small">{{ t('spare.alert.statuses.' + row.status) }}</el-tag><span>{{ categoryLabel(row.category) }}</span></div>
+        <p class="spi-problem">{{ row.problem }}</p>
+        <p v-if="row.spare" class="spi-related"><el-button link type="primary" @click="emit('open-spare', row.spare_id)">{{ spareName(row.spare) }}</el-button> {{ row.spare.model }}</p>
+        <p v-if="row.equipment" class="spi-related">{{ equipmentName(row.equipment) }}</p>
+        <p v-if="source(row)" class="spi-muted">{{ source(row) }}</p>
+        <p v-if="row.note" class="spi-note">{{ t('spare.alert.note') }}：{{ row.note }}</p>
+        <details v-if="rawText(row)" class="spi-raw"><summary>{{ t('spare.alert.original') }}</summary><pre>{{ rawText(row) }}</pre></details>
+        <div class="spi-meta">{{ $pn(row.updated_by_name || row.created_by_name) }} · {{ fmtFull(row.updated_at || row.created_at) }}</div>
+        <RowActions :items="actions(row)" :max="2" />
+      </article>
+    </div>
+    <el-table v-else :data="rows" border size="small" :empty-text="t('spare.alert.none')">
+      <el-table-column :label="t('spare.alert.status')" width="105"><template #default="{ row }"><el-tag :type="row.status === 'open' ? 'warning' : 'success'" size="small">{{ t('spare.alert.statuses.' + row.status) }}</el-tag></template></el-table-column>
+      <el-table-column :label="t('spare.alert.problem')" min-width="270"><template #default="{ row }"><small class="spi-muted">{{ categoryLabel(row.category) }}</small><p class="spi-problem">{{ row.problem }}</p><details v-if="rawText(row)" class="spi-raw"><summary>{{ t('spare.alert.original') }}</summary><pre>{{ rawText(row) }}</pre></details></template></el-table-column>
+      <el-table-column :label="t('spare.alert.related')" min-width="180"><template #default="{ row }"><el-button v-if="row.spare" link type="primary" @click="emit('open-spare', row.spare_id)">{{ spareName(row.spare) }}</el-button><div v-if="row.spare" class="spi-model">{{ row.spare.model }}</div><div v-if="row.equipment">{{ equipmentName(row.equipment) }}</div></template></el-table-column>
+      <el-table-column :label="t('spare.alert.source')" min-width="190"><template #default="{ row }"><div class="spi-source">{{ source(row) || '—' }}</div></template></el-table-column>
+      <el-table-column prop="note" :label="t('spare.alert.note')" min-width="180" />
+      <el-table-column :label="t('common.actions')" :width="actionWidth" fixed="right"><template #default="{ row }"><RowActions :items="actions(row)" :max="2" /></template></el-table-column>
+    </el-table>
+    <el-pagination v-if="total > 30" v-model:current-page="page" :page-size="30" :total="total" layout="prev,pager,next" :small="narrow" @current-change="load" />
+
+    <el-dialog v-model="dialog" :title="t(editing ? 'spare.alert.edit' : 'spare.alert.add')" width="min(620px, 96vw)" append-to-body :close-on-click-modal="false">
+      <el-form label-position="top" v-loading="formLoading" @submit.prevent="save">
+        <template v-if="editing">
+          <p class="spi-problem">{{ editing.problem }}</p>
+          <p v-if="source(editing)" class="spi-muted">{{ source(editing) }}</p>
+          <p class="spi-hint">{{ t('spare.alert.editHint') }}</p>
+        </template>
+        <template v-else>
+          <el-form-item :label="t('spare.alert.category')"><el-select v-model="form.category" style="width: 100%"><el-option v-for="value in categories" :key="value" :value="value" :label="categoryLabel(value)" /></el-select></el-form-item>
+          <el-form-item :label="t('spare.alert.problem')" required><el-input v-model="form.problem" type="textarea" :rows="3" maxlength="5000" /></el-form-item>
+        </template>
+        <el-form-item :label="t('spare.alert.relatedPart')"><el-select v-model="form.spare_id" filterable remote clearable :remote-method="searchParts" style="width: 100%"><el-option v-for="part in parts" :key="part.id" :value="part.id" :label="part.code + ' · ' + spareName(part) + ' · ' + part.model" /></el-select></el-form-item>
+        <el-form-item :label="t('spare.equipment')"><el-select v-model="form.equipment_id" filterable clearable style="width: 100%"><el-option v-for="item in equipment" :key="item.id" :value="item.id" :label="equipmentName(item)" /></el-select></el-form-item>
+        <el-form-item :label="t('spare.alert.note')"><el-input v-model="form.note" type="textarea" :rows="4" maxlength="10000" /></el-form-item>
+        <el-form-item v-if="editing" :label="t('spare.alert.status')"><el-select v-model="form.status" style="width: 100%"><el-option v-for="value in ['open', 'resolved']" :key="value" :value="value" :label="t('spare.alert.statuses.' + value)" /></el-select></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="dialog = false">{{ t('common.cancel') }}</el-button><el-button type="primary" :loading="saving" :disabled="!valid" @click="save">{{ t('common.save') }}</el-button></template>
+    </el-dialog>
+  </section>
+</template>
+
+<style scoped>
+.spare-issues { min-height: 160px; }
+.spare-issues .toolbar .el-input { width: 300px; }
+.spare-issues .toolbar .el-select { width: 190px; }
+.spi-hint, .spi-muted, .spi-meta { color: #909399; font-size: 13px; line-height: 1.6; }
+.spi-count { color: #606266; font-size: 13px; }
+.spi-checked { color: #606266; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.spi-cards { display: flex; flex-direction: column; gap: 10px; }
+.spi-card { background: #fff; border: 1px solid #e4e7ed; border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+.spi-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.spi-problem { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; margin: 8px 0; }
+.spi-note { white-space: pre-wrap; line-height: 1.6; }
+.spi-related, .spi-source, .spi-model { overflow-wrap: anywhere; line-height: 1.6; }
+.spi-meta { margin: 8px 0; }
+.spi-raw { color: #606266; margin: 8px 0; font-size: 13px; }
+.spi-raw pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font-family: inherit; line-height: 1.5; }
+.spi-raw summary { cursor: pointer; color: #409eff; }
+.spare-issues :deep(.el-table .cell) { overflow-wrap: anywhere; }
+@media (max-width: 767px) { .spare-issues .toolbar .el-input, .spare-issues .toolbar .el-select { width: 100%; } }
+</style>

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { ElButton, ElCheckbox, ElDialog, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessage, ElOption, ElSelect } from 'element-plus'
 import api from '../api'
 import { localText } from '../i18n'
-import { requireStockOnline } from '../spareUi'
+import { noteWithMetadata, requireStockOnline, spareEquipmentLabel, visibleSpareNote } from '../spareUi'
 const visible = defineModel({ type: Boolean })
 const props = defineProps({ part: { type: Object, default: null } })
 const emit = defineEmits(['saved'])
@@ -14,7 +14,7 @@ const equipment = ref([]), saving = ref(false), photo = ref(null), fileInput = r
 watch(visible, async open => {
   if (!open) return
   const p = props.part
-  Object.assign(form, { code: p?.code || '', name: localText(p?.name || {}, p?.source_lang).text, model: p?.model || '', unit: p?.unit || 'piece', minimum_qty: Number(p?.minimum_qty || 0), equipment_ids: [...(p?.equipment_ids || [])], note: localText(p?.note || {}, p?.source_lang).text, is_active: p?.is_active ?? true, deletePhoto: false })
+  Object.assign(form, { code: p?.code || '', name: localText(p?.name || {}, p?.source_lang).text, model: p?.model || '', technical_parameters: p?.technical_parameters || '', manufacturer: p?.manufacturer || '', unit: p?.unit || 'piece', minimum_qty: Number(p?.minimum_qty || 0), equipment_ids: [...(p?.equipment_ids || [])], note: visibleSpareNote(p?.note || {}, p?.source_lang), is_active: p?.is_active ?? true, deletePhoto: false })
   photo.value = null
   savedPart.value = null
   equipment.value = (await api.get('/equipment')).data
@@ -25,7 +25,7 @@ async function save() {
   saving.value = true
   try {
     const p = props.part || savedPart.value
-    const body = { code: form.code.trim() || null, name: { ...(p?.name || {}), [locale.value]: form.name.trim() }, lang: locale.value, model: form.model, unit: form.unit, minimum_qty: form.minimum_qty, equipment_ids: form.equipment_ids, note: { ...(p?.note || {}), [locale.value]: form.note || null }, is_active: form.is_active }
+    const body = { code: form.code.trim() || null, name: { ...(p?.name || {}), [locale.value]: form.name.trim() }, lang: locale.value, model: form.model, technical_parameters: form.technical_parameters?.trim() || '', manufacturer: form.manufacturer?.trim() || '', unit: form.unit, minimum_qty: form.minimum_qty, equipment_ids: form.equipment_ids, note: { ...(p?.note || {}), [locale.value]: noteWithMetadata(form.note || null, p?.note?.[locale.value]) }, is_active: form.is_active }
     const result = p ? await api.patch(`/spares/${p.id}`, body) : await api.post('/spares', body)
     savedPart.value = result.data
     emit('saved', result.data)
@@ -43,11 +43,13 @@ async function save() {
       <el-form-item :label="t('spare.code')"><el-input v-model="form.code" :placeholder="t('spare.autoCode')" maxlength="60" /></el-form-item>
       <el-form-item :label="t('spare.name')" required><el-input v-model="form.name" maxlength="200" /></el-form-item>
       <el-form-item :label="t('spare.model')"><el-input v-model="form.model" maxlength="200" /></el-form-item>
+      <el-form-item :label="t('spare.manufacturer')"><el-input v-model="form.manufacturer" maxlength="200" /></el-form-item>
+      <el-form-item :label="t('spare.technicalParameters')"><el-input v-model="form.technical_parameters" type="textarea" :rows="3" maxlength="10000" /></el-form-item>
       <div class="spf-grid">
         <el-form-item :label="t('spare.unit')"><el-select v-model="form.unit"><el-option v-for="u in ['piece','set','m','kg','l']" :key="u" :value="u" :label="t('spare.units.' + u)" /></el-select></el-form-item>
         <el-form-item :label="t('spare.minimum')"><el-input-number v-model="form.minimum_qty" :min="0" :precision="3" /></el-form-item>
       </div>
-      <el-form-item :label="t('spare.equipment')"><el-select v-model="form.equipment_ids" multiple filterable style="width:100%"><el-option v-for="e in equipment" :key="e.id" :value="e.id" :label="e.code + ' · ' + localText(e.name, e.source_lang).text" /></el-select></el-form-item>
+      <el-form-item :label="t('spare.equipment')"><el-select v-model="form.equipment_ids" multiple filterable style="width:100%"><el-option v-for="e in equipment" :key="e.id" :value="e.id" :label="spareEquipmentLabel(e)" /></el-select></el-form-item>
       <el-form-item :label="t('spare.note')"><el-input v-model="form.note" type="textarea" :rows="2" maxlength="2000" /></el-form-item>
       <el-form-item :label="t('spare.photo')">
         <div class="spf-photo"><img v-if="part?.photo_url && !form.deletePhoto && !photo" :src="part.photo_url" :alt="form.name" />

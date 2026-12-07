@@ -178,7 +178,13 @@ def test_templates_support_all_languages_and_bad_files_are_rejected(client, spar
         sheet = load_workbook(io.BytesIO(response.content)).active
         assert sheet.cell(1, 1).value == code_label
         assert sheet.cell(2, 1).number_format == "@" and sheet.column_dimensions["A"].number_format == "@"
-        assert sheet.cell(2, 5).number_format != "@"  # Minimum quantity remains numeric.
+        labels = {cell.value: cell.column for cell in sheet[1]}
+        minimum = {"zh": "最低库存", "sr": "Minimalna zaliha", "en": "Minimum stock"}[language]
+        parameters = {"zh": "主要技术参数", "sr": "Glavni tehnički parametri", "en": "Main technical parameters"}[language]
+        manufacturer = {"zh": "生产厂家", "sr": "Proizvođač", "en": "Manufacturer"}[language]
+        assert sheet.cell(2, labels[minimum]).number_format != "@"
+        assert sheet.cell(2, labels[parameters]).number_format == "@"
+        assert sheet.cell(2, labels[manufacturer]).number_format == "@"
     response = client.post(BASE + "/import/preview", headers=w["h"], files={"file": ("bad.xlsx", b"not a workbook")})
     assert response.status_code == 400
     formulas = preview(client, w, [["备件编码", "名称"], ["=1+1", "Formula code"]])

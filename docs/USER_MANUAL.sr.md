@@ -80,7 +80,7 @@ Na računaru koristite gornju traku. Na telefonu su dole kartice „Početna" / 
 | „Raspored" | „Kalendar smena", „Promena smene ekipe", „Ekipe", „Vreme smena", praznike | Svi (prava određuju šta mogu da menjaju) |
 | „Projekti" | „Projekti" / „Periodični obilasci" / „Plan remonta" | Svi |
 | „Oprema" | Spisak opreme i zadatke po opremi | Svi |
-| „Rezervni delovi" | Delove, zahteve za potvrdu, promene zaliha i Excel | Osobe sa pravom pregleda, za trenutni pogon |
+| „Rezervni delovi" | Delove, zahteve za potvrdu, promene zaliha, nepravilnosti i Excel | Osobe sa pravom pregleda, za trenutni pogon |
 | „Upravljanje" (padajući meni) | „Radnici", „Rečnik", „Uloge i prava", „Nalozi", „Evidencija izmena", „Podešavanja" | Administratori sistema (administratori pogona imaju pristup spisku radnika; šefovi smena mogu da otvore spisak radnika radi resetovanja lozinki članova) |
 
 > Kad ima više pogona, trenutni pogon piše u gornjoj traci pored naziva sistema. Početna strana, primopredaja, zadaci, prisustvo, raspored, projekti, obilasci i oprema prikazuju podatke samo za trenutni pogon (vidi odeljak 12).
@@ -400,9 +400,11 @@ Pored naslova strane „Oprema" pređite na **„Statistika"**. Vide je administ
 
 ### 10.2 Rezervni delovi
 
-Otvorite „Rezervni delovi" u gornjoj traci ili preko „Još" na telefonu. Postoje dve kartice: „Spisak delova" i „Promene zaliha". Članovi vide zalihe svog pogona i traže materijal za svoje zadatke. Upravljanje podacima, potvrda izdavanja, popis i Excel zahtevaju odgovarajuća prava; administrator sistema može ovlastiti osobe koje izdaju materijal.
+Otvorite „Rezervni delovi" u gornjoj traci ili preko „Još" na telefonu. Postoje tri kartice: „Spisak delova", „Promene zaliha" i „Nepravilnosti". Članovi vide zalihe svog pogona i traže materijal za svoje zadatke. Upravljanje podacima, potvrda izdavanja, popis i Excel zahtevaju odgovarajuća prava; administrator sistema može ovlastiti osobe koje izdaju materijal.
 
-Prvo dodajte deo, pa unesite prijem na lokaciju. Unesite naziv, model, jedinicu i odgovarajuću opremu; slika nije obavezna, a prazna šifra se automatski dodeljuje. Ista šifra može imati više lokacija i zbirnu količinu. Izmena naziva ili modela ne menja stanje zaliha. Komadi i kompleti su celi brojevi; metri, kilogrami i litri mogu imati decimale. Negativne zalihe nisu dozvoljene.
+Prvo dodajte deo, pa unesite prijem na lokaciju. Unesite naziv, model, glavne tehničke podatke, proizvođača, jedinicu i odgovarajuću opremu; slika nije obavezna, a prazna šifra se automatski dodeljuje. Ista šifra može imati više lokacija i zbirnu količinu. Izmena naziva ili modela ne menja stanje zaliha. Komadi i kompleti su celi brojevi; metri, kilogrami i litri mogu imati decimale. Negativne zalihe nisu dozvoljene.
+
+U detaljima su odvojena polja „Glavni tehnički podaci" i „Proizvođač"; dugi parametri se prikazuju u više redova. Model, parametre i proizvođača prepišite iz izvora. Pri izboru opreme i u detaljima vide se područje, šifra i naziv. Za isti naziv proverite pogon i područje, bez nagađanja. Ugrađena količina opisuje konfiguraciju opreme i nije stanje u skladištu.
 
 **Materijal za zadatak knjiži se samo jednom:**
 1. U odgovarajućoj opremi dela izaberite kuglični mlin. Pri pravljenju remontnog projekta izaberite mlin; podzadaci nasleđuju opremu. U zadatku se prvo nude njeni delovi, a možete pretražiti i sve delove.
@@ -413,7 +415,17 @@ Prvo dodajte deo, pa unesite prijem na lokaciju. Unesite naziv, model, jedinicu 
 
 I ručni zahtev sa strane zaliha prolazi istu potvrdu. Popis unosi stvarnu količinu i razlog, pa pravi korektivni zapis; ne prepisuje istoriju i ne sme spustiti stanje ispod rezervisane količine. Premeštanje čuva ukupan broj. Ovlašćena ispravka stornira prijem, popis ili premeštanje, uz očuvan original; za izdat materijal koristite povrat.
 
-**Excel:** preuzmite `.xlsx` šablon na izabranom jeziku, popunite, učitajte za pregled, proverite greške sa brojevima redova i potvrdite. Neispravna serija ne upisuje ništa. Podaci o delovima, početno stanje i popis su odvojeni. Podaci ne menjaju količine; početno stanje važi samo za nekorišćene lokacije i ista serija se ne knjiži dvaput. Popis sadrži verziju, pa se pri naknadnoj promeni zaliha mora ponovo proveriti. Šifre unosite kao tekst da sačuvate početne nule. Izvoze se detaljno / zbirno stanje, promene zaliha i popisni list.
+**Excel:** preuzmite `.xlsx` šablon na izabranom jeziku, popunite, učitajte za pregled, proverite greške sa brojevima redova i potvrdite. Neispravna serija ne upisuje ništa. Podaci o delovima, početno stanje i popis su odvojeni. Podaci ne menjaju količine; početno stanje važi samo za nekorišćene lokacije i ista serija se ne knjiži dvaput. Popis sadrži verziju, pa se pri naknadnoj promeni zaliha mora ponovo proveriti. Šifre unosite kao tekst da sačuvate početne nule. Izvoze se detaljno / zbirno stanje, promene zaliha i popisni list. Šabloni podataka o delovima i izvoz zaliha sadrže tehničke podatke i proizvođača. Stari šabloni bez ovih kolona ostaju upotrebljivi; prazna polja pri izmeni ne brišu postojeće podatke.
+
+**Nepravilnosti i ručna provera**
+
+Otvorite „Nepravilnosti" za nalaze „Za proveru", pređite na „Rešeno" ili pretražite probleme, izvore i napomene. Zapis čuva prvobitni problem, izvornu datoteku / list / red i izvorne podatke. Ovlašćena osoba preko „Nova napomena" dodaje nalaz, a preko „Napomena i obrada" beleži rezultat, povezuje deo ili opremu i menja stanje. „Izmeni deo" otvara stvarne podatke dela radi ispravke parametara, proizvođača ili veze sa opremom. Sama izmena napomene ne menja podatke dela ni zalihe.
+
+Osobe sa pravom upravljanja delovima biraju „Pokreni proveru" radi provere podataka o delovima, opreme, veza zadataka / projekata / radnika i usklađenosti stanja, rezervacija i prometa svog pogona. Administrator sistema dodatno proverava uloge / naloge, verziju migracije baze, kao i postojeće informacije o rezervnim kopijama i disku. Strana prikazuje stvarno proverene oblasti i vreme završetka. Provera beleži nalaze i ne menja automatski količine, pripadnost opreme ili izvorne podatke.
+
+Ponovljena provera koristi isti zapis problema. Nalaz automatske provere može preći u rešeno kad sledeća provera potvrdi ispravku, ili se ponovo otvoriti ako problem ostane. Ručne i uvezene napomene i njihovo stanje obrade ostaju sačuvani. Globalne nalaze o ulogama / nalozima, bazi i rezervnim kopijama / disku vidi samo administrator sistema; nalazi trenutnog pogona prikazuju se prema pravima pregleda.
+
+**Kompatibilnost nadogradnje:** tehnički podaci sačuvani u ranijim napomenama u kompatibilnom formatu pri nadogradnji prelaze u nova polja, uz sačuvan izvor. Detalji i obrazac prikazuju samo napomenu koju je korisnik uneo; njeno čuvanje ne briše interne izvorne podatke. Ugrađene količine se ne pretvaraju u skladišne zalihe i ne prepisuju se prijemi, izdavanja ili popisi.
 
 Promene zaliha potvrđuju se uz mrežu. Bez mreže podaci mogu biti keširani; sačuvan unos nije uspešno izdavanje. Po povratku veze osvežite raspoloživu količinu i potvrdite.
 
