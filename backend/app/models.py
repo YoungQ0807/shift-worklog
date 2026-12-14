@@ -613,6 +613,9 @@ class InspectionTemplate(Base):
     transferable: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())  # 生成的项目是否可移交
     # 完成安排：空 = 普通工作；N = 每次派发的任务 / 项目带「预计工期 N 天」（派发当天算第 1 天，用户 2026-12-10）
     plan_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 提前显示：到「触发时间 − N 分钟」就派发，任务仍归触发时间那个班（例如设 07:00、提前 30 → 06:30 出现在白班待办，
+    # 赶得上 06:45 的交接班；用户 2026-12-14）。next_run_at 存的是派发时间（= 触发时间 − N 分钟）
+    lead_minutes: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))

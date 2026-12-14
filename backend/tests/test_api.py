@@ -117,3 +117,17 @@ def test_audit_labels_and_filters(client, admin_h):
                client.get("/api/audit", headers=admin_h, params={"user_id": me["user_id"], "entity": "user"}).json()["items"])
     sysp = client.get("/api/audit", headers=admin_h, params={"user_id": -1}).json()
     assert all(i["user_id"] is None for i in sysp["items"])
+
+
+def test_switching_language_is_saved_but_not_audited(client, admin_h):
+    """界面语言是个人偏好：保存，但不写操作记录（用户 2026-12-14）。"""
+    def lang_rows():
+        rows = client.get("/api/audit", headers=admin_h, params={"entity": "user", "page_size": 500}).json()
+        items = rows["items"] if isinstance(rows, dict) else rows
+        return [r for r in items if r.get("field") == "lang"]
+    before = len(lang_rows())
+    assert client.patch("/api/auth/me", headers=admin_h, json={"lang": "sr"}).status_code == 200
+    assert client.get("/api/auth/me", headers=admin_h).json()["lang"] == "sr"
+    assert client.patch("/api/auth/me", headers=admin_h, json={"lang": "zh"}).status_code == 200
+    assert client.get("/api/auth/me", headers=admin_h).json()["lang"] == "zh"
+    assert len(lang_rows()) == before

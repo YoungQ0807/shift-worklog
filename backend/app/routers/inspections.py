@@ -2,7 +2,7 @@
 班长只能管「固定派给本班组」的巡查项。"""
 
 import calendar
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -48,6 +48,7 @@ class InspectionIn(BaseModel):
     transferable: bool = True  # 生成的任务（有小项目时 = 生成的项目）是否可移交
     open_items: bool = False  # 当班可以继续加小项目；可预填每次派发都复制的固定 sub_items
     plan_days: int | None = Field(default=None, ge=1, le=3650)  # 完成安排：空 = 普通工作，N = 预计工期 N 天
+    lead_minutes: int = Field(default=0, ge=0, le=720)  # 提前显示：提前 N 分钟派发，仍归触发时间那个班
 
 
 class InspectionOut(InspectionIn):
@@ -62,7 +63,8 @@ class InspectionOut(InspectionIn):
 
 
 class Occurrence(BaseModel):
-    at: datetime  # 工厂本地时间
+    at: datetime  # 工厂本地时间（触发时间，任务归这个时间所在的班）
+    show_at: datetime  # 派发 / 出现在待办的时间 = at − 提前显示分钟
     team_id: int | None
     shift_date: date
     shift_kind: str
@@ -179,7 +181,7 @@ def _out(db: Session, t: InspectionTemplate, user: User | None = None) -> Inspec
         year_dates=t.year_dates or [], shift_kinds=t.shift_kinds or [],
         start_date=t.start_date, assign=t.assign, team_id=t.team_id, worker_ids=t.worker_ids or [],
         sub_items=t.sub_items or [], transferable=t.transferable, open_items=t.open_items, plan_days=t.plan_days,
-        next_run_at=t.next_run_at, last_run_at=t.last_run_at, runs=n, updated_at=t.updated_at,
+        lead_minutes=t.lead_minutes or 0, next_run_at=t.next_run_at, last_run_at=t.last_run_at, runs=n, updated_at=t.updated_at,
         can_edit=user is not None and _may_manage(user, t.assign, t.team_id, t.department_id),
         department_id=t.department_id)
 
@@ -213,7 +215,8 @@ def preview(body: InspectionIn, count: int = Query(default=5, le=20), iid: int |
     out = []
     for occ in upcoming(rule, inspection_service.to_local(utcnow()), sched, count):
         team, sd, sk = assignment(rule, occ, sched)
-        out.append(Occurrence(at=occ, team_id=team.id if team else None, shift_date=sd, shift_kind=sk))
+        show = inspection_service.to_local(inspection_service.to_utc(occ) - timedelta(minutes=d["lead_minutes"]))
+        out.append(Occurrence(at=occ, show_at=show, team_id=team.id if team else None, shift_date=sd, shift_kind=sk))
     return out
 
 

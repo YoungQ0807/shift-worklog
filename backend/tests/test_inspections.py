@@ -269,3 +269,43 @@ def test_plan_days_give_each_run_its_own_duration(client, admin_h, teams):
     third = run(single)["task_id"]
     with SessionLocal() as db:
         assert db.get(Task, third).work_plan_id is None and db.get(Task, task_id).work_plan.days == 7
+
+
+def test_lead_minutes_dispatch_early_into_the_starting_shift(client, admin_h, teams, monkeypatch):
+    """提前显示（用户 2026-12-14）：每周一 07:00、提前 30 分钟 → 06:30 派发，任务归 07:00 那个白班（2班），
+    不归 06:30 还在上的夜班（4班），所以 06:45 交接班时白班就能看到，也不会 07:30 再被自动移交一次。"""
+    from app.routers import inspections as inspections_router
+
+    clock = {"now": datetime(2026, 12, 13, 12, tzinfo=timezone.utc)}  # 周日中午
+    for m in (inspection_service, inspections_router):
+        monkeypatch.setattr(m, "utcnow", lambda: clock["now"])
+    body = {"name": "行车周检", "content": "", "kind": "weekly", "weekdays": [0], "at_time": "07:00",
+            "start_date": "2026-12-01", "lead_minutes": 30,
+            "sub_items": [{"content": "50/10 吨行车"}, {"content": "20/5 吨行车"}]}
+    assert _mk(client, admin_h, **(body | {"lead_minutes": 721})).status_code == 422
+    prev = client.post("/api/inspections/preview", headers=admin_h, json=body).json()
+    assert prev[0]["at"].startswith("2026-12-14T07:00") and prev[0]["show_at"].startswith("2026-12-14T06:30")
+    assert prev[0]["shift_kind"] == "day" and prev[0]["team_id"] == teams["T2"]
+    t = _mk(client, admin_h, **body).json()
+    assert t["lead_minutes"] == 30
+    assert t["next_run_at"].startswith("2026-12-14T05:30")  # 贝尔格莱德冬令时 06:30 = UTC 05:30
+
+    def runs():
+        with SessionLocal() as db:
+            return db.scalars(select(InspectionRun).where(InspectionRun.template_id == t["id"])).all()
+
+    clock["now"] = datetime(2026, 12, 14, 5, 29, tzinfo=timezone.utc)  # 06:29 还没到
+    inspection_service.run_due()
+    assert runs() == []
+    clock["now"] = datetime(2026, 12, 14, 5, 31, tzinfo=timezone.utc)  # 06:31 派发
+    inspection_service.run_due()
+    inspection_service.run_due()  # 不重复
+    rs = runs()
+    assert len(rs) == 1 and rs[0].status == "created"
+    assert rs[0].occurrence_at.replace(tzinfo=timezone.utc) == datetime(2026, 12, 14, 6, tzinfo=timezone.utc)  # 记的是 07:00
+    with SessionLocal() as db:
+        subs = list(db.scalars(select(Task).where(Task.project_id == rs[0].project_id)))
+        assert len(subs) == 2
+        assert {(s.team_id, str(s.shift_date), s.shift_kind) for s in subs} == {(teams["T2"], "2026-12-14", "day")}
+        nxt = db.get(InspectionTemplate, t["id"]).next_run_at
+        assert nxt.replace(tzinfo=timezone.utc) == datetime(2026, 12, 21, 5, 30, tzinfo=timezone.utc)  # 下周一 06:30
