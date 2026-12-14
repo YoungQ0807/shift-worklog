@@ -9,7 +9,7 @@
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -50,7 +50,17 @@ def schedule_next(db: Session, t: InspectionTemplate, after_local: datetime | No
         return
     after_local = after_local or to_local(utcnow())
     nxt = next_occurrence(rule_of(t), after_local, load_schedule(db))
-    t.next_run_at = to_utc(nxt) if nxt else None
+    # 存的是派发时间：触发时间 − 提前显示分钟（UTC 上减，夏令时那一夜也对）
+    t.next_run_at = to_utc(nxt) - timedelta(minutes=lead_of(t)) if nxt else None
+
+
+def lead_of(t: InspectionTemplate) -> int:
+    return t.lead_minutes or 0
+
+
+def occurrence_of(t: InspectionTemplate) -> datetime:
+    """next_run_at（派发时间）对应的触发时间（工厂本地）。"""
+    return to_local(t.next_run_at + timedelta(minutes=lead_of(t)))
 
 
 def _copy_translation(db: Session, t: InspectionTemplate, task: Task) -> bool:
@@ -172,10 +182,11 @@ def _create_project(db: Session, t: InspectionTemplate, run: InspectionRun, team
 def process_template(db: Session, t: InspectionTemplate, now_local: datetime) -> list[InspectionRun]:
     """处理一个到期的巡查项：错过多次时只派最近一次。"""
     rule, sched = rule_of(t), load_schedule(db)
-    due = [to_local(t.next_run_at)]
+    due = [occurrence_of(t)]
+    lead = timedelta(minutes=lead_of(t))
     while len(due) < MAX_CATCHUP:
         nxt = next_occurrence(rule, due[-1], sched)
-        if nxt is None or nxt > now_local:
+        if nxt is None or to_utc(nxt) - lead > to_utc(now_local):  # 还没到派发时间
             break
         due.append(nxt)
     runs = []

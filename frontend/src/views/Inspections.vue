@@ -82,7 +82,7 @@ const blank = () => ({
   name: '', content: '', lang: locale.value, enabled: true, kind: 'daily', at_time: '08:00', every_n: 1,
   weekdays: [], month_days: [], year_dates: [], shift_kinds: [], start_date: dayjs().format('YYYY-MM-DD'),
   ...(auth.wide('inspection.manage') ? { assign: 'on_duty', team_id: null } : { assign: 'fixed', team_id: auth.user.team_id }), worker_ids: [],
-  transferable: true, open_items: false, subs: [], plan_days: null,
+  transferable: true, open_items: false, subs: [], plan_days: null, lead_minutes: 0,
 })
 // 完成安排：表单里用 WorkPlanFields 的 { mode, days }，存成 plan_days（空 = 普通工作）
 const planModel = computed({
@@ -202,7 +202,8 @@ const runType = { created: 'success', manual: 'primary', skipped: 'info', failed
         <template #default="{ row }">{{ row.name }} <el-tag v-if="row.sub_items?.length" size="small" effect="plain">📁 {{ t('insp.subsCount', { n: row.sub_items.length }) }}</el-tag>
           <el-tag v-if="row.open_items" size="small" effect="plain">📁 {{ t('insp.openItemsTag') }}</el-tag>
           <el-tag v-if="!row.transferable" size="small" type="info" effect="plain">{{ t('task.notTransferable') }}</el-tag>
-          <el-tag v-if="row.plan_days" size="small" type="success" effect="plain">{{ t('insp.planTag', { n: row.plan_days }) }}</el-tag></template>
+          <el-tag v-if="row.plan_days" size="small" type="success" effect="plain">{{ t('insp.planTag', { n: row.plan_days }) }}</el-tag>
+          <el-tag v-if="row.lead_minutes" size="small" effect="plain">{{ t('insp.leadTag', { n: row.lead_minutes }) }}</el-tag></template>
       </el-table-column>
       <el-table-column :label="t('insp.kind')" min-width="150"><template #default="{ row }">{{ summary(row) }}</template></el-table-column>
       <el-table-column :label="t('insp.assign')" min-width="140"><template #default="{ row }">{{ who(row) }}</template></el-table-column>
@@ -309,6 +310,14 @@ const runType = { created: 'success', manual: 'primary', skipped: 'info', failed
           <el-form-item v-if="form.kind !== 'shift'" :label="t('insp.atTime')">
             <el-time-select v-model="form.at_time" start="00:00" step="00:15" end="23:45" :clearable="false" style="width: 130px" />
           </el-form-item>
+          <!-- 提前显示：提前 N 分钟派发，仍归触发时间那个班（用户 2026-12-14：设 07:00、提前 30 → 06:30 出现在白班，赶得上 06:45 交接班） -->
+          <el-form-item :label="t('insp.lead')">
+            <div class="insp-lead">
+              <el-input-number v-model="form.lead_minutes" :min="0" :max="720" :step="5" step-strictly style="width: 130px" />
+              <span>{{ t('insp.leadUnit') }}</span>
+            </div>
+            <div class="muted small insp-lead-hint">{{ t('insp.leadHint') }}</div>
+          </el-form-item>
           <!-- 每种周期都从这天起才派（例如设下周一开始，之前一次都不派） -->
           <el-form-item :label="t('insp.startDate')">
             <el-date-picker v-model="form.start_date" value-format="YYYY-MM-DD" :clearable="false" style="width: 160px" />
@@ -342,6 +351,7 @@ const runType = { created: 'success', manual: 'primary', skipped: 'info', failed
           <div v-for="(o, i) in preview" :key="i" class="pvrow">
             <div><b>{{ o.at.slice(form.kind === 'yearly' ? 0 : 5, 16).replace('T', ' ') }}</b> <span class="muted small">{{ tm('insp.wd')[(dayjs(o.at).day() + 6) % 7] }}</span></div>
             <div class="small">{{ teamName(o.team_id) || '—' }} · <ShiftTag :kind="o.shift_kind" /> <span class="muted">{{ o.shift_date.slice(5) }}</span></div>
+            <div v-if="form.lead_minutes" class="muted small">{{ t('insp.showAt', { t: o.show_at.slice(11, 16) }) }}</div>
           </div>
         </aside>
       </div>
@@ -385,4 +395,6 @@ const runType = { created: 'success', manual: 'primary', skipped: 'info', failed
 .grow { flex: 1; min-width: 0; }
 .mt4 { margin-top: 4px; }
 .row { display: flex; gap: 8px; align-items: center; }
+.insp-lead { display: flex; align-items: center; gap: 8px; }
+.insp-lead-hint { line-height: 1.5; margin-top: 4px; width: 100%; }
 </style>
