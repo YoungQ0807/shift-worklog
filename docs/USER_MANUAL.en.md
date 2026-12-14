@@ -97,7 +97,7 @@ On a computer, use the top navigation bar. On a phone, the bottom tabs are "Home
 By default, members can see their team's tasks, **start and finish tasks they take part in**, and **take photos** for those tasks.
 
 ### 5.1 Find your tasks
-- The bottom half of "Home" shows "Handover": "Received from previous shift", "Team to-do" and "Done this shift".
+- The bottom half of "Home" shows "Handover": "Received from previous shift", "Team to-do", "Done this shift" and "Done in previous shift" – the same four lists for every team.
 - Tap a shift card near the top of "Home". The panel shows who is on shift and the tasks you are working on. Its title includes the date and shift, for example "11-25 Night – people".
 - At the top of "Tasks", switch between **"My tasks" / "Team tasks"**. "My tasks" shows tasks you lead or take part in and is the default for members. "Team tasks" shows your team's tasks. Under "Team tasks", use "Person (all)" to see only the tasks someone led or took part in. You can type their name to find them. You can also search and filter by status or date.
 
@@ -155,7 +155,7 @@ Tap each section heading to expand or collapse it. This device remembers the sta
   - A person whose hours run into the next shift (for example, Day 7–12, 14–17) also appears on the next shift's card (Middle), with "until 17:00". They count as on duty on Middle and can be assigned tasks. After 17:00, they no longer count.
   - Tick people to use "Add a task for selected (N)" or "Add overtime".
   - Tap "Why?" by a name to see why the person is working that shift today (see 9.6).
-- **"Handover".** See "Received from previous shift", "Team to-do" and "Done this shift". By default, you see your own team, while administrators see the team working now. If you are viewing a shift that is not on duty (for example, your team is off and you see its next shift), a label appears beside "Handover", for example "Viewing: Team 1 Night 11-25 · next shift".
+- **"Handover".** See "Received from previous shift", "Team to-do" and "Done this shift". By default, you see your own team, while administrators see the team working now. If you are viewing a shift that is not on duty (for example, your team is off and you see its next shift), a label appears beside "Handover", for example "Viewing: Team 1 Night 11-25 · next shift". "Done this shift" then lists the last shift that team worked, and its first line says which day and shift.
 - **"Today's schedule"** is below the shift cards. It starts collapsed and remembers whether you left it expanded. It shows each team's shift today. **Tap a team to see its handover below.** Tap "Back to current" when you are done.
 
 ### 6.2 Create a task

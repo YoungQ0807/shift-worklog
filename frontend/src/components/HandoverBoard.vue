@@ -125,9 +125,10 @@ const viewing = computed(() => board.value && (props.teamId || !board.value.on_d
 const sections = computed(() => board.value && [
   { key: 'received', title: t('board.received'), list: board.value.received, selectable: true, folders: [] },
   { key: 'todo', title: t('board.todo'), list: board.value.todo, selectable: true, folders: (board.value.projects || []).filter((p) => !p.closed) },
-  { key: 'done', list: board.value.done_recent, folders: (board.value.projects || []).filter((p) => p.closed),
-    title: board.value.on_duty ? t('board.doneRecent')
-      : t('board.doneLast', { date: board.value.done_shift_date.slice(5), shift: t(`shift.${board.value.done_shift_kind}`) }) },
+  // 四栏标题固定（用户 2026-12-14）：看的不是此刻在班的班时，「本班完成」列这个班组最近上过的那个班，下面一行写明是哪个班
+  { key: 'done', title: t('board.doneRecent'), list: board.value.done_recent, folders: (board.value.projects || []).filter((p) => p.closed),
+    hint: board.value.done_shift_date && board.value.done_shift_kind
+      ? t('board.previousDoneHint', { date: board.value.done_shift_date, shift: t('shift.' + board.value.done_shift_kind) }) : '' },
   { key: 'previous-done', title: t('board.previousDone'), list: board.value.previous_done || [],
     folders: board.value.previous_projects || [],
     hint: board.value.previous_shift_date && board.value.previous_shift_kind
