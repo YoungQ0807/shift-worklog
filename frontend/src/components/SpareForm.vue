@@ -19,13 +19,13 @@ watch(visible, async open => {
   savedPart.value = null
   equipment.value = (await api.get('/equipment')).data
 })
-const valid = computed(() => form.name?.trim() && Number.isFinite(form.minimum_qty) && form.minimum_qty >= 0)
+const valid = computed(() => form.name?.trim() && form.model?.trim() && Number.isFinite(form.minimum_qty) && form.minimum_qty >= 0)
 async function save() {
   if (!valid.value || saving.value || !requireStockOnline(t)) return
   saving.value = true
   try {
     const p = props.part || savedPart.value
-    const body = { code: form.code.trim() || null, name: { ...(p?.name || {}), [locale.value]: form.name.trim() }, lang: locale.value, model: form.model, technical_parameters: form.technical_parameters?.trim() || '', manufacturer: form.manufacturer?.trim() || '', unit: form.unit, minimum_qty: form.minimum_qty, equipment_ids: form.equipment_ids, note: { ...(p?.note || {}), [locale.value]: noteWithMetadata(form.note || null, p?.note?.[locale.value]) }, is_active: form.is_active }
+    const body = { code: form.code.trim() || null, name: { ...(p?.name || {}), [locale.value]: form.name.trim() }, lang: locale.value, model: form.model.trim(), technical_parameters: form.technical_parameters?.trim() || '', manufacturer: form.manufacturer?.trim() || '', unit: form.unit, minimum_qty: form.minimum_qty, equipment_ids: form.equipment_ids, note: { ...(p?.note || {}), [locale.value]: noteWithMetadata(form.note || null, p?.note?.[locale.value]) }, is_active: form.is_active }
     const result = p ? await api.patch(`/spares/${p.id}`, body) : await api.post('/spares', body)
     savedPart.value = result.data
     emit('saved', result.data)
@@ -42,7 +42,7 @@ async function save() {
     <el-form label-position="top" @submit.prevent="save" class="spare-form">
       <el-form-item :label="t('spare.code')"><el-input v-model="form.code" :placeholder="t('spare.autoCode')" maxlength="60" /></el-form-item>
       <el-form-item :label="t('spare.name')" required><el-input v-model="form.name" maxlength="200" /></el-form-item>
-      <el-form-item :label="t('spare.model')"><el-input v-model="form.model" maxlength="200" /></el-form-item>
+      <el-form-item :label="t('spare.model')" required><el-input v-model="form.model" maxlength="200" /></el-form-item>
       <el-form-item :label="t('spare.manufacturer')"><el-input v-model="form.manufacturer" maxlength="200" /></el-form-item>
       <el-form-item :label="t('spare.technicalParameters')"><el-input v-model="form.technical_parameters" type="textarea" :rows="3" maxlength="10000" /></el-form-item>
       <div class="spf-grid">
