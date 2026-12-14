@@ -190,6 +190,9 @@ def update_me(body: MeUpdate, user: User = Depends(get_current_user), db: Sessio
     changes = body.model_dump(exclude_none=True)
     if user.worker_id:
         changes.pop("full_name", None)  # 名字以名册为准
+    # 界面语言只是个人偏好，切换不写操作记录（用户 2026-12-14：只会让操作记录变多，没有查证价值）
+    if "lang" in changes:
+        user.lang = changes.pop("lang")
     audit.log_changes(db, user, changes, user_id=user.id, entity="user", entity_id=user.id)
     db.commit()
     return me_out(db, user)
