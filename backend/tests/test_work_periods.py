@@ -174,7 +174,8 @@ def test_export_uses_person_hours(client, admin_h, teams, ws):
     assert r.status_code == 200, r.text
     d = (now - 9 * H).date()
     r = client.get("/api/export/tasks", headers=admin_h, params={
-        "start": str(d - timedelta(days=1)), "end": str(d + timedelta(days=1)), "team_id": teams["T1"], "lang": "en"})
+        # T1 那天休息时，管理员补录的任务归它的下一个班（可能是两三天后），范围放宽，测试不随日期挂
+        "start": str(d - timedelta(days=1)), "end": str(d + timedelta(days=5)), "team_id": teams["T1"], "lang": "en"})
     assert r.status_code == 200
     wb = load_workbook(io.BytesIO(r.content))
     load = next(ws_ for ws_ in wb.worksheets if any(c.value == "WP Export" for c in ws_["A"]))

@@ -97,7 +97,7 @@ Na računaru koristite gornju traku. Na telefonu su dole kartice „Početna" / 
 Članovi po podrazumevanim pravima mogu da vide zadatke svoje ekipe, da **započnu i završe zadatke u kojima učestvuju** i da **dodaju slike** na te zadatke.
 
 ### 5.1 Pronalaženje svojih zadataka
-- U donjem delu početne strane je „Primopredaja" sa listama „Predato od prethodne smene", „Zadaci smene" i „Završeno u ovoj smeni".
+- U donjem delu početne strane je „Primopredaja" sa listama „Predato od prethodne smene", „Zadaci smene", „Završeno u ovoj smeni" i „Završeno u prethodnoj smeni" – iste četiri liste za svaku ekipu.
 - Dodirnite karticu smene pri vrhu početne strane da vidite ko je na smeni i pronađete zadatke na kojima radite. U naslovu pregleda pišu datum i smena, na primer „11-25 Treća smena – stanje radnika".
 - Na vrhu strane „Zadaci" birajte **„Moji zadaci" / „Zadaci ekipe"**. „Moji zadaci" prikazuje zadatke koje vodite ili u kojima učestvujete. Taj prikaz se prvi otvara članovima. „Zadaci ekipe" prikazuje zadatke vaše ekipe. Tu u polju „Radnik (svi)" možete da izaberete radnika i vidite koje je zadatke vodio ili u kojima je učestvovao. Upišite ime da ga pronađete. Možete i da pretražujete zadatke i filtrirate ih po statusu ili datumu.
 
@@ -155,7 +155,7 @@ Dodirnite naslov svakog odeljka da ga proširite ili skupite. Uređaj pamti stan
   - Radnik kome radno vreme prelazi u sledeću smenu (na primer, u prvoj smeni radi 7–12, 14–17) prikazuje se i na kartici sledeće smene (druge), uz oznaku „do 17:00". Računa se da radi u drugoj i može da dobije zadatak. Posle 17:00 više se ne računa.
   - Označite ljude i izaberite „Dodaj zadatak izabranima (N)" ili „Zakaži prekovremeni".
   - Pored imena dodirnite „Zašto?" da vidite zašto osoba danas radi tu smenu (vidi 9.6).
-- **„Primopredaja".** Prikazuju se „Predato od prethodne smene", „Zadaci smene" i „Završeno u ovoj smeni". Obično vidite svoju ekipu, a administratori ekipu koja sada radi. Ako gledate smenu koja nije trenutna (na primer, vaša ekipa je slobodna i vidite njenu sledeću smenu), pored „Primopredaja" stoji oznaka, na primer „Prikaz: Smena 1 Treća smena 11-25 · sledeća smena".
+- **„Primopredaja".** Prikazuju se „Predato od prethodne smene", „Zadaci smene" i „Završeno u ovoj smeni". Obično vidite svoju ekipu, a administratori ekipu koja sada radi. Ako gledate smenu koja nije trenutna (na primer, vaša ekipa je slobodna i vidite njenu sledeću smenu), pored „Primopredaja" stoji oznaka, na primer „Prikaz: Smena 1 Treća smena 11-25 · sledeća smena". Tada „Završeno u ovoj smeni" prikazuje poslednju smenu koju je ekipa odradila, a prvi red liste kaže koji je to dan i smena.
 - **„Današnji raspored"** je ispod kartica smena. U početku je skupljen. Sistem pamti da li ste ga ostavili otvorenog. Tu vidite koju smenu danas radi svaka ekipa. **Dodirnite ekipu da ispod vidite njenu primopredaju.** Kad završite, dodirnite „Nazad na trenutnu".
 
 ### 6.2 Novi zadatak
