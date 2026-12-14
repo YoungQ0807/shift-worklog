@@ -9,6 +9,7 @@ from decimal import Decimal
 import hashlib
 import json
 import math
+import re
 
 from sqlalchemy import or_, select
 
@@ -143,6 +144,15 @@ def outputs(db, rows, user):
             "can_manage": who.dept_ok("spare.manage", row.department_id) and
                           (row.visibility != "admin" or user.role == "admin")})
     return result
+
+
+def _legacy_missing_fields(problem):
+    # Only retire known import messages. Never infer a match from a substring.
+    match = re.fullmatch(r"(?:资料待补|备件资料缺少)\s*[:：]\s*(.+)", problem.strip())
+    if not match:
+        return False
+    fields = {field.strip() for field in re.split(r"[、,，;；]", match[1])}
+    return fields <= {"名称", "规格型号", "备件编码", "生产厂家", "主要技术参数", "适用设备"}
 
 
 def _blank(value):
@@ -379,8 +389,17 @@ def self_check(db, user, dept):
         created += action == "created"
         updated += action == "updated"
     for row in db.scalars(select(SpareIssue).where(
-            SpareIssue.department_id == dept, SpareIssue.origin == "self_check", SpareIssue.status == "open").with_for_update()):
-        if row.raw.get("module") not in modules or row.source_key in findings:
+            SpareIssue.department_id == dept, SpareIssue.status == "open",
+            or_(SpareIssue.origin == "self_check",
+                (SpareIssue.origin == "import") & (SpareIssue.category == "data"))).with_for_update()):
+        if row.origin == "import":
+            # Active parts were checked above. Any remaining required fields
+            # are tracked by their own self-check issue, without rewriting raw data.
+            part = own_parts.get(row.spare_id)
+            if ("spares" not in modules or not part or not part.is_active
+                    or not _legacy_missing_fields(row.problem)):
+                continue
+        elif row.raw.get("module") not in modules or row.source_key in findings:
             continue
         if row.visibility == "admin" and user.role != "admin":
             continue

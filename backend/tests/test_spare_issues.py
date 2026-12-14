@@ -302,3 +302,30 @@ def test_every_self_check_finding_has_trilingual_text():
         checks = messages[lang]["alert"]["checks"]
         missing = sorted(f"{kind}.{code}" for kind, code in pairs if code not in checks.get(kind, {}))
         assert not missing, (lang, missing)
+
+
+def test_imported_missing_fields_rechecked_without_losing_source(client, spare_workshop):
+    w = spare_workshop
+    complete = api_part(client, w)
+    incomplete = api_part(client, w, model="")
+    message = "资料待补：生产厂家、主要技术参数"
+
+    def add(**changes):
+        body = {"origin": "import", "category": "data", "spare_id": complete["id"],
+                "problem": message, "note": "保留备注", "raw": {"row": 7}, **changes}
+        response = client.post(BASE + "/issues", headers=w["h"], json=body)
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    legacy = add()
+    mixed = add(spare_id=incomplete["id"], problem="资料待补：规格型号、生产厂家")
+    protected = [add(origin="manual"), add(spare_id=None), add(category="equipment"),
+                 add(problem="资料待补：生产厂家、设备未唯一匹配"), add(problem="资料待补：")]
+    assert check(client, w)["resolved"] >= 2
+    rows = {row["id"]: row for row in issues(client, w)}
+    assert rows[legacy]["status"] == rows[mixed]["status"] == "resolved"
+    assert rows[legacy]["problem"] == message and rows[legacy]["note"] == "保留备注"
+    assert rows[legacy]["raw"] == {"row": 7} and rows[legacy]["resolved_at"]
+    assert all(rows[key]["status"] == "open" for key in protected)
+    assert _row_for(client, w, incomplete["id"])["raw"]["missing_fields"] == ["规格型号"]
+    assert check(client, w)["resolved"] == 0
