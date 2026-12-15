@@ -2,11 +2,12 @@
 
 import io
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from openpyxl import load_workbook
 
-from .test_spares import BASE, amounts, api_part, api_receive, api_stock, api_usage, spare_workshop  # noqa: F401
+from .test_spares import BASE, amounts, api_part, api_receive, api_stock, spare_workshop  # noqa: F401
 from .test_spares_excel import commit, find_part, preview
 
 HEAD = ["名称", "规格型号", "厂家", "订货号", "适用设备编号"]
@@ -30,7 +31,14 @@ def test_match_append_preserves_stock_and_existing_fields(client, spare_workshop
     w = spare_workshop
     part = bearing(client, w, code="SP-0001", technical_parameters="原参数", minimum_qty=4)
     api_receive(client, w, part, 10)
-    api_usage(client, w, part, quantity=2)
+    # A manual reservation exercises the same stock ledger without adding a
+    # maintenance task to the session-wide background translation backlog.
+    usage = client.post(BASE + "/usages", headers=w["h"], json={
+        "client_id": str(uuid4()), "spare_id": part["id"], "quantity": 2,
+        "equipment_id": w["equipment"]["id"],
+    })
+    assert usage.status_code == 201, usage.text
+    assert usage.json()["task_id"] is None
     before = api_stock(client, w, part)
     movements = client.get(BASE + "/movements", headers=w["h"]).json()["items"]
     machines = [machine(client, w, n) for n in (2, 3)]
