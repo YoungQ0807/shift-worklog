@@ -53,7 +53,9 @@ backend/
     translator.py         ★ 只负责调翻译接口、校验 JSON（换模型只改这里）
     translation_service.py 翻译队列（2 个线程）、写回、定时重试、名称翻译；调度器也在这里启动
     llm_config.py / secretbox.py  AI 接口设置（库里加密存 Key）
-    analysis.py           AI 工作量分析：程序算统计（含每日趋势、任务类型），模型只写 JSON 内容（发出去前 mask_stats 把人名换成代号）
+    analysis.py           AI 工作量分析：程序算统计（含每日趋势、任务类型），模型只写 JSON 内容（app_settings `ai_mask_names` 打开时发出去前 mask_stats 把人名换成代号，默认用真名）
+    report_schedule.py    AI 定期报表（日报 / 周报 / 月报）：设置、到期哪一期、定时任务 run_due（每 5 分钟）、飞书消息内容
+    feishu.py             飞书群自定义机器人：Webhook 地址校验（只认 open.feishu.cn / open.larksuite.com）、加密存库、签名、发富文本
     analysis_html.py      三语 HTML 模板、独立报表区块、内联 SVG 图表、打印样式
     pseudonym.py          姓名假名化：人名 ↔ PERSON_01 代号、中文名本地转拼音（pypinyin）
     inspection_schedule.py 定期巡查周期计算（纯函数）
@@ -265,7 +267,7 @@ npm run build    # 输出到 backend/static
 | 员工 / 账号 | `/workers`（增改、Excel 导入导出、自定义列、头像、`/{id}/schedule`、`/{id}/account`、`/accounts/open-all`）、`/users`、`/roles` |
 | 项目 / 巡查 | `/projects`（`/subs`、`/subs/{id}/assign`、`/people`）、`/inspections`（`/preview`、`/{id}/run-now`、`/{id}/runs`） |
 | 设备 | `/equipment`、`/equipment/export/xlsx`、`/equipment/import/xlsx`（部件按录入语言合并，只新增）；`GET/POST /equipment/{id}/parts`、`PATCH/DELETE /equipment/{id}/parts/{part_id}`、`PUT /equipment/{id}/parts/order`（完整部件 ID 顺序）、`POST /equipment/{id}/parts/copy`（`{equipment_id}` 为来源，复制在用部件）。写权限同设备管理。 |
-| 导出 / 分析 | `GET /export/tasks`、`/analysis`（`/{id}` 返回 `has_html`，`/{id}/retry`，`GET /{id}/html` 按原报告权限返回 HTML，可传逗号分隔的 `sections`，`?download=1` 下载并写导出日志；未完成或历史 Markdown 报告返回 409） |
+| 导出 / 分析 | `GET /export/tasks`、`/analysis`（报告带 `kind` = manual / daily / weekly / monthly 和 `feishu_status`；`GET/PUT /schedule` 定期报表开关和「隐去人名」、`PUT /feishu` 机器人地址 / 密钥、`POST /feishu/test`、`POST /{id}/feishu` 重发，都只给系统管理员；`/{id}` 返回 `has_html`，`/{id}/retry`，`GET /{id}/html` 按原报告权限返回 HTML，可传逗号分隔的 `sections`，`?download=1` 下载并写导出日志；未完成或历史 Markdown 报告返回 409） |
 | 班次日志 | `GET/POST /tasks/{id}/logs`、`DELETE /task-logs/{id}` |
 | 设备统计 | `GET /equipment-stats?start&end`、`GET /equipment-stats/{id}/timeline`、`GET /equipment-stats/{id}/breakdown`（按部件统计和故障类别次数）、`GET /equipment-stats/xlsx` |
 | 报警 | `GET /alerts`（管理员：备份失败 / 太久没备份 / 磁盘快满，`app/alerts.py`）；服务停了由 `deploy/windows/watchdog.ps1` 检查 |

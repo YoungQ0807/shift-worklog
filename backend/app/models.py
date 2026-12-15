@@ -566,8 +566,11 @@ class AiReport(Base):
     __tablename__ = "ai_reports"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # 定期报表：系统自动生成，为空
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    # manual = 页面上手动分析；daily / weekly / monthly = 定期报表（app/report_schedule.py）
+    kind: Mapped[str] = mapped_column(String(10), default="manual", server_default="manual")
+    feishu_status: Mapped[str | None] = mapped_column(String(300), nullable=True)  # 发到飞书的结果：sent / 失败原因
     start: Mapped[date] = mapped_column(Date)
     end: Mapped[date] = mapped_column(Date)
     team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id"), nullable=True)

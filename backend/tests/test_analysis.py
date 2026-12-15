@@ -40,6 +40,17 @@ def llm(monkeypatch):
     return f
 
 
+@pytest.fixture
+def masked(client, admin_h):
+    """打开「发给 AI 前隐去人名」（默认关：用户 2026-12-15 要求用真名）。"""
+    s = client.get("/api/analysis/schedule", headers=admin_h).json()
+    assert s["mask_names"] is False
+    assert client.put("/api/analysis/schedule", headers=admin_h,
+                      json=s["reports"] | {"mask_names": True}).status_code == 200
+    yield
+    client.put("/api/analysis/schedule", headers=admin_h, json=s["reports"] | {"mask_names": False})
+
+
 @pytest.fixture(scope="module")
 def data(client, admin_h):
     """3 班：两个人，其中一人做了 2 条有工时的任务，另一人 0 条；还有一条没人参与的任务。"""
@@ -65,7 +76,7 @@ def test_permissions(client, leader_h):
     assert client.post("/api/analysis", headers=leader_h, json={"start": "2026-11-01", "end": "2026-11-30"}).status_code == 403
 
 
-def test_report_flow(client, admin_h, llm, data):
+def test_report_flow(client, admin_h, llm, data, masked):
     r = client.post("/api/analysis", headers=admin_h,
                     json={"start": "2026-11-01", "end": "2026-11-30", "team_id": data["team"], "lang": "sr"})
     assert r.status_code == 201
@@ -138,7 +149,7 @@ def test_not_configured(client, admin_h):
     assert client.post("/api/analysis", headers=admin_h, json={"start": "2026-11-01", "end": "2026-11-30"}).status_code == 503
 
 
-def test_names_pseudonymized_and_restored(client, admin_h, llm, data):
+def test_names_pseudonymized_and_restored(client, admin_h, llm, data, masked):
     """人名（含任务内容里写到的）不发给模型；报告里的代号换回真名，塞语 / 英语里中文名带拼音。"""
     teams = {t["code"]: t["id"] for t in client.get("/api/teams", headers=admin_h).json()}
     ws = client.post("/api/workers/bulk", headers=admin_h, json={"names": ["张伟", "欧阳娜娜"], "team_id": teams["T3"]}).json()
@@ -183,6 +194,31 @@ def test_names_pseudonymized_and_restored(client, admin_h, llm, data):
         assert "PERSON_" not in structured[key][0]["text"]
     assert "PERSON_" not in structured["limitations"][0]
     assert "张伟" in {p["name"] for p in rep["stats"]["people"]}  # 本地统计是真名
+
+
+def test_real_names_by_default(client, admin_h, llm, data):
+    """默认不隐去：真名发给模型；英语报告里中文名本地加拼音，模型自己写了拼音的不重复加。"""
+    teams = {t["code"]: t["id"] for t in client.get("/api/teams", headers=admin_h).json()}
+    ws = client.post("/api/workers/bulk", headers=admin_h, json={"names": ["李强"], "team_id": teams["T3"]}).json()
+    h3 = login(client, "t3_leader1", "t3_leader1")
+    client.post("/api/tasks", headers=h3, json={
+        "client_id": str(uuid.uuid4()), "lang": "zh", "recorded_at": "2026-11-21T10:00:00+01:00",
+        "content": "李强更换 5 号泵", "worker_ids": [ws[0]["id"]]})
+    llm.reply = lambda body: json.dumps({
+        "summary": "李强 did one task; 李强 (Li Qiang) again", "points": [{"level": "good", "text": "An Busy"}],
+        "attention": [{"kind": "person", "who": "李强", "reason": "1 task"},
+                      {"kind": "person", "who": "Nobody", "reason": "made up"}],
+    })
+    r = client.post("/api/analysis", headers=admin_h,
+                    json={"start": "2026-11-01", "end": "2026-11-30", "team_id": data["team"], "lang": "en"}).json()
+    body = llm.bodies[-1]
+    raw = json.dumps(body, ensure_ascii=False)
+    assert "李强" in raw and "An Busy" in raw and "PERSON_" not in body["messages"][1]["content"]
+    assert "real names" in body["messages"][0]["content"]
+    with SessionLocal() as db:
+        rj = db.get(AiReport, r["id"]).report_json
+    assert rj["summary"] == "李强 (Li Qiang) did one task; 李强 (Li Qiang) again"
+    assert [a["who"] for a in rj["attention"]] == ["李强 (Li Qiang)"]  # 编出来的人不要
 
 
 def test_pinyin_and_display():
