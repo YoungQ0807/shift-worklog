@@ -7,17 +7,20 @@ import {
 // AI 工作量分析（管理员）：发起分析、历史报告、报告正文 + 统计数据（供核对）
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import ReportSchedule from '../components/ReportSchedule.vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import dayjs from 'dayjs'
 import api, { download } from '../api'
 import { translateError } from '../apiErrors'
-import { LANGS, localName } from '../i18n'
+import { LANGS, localName, personName } from '../i18n'
 import { fmtFull } from '../format'
 import { useAuth } from '../stores/auth'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
+const route = useRoute()
 
 const form = reactive({
   range: [dayjs().subtract(1, 'month').startOf('month').format('YYYY-MM-DD'), dayjs().subtract(1, 'month').endOf('month').format('YYYY-MM-DD')],
@@ -62,8 +65,23 @@ async function open(id) {
 onMounted(async () => {
   if (auth.isAdmin) configured.value = (await api.get('/settings/llm')).data.api_key_set
   await loadList()
-  if (list.value.length) open(list.value[0].id)
+  // 飞书消息里的「查看完整报告」链接：/analysis?open=报告编号
+  const wanted = Number(route.query.open)
+  if (wanted) open(wanted).catch(() => list.value.length && open(list.value[0].id))
+  else if (list.value.length) open(list.value[0].id)
 })
+const resending = ref(false)
+async function resendFeishu() {
+  resending.value = true
+  try {
+    const { data } = await api.post(`/analysis/${current.value.id}/feishu`)
+    current.value = { ...current.value, feishu_status: data.feishu_status }
+    loadList()
+  } finally {
+    resending.value = false
+  }
+}
+const by = (r) => (r.kind && r.kind !== 'manual' ? t('rs.auto', { kind: t(`rs.kind.${r.kind}`) }) : t('ai.by', { name: personName(r.created_by_name) }))
 
 async function start() {
   starting.value = true
@@ -150,6 +168,7 @@ const perMember = (p) => (p ? `${p.min} / ${p.median} / ${p.max}` : '—')
   <div class="page">
     <h1 class="page-title">{{ t('ai.title') }}</h1>
     <el-alert v-if="!configured" type="error" :title="t('ai.notConfigured')" :closable="false" show-icon class="mb" />
+    <ReportSchedule v-if="auth.isAdmin" class="no-print" />
 
     <el-card shadow="never" class="mb no-print">
       <div class="form">
@@ -169,7 +188,10 @@ const perMember = (p) => (p ? `${p.min} / ${p.median} / ${p.max}` : '—')
         <h4>{{ t('ai.history') }}</h4>
         <div v-if="!list.length" class="muted">{{ t('ai.empty') }}</div>
         <div v-for="r in list" :key="r.id" :class="['hitem', { active: current?.id === r.id }]" @click="open(r.id)">
-          <div><b>{{ r.start.slice(5) }} ~ {{ r.end.slice(5) }}</b> · {{ teamLabel(r.team_id) }}</div>
+          <div>
+            <el-tag v-if="r.kind && r.kind !== 'manual'" size="small" type="primary" effect="plain">{{ t(`rs.kind.${r.kind}`) }}</el-tag>
+            <b>{{ r.start === r.end ? r.start.slice(5) : `${r.start.slice(5)} ~ ${r.end.slice(5)}` }}</b> · {{ teamLabel(r.team_id) }}
+          </div>
           <div class="muted small">
             <el-tag :type="statusType[r.status]" size="small">{{ t(`ai.st.${r.status}`) }}</el-tag>
             {{ fmtFull(r.created_at) }} · {{ r.lang }}
@@ -183,14 +205,18 @@ const perMember = (p) => (p ? `${p.min} / ${p.median} / ${p.max}` : '—')
             <div>
               <b>{{ current.start }} ~ {{ current.end }} · {{ teamLabel(current.team_id) }}</b>
               <div class="muted small">
-                {{ t('ai.by', { name: $pn(current.created_by_name) }) }} · {{ fmtFull(current.created_at) }} · <code>{{ current.model }}</code>
+                {{ by(current) }} · {{ fmtFull(current.created_at) }} · <code>{{ current.model }}</code>
                 <template v-if="current.usage?.prompt_tokens"> · {{ t('ai.tokens', { i: current.usage.prompt_tokens, o: current.usage.completion_tokens }) }}</template>
+              </div>
+              <div v-if="current.feishu_status" :class="['small', current.feishu_status === 'sent' ? 'fs-ok' : 'fs-bad']">
+                {{ current.feishu_status === 'sent' ? t('rs.fsSent') : t('rs.fsFailed', { x: current.feishu_status }) }}
               </div>
             </div>
             <div v-if="current.status === 'done'" class="no-print btns">
               <el-button v-if="htmlId" size="small" @click="downloadHtml">{{ t('ai.downloadHtml') }}</el-button>
               <el-button v-else size="small" @click="downloadMd">{{ t('ai.download') }}</el-button>
               <el-button size="small" :disabled="!!htmlId && !reportHtml" @click="printReport">{{ t('ai.print') }}</el-button>
+              <el-button v-if="auth.isAdmin" size="small" :loading="resending" @click="resendFeishu">{{ t('rs.resend') }}</el-button>
             </div>
           </div>
 
@@ -269,7 +295,11 @@ const perMember = (p) => (p ? `${p.min} / ${p.median} / ${p.max}` : '—')
 .html-preview iframe { display: block; width: 100%; height: 80vh; min-height: 600px; border: 0; }
 .legacy-preview { overflow: auto; scrollbar-gutter: stable; }
 .rhead { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; min-height: 72px; margin-bottom: 8px; flex-wrap: wrap; }
-.btns { display: flex; gap: 6px; }
+.btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.btns .el-button + .el-button { margin-left: 0; }
+.fs-ok { color: #67c23a; }
+.fs-bad { color: #f56c6c; }
+.hitem .el-tag { margin-right: 4px; }
 .muted { color: #909399; }
 .small { font-size: 12px; }
 code { background: #f4f4f5; padding: 1px 4px; border-radius: 3px; }

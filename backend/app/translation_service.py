@@ -639,6 +639,11 @@ def start_scheduler() -> None:
 
     _scheduler.add_job(activation_job, "interval", seconds=60, id="task_plan_activation",
                        max_instances=1, coalesce=True, next_run_time=utcnow())
+    # AI 定期报表（日报 / 周报 / 月报）：每 5 分钟看一次到没到点；都关着时只读一下设置
+    from . import report_schedule
+
+    _scheduler.add_job(report_schedule.run_due, "interval", seconds=300, id="ai_report_schedule",
+                       max_instances=1, coalesce=True)
     _scheduler.start()
 
 

@@ -49,6 +49,7 @@ RULES_DYNAMIC = {
     "rs_busy": "backend/app/restore_service.py:80",
     "win_only": "backend/app/storage_service.py:138",
     "no_task": "backend/app/storage_service.py:141",
+    "no_tasks": "backend/app/analysis.py (AnalysisError, shown as the report's error)",
     "arch_unset": "backend/app/storage_service.py:180",
     "eq_dup": "backend/app/routers/equipment.py:564",
     "analysis_json": "backend/app/analysis.py:351",

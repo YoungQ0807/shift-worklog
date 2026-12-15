@@ -206,7 +206,7 @@ Rules:
 - "lead_tasks" counts tasks where the person was the designated team lead (they are also counted in "tasks").
 - Task hours are counted in full for every participant, so a high number can mean many joint tasks rather than overload; take that into account.
 - Never say a threshold or condition was reached (e.g. the overdue rules) unless the statistics show it; "max_handover_count" gives the highest handover count per team.
-- For privacy, people are identified only by codes such as PERSON_01 (also inside task texts). Always use the code exactly as given; never guess, invent or translate real names.
+{names_rule}
 - Return only a JSON object, with no Markdown or HTML. Write all prose in {lang_name}. Use these keys:
   "summary": a string of 1–2 sentences.
   "points": 3–6 objects with "level" ("good", "warn" or "bad") and "text" (string).
@@ -307,12 +307,61 @@ def mask_stats(stats: dict, roster: list[str]) -> tuple[dict, Pseudonyms]:
                     "scope_team": ps.text(stats["scope_team"])}, ps
 
 
-def build_messages(stats: dict, lang: str) -> list[dict]:
-    system = SYSTEM_PROMPT.replace("{lang_name}", LANG_NAME[lang])
+NAMES_MASKED = ("- For privacy, people are identified only by codes such as PERSON_01 (also inside task texts). "
+                "Always use the code exactly as given; never guess, invent or translate real names.")
+NAMES_REAL = ("- People are identified by their real names. Copy every name exactly as written in the statistics "
+              "(also Chinese names in a Serbian or English report); never translate, transliterate or invent names.")
+REPORT_KIND = {
+    "daily": "This is the DAILY report for one shift day. Focus on what happened that day: open and overdue work, "
+             "unassigned tasks, handovers and anything the next shifts must know.",
+    "weekly": "This is the WEEKLY report. Summarise the week and point out trends between days, teams and people.",
+    "monthly": "This is the MONTHLY report. Summarise the month for plant management: balance of work, recurring "
+               "problems and concrete improvements.",
+}
+# 发给 AI 前要不要把人名换成代号（app_settings；用户 2026-12-15：「全部使用真名，不用隐去，以后有必要再说」→ 默认不隐去）
+MASK_NAMES_KEY = "ai_mask_names"
+
+
+def mask_names(db) -> bool:
+    from .models import AppSetting
+
+    row = db.get(AppSetting, MASK_NAMES_KEY)
+    return row.value if row is not None and isinstance(row.value, bool) else False
+
+
+def build_messages(stats: dict, lang: str, *, masked: bool = True, kind: str = "manual") -> list[dict]:
+    system = (SYSTEM_PROMPT.replace("{lang_name}", LANG_NAME[lang])
+              .replace("{names_rule}", NAMES_MASKED if masked else NAMES_REAL))
+    if not masked:
+        system = (system.replace("a PERSON code from people", "a person's name exactly as in people")
+                  .replace('"who":"PERSON_01"', '"who":"<name>"'))
+    hint = REPORT_KIND.get(kind)
     return [
         {"role": "system", "content": system},
-        {"role": "user", "content": "Statistics (JSON):\n" + json.dumps(stats, ensure_ascii=False)},
+        {"role": "user", "content": (hint + "\n\n" if hint else "") + "Statistics (JSON):\n" + json.dumps(stats, ensure_ascii=False)},
     ]
+
+
+def real_names(report: dict, roster: list[str], lang: str) -> dict:
+    """不隐去人名时：塞语 / 英语报告里中文名后面加拼音（和隐去时换回真名的写法一样），塞语转拉丁字母。"""
+    from .pseudonym import _CJK, display_name
+    import re
+
+    names = sorted({n.strip() for n in roster if len(n.strip()) >= 2 and _CJK.search(n)}, key=len, reverse=True)
+    pat = re.compile("(?:" + "|".join(re.escape(n) for n in names) + r")(?!\s*\()") if names and lang != "zh" else None
+
+    def fix(value: str) -> str:
+        text = pat.sub(lambda m: display_name(m.group(0), lang), value) if pat else value
+        return to_latin(text) if lang == "sr" else text
+
+    return {
+        "summary": fix(report["summary"]),
+        "points": [{k: fix(v) for k, v in item.items()} for item in report["points"]],
+        "attention": [item | {"reason": fix(item["reason"]), "who": fix(item["who"])} for item in report["attention"]],
+        "recommendations": [{k: fix(v) for k, v in item.items()}
+                            for item in sorted(report["recommendations"], key=lambda x: PRIORITIES.index(x["priority"]))],
+        "limitations": [fix(text) for text in report["limitations"]],
+    }
 
 
 class AnalysisError(Exception):
@@ -370,9 +419,17 @@ def run_report(report_id: int) -> None:
             if stats["totals"]["tasks"] == 0:
                 raise AnalysisError("no tasks in the selected period")
             roster = list(db.scalars(select(Worker.name)))
-            masked, ps = mask_stats(stats, roster)  # 发出去的只有代号，不带真名（pseudonym.py）
-            report, usage, model = call_model(build_messages(masked, rep.lang))
-            rep.report_json = restore_report(report, ps, masked, rep.lang)
+            if mask_names(db):
+                masked, ps = mask_stats(stats, roster)  # 发出去的只有代号，不带真名（pseudonym.py）
+                report, usage, model = call_model(build_messages(masked, rep.lang, kind=rep.kind))
+                rep.report_json = restore_report(report, ps, masked, rep.lang)
+            else:
+                report, usage, model = call_model(build_messages(stats, rep.lang, masked=False, kind=rep.kind))
+                people = {p["name"] for p in stats["people"]}
+                teams = {t["team"] for t in stats["teams"]}
+                report["attention"] = [a for a in report["attention"]
+                                       if a["who"] in (people if a["kind"] == "person" else teams)]
+                rep.report_json = real_names(report, roster, rep.lang)
             rep.report_md = render_markdown(rep.report_json, rep.lang)
             rep.usage, rep.model = usage, model
             rep.status = "done"
@@ -382,6 +439,11 @@ def run_report(report_id: int) -> None:
             rep.error = str(e)[:1000]
         rep.finished_at = utcnow()
         db.commit()
+        if rep.kind != "manual":
+            from . import report_schedule
+
+            report_schedule.after_run(db, rep)  # 定期报表：发到飞书（开了的话）
+            db.commit()
 
 
 def start_in_background(report_id: int) -> None:

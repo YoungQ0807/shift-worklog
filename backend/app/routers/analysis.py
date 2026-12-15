@@ -8,14 +8,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import analysis, audit, departments, llm_config, permissions
+from .. import analysis, audit, departments, feishu, llm_config, permissions, report_schedule
 from ..analysis_html import CSP, render_html
 from ..config import get_settings
 from ..departments import get_dept
 from ..db import get_db
 from ..models import AiReport, Department, Team, User
 from ..schemas import UTCDateTime
-from ..security import get_current_user
+from ..security import get_current_user, require_admin
 
 router = APIRouter(prefix="/api/analysis", tags=["analysis"])
 MAX_DAYS = 93
@@ -40,6 +40,8 @@ class ReportBrief(BaseModel):
     status: str
     model: str
     finished_at: UTCDateTime | None
+    kind: str = "manual"  # manual / daily / weekly / monthly
+    feishu_status: str | None = None
 
 
 class ReportOut(ReportBrief):
@@ -52,7 +54,8 @@ class ReportOut(ReportBrief):
 
 def _brief(r: AiReport, names: dict) -> dict:
     return dict(id=r.id, created_at=r.created_at, created_by_name=names.get(r.created_by, ""), start=r.start,
-                end=r.end, team_id=r.team_id, department_id=r.department_id, lang=r.lang, status=r.status, model=r.model, finished_at=r.finished_at)
+                end=r.end, team_id=r.team_id, department_id=r.department_id, lang=r.lang, status=r.status, model=r.model,
+                finished_at=r.finished_at, kind=r.kind or "manual", feishu_status=r.feishu_status)
 
 
 def _names(db: Session) -> dict:
@@ -108,6 +111,93 @@ def list_reports(limit: int = Query(default=30, le=200), db: Session = Depends(g
     rows = db.scalars(select(AiReport).where(AiReport.department_id == dept)
                       .order_by(AiReport.id.desc()).limit(limit)).all()
     return [_brief(r, names) for r in rows]
+
+
+# ---------- 定期报表（日报 / 周报 / 月报）和飞书：系统管理员 ----------
+
+class ScheduleOne(BaseModel):
+    enabled: bool = False
+    time: str = Field(default="07:30", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    lang: str = Field(default="zh", pattern="^(zh|sr|en)$")
+    feishu: bool = False
+
+
+class ScheduleIn(BaseModel):
+    daily: ScheduleOne
+    weekly: ScheduleOne
+    monthly: ScheduleOne
+    mask_names: bool = False
+
+
+class FeishuIn(BaseModel):
+    url: str | None = Field(default=None, max_length=500)  # None = 不改；"" = 清掉
+    secret: str | None = Field(default=None, max_length=200)
+
+
+class LangIn(BaseModel):
+    lang: str = Field(default="zh", pattern="^(zh|sr|en)$")
+
+
+def _schedule_out(db: Session) -> dict:
+    return {"reports": report_schedule.settings(db), "mask_names": analysis.mask_names(db),
+            "feishu": {"configured": feishu.hint(db) is not None, "hint": feishu.hint(db),
+                       "has_secret": feishu.has_secret(db)}}
+
+
+@router.get("/schedule")
+def get_schedule(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    return _schedule_out(db)
+
+
+@router.put("/schedule")
+def put_schedule(body: ScheduleIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    from ..models import AppSetting
+
+    old = {"reports": report_schedule.settings(db), "mask_names": analysis.mask_names(db)}
+    reports = report_schedule.save(db, body.model_dump(include=set(report_schedule.KINDS)))
+    row = db.get(AppSetting, analysis.MASK_NAMES_KEY)
+    if row is None:
+        db.add(AppSetting(key=analysis.MASK_NAMES_KEY, value=body.mask_names))
+    else:
+        row.value = body.mask_names
+    audit.log(db, user_id=admin.id, action="update", entity="report_schedule", entity_id=0,
+              old=old, new={"reports": reports, "mask_names": body.mask_names})
+    db.commit()
+    return _schedule_out(db)
+
+
+@router.put("/feishu")
+def put_feishu(body: FeishuIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    try:
+        feishu.save(db, url=body.url, secret=body.secret)
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid feishu webhook") from None
+    # 地址和密钥本身不进操作记录
+    audit.log(db, user_id=admin.id, action="update", entity="feishu_webhook", entity_id=0,
+              new={"url": "cleared" if body.url == "" else ("changed" if body.url else "unchanged"),
+                   "secret": "cleared" if body.secret == "" else ("changed" if body.secret else "unchanged")})
+    db.commit()
+    return _schedule_out(db)
+
+
+@router.post("/feishu/test", status_code=204)
+def test_feishu(body: LangIn, db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    try:
+        report_schedule.send_test(db, body.lang)
+    except feishu.FeishuError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"feishu: {e}") from None
+
+
+@router.post("/{report_id}/feishu", response_model=ReportBrief)
+def resend_feishu(report_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """把这份报告（再）发到飞书一次。"""
+    r = _get(db, admin, report_id)
+    if r.status != "done":
+        raise HTTPException(status.HTTP_409_CONFLICT, "HTML report unavailable")
+    report_schedule.send(db, r)
+    audit.log(db, user_id=admin.id, action="feishu", entity="ai_report", entity_id=r.id, new={"result": r.feishu_status})
+    db.commit()
+    return _brief(r, _names(db))
 
 
 @router.get("/{report_id}", response_model=ReportOut)
