@@ -196,6 +196,7 @@ class OutCtx:
     continue_slot: tuple[int | None, bool]
     continue_targets: list[int]
     log_counts: dict = None  # 任务 id → 整条移交链上的班次日志条数
+    taken_over: set = None  # 移交过来、前面的段已经开始干过的「未开始」段（显示为进行中）
 
 
 def project_briefs(db: Session, ids: set[int]) -> dict:
@@ -245,6 +246,31 @@ def log_counts(db: Session, tasks: list[Task]) -> dict[int, int]:
     return out
 
 
+def taken_over_ids(db: Session, tasks: list[Task], incoming: dict[int, TaskHandover]) -> set[int]:
+    """移交过来、还没人点开始的段里，整条链前面已经有段开始干过的（用户 2026-12-15：
+    已经开始的活移交过来照样算「进行中」，开始时间等接手的人点「开始」或完成时再选）。
+    状态在库里仍是未开始：忙碌、自动移交、工时都不变。"""
+    todo = {t.id: incoming[t.id].from_task_id for t in tasks
+            if t.status == "not_started" and t.id in incoming}
+    out: set[int] = set()
+    seen: set[int] = set()
+    while todo:  # 一层一层往前找，链一般只有几段
+        srcs = set(todo.values()) - seen
+        seen |= srcs
+        rows = db.execute(select(Task.id, Task.start_at).where(Task.id.in_(srcs))).all() if srcs else []
+        started = {i for i, s in rows if s is not None}
+        prev = dict(db.execute(select(TaskHandover.to_task_id, TaskHandover.from_task_id)
+                               .where(TaskHandover.to_task_id.in_(srcs - started))).all()) if srcs - started else {}
+        nxt = {}
+        for tid, src in todo.items():
+            if src in started:
+                out.add(tid)
+            elif src in prev and prev[src] not in seen:
+                nxt[tid] = prev[src]
+        todo = nxt
+    return out
+
+
 def make_ctx(db: Session, tasks: list[Task], user: User | None = None,
              *, who: "permissions.Who | None" = None) -> OutCtx:
     ids = [t.id for t in tasks]
@@ -286,6 +312,7 @@ def make_ctx(db: Session, tasks: list[Task], user: User | None = None,
         parts=briefs(db, {t.equipment_part_id for t in tasks if t.equipment_part_id}),
         equipment=equipment_briefs(db, {t.equipment_id for t in tasks if t.equipment_id}),
         log_counts=log_counts(db, tasks),
+        taken_over=taken_over_ids(db, tasks, {h.to_task_id: h for h in hos}),
         names=names(db),
         ho_from={h.from_task_id: h for h in hos},
         ho_to={h.to_task_id: h for h in hos},
@@ -329,6 +356,7 @@ def task_out(task: Task, user: User, ctx: OutCtx) -> TaskOut:
         work_plan=planning_service.out(task.work_plan, ctx.now),
         id=task.id, client_id=task.client_id,
         paused=is_paused(task),
+        taken_over=task.id in (ctx.taken_over or ()),
         continued=ctx.ho_from.get(task.id) is not None and ctx.ho_from[task.id].kind == "continue",
         round_no=ctx.rounds.get(task.id),
         can_continue=can_continue(ctx.who, task, *ctx.continue_slot),

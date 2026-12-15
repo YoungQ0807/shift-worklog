@@ -17,7 +17,8 @@ const auth = useAuth()
 const outbox = useOutbox()
 // 离线时点了开始 / 完成还没同步的，按点的状态显示
 const pending = computed(() => { const p = outbox.pendingStatus(props.task.id); return p && p !== props.task.status ? p : null })
-const status = computed(() => pending.value || (props.task.continued ? 'continued' : props.task.status))
+// 移交过来、上一班已经开始干的：显示为进行中（开始时间等接手的人选）
+const status = computed(() => pending.value || (props.task.continued ? 'continued' : props.task.taken_over ? 'in_progress' : props.task.status))
 const leftover = computed(() => localText(props.task.leftover, props.task.leftover_source_lang))
 // 项目设了计划开始、还没到：写「计划 … 开始」（这之前它不在待办里，只在项目、任务页能看到）
 const planned = computed(() => props.task.visible_from && (props.task.status === 'not_started' || new Date(props.task.chain_started_at) > new Date()))

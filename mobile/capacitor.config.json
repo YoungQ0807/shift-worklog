@@ -1,6 +1,6 @@
 {
   "appId": "rs.workrecord.app",
-  "appName": "Work Log",
+  "appName": "MICA",
   "webDir": "www",
   "server": {
     "androidScheme": "https",

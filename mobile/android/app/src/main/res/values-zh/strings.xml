@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">工作记录系统</string>
-    <string name="title_activity_main">工作记录系统</string>
+    <string name="app_name">MICA</string>
+    <string name="title_activity_main">MICA</string>
     <string name="press_back_again">再按一次返回键退出</string>
 </resources>

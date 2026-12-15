@@ -709,16 +709,26 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
         lo = max(now - timedelta(days=3), created or now - timedelta(days=3))
         now = min(max(at, lo), now)
     changes: dict = {"status": new}
+    chosen_start = None
+    if body.start_at is not None and task.start_at is None and new in ("in_progress", "done"):
+        # 自己选的开始时间：不早于这一段录入 / 移交过来的时间，不晚于现在
+        created = task_service.aware(task.created_at) if task.created_at else None
+        chosen_start = min(task_service.to_utc(body.start_at), server_now)
+        if created is not None:
+            chosen_start = max(chosen_start, created)
     if new == "in_progress" and task.start_at is None:
-        changes["start_at"] = now
+        changes["start_at"] = chosen_start or now
     if new == "done":
+        if chosen_start is not None:
+            changes["start_at"] = chosen_start
         if body.end_at is not None:
             end = _end_not_future(body.end_at, server_now)
-            _check_times(task_service.aware(task.start_at) if task.start_at else None, end)
+            _check_times(chosen_start or (task_service.aware(task.start_at) if task.start_at else None), end)
             changes["end_at"] = end
         elif task.end_at is None:
-            changes["end_at"] = max(now, task_service.aware(task.start_at)) if task.start_at else now
-        if task.start_at is None:
+            begun = chosen_start or (task_service.aware(task.start_at) if task.start_at else None)
+            changes["end_at"] = max(now, begun) if begun else now
+        if task.start_at is None and chosen_start is None:
             changes["start_at"] = changes.get("end_at", task.end_at)
         changes["confirmed_by"] = user.id
         changes["confirmed_at"] = now

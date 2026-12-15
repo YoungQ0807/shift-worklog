@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Radni dnevnik</string>
-    <string name="title_activity_main">Radni dnevnik</string>
+    <string name="app_name">MICA</string>
+    <string name="title_activity_main">MICA</string>
     <string name="press_back_again">Pritisnite „nazad” još jednom za izlaz</string>
 </resources>
