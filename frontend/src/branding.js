@@ -15,3 +15,10 @@ export async function loadBranding() {
 export function appTitle(lang = i18n.global.locale.value) {
   return branding[lang] || i18n.global.t('app.title')
 }
+
+/** 窗口 / 标签页标题：系统名称是 MICA 时只写全称和口号（跟着界面语言；「MICA」不重复，
+ *  旁边的图标和顶栏已经有，用户 2026-12-15） */
+export function windowTitle(lang = i18n.global.locale.value) {
+  const name = appTitle(lang)
+  return /\bMICA\b/i.test(name) ? i18n.global.t('app.tagline', {}, { locale: lang }) : name
+}
