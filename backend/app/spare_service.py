@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select, update, or_
 from sqlalchemy.orm import Session
 from . import audit, permissions, task_service
-from .models import (Equipment, SparePart, SpareBalance, SpareUsage, SpareMovement, Task, User, Worker, utcnow)
+from .models import (Equipment, SpareMerge, SparePart, SpareBalance, SpareUsage, SpareMovement, Task, User, Worker, utcnow)
 from .schemas import Trilingual
 
 D = Decimal
@@ -20,11 +20,21 @@ def require(who, perm, dept):
     permissions.require(who.dept_ok(perm, dept))
 
 
+def current_catalog():
+    return ~SparePart.id.in_(select(SpareMerge.source_id))
+
+
+def alias_matches(pattern):
+    return SparePart.id.in_(select(SpareMerge.target_id).where(SpareMerge.source_code.ilike(pattern)))
+
+
 def get_part(db, part_id, dept, lock=False):
     q = select(SparePart).where(SparePart.id == part_id, SparePart.department_id == dept)
     part = db.scalar(q.with_for_update() if lock else q)
     if part is None:
         raise HTTPException(404)
+    if db.get(SpareMerge, part.id):
+        raise HTTPException(409, "spare already merged")
     return part
 
 
@@ -441,7 +451,7 @@ def part_out(db, part, who):
     qty = sum((D(str(b["quantity"])) for b in balances), D(0))
     reserved = sum((D(str(b["reserved_qty"])) for b in balances), D(0))
     from .security import spare_photo_url
-    return {"id": part.id, "department_id": part.department_id, "code": part.code, "name": tri(part, "name"),
+    return {"id": part.id, "merged_codes": sorted(m.source_code for m in part.merged_codes), "department_id": part.department_id, "code": part.code, "name": tri(part, "name"),
         "source_lang": part.source_lang, "model": part.model, "unit": part.unit, "minimum_qty": part.minimum_qty,
         "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer, "order_number": part.order_number,
         "quantity": qty, "reserved_qty": reserved, "available_qty": qty-reserved,
@@ -477,7 +487,7 @@ def usage_out(db, usage, who, history_only=False):
         return {**summary, "can_confirm": False, "can_cancel": False, "can_return": False}
     part = db.get(SparePart, usage.spare_id)
     balance = db.get(SpareBalance, usage.balance_id)
-    return {**summary, "spare": part_out(db, part, who), "balance_id": usage.balance_id, "location": balance.location,
+    return {**summary, "original_code": usage.original_code, "spare": part_out(db, part, who), "balance_id": usage.balance_id, "location": balance.location,
         "can_confirm": usage.status == "pending" and who.dept_ok("spare.stock", usage.department_id),
         "can_cancel": usage.status == "pending" and (usage.requested_by == who.user.id or who.dept_ok("spare.stock", usage.department_id)),
         "can_return": usage.status == "confirmed" and usage.returned_qty < usage.quantity and who.dept_ok("spare.stock", usage.department_id)}
@@ -489,7 +499,7 @@ def movement_out(db, movement, who):
     user = db.get(User, movement.user_id)
     reversed_ = db.scalar(select(SpareMovement.id).where(SpareMovement.source_movement_id == movement.id)) is not None
     return {"id": movement.id, "client_id": movement.client_id, "group_id": movement.group_id,
-        "spare_id": movement.spare_id, "code": part.code, "name": tri(part,"name"), "model": part.model, "unit": part.unit,
+        "spare_id": movement.spare_id, "code": part.code, "original_code": movement.original_code, "name": tri(part,"name"), "model": part.model, "unit": part.unit,
         "balance_id": movement.balance_id, "location": balance.location, "kind": movement.kind,
         "quantity": movement.quantity, "before_qty": movement.before_qty, "after_qty": movement.after_qty,
         "usage_id": movement.usage_id, "task_id": movement.task_id, "equipment_id": movement.equipment_id,

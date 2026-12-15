@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
-from .. import audit, permissions, spare_issue_service as service
+from .. import audit, permissions, spare_issue_service as service, spare_merge
 from ..db import get_db
 from ..departments import get_dept
 from ..models import SpareIssue, User, utcnow
@@ -127,5 +127,32 @@ def self_check(db: Session = Depends(get_db), user: User = Depends(get_current_u
                dept: int | None = Depends(get_dept)):
     _who(db, user, dept, "spare.manage")
     result = service.self_check(db, user, dept)
+    db.commit()
+    return result
+
+
+class MergePreview(BaseModel):
+    issue_id: int = Field(gt=0)
+    keep_id: int = Field(gt=0)
+
+
+class MergeConfirm(MergePreview):
+    token: str = Field(min_length=64, max_length=64)
+    confirm: Literal[True]
+
+
+@router.post("/merge/preview")
+def preview_merge(body: MergePreview, db: Session = Depends(get_db), user: User = Depends(get_current_user),
+                  dept: int | None = Depends(get_dept)):
+    _who(db, user, dept, "spare.manage")
+    return spare_merge.reconcile(db, user, dept, body.issue_id, body.keep_id)
+
+
+@router.post("/merge/confirm")
+def confirm_merge(body: MergeConfirm, db: Session = Depends(get_db), user: User = Depends(get_current_user),
+                  dept: int | None = Depends(get_dept)):
+    who = _who(db, user, dept, "spare.manage")
+    permissions.require(who.dept_ok("spare.adjust", dept))
+    result = spare_merge.reconcile(db, user, dept, body.issue_id, body.keep_id, token=body.token)
     db.commit()
     return result

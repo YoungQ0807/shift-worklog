@@ -38,7 +38,7 @@ function changed(){load();emit('changed')}
  <div v-loading="loading" class="spare-usage-list">
   <div v-if="!rows.length&&!loading" class="sul-none">{{t('spare.noRecords')}}</div>
   <article v-for="row in rows" :key="row.id" class="sul-row">
-   <div class="sul-head"><b>{{spareName(row.spare)}} <span class="sul-model">{{row.spare?.model}}</span></b><el-tag :type="row.status==='pending'?'warning':row.status==='confirmed'?'success':'info'" size="small">{{t('spare.'+row.status)}}</el-tag></div>
+   <div class="sul-head"><b><small v-if="row.original_code">{{t('spare.merge.aliases')}} · {{row.original_code}}<br /></small>{{spareName(row.spare)}} <span class="sul-model">{{row.spare?.model}}</span></b><el-tag :type="row.status==='pending'?'warning':row.status==='confirmed'?'success':'info'" size="small">{{t('spare.'+row.status)}}</el-tag></div>
    <div class="sul-values">{{qty(row.quantity)}} {{t('spare.units.'+(row.spare?.unit||'piece'))}} · {{row.location}} <span v-if="Number(row.returned_qty)"> · {{t('spare.returned',{n:qty(row.returned_qty)})}}</span></div>
    <div class="sul-meta">{{t('spare.requester')}} {{ $pn(row.requested_by_name) }} · {{fmtFull(row.requested_at)}}<template v-if="row.confirmed_by_name"> · {{t('spare.confirm')}} {{ $pn(row.confirmed_by_name) }}</template></div>
    <p v-if="row.note" class="sul-note">{{row.note}}</p>

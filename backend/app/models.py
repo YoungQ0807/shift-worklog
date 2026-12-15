@@ -670,7 +670,19 @@ class SparePart(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     equipment: Mapped[list[Equipment]] = relationship(secondary="spare_equipment", lazy="selectin")
+    merged_codes: Mapped[list["SpareMerge"]] = relationship(foreign_keys="SpareMerge.target_id", viewonly=True, lazy="selectin")
     balances: Mapped[list["SpareBalance"]] = relationship(back_populates="part", lazy="selectin")
+
+
+class SpareMerge(Base):
+    """The original catalog row stays archived. Its code can never be recycled."""
+    __tablename__ = "spare_merges"
+    __table_args__ = (CheckConstraint("source_id != target_id", name="different_spares"),)
+    source_id: Mapped[int] = mapped_column(ForeignKey("spare_parts.id"), primary_key=True)
+    target_id: Mapped[int] = mapped_column(ForeignKey("spare_parts.id"), index=True)
+    source_code: Mapped[str] = mapped_column(String(80))
+    merged_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    merged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class SpareEquipment(Base):
@@ -695,6 +707,7 @@ class SpareBalance(Base):
 
 class SpareUsage(Base):
     __tablename__ = "spare_usages"
+    original_code: Mapped[str | None] = mapped_column(String(80))
     __table_args__ = (CheckConstraint("quantity > 0 AND returned_qty >= 0 AND returned_qty <= quantity", name="valid_usage"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     client_id: Mapped[str] = mapped_column(String(36), unique=True)
@@ -718,6 +731,7 @@ class SpareUsage(Base):
 
 class SpareMovement(Base):
     __tablename__ = "spare_movements"
+    original_code: Mapped[str | None] = mapped_column(String(80))
     id: Mapped[int] = mapped_column(primary_key=True)
     client_id: Mapped[str] = mapped_column(String(100), unique=True)
     group_id: Mapped[str] = mapped_column(String(100), index=True)

@@ -430,6 +430,14 @@ Manual requests on the stock page use the same confirmation flow. Counts record 
 
 **Excel:** download the current-language `.xlsx` template, fill it, upload for preview, review errors with original row numbers, then confirm. An invalid batch writes nothing. Catalog, initial stock and counts are separate modes. Catalog updates do not change quantities; initial stock is only for unused locations and the same batch cannot be applied twice; count sheets carry a version and must be rechecked if stock changed after export. Enter codes as text to preserve leading zeros. Export stock details / totals, movement records and count sheets. Catalog templates and inventory exports include technical parameters and manufacturer. Older catalog templates without these columns remain usable; blank update cells do not clear existing information.
 
+**Review and merge existing duplicates**
+
+Run the self-check in spare issues. It compares active parts in the current workshop. A shared manufacturer and order number or identical names, model, manufacturer and nonempty specifications are strong indications. Order numbers are optional. Matching names and models or the same model from different manufacturers can also require review. Self-check never changes stock.
+
+Select Review merge and choose the code to retain. For different parts, record a note and resolve the issue. Conflicting manufacturers, part numbers or units, invalid equipment and inconsistent ledgers block confirmation. Managers can preview. Confirmation also requires stock adjustment permission. Recheck if the data changed.
+
+The primary record keeps its details and minimum stock. Empty fields are filled and equipment links combined. Stock and reservations add up within each bin. Usage records and movements are retained with their historical quantities. Search an archived code to find the primary spare and use its code for future imports. Duplicate issues refresh automatically. Verify that both physical quantities are real before confirming. There is no direct undo.
+
 **Importing spares without codes**
 
 Enter a name and model for new or uncoded spares. Manufacturer, manufacturer part number, technical parameters and equipment are optional. Format codes and part numbers as text to preserve leading zeros.

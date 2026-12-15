@@ -430,6 +430,14 @@ I ručni zahtev sa strane zaliha prolazi istu potvrdu. Popis unosi stvarnu koli�
 
 **Excel:** preuzmite `.xlsx` šablon na izabranom jeziku, popunite, učitajte za pregled, proverite greške sa brojevima redova i potvrdite. Neispravna serija ne upisuje ništa. Podaci o delovima, početno stanje i popis su odvojeni. Podaci ne menjaju količine; početno stanje važi samo za nekorišćene lokacije i ista serija se ne knjiži dvaput. Popis sadrži verziju, pa se pri naknadnoj promeni zaliha mora ponovo proveriti. Šifre unosite kao tekst da sačuvate početne nule. Izvoze se detaljno / zbirno stanje, promene zaliha i popisni list. Šabloni podataka o delovima i izvoz zaliha sadrže tehničke podatke i proizvođača. Stari šabloni bez ovih kolona ostaju upotrebljivi; prazna polja pri izmeni ne brišu postojeće podatke.
 
+**Provera i spajanje postojećih duplikata**
+
+Pokrenite proveru problema rezervnih delova u izabranom pogonu. Proveravaju se aktivni delovi. Isti proizvođač i kataloški broj ili isti naziv, model, proizvođač i popunjeni tehnički podaci ukazuju na verovatan duplikat. Kataloški broj nije obavezan. Proverite i isti naziv i model ili isti model različitih proizvođača. Provera ne menja zalihe.
+
+Izaberite „Uporedi i spoji” i odaberite šifru koju zadržavate. Ako su delovi različiti, unesite napomenu i označite stavku kao rešenu. Različiti proizvođači, kataloški brojevi ili jedinice mere, nevažeća oprema i neslaganje zaliha sprečavaju spajanje. Za potvrdu su potrebne dozvole za upravljanje delovima i korekciju zaliha. Ako dođe do izmene, ponovite pregled.
+
+Zadržavaju se podaci i minimalna zaliha glavnog dela. Dopunjavaju se prazna polja i objedinjuje oprema. Količine i rezervacije se sabiraju po lokaciji. Istorija potrošnje i promena ostaje sačuvana. Starom šifrom možete pronaći glavni deo. Za novi uvoz koristite glavnu šifru. Lista duplikata se osvežava automatski. Pre potvrde proverite da količine zaista postoje zasebno. Nema direktnog poništavanja.
+
 **Uvoz delova bez šifre**
 
 Za nove delove ili delove bez šifre unesite naziv i model. Proizvođač, kataloški broj proizvođača, tehnički podaci i oprema nisu obavezni. Šifre i kataloške brojeve unesite kao tekst da sačuvate početne nule.

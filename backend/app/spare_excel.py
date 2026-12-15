@@ -22,6 +22,7 @@ MAX_FILE = 10 * 1024 * 1024
 MAX_ROWS = 10000
 MAX_UNPACKED = 50 * 1024 * 1024
 HEAD = {
+    "original_code": ("合并前编码", "Šifra pre spajanja", "Pre-merge code"),
     "code": ("备件编码", "Šifra rezervnog dela", "Spare code"),
     "name": ("名称", "Naziv", "Name"),
     "model": ("规格型号", "Model / tip", "Model"),
@@ -72,6 +73,7 @@ UNIT_KEYS = {label.casefold(): key for key, labels in UNITS.items() for label in
 UNIT_KEYS.update({"只": "piece", "件": "piece", "pcs": "piece", "pieces": "piece", "komad": "piece",
                   "komada": "piece", "piece": "piece", "kompl": "set", "komplet": "set", "uredjaj": "device", "metar": "m", "meter": "m", "litre": "l", "liter": "l", "公斤": "kg"})
 ERRORS = {
+    "merged": ("该编码已合并，请使用主编码", "Šifra je spojena, koristite glavnu šifru", "Merged code, use the primary code"),
     "code_text": ("编码必须为文本，请核对前导零或科学计数法", "Šifra mora biti tekst; proverite početne nule i naučni zapis", "Code must be text; check leading zeros and scientific notation"),
     "model": ("新增或无编码备件须填写规格型号", "Za novi deo ili deo bez šifre potreban je model", "Model required for new or uncoded spares"),
     "order_number": ("厂家订货号须为文本，最多200个字符", "Kataloški broj mora biti tekst do 200 znakova", "Manufacturer part number must be text, up to 200 characters"),
@@ -192,6 +194,8 @@ def preview(db: Session, user: User, dept: int, content: bytes, mode: str, lang:
         if mode == "catalog" and not keys & {"code", "name"}:
             raise HTTPException(400, "spare excel headers invalid")
         parts = {p.code: p for p in db.scalars(select(SparePart).where(SparePart.department_id == dept))}
+        archived = {m.source_code for p in parts.values() for m in p.merged_codes}
+        parts = {code: p for code, p in parts.items() if code not in archived}
         equipment = {e.code: e for e in db.scalars(select(Equipment).where(
             Equipment.department_id == dept, Equipment.is_active.is_(True)))}
         seen = set()
@@ -224,6 +228,8 @@ def preview(db: Session, user: User, dept: int, content: bytes, mode: str, lang:
                 errors.append(_err("code_text", lang))
             if len(code) > 80:
                 errors.append(_err("code_length", lang))
+            if code in archived:
+                errors.append(_err("merged", lang))
             part = parts.get(code)
             action = "update" if part and mode == "catalog" else "create" if mode == "catalog" else mode
             normalized = {"row": row_no, "code": code, "part_id": part.id if part else None,
@@ -381,12 +387,12 @@ def commit(db: Session, user: User, dept: int, token: str):
         if scope is None:
             raise HTTPException(409, "spare import changed; preview again")
         if scope["models"]:
-            parts = db.scalars(select(SparePart).where(SparePart.department_id == dept).options(lazyload("*")))
+            parts = db.scalars(select(SparePart).where(SparePart.department_id == dept, spare_service.current_catalog()).options(lazyload("*")))
             if spare_matching.fingerprint(parts, scope["models"], scope["orders"]) != scope["digest"]:
                 raise HTTPException(409, "spare import changed; preview again")
     translated_ids = []
     for row in batch.payload["rows"]:
-        part = db.scalar(select(SparePart).where(SparePart.department_id == dept, SparePart.code == row["code"]).with_for_update())
+        part = db.scalar(select(SparePart).where(SparePart.department_id == dept, SparePart.code == row["code"], spare_service.current_catalog()).with_for_update())
         if batch.mode == "catalog":
             if (part.id if part else None) != row["part_id"] or (part and _stamp(part.updated_at) != row["part_stamp"]):
                 raise HTTPException(409, "spare import changed; preview again")
@@ -480,12 +486,12 @@ def inventory_export(db: Session, dept: int, lang: str, q="", equipment_id=None,
     ws = _sheet(wb, {"zh": "备件汇总", "sr": "Pregled delova", "en": "Spare summary"}[_lang(lang)], columns, lang)
     detail = _sheet(wb, {"zh": "库位库存", "sr": "Zalihe po mestu", "en": "Stock by location"}[_lang(lang)], [(key, None) for key in ("code", "model", "technical_parameters", "manufacturer", "location", "quantity", "reserved_qty", "available_qty", "balance_id", "version")], lang)
     unit_index = LANGS.index(_lang(lang))
-    query = select(SparePart).where(SparePart.department_id == dept)
+    query = select(SparePart).where(SparePart.department_id == dept, spare_service.current_catalog())
     if not include_inactive:
         query = query.where(SparePart.is_active.is_(True))
     if q.strip():
         pattern = "%" + q.strip() + "%"
-        query = query.where(or_(SparePart.code.ilike(pattern), SparePart.model.ilike(pattern),
+        query = query.where(or_(SparePart.code.ilike(pattern), spare_service.alias_matches(pattern), SparePart.model.ilike(pattern),
                                 SparePart.technical_parameters.ilike(pattern), SparePart.manufacturer.ilike(pattern), SparePart.order_number.ilike(pattern),
                                 *[getattr(SparePart, "name_" + l).ilike(pattern) for l in LANGS]))
     if equipment_id is not None:
@@ -532,7 +538,7 @@ def movement_export(db: Session, dept: int, lang: str, spare_id=None, task_ids=N
     wb = Workbook()
     wb.remove(wb.active)
     ws = _sheet(wb, {"zh": "出入库记录", "sr": "Promene zaliha", "en": "Stock movements"}[_lang(lang)], [(key, None) for key in
-        ("movement_id", "at", "kind", "code", "model", "technical_parameters", "manufacturer", "location", "quantity", "before_qty", "after_qty", "user", "worker", "task_id", "equipment", "usage_id", "note")], lang)
+        ("movement_id", "at", "kind", "code", "original_code", "model", "technical_parameters", "manufacturer", "location", "quantity", "before_qty", "after_qty", "user", "worker", "task_id", "equipment", "usage_id", "note")], lang)
     query = select(SpareMovement).where(SpareMovement.department_id == dept)
     if spare_id is not None:
         query = query.where(SpareMovement.spare_id == spare_id)
@@ -550,7 +556,7 @@ def movement_export(db: Session, dept: int, lang: str, spare_id=None, task_ids=N
         worker = db.get(Worker, movement.worker_id) if movement.worker_id else None
         equipment = db.get(Equipment, movement.equipment_id) if movement.equipment_id else None
         _append(ws, [movement.id, _aware(movement.at).astimezone(get_settings().tz).strftime("%Y-%m-%d %H:%M"),
-                     MOVEMENTS.get(movement.kind, (movement.kind,) * 3)[index], part.code, part.model,
+                     MOVEMENTS.get(movement.kind, (movement.kind,) * 3)[index], part.code, movement.original_code, part.model,
                      part.technical_parameters, part.manufacturer,
                      balance.location, movement.quantity, movement.before_qty, movement.after_qty,
                      actor.full_name if actor else "", worker.name if worker else "", movement.task_id,
