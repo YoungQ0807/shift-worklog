@@ -49,8 +49,12 @@ def test_preview(client, admin_h, teams):
 def test_due_creates_task_and_advances(client, admin_h, leader_h, teams):
     t = _mk(client, admin_h).json()
     assert t["next_run_at"] and t["runs"] == 0
-    past = datetime.now(timezone.utc) - timedelta(minutes=5)
-    _force_due(t["id"], past)
+    # 用真正的上一次（最近一个已过的 08:00）：随便取「5 分钟前」的话，08:00～08:05 之间跑测试会多算一次错过的
+    now_local = inspection_service.to_local(datetime.now(timezone.utc))
+    last = now_local.replace(hour=8, minute=0, second=0, microsecond=0)
+    if last > now_local:
+        last -= timedelta(days=1)
+    _force_due(t["id"], inspection_service.to_utc(last))
     assert inspection_service.run_due() == 1
     assert inspection_service.run_due() == 0  # 再跑一次不重复
     with SessionLocal() as db:
