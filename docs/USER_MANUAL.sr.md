@@ -70,7 +70,7 @@ Postoje dva načina prijave.
 
 ## 4. Pregled strana
 
-Na računaru koristite gornju traku. Na telefonu su dole kartice „Početna" / „Zadaci" / „Prisustvo" / „Raspored". Ostale strane su u meniju „Još".
+Na računaru koristite gornju traku. Redosled u gornjoj traci: Početna, Zadaci, Projekti, Oprema, Rezervni delovi…, a „Prisustvo" i „Raspored" su na kraju (prikazuje se samo ono za šta imate pravo). Na telefonu su dole kartice „Početna" / „Zadaci" / „Projekti" / „Oprema". Ostale strane (rezervni delovi, prisustvo, raspored…) su u meniju „Još".
 
 | Strana | Šta prikazuje | Ko može da je vidi |
 |---|---|---|
