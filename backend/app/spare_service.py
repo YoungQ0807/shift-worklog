@@ -173,7 +173,7 @@ def save_part(db, user, dept, data, part=None):
                          created_at=utcnow(), updated_at=utcnow())
         db.add(part)
     old = {} if creating else {"code": part.code, "model": part.model, "unit": part.unit,
-        "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer,
+        "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer, "order_number": part.order_number,
         "name": {l: getattr(part, "name_" + l) for l in LANGS},
         "note": {l: getattr(part, "note_" + l) for l in LANGS},
         "minimum_qty": str(part.minimum_qty), "is_active": part.is_active, "equipment_ids": [e.id for e in part.equipment]}
@@ -189,7 +189,7 @@ def save_part(db, user, dept, data, part=None):
             select(SpareMovement.id).where(SpareMovement.spare_id == part.id).limit(1)) or db.scalar(
             select(SpareUsage.id).where(SpareUsage.spare_id == part.id).limit(1))):
         raise HTTPException(409, "spare unit already used")
-    for field in ("model", "technical_parameters", "manufacturer", "unit", "is_active"):
+    for field in ("model", "technical_parameters", "manufacturer", "order_number", "unit", "is_active"):
         if field in data and data[field] is not None:
             setattr(part, field, data[field])
     part.code = code
@@ -221,7 +221,7 @@ def save_part(db, user, dept, data, part=None):
     db.flush()
     audit.log(db, user_id=user.id, action="create" if creating else "update", entity="spare_part", entity_id=part.id,
               old=old or None, new={"code": part.code, "model": part.model, "unit": part.unit,
-                 "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer,
+                 "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer, "order_number": part.order_number,
                  "name": {l: getattr(part, "name_" + l) for l in LANGS},
                  "note": {l: getattr(part, "note_" + l) for l in LANGS},
                  "minimum_qty": str(part.minimum_qty), "is_active": part.is_active,
@@ -443,7 +443,7 @@ def part_out(db, part, who):
     from .security import spare_photo_url
     return {"id": part.id, "department_id": part.department_id, "code": part.code, "name": tri(part, "name"),
         "source_lang": part.source_lang, "model": part.model, "unit": part.unit, "minimum_qty": part.minimum_qty,
-        "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer,
+        "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer, "order_number": part.order_number,
         "quantity": qty, "reserved_qty": reserved, "available_qty": qty-reserved,
         "low_stock": qty-reserved < D(str(part.minimum_qty)), "equipment_ids": [e.id for e in part.equipment],
         "equipment": [{"id": e.id, "code": e.code, "name": tri(e, "name"), "area": tri(e, "area"),

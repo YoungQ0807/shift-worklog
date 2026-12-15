@@ -1,6 +1,7 @@
 """Spare imports protect live quantities and can be confirmed exactly once."""
 
 import io
+import json
 from decimal import Decimal
 from uuid import uuid4
 
@@ -18,8 +19,9 @@ def workbook(rows):
     return output.getvalue()
 
 
-def preview(client, w, rows=None, *, data=None, mode="catalog", lang="zh"):
-    response = client.post(BASE + "/import/preview", headers=w["h"], params={"mode": mode, "lang": lang},
+def preview(client, w, rows=None, *, data=None, mode="catalog", lang="zh", choices=None, equipment_mode="append"):
+    response = client.post(BASE + "/import/preview", headers=w["h"], params={"mode": mode, "lang": lang, "equipment_mode": equipment_mode},
+                           data={"choices": json.dumps(choices or {})},
                            files={"file": ("spares.xlsx", data if data is not None else workbook(rows),
                                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
     assert response.status_code == 200, response.text
@@ -55,9 +57,9 @@ def test_preview_is_read_only_and_confirmation_is_idempotent(client, spare_works
 
 def test_one_bad_row_blocks_the_entire_batch_with_original_row_numbers(client, spare_workshop):
     w = spare_workshop
-    checked = preview(client, w, [["备件编码", "名称", "单位"],
-                                  ["OK-01", "Good", "个"], [125, "Numeric loses leading zeros", "个"],
-                                  ["OK-01", "Duplicate", "个"], ["BAD-UNIT", "Wrong unit", "box"]])
+    checked = preview(client, w, [["备件编码", "名称", "单位", "规格型号"],
+                                  ["OK-01", "Good", "个", "M1"], [125, "Numeric loses leading zeros", "个", "M1"],
+                                  ["OK-01", "Duplicate", "个", "M1"], ["BAD-UNIT", "Wrong unit", "box", "M1"]])
     assert not checked["valid"]
     assert {error["row"] for error in checked["errors"]} == {3, 4, 5}
     assert commit(client, w, checked).status_code == 400
@@ -193,7 +195,7 @@ def test_templates_support_all_languages_and_bad_files_are_rejected(client, spar
 
 def test_import_token_is_bound_to_its_user_and_workshop(client, spare_workshop, admin_h, leader_h):
     w = spare_workshop
-    checked = preview(client, w, [["备件编码", "名称"], ["SECURE", "Secure import"]])
+    checked = preview(client, w, [["备件编码", "名称", "规格型号"], ["SECURE", "Secure import", "M1"]])
     response = client.post(BASE + "/import/commit", headers=admin_h, json={"token": checked["token"]})
     assert response.status_code == 404, response.text
     response = client.post(BASE + "/import/preview", headers=leader_h,
@@ -222,7 +224,8 @@ def test_reuploading_the_same_blank_code_sheet_keeps_its_generated_code(client, 
     code = first["rows"][0]["code"]
     assert commit(client, w, first).status_code == 200
     second = preview(client, w, data=content)
-    assert second["rows"][0]["code"] == code and second["summary"] == {"created": 0, "updated": 1}
+    assert second["rows"][0]["code"] == code and second["summary"] == {"created": 0, "updated": 0}
+    assert second["rows"][0]["action"] == "unchanged"
     assert commit(client, w, second).status_code == 200
     rows = client.get(BASE, headers=w["h"], params={"q": "Old-001"}).json()["items"]
     assert len(rows) == 1 and rows[0]["code"] == code
@@ -257,9 +260,9 @@ def test_catalog_import_queues_translation_only_after_commit_and_keeps_manual_co
         raise AssertionError("Catalog import must not call synchronous name translation")
     monkeypatch.setattr(translation_service, "fill_names", no_synchronous_translation)
     checked = preview(client, w, [
-        ["备件编码", "名称 zh", "名称 sr", "名称 en", "单位", "备注 zh", "备注 sr", "备注 en"],
-        ["ASYNC-01", "模块一", "Ručno ime", "Manual name", "个", "中文备注", "Ručna napomena", "Manual note"],
-        ["ASYNC-02", "模块二", "", "", "个", "备注二", "", ""],
+        ["备件编码", "名称 zh", "名称 sr", "名称 en", "单位", "备注 zh", "备注 sr", "备注 en", "规格型号"],
+        ["ASYNC-01", "模块一", "Ručno ime", "Manual name", "个", "中文备注", "Ručna napomena", "Manual note", "M1"],
+        ["ASYNC-02", "模块二", "", "", "个", "备注二", "", "", "M2"],
     ])
     assert checked["valid"], checked
     queued = []
@@ -302,8 +305,8 @@ def test_catalog_import_queues_translation_only_after_commit_and_keeps_manual_co
 
 def test_device_unit_imports_from_any_language_label(client, spare_workshop):
     w = spare_workshop
-    checked = preview(client, w, [["备件编码", "名称", "单位"], ["DEV-01", "变频器", "台"], ["DEV-02", "Pump", "unit"],
-                                  ["PCS-01", "Fuse", "pcs"]])
+    checked = preview(client, w, [["备件编码", "名称", "单位", "规格型号"], ["DEV-01", "变频器", "台", "M1"], ["DEV-02", "Pump", "unit", "M1"],
+                                  ["PCS-01", "Fuse", "pcs", "M1"]])
     assert checked["valid"], checked
     assert commit(client, w, checked).status_code == 200
     assert find_part(client, w, "DEV-01")["unit"] == "device" and find_part(client, w, "DEV-02")["unit"] == "device"

@@ -430,6 +430,14 @@ I ručni zahtev sa strane zaliha prolazi istu potvrdu. Popis unosi stvarnu koli�
 
 **Excel:** preuzmite `.xlsx` šablon na izabranom jeziku, popunite, učitajte za pregled, proverite greške sa brojevima redova i potvrdite. Neispravna serija ne upisuje ništa. Podaci o delovima, početno stanje i popis su odvojeni. Podaci ne menjaju količine; početno stanje važi samo za nekorišćene lokacije i ista serija se ne knjiži dvaput. Popis sadrži verziju, pa se pri naknadnoj promeni zaliha mora ponovo proveriti. Šifre unosite kao tekst da sačuvate početne nule. Izvoze se detaljno / zbirno stanje, promene zaliha i popisni list. Šabloni podataka o delovima i izvoz zaliha sadrže tehničke podatke i proizvođača. Stari šabloni bez ovih kolona ostaju upotrebljivi; prazna polja pri izmeni ne brišu postojeće podatke.
 
+**Uvoz delova bez šifre**
+
+Za nove delove ili delove bez šifre unesite naziv i model. Proizvođač, kataloški broj proizvođača, tehnički podaci i oprema nisu obavezni. Šifre i kataloške brojeve unesite kao tekst da sačuvate početne nule.
+
+Uneta šifra ima prednost u izabranom pogonu. Bez šifre se prvo porede proizvođač i kataloški broj, zatim naziv, model i proizvođač. Ako postoji jedno aktivno podudaranje, dopunjavaju se prazna polja, a minimalna zaliha se čuva. Bez kandidata se dodeljuje nova šifra. Za nejasna podudaranja izaberite deo ili potvrdite novi i ponovite pregled. Neaktivni delovi se ne mogu izabrati. Ako ima više od 50 kandidata, unesite proverenu šifru u Excel.
+
+Redovi za isti deo se spajaju. Razlike u podacima ispravite u tabeli. Oprema se podrazumevano dodaje. Zamena uklanja veze sa nenavedenom opremom samo ako je oprema uneta. Proverite redove i izmene veza pre potvrde. Ponovite pregled ako se podaci promene. Uvoz podataka o delovima ne menja količine i rezervacije.
+
 **Nepravilnosti i ručna provera**
 
 Otvorite „Nepravilnosti" za nalaze „Za proveru", pređite na „Rešeno" ili pretražite probleme, izvore i napomene. Zapis čuva prvobitni problem, izvornu datoteku / list / red i izvorne podatke. Ovlašćena osoba preko „Nova napomena" dodaje nalaz, a preko „Napomena i obrada" beleži rezultat, povezuje deo ili opremu i menja stanje. „Izmeni deo" otvara stvarne podatke dela radi ispravke parametara, proizvođača ili veze sa opremom. Sama izmena napomene ne menja podatke dela ni zalihe.

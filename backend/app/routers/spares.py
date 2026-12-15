@@ -74,7 +74,7 @@ def catalog(q: str = "", equipment_id: int | None = None, stock_status: Literal[
     if q.strip():
         text = "%" + q.strip() + "%"
         query = query.where(or_(SparePart.code.ilike(text), SparePart.model.ilike(text),
-             SparePart.technical_parameters.ilike(text), SparePart.manufacturer.ilike(text),
+             SparePart.technical_parameters.ilike(text), SparePart.manufacturer.ilike(text), SparePart.order_number.ilike(text),
              SparePart.name_zh.ilike(text), SparePart.name_sr.ilike(text), SparePart.name_en.ilike(text)))
     if equipment_id is not None:
         svc.check_equipment(db, equipment_id, dept)

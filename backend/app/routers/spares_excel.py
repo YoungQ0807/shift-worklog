@@ -3,9 +3,9 @@
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
@@ -78,13 +78,19 @@ def count_sheet(lang: Lang = "zh", db: Session = Depends(get_db), user: User = D
 
 
 @router.post("/import/preview")
-async def preview(file: UploadFile, mode: Mode = "catalog", lang: Lang = "zh", db: Session = Depends(get_db),
+async def preview(file: UploadFile, choices: str = Form("{}", max_length=500000),
+                  equipment_mode: Literal["append", "replace"] = "append",
+                  mode: Mode = "catalog", lang: Lang = "zh", db: Session = Depends(get_db),
                   user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     _permission(db, user, dept)
     if not (file.filename or "").lower().endswith(".xlsx"):
         raise HTTPException(400, "spare excel file invalid")
     content = await file.read(spare_excel.MAX_FILE + 1)
-    return spare_excel.preview(db, user, dept, content, mode, lang)
+    try:
+        decisions = TypeAdapter(dict[str, str]).validate_json(choices)
+    except ValidationError:
+        raise HTTPException(400, "spare import choices invalid") from None
+    return spare_excel.preview(db, user, dept, content, mode, lang, decisions, equipment_mode)
 
 
 @router.post("/import/commit")

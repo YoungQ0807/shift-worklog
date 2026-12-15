@@ -430,6 +430,14 @@ Manual requests on the stock page use the same confirmation flow. Counts record 
 
 **Excel:** download the current-language `.xlsx` template, fill it, upload for preview, review errors with original row numbers, then confirm. An invalid batch writes nothing. Catalog, initial stock and counts are separate modes. Catalog updates do not change quantities; initial stock is only for unused locations and the same batch cannot be applied twice; count sheets carry a version and must be rechecked if stock changed after export. Enter codes as text to preserve leading zeros. Export stock details / totals, movement records and count sheets. Catalog templates and inventory exports include technical parameters and manufacturer. Older catalog templates without these columns remain usable; blank update cells do not clear existing information.
 
+**Importing spares without codes**
+
+Enter a name and model for new or uncoded spares. Manufacturer, manufacturer part number, technical parameters and equipment are optional. Format codes and part numbers as text to preserve leading zeros.
+
+A supplied spare code takes priority within the current workshop. Without a code, a unique active match by manufacturer and part number, then by name, model and manufacturer, fills empty fields and preserves minimum stock. No candidates means a new code. For uncertain matches, choose an existing spare or confirm a separate one and preview again. Inactive candidates cannot be selected. If more than 50 matches exist, specify the verified code in Excel.
+
+Compatible rows for one spare combine equipment links. Resolve conflicting values in Excel. Append is the default. Replace removes unlisted links only when equipment is supplied. Check source rows and link changes before confirming. Preview again if related data changed. Catalog imports leave quantities and reservations unchanged.
+
 **Issues and manual self-check**
 
 Open "Issues" to review "Needs review" findings, switch to "Resolved", or search problems, sources and notes. Each record retains the original problem, source file / worksheet / row and source data. Authorized managers can use "Add note" for a new finding, then "Notes and status" to record the result, link the relevant part or equipment and change its status. "Edit part" opens the actual catalog record so its parameters, manufacturer or equipment links can be corrected. Editing an issue note alone does not change the catalog or stock.

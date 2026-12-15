@@ -661,6 +661,7 @@ class SparePart(Base):
     unit: Mapped[str] = mapped_column(String(12), default="piece", server_default="piece")
     technical_parameters: Mapped[str] = mapped_column(Text, default="", server_default="")
     manufacturer: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    order_number: Mapped[str] = mapped_column(String(200), default="", server_default="")
     minimum_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=0, server_default="0")
     photo_path: Mapped[str | None] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
