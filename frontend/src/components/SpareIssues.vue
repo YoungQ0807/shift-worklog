@@ -29,7 +29,7 @@ const form = reactive({})
 const parts = ref([]), equipment = ref([])
 const categories = ['model', 'equipment', 'data', 'import', 'stock', 'system', 'other']
 let loadSequence = 0, editSequence = 0, searchTimer
-const actionWidth = useActionsWidth(() => [t('spare.alert.edit'), t(canManage.value ? 'spare.alert.editPart' : 'spare.alert.viewPart')])
+const actionWidth = useActionsWidth(() => [t('spare.alert.edit'), t(canManage.value ? 'spare.alert.editPart' : 'spare.alert.viewPart'), ...(canManage.value ? [t('spare.alert.unlink')] : [])])
 const rowCanManage = row => typeof row.can_manage === 'boolean' ? row.can_manage : canManage.value
 const categoryLabel = value => te('spare.alert.categories.' + value) ? t('spare.alert.categories.' + value) : value
 const equipmentName = spareEquipmentLabel
@@ -44,6 +44,9 @@ function problemText(row) {
   if (code === 'missing_fields' && te(base + code)) {
     const fields = (Array.isArray(raw.missing_fields) ? raw.missing_fields : []).map(f => FIELD_LABELS[f] ? t('spare.' + FIELD_LABELS[f]) : f)
     return t(base + code, { fields: fields.join(locale.value === 'zh' ? '、' : ', ') })
+  }
+  if (raw.object_type === 'equipment_part' && te(base + code)) {
+    return t(base + code, { part: localText(raw.part_name || {}).text, model: [raw.model, raw.manufacturer].filter(Boolean).join(' · ') })
   }
   if (code.startsWith('missing_') && te(base + 'missing_ref')) return t(base + 'missing_ref', { field: raw.field || code.slice(8) })
   if (te(base + code)) return t(base + code)
@@ -120,8 +123,24 @@ async function save() {
     await load()
   } finally { saving.value = false }
 }
+// 设备取消了、备件还在：人工去掉停用设备的关联并写原因，自检就不再报（用户 2026-12-15）
+const UNLINK_CODES = ['no_part', 'equipment_mapping']
+const canUnlink = row => row.status === 'open' && row.spare_id && rowCanManage(row) && row.raw?.object_type === 'part' && UNLINK_CODES.includes(row.raw?.check_code)
+const unlinkOpen = ref(false), unlinkRow = ref(null), unlinkNote = ref(''), unlinking = ref(false)
+function openUnlink(row) { unlinkRow.value = row; unlinkNote.value = t('spare.alert.unlinkDefault'); unlinkOpen.value = true }
+async function unlink() {
+  if (!unlinkNote.value.trim() || unlinking.value || !requireStockOnline(t)) return
+  unlinking.value = true
+  try {
+    await api.post(`/spares/${unlinkRow.value.spare_id}/unlink`, { note: unlinkNote.value.trim() })
+    unlinkOpen.value = false
+    ElMessage.success(t('spare.alert.unlinked'))
+    await load()
+  } finally { unlinking.value = false }
+}
 function actions(row) {
   return [
+    ...(canUnlink(row) ? [{ label: t('spare.alert.unlink'), onClick: () => openUnlink(row) }] : []),
     ...(row.spare_id ? [{ label: t(rowCanManage(row) ? 'spare.alert.editPart' : 'spare.alert.viewPart'), onClick: () => emit(rowCanManage(row) ? 'edit-spare' : 'open-spare', row.spare_id) }] : []),
     ...(rowCanManage(row) ? [{ label: t('spare.alert.edit'), type: 'primary', onClick: () => edit(row) }] : []),
   ]
@@ -173,6 +192,16 @@ defineExpose({ load })
       <el-table-column :label="t('common.actions')" :width="actionWidth" fixed="right"><template #default="{ row }"><RowActions :items="actions(row)" :max="2" /></template></el-table-column>
     </el-table>
     <el-pagination v-if="total > 30" v-model:current-page="page" :page-size="30" :total="total" layout="prev,pager,next" :small="narrow" @current-change="load" />
+
+    <el-dialog v-model="unlinkOpen" :title="t('spare.alert.unlinkTitle')" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
+      <p v-if="unlinkRow" class="spi-problem">{{ problemText(unlinkRow) }}</p>
+      <p v-if="unlinkRow?.spare" class="spi-related">{{ spareName(unlinkRow.spare) }} · {{ unlinkRow.spare.model }}</p>
+      <p class="spi-hint">{{ t('spare.alert.unlinkHint') }}</p>
+      <el-form label-position="top" @submit.prevent="unlink">
+        <el-form-item :label="t('spare.alert.unlinkNote')" required><el-input v-model="unlinkNote" type="textarea" :rows="2" maxlength="500" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="unlinkOpen = false">{{ t('common.cancel') }}</el-button><el-button type="primary" :loading="unlinking" :disabled="!unlinkNote.trim()" @click="unlink">{{ t('common.confirm') }}</el-button></template>
+    </el-dialog>
 
     <el-dialog v-model="dialog" :title="t(editing ? 'spare.alert.edit' : 'spare.alert.add')" width="min(620px, 96vw)" append-to-body :close-on-click-modal="false">
       <el-form label-position="top" v-loading="formLoading" @submit.prevent="save">

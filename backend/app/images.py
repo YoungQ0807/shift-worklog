@@ -165,7 +165,7 @@ def process_avatar(data: bytes, upload_root: Path) -> str:
     return rel.as_posix()
 
 
-def process_spare_photo(data: bytes, upload_root: Path) -> str:
+def process_spare_photo(data: bytes, upload_root: Path, folder: str = "spares") -> str:
     """Preserve the complete part and model label; shrink large photos without cropping."""
     try:
         img = Image.open(io.BytesIO(data))
@@ -174,7 +174,7 @@ def process_spare_photo(data: bytes, upload_root: Path) -> str:
         raise InvalidImage(str(e)) from e
     img = ImageOps.exif_transpose(img).convert("RGB")
     img.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
-    rel = Path("spares") / f"{uuid.uuid4().hex}.jpg"
+    rel = Path(folder) / f"{uuid.uuid4().hex}.jpg"
     (upload_root / rel.parent).mkdir(parents=True, exist_ok=True)
     img.save(upload_root / rel, "JPEG", quality=85, optimize=True)
     return rel.as_posix()

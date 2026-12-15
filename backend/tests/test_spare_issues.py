@@ -32,7 +32,12 @@ def issues(client, w, headers=None):
 
 
 def complete_part(client, w, **values):
-    return api_part(client, w, manufacturer="Synthetic maker", technical_parameters="24 V DC; 8 outputs", **values)
+    part = api_part(client, w, manufacturer="Synthetic maker", technical_parameters="24 V DC; 8 outputs", **values)
+    # 设备上有型号、厂家一样的部件：自检不报「找不到对应的设备部件」
+    response = client.post(f"/api/equipment/{w['equipment']['id']}/parts", headers=w["h"], json={
+        "name": {"zh": "部件 " + uuid4().hex[:6]}, "model": part["model"], "manufacturer": part["manufacturer"]})
+    assert response.status_code == 201, response.text
+    return part
 
 
 def user_headers(client, w, admin_h, manage=False):
@@ -152,7 +157,9 @@ def test_only_name_and_model_are_required_by_self_check(client, spare_workshop, 
     assert result["resolved"] >= 1
     assert result["open_count"] == client.get(BASE + "/issues", headers=manager).json()["open_count"]
     assert _row_for(client, w, part["id"])["status"] == "resolved"
-    assert not any(row["spare_id"] == part["id"] and row["status"] == "open" for row in issues(client, w))
+    # 只剩「找不到对应的设备部件」（这个备件确实没有部件对得上），没有资料缺少
+    assert not any(row["spare_id"] == part["id"] and row["status"] == "open" and row["raw"].get("check_code") != "no_part"
+                   for row in issues(client, w))
 
 
 def test_manual_reopen_and_reresolve_tracks_latest_finding(client, spare_workshop, admin_h):

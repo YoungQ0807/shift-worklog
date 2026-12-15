@@ -14,7 +14,7 @@ from ..departments import get_dept
 from ..images import InvalidImage, process_spare_photo
 from ..models import SparePart, SpareBalance, SpareUsage, SpareMovement, SpareIssue, Task, User
 from ..security import get_current_user, verify_spare_photo_token
-from ..spare_schemas import SpareIn, SpareUpdate, UsageIn, ReceiveIn, CountIn, TransferIn, ReturnIn, ReverseIn
+from ..spare_schemas import SpareIn, SpareUpdate, UnlinkIn, UsageIn, ReceiveIn, CountIn, TransferIn, ReturnIn, ReverseIn
 
 class StockRoute(APIRoute):
     def get_route_handler(self):
@@ -81,7 +81,8 @@ def catalog(q: str = "", equipment_id: int | None = None, stock_status: Literal[
         query = query.where(SparePart.equipment.any(id=equipment_id))
     query = svc.incomplete_filter(query, incomplete)
     rows, total = _page(db, query.order_by(SparePart.code, SparePart.id), page, page_size)
-    return {"items": [svc.part_out(db, row, who) for row in rows], "total": total}
+    where = svc.used_in(db, rows)
+    return {"items": [svc.part_out(db, row, who, parts=where.get(row.id, [])) for row in rows], "total": total}
 
 
 @router.post("", status_code=201)
@@ -214,6 +215,17 @@ def edit(spare_id: int, body: SpareUpdate, db: Session = Depends(get_db), user: 
     svc.save_part(db, user, dept, body.model_dump(exclude_unset=True), part=part)
     commit(db)
     translation_service.enqueue_spare(part.id)
+    return svc.part_out(db, part, who)
+
+
+@router.post("/{spare_id:int}/unlink")
+def unlink(spare_id: int, body: UnlinkIn, db: Session = Depends(get_db), user: User = Depends(get_current_user),
+           dept: int | None = Depends(get_dept)):
+    who = permissions.who(db, user)
+    svc.require(who, "spare.manage", dept)
+    part = svc.get_part(db, spare_id, dept, lock=True)
+    svc.unlink(db, user, part, body.note)
+    commit(db)
     return svc.part_out(db, part, who)
 
 
