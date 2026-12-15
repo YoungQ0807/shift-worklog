@@ -24,6 +24,7 @@ const routes = [
       { path: 'roles', name: 'roles', component: () => import('./views/Roles.vue'), meta: { admin: true } },
       { path: 'glossary', name: 'glossary', component: () => import('./views/Glossary.vue'), meta: { admin: true } },
       { path: 'inspections', redirect: { name: 'projects', query: { tab: 'inspections' } } }, // 定期巡查已并入「项目」页
+      { path: 'assistant', name: 'assistant', component: () => import('./views/Assistant.vue'), meta: { perms: ['ai.ask'] } },
       { path: 'analysis', name: 'analysis', component: () => import('./views/Analysis.vue'), meta: { perms: ['analysis'] } },
       { path: 'settings', name: 'settings', component: () => import('./views/Settings.vue'), meta: { admin: true } },
       { path: 'audit', name: 'audit', component: () => import('./views/Audit.vue'), meta: { admin: true } },

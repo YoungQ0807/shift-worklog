@@ -778,3 +778,59 @@ class SpareIssue(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # 人工标「已处理」时确认的是哪一版自检结果（问题、原始数据的指纹）；自检再查到一模一样的不重新打开
     ack_signature: Mapped[str | None] = mapped_column(String(64))
+
+
+class EquipmentDoc(Base):
+    """设备资料：图纸、说明书等文件（用户 2026-12-15）。PDF / Word / 文本抽出文字分段存在 equipment_doc_chunks，
+    给 AI 问答查；图片、CAD 图纸只存文件。文件在 upload_dir/docs/ 下。"""
+
+    __tablename__ = "equipment_docs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(12), default="manual", server_default="manual")  # manual / drawing / other
+    filename: Mapped[str] = mapped_column(String(255))
+    path: Mapped[str] = mapped_column(String(300))  # 相对 upload_dir
+    content_type: Mapped[str] = mapped_column(String(120))
+    size: Mapped[int] = mapped_column(Integer)
+    pages: Mapped[int | None] = mapped_column(Integer)
+    # ok = 抽到了文字 / none = 没有文字（图片、CAD、扫描件）/ failed = 读文件出错
+    text_status: Mapped[str] = mapped_column(String(8), default="none", server_default="none")
+    text_chars: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class EquipmentDocChunk(Base):
+    """设备资料抽出来的文字，按页分段（每段最多约 1500 字），AI 问答按关键词查。"""
+
+    __tablename__ = "equipment_doc_chunks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    doc_id: Mapped[int] = mapped_column(ForeignKey("equipment_docs.id"), index=True)
+    page: Mapped[int | None] = mapped_column(Integer)
+    seq: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+
+
+class AiQuestion(Base):
+    """AI 智能问答的每一次提问和回答（用户 2026-12-15）：用来以后改进回答（👍 / 👎）。"""
+
+    __tablename__ = "ai_questions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"))
+    question: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text, default="", server_default="")
+    lang: Mapped[str] = mapped_column(String(5))
+    tools: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")  # 查了哪些数据：[{name, args}]
+    status: Mapped[str] = mapped_column(String(8), default="ok", server_default="ok")  # ok / failed
+    error: Mapped[str | None] = mapped_column(Text)
+    tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rating: Mapped[int | None] = mapped_column(Integer)  # 1 = 有用 / -1 = 没用
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

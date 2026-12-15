@@ -14,6 +14,7 @@ from .routers import analysis as analysis_router, attendance, departments as dep
 from .seed import seed, seed_glossary
 from .security import require_admin
 from .routers import work_planning, spares, spares_excel, spare_issues
+from .routers import equipment_docs, assistant as assistant_router
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"  # 前端构建产物
 
@@ -53,7 +54,9 @@ app.include_router(work_planning.router)
 app.include_router(spares_excel.router)
 app.include_router(spare_issues.router)
 app.include_router(spares.router)
+app.include_router(equipment_docs.router)  # 在 equipment 前面：/api/equipment/docs/...
 app.include_router(equipment.router)
+app.include_router(assistant_router.router)
 app.include_router(equipment_stats.router)
 app.include_router(storage.router)
 app.include_router(schedule.router)

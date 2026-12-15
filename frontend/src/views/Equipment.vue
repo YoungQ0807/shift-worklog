@@ -21,13 +21,14 @@ import TriNames from '../components/TriNames.vue'
 import TaskCard from '../components/TaskCard.vue'
 import TaskDetail from '../components/TaskDetail.vue'
 import EquipmentParts from '../components/EquipmentParts.vue'
+import EquipmentDocs from '../components/EquipmentDocs.vue'
 import EquipmentStats from '../components/EquipmentStats.vue'
 
 const { t, locale } = useI18n()
-const actW = useActionsWidth(() => [t('common.edit'), t('parts.title'), t('spare.seeParts')])
+const actW = useActionsWidth(() => [...(canManage.value ? [t('common.edit'), t('parts.title')] : []), t('docs.title'), auth.can('spare.view') && t('spare.seeParts')], 2, true, () => 3)
 const router = useRouter()
 function openSpares(row) { router.push({ name: 'spares', query: { equipment_id: row.id } }) }
-function rowActions(row) { return [...(row.can_manage ? [{ label: t('common.edit'), type: 'primary', onClick: () => openEdit(row) }, { label: t('parts.title'), onClick: () => openParts(row) }] : []), ...(auth.can('spare.view') ? [{ label: t('spare.seeParts'), onClick: () => openSpares(row) }] : [])] }
+function rowActions(row) { return [...(row.can_manage ? [{ label: t('common.edit'), type: 'primary', onClick: () => openEdit(row) }, { label: t('parts.title'), onClick: () => openParts(row) }] : []), { label: t('docs.title'), onClick: () => openDocs(row) }, ...(auth.can('spare.view') ? [{ label: t('spare.seeParts'), onClick: () => openSpares(row) }] : [])] }
 const auth = useAuth()
 const canManage = computed(() => auth.can('equipment.manage'))
 // 设备统计：能看本车间所有任务的人、能管设备的人（和后端 equipment_stats._check 一致）
@@ -61,6 +62,12 @@ function pollIfPending() { // 翻译在后台进行，几秒后再读一次
 // ---- 新增 / 修改 ----
 const partsOpen = ref(false)
 const partsEquipment = ref(null)
+const docsOpen = ref(false)
+const docsEquipment = ref(null)
+function openDocs(row) {
+  docsEquipment.value = row
+  docsOpen.value = true
+}
 function openParts(row) {
   partsEquipment.value = row
   partsOpen.value = true
@@ -198,12 +205,13 @@ const fileInput = ref(null)
       <el-table-column :label="t('eq.note')" min-width="160" show-overflow-tooltip>
         <template #default="{ row }">{{ tx(row, 'note').text }}</template>
       </el-table-column>
-      <el-table-column v-if="canManage || auth.can('spare.view')" :label="t('common.actions')" :width="actW" fixed="right">
-        <template #default="{ row }"><RowActions :items="rowActions(row)" :max="2" /></template>
+      <el-table-column :label="t('common.actions')" :width="actW" fixed="right">
+        <template #default="{ row }"><RowActions :items="rowActions(row)" :max="3" /></template>
       </el-table-column>
     </el-table>
 
     <EquipmentParts v-model="partsOpen" :equipment="partsEquipment" />
+    <EquipmentDocs v-model="docsOpen" :equipment="docsEquipment" :can-manage="!!docsEquipment?.can_manage" />
 
     <el-dialog v-model="dlg" :title="editing ? `${t('common.edit')} · ${editing.code}` : t('eq.add')" width="min(520px, 94vw)" append-to-body>
       <el-form label-position="top" @submit.prevent>
