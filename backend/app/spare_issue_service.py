@@ -13,7 +13,7 @@ import re
 
 from sqlalchemy import or_, select
 
-from . import alerts, audit, migrate, permissions, spare_service
+from . import alerts, audit, migrate, part_match, permissions, spare_service
 from .models import (Equipment, Project, Role, SpareBalance, SpareEquipment, SpareIssue,
                      SpareMovement, SparePart, SpareUsage, Task, Team, User, Worker, utcnow)
 from .schedule_service import local_now
@@ -230,6 +230,33 @@ def self_check(db, user, dept):
         if invalid:
             finding("spares", "part", part.id, "equipment_mapping", "备件适用设备包含停用、异车间或不存在的设备，需核对",
                     category="equipment", spare_id=part.id, raw={"equipment_ids": sorted(set(invalid))})
+
+    # 设备部件 ↔ 备件（型号 + 厂家一样，app/part_match.py；用户 2026-12-15）：
+    # 每个设备部件都要有备件（勾了「不需要备件」的除外），每个在用备件都要找得到用在哪个设备部件上
+    # （人工「取消关联并备注」过的除外，例如设备已经取消）。
+    pairs = part_match.active_parts(db, dept)
+    used = part_match.parts_by_spare([p for p in parts if p.is_active], pairs)
+    active_spares = [p for p in parts if p.is_active]
+    for item, machine in pairs:
+        if machine.department_id != dept or item.no_spare:
+            continue
+        info = {"equipment_id": machine.id, "part_name": {"zh": item.name_zh, "sr": item.name_sr, "en": item.name_en},
+                "model": item.model or "", "manufacturer": item.manufacturer or ""}
+        if part_match.norm(item.model) is None:
+            finding("equipment", "equipment_part", item.id, "no_model", "设备部件没填型号规格，找不到对应的备件",
+                    category="equipment", equipment_id=machine.id, raw=info)
+        elif not any(part_match.same(item.model, item.manufacturer, s.model, s.manufacturer) for s in active_spares):
+            finding("equipment", "equipment_part", item.id, "no_spare", "设备部件没有对应的备件（型号、厂家一样的）",
+                    category="equipment", equipment_id=machine.id, raw=info)
+    for part in active_spares:
+        # 型号没填的已经报「备件资料缺少」，这里不重复
+        if part.no_part_note or _blank(part.model) or used.get(part.id):
+            continue
+        stale = sorted(e.id for e in part.equipment if not e.is_active or e.department_id != dept)
+        finding("spares", "part", part.id, "no_part", "备件找不到对应的设备部件（型号、厂家一样的）",
+                category="equipment", spare_id=part.id,
+                raw={"model": part.model, "manufacturer": part.manufacturer, "inactive_equipment_ids": stale})
+    counts["equipment"] += len(pairs)
 
     movement_totals = defaultdict(lambda: Decimal(0))
     pending_totals = defaultdict(lambda: Decimal(0))

@@ -176,7 +176,8 @@ def save_part(db, user, dept, data, part=None):
         "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer,
         "name": {l: getattr(part, "name_" + l) for l in LANGS},
         "note": {l: getattr(part, "note_" + l) for l in LANGS},
-        "minimum_qty": str(part.minimum_qty), "is_active": part.is_active, "equipment_ids": [e.id for e in part.equipment]}
+        "minimum_qty": str(part.minimum_qty), "is_active": part.is_active, "equipment_ids": [e.id for e in part.equipment],
+        "no_part_note": part.no_part_note}
     code = (data.get("code") or part.code).strip()
     if not code or len(code) > 80:
         raise HTTPException(400, "spare code invalid")
@@ -217,6 +218,8 @@ def save_part(db, user, dept, data, part=None):
         if len(machines) != len(ids):
             raise HTTPException(400, "spare equipment invalid")
         part.equipment = machines
+    if "no_part_note" in data:
+        part.no_part_note = (data["no_part_note"] or "").strip() or None
     part.updated_by, part.updated_at = user.id, utcnow()
     db.flush()
     audit.log(db, user_id=user.id, action="create" if creating else "update", entity="spare_part", entity_id=part.id,
@@ -225,8 +228,42 @@ def save_part(db, user, dept, data, part=None):
                  "name": {l: getattr(part, "name_" + l) for l in LANGS},
                  "note": {l: getattr(part, "note_" + l) for l in LANGS},
                  "minimum_qty": str(part.minimum_qty), "is_active": part.is_active,
-                 "equipment_ids": [e.id for e in part.equipment]})
+                 "equipment_ids": [e.id for e in part.equipment], "no_part_note": part.no_part_note})
     return part
+
+
+def unlink(db, user, part, note):
+    """「取消关联并备注」（用户 2026-12-15：设备取消了、备件还在）：去掉停用 / 别的车间 / 不存在的适用设备，
+    记下原因；以后自检不再报「找不到对应的设备部件」和「适用设备包含停用……」。"""
+    from .models import SpareEquipment, SpareIssue
+    note = note.strip()
+    if not note:
+        raise HTTPException(400, "note required")
+    links = list(db.scalars(select(SpareEquipment).where(SpareEquipment.spare_id == part.id)))
+    machines = {e.id: e for e in db.scalars(select(Equipment).where(Equipment.id.in_([l.equipment_id for l in links])))}
+    removed = [l.equipment_id for l in links if l.equipment_id not in machines
+               or not machines[l.equipment_id].is_active or machines[l.equipment_id].department_id != part.department_id]
+    old = {"equipment_ids": sorted(l.equipment_id for l in links), "no_part_note": part.no_part_note}
+    for link in links:
+        if link.equipment_id in removed:
+            db.delete(link)
+    part.no_part_note = note
+    part.updated_by, part.updated_at = user.id, utcnow()
+    db.flush()
+    db.expire(part, ["equipment"])
+    audit.log(db, user_id=user.id, action="unlink_equipment", entity="spare_part", entity_id=part.id, old=old,
+              new={"equipment_ids": sorted(set(old["equipment_ids"]) - set(removed)), "removed": sorted(removed),
+                   "no_part_note": note})
+    # 这个备件「对不上设备部件」的自检问题，备注写上原因并关掉
+    for row in db.scalars(select(SpareIssue).where(
+            SpareIssue.department_id == part.department_id, SpareIssue.spare_id == part.id, SpareIssue.status == "open",
+            SpareIssue.origin == "self_check",
+            SpareIssue.source_key.in_([f"check:spares:part:{part.id}:{c}" for c in ("no_part", "equipment_mapping")]))):
+        text = (row.note + "\n" if row.note else "") + note
+        audit.log_changes(db, row, {"note": text, "status": "resolved", "resolved_by": user.id, "resolved_at": utcnow(),
+                                    "ack_signature": None}, user_id=user.id, entity="spare_issue", entity_id=row.id)
+        row.updated_by, row.updated_at = user.id, utcnow()
+    return removed
 
 
 def check_equipment(db, equipment_id, dept):
@@ -433,14 +470,37 @@ def incomplete_filter(query, incomplete):
     return query
 
 
-def part_out(db, part, who):
+def used_in(db, spares):
+    """备件用在哪些设备部件上（型号 + 厂家一样，app/part_match.py）：{spare_id: [...]}。"""
+    from . import part_match
+    spares = list(spares)
+    if not spares:
+        return {}
+    pairs = part_match.active_parts(db, spares[0].department_id)
+    found = part_match.parts_by_spare(spares, pairs)
+    return {sid: [{"equipment_id": e.id, "equipment_code": e.code, "equipment_name": tri(e, "name"),
+                   "part_id": p.id, "part_name": tri(p, "name"),
+                   "photo_path": p.photo_path} for p, e in rows[:30]]
+            for sid, rows in found.items()}
+
+
+def part_out(db, part, who, parts=None):
+    """parts = used_in() 算好的这个备件的结果；None 时现查（列表页一次算好传进来）。"""
     db.refresh(part, attribute_names=["balances"])
     balances = [{"id": b.id, "location": b.location, "quantity": b.quantity, "reserved_qty": b.reserved_qty,
                  "available_qty": D(str(b.quantity)) - D(str(b.reserved_qty)), "version": b.version,
                  "initialized": b.initialized} for b in sorted(part.balances, key=lambda b: b.location)]
     qty = sum((D(str(b["quantity"])) for b in balances), D(0))
     reserved = sum((D(str(b["reserved_qty"])) for b in balances), D(0))
-    from .security import spare_photo_url
+    from .security import part_photo_url, spare_photo_url
+    if parts is None:
+        parts = used_in(db, [part]).get(part.id, [])
+    photo_url, photo_from_part = (spare_photo_url(part.id, part.photo_path) if part.photo_path else None), False
+    if photo_url is None:
+        # 型号 + 厂家一样的设备部件有图片：直接用（用户 2026-12-15）
+        hit = next((p for p in parts if p["photo_path"]), None)
+        if hit is not None:
+            photo_url, photo_from_part = part_photo_url(hit["equipment_id"], hit["part_id"], hit["photo_path"]), True
     return {"id": part.id, "department_id": part.department_id, "code": part.code, "name": tri(part, "name"),
         "source_lang": part.source_lang, "model": part.model, "unit": part.unit, "minimum_qty": part.minimum_qty,
         "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer,
@@ -448,7 +508,9 @@ def part_out(db, part, who):
         "low_stock": qty-reserved < D(str(part.minimum_qty)), "equipment_ids": [e.id for e in part.equipment],
         "equipment": [{"id": e.id, "code": e.code, "name": tri(e, "name"), "area": tri(e, "area"),
                        "department_id": e.department_id, "source_lang": e.source_lang} for e in part.equipment],
-        "note": tri(part, "note"), "photo_url": spare_photo_url(part.id, part.photo_path) if part.photo_path else None,
+        "note": tri(part, "note"), "photo_url": photo_url, "photo_from_part": photo_from_part,
+        "used_in": [{k: v for k, v in p.items() if k != "photo_path"} for p in parts],
+        "no_part_note": part.no_part_note,
         "is_active": part.is_active, "balances": balances, "missing_fields": missing_fields(part),
         **{"can_"+key: who.dept_ok("spare."+key, part.department_id) for key in ("manage", "stock", "adjust")},
         "can_request": part.is_active and who.has("spare.request")}
@@ -477,7 +539,7 @@ def usage_out(db, usage, who, history_only=False):
         return {**summary, "can_confirm": False, "can_cancel": False, "can_return": False}
     part = db.get(SparePart, usage.spare_id)
     balance = db.get(SpareBalance, usage.balance_id)
-    return {**summary, "spare": part_out(db, part, who), "balance_id": usage.balance_id, "location": balance.location,
+    return {**summary, "spare": part_out(db, part, who, parts=[]), "balance_id": usage.balance_id, "location": balance.location,
         "can_confirm": usage.status == "pending" and who.dept_ok("spare.stock", usage.department_id),
         "can_cancel": usage.status == "pending" and (usage.requested_by == who.user.id or who.dept_ok("spare.stock", usage.department_id)),
         "can_return": usage.status == "confirmed" and usage.returned_qty < usage.quantity and who.dept_ok("spare.stock", usage.department_id)}

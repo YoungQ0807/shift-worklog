@@ -229,7 +229,7 @@ def tool_equipment_history(ctx: Ctx, equipment: str, days: int = 180) -> dict:
             "open": sum(t.status in OPEN for t in tasks), "faults": len(faults),
             "faults_last_30_days": sum(t.shift_date >= ctx.now.date() - timedelta(days=30) for t in faults),
             "faults_by_part": {parts.get(k, str(k)): v for k, v in part_counts.items()},
-            "parts": [{"name": parts[p.id], "model": p.model} for p in part_rows if p.is_active][:60],
+            "parts": [{"name": parts[p.id], "model": p.model, "manufacturer": p.manufacturer} for p in part_rows if p.is_active][:60],
             "parts": list(parts.values()), "documents": docs,
             "recent": _rows(ctx, tasks[:15]),
         })

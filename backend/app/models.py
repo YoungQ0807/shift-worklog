@@ -304,6 +304,8 @@ class EquipmentPart(Base):
     name_sr: Mapped[str | None] = mapped_column(String(200))
     name_en: Mapped[str | None] = mapped_column(String(200))
     model: Mapped[str | None] = mapped_column(String(200))  # 型号规格（原样，不翻译）
+    manufacturer: Mapped[str | None] = mapped_column(String(200))  # 厂家；和型号一起找对应的备件（app/part_match.py）
+    no_spare: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # 不需要备件：自检不报「没有对应备件」
     photo_path: Mapped[str | None] = mapped_column(String(300))  # 上传目录下的图片，例如 parts/xxx.jpg
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
@@ -665,6 +667,8 @@ class SparePart(Base):
     manufacturer: Mapped[str] = mapped_column(String(200), default="", server_default="")
     minimum_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=0, server_default="0")
     photo_path: Mapped[str | None] = mapped_column(String(255))
+    # 不对应设备部件的原因（例如「该设备已取消」）：「取消关联」时人工写，自检不再报「找不到对应的设备部件」
+    no_part_note: Mapped[str | None] = mapped_column(String(500))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     updated_by: Mapped[int] = mapped_column(ForeignKey("users.id"))

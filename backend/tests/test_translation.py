@@ -10,6 +10,7 @@ import pytest
 
 from app import translation_service, translator
 from app.config import get_settings
+from sqlalchemy import select, update
 from app.db import SessionLocal
 from app.models import Task
 
@@ -57,6 +58,20 @@ class FakeDeepSeek:
             out["sr"] = "Проверити пумпу"
         content = "not json" if self.mode == "badjson" else json.dumps(out, ensure_ascii=False)
         return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+
+@pytest.fixture(autouse=True)
+def _park_other_pending():
+    """retry_pending 每次最多 200 条、最早的先：整套测试跑下来，别的测试留下的待翻译任务可能超过 200 条，
+    这里的任务就排不上。每个测试先把以前的待翻译任务挪开（状态改成 parked），结束后放回去。"""
+    with SessionLocal() as db:
+        ids = list(db.scalars(select(Task.id).where(Task.translation_status == "pending")))
+        db.execute(update(Task).where(Task.id.in_(ids)).values(translation_status="parked"))
+        db.commit()
+    yield
+    with SessionLocal() as db:
+        db.execute(update(Task).where(Task.id.in_(ids)).values(translation_status="pending"))
+        db.commit()
 
 
 @pytest.fixture

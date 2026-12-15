@@ -31,6 +31,10 @@ class SpareUpdate(BaseModel):
     equipment_ids: list[int] | None = Field(default=None, max_length=200)
     note: Trilingual | None = None
     is_active: bool | None = None
+    no_part_note: str | None = Field(default=None, max_length=500)  # 不对应设备部件的原因；"" 清空
+
+class UnlinkIn(BaseModel):
+    note: str = Field(min_length=1, max_length=500)  # 为什么不对应设备部件，例如「该设备已取消」
 
 class UsageIn(BaseModel):
     client_id: UUIDStr

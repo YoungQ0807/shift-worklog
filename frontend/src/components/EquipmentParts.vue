@@ -25,6 +25,8 @@ const editing = ref(null)
 const sourceId = ref(null)
 const name = ref({})
 const model = ref('')
+const maker = ref('')
+const noSpare = ref(false)
 const photo = ref(null) // 新选的图片文件
 const preview = ref('') // 新选图片的本地预览
 const dropPhoto = ref(false)
@@ -79,6 +81,8 @@ function edit(row) {
   editing.value = row
   name.value = { ...row?.name }
   model.value = row?.model || ''
+  maker.value = row?.manufacturer || ''
+  noSpare.value = !!row?.no_spare
   pickPhoto(null)
   dropPhoto.value = false
   if (fileInput.value) fileInput.value.value = ''
@@ -120,14 +124,14 @@ async function write(method, suffix = '', data) {
 async function save() {
   const row = editing.value
   const before = new Set(rows.value.map((r) => r.id))
-  if (!await write(row ? 'patch' : 'post', row ? `/${row.id}` : '', { name: name.value, model: model.value.trim() })) return
+  if (!await write(row ? 'patch' : 'post', row ? `/${row.id}` : '', { name: name.value, model: model.value.trim(), manufacturer: maker.value.trim(), no_spare: noSpare.value })) return
   // 新加的部件：保存后才有编号，再传图片
   const id = row?.id ?? rows.value.find((r) => !before.has(r.id))?.id
   if (id && photo.value) {
     const data = new FormData()
     data.append('file', photo.value)
     if (!await write('post', `/${id}/photo`, data)) return
-  } else if (id && dropPhoto.value && row?.photo_url) {
+  } else if (id && dropPhoto.value && ownPhoto(row)) {
     if (!await write('delete', `/${id}/photo`)) return
   }
   editor.value = false
@@ -164,6 +168,10 @@ async function remove(row) {
   return write('delete', `/${row.id}`)
 }
 
+// 自己传的图片才能删；没传时显示的是型号、厂家一样的备件的图片
+const ownPhoto = (row) => !!row?.photo_url && !row.photo_from_spare
+const spareText = (s) => `${s.code} · ${localText(s.name, s.source_lang).text}`
+
 function actions(row, index) {
   return [
     { label: t('parts.rename'), onClick: () => edit(row) },
@@ -195,13 +203,28 @@ function actions(row, index) {
               <div>
                 {{ localText(row.name).text }}
                 <el-tag v-if="!row.is_active" size="small" type="info">{{ t('eq.inactive') }}</el-tag>
-                <div v-if="narrow && row.model" class="ep-model ep-sub">{{ row.model }}</div>
+                <div v-if="narrow && row.model" class="ep-model ep-sub">{{ row.model }}<template v-if="row.manufacturer"> · {{ row.manufacturer }}</template></div>
+                <div v-if="narrow" class="ep-sub ep-spares">
+                  <template v-if="row.spares.length">{{ t('parts.spare') }}：{{ row.spares.map(spareText).join('；') }}</template>
+                  <el-tag v-else-if="row.no_spare" size="small" type="info">{{ t('parts.noSpare') }}</el-tag>
+                  <el-tag v-else-if="row.is_active" size="small" type="warning">{{ t('parts.spareNone') }}</el-tag>
+                </div>
               </div>
             </div>
           </template>
         </el-table-column>
         <el-table-column v-if="!narrow" :label="t('parts.model')" min-width="120">
-          <template #default="{ row }"><span class="ep-model">{{ row.model || '' }}</span></template>
+          <template #default="{ row }">
+            <span class="ep-model">{{ row.model || '' }}</span>
+            <div v-if="row.manufacturer" class="ep-sub">{{ row.manufacturer }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!narrow" :label="t('parts.spare')" min-width="130">
+          <template #default="{ row }">
+            <div v-for="s in row.spares" :key="s.id" class="ep-sub ep-spare-line">{{ spareText(s) }} · {{ t('parts.stock', { n: Number(s.available_qty) }) }}</div>
+            <el-tag v-if="!row.spares.length && row.no_spare" size="small" type="info">{{ t('parts.noSpare') }}</el-tag>
+            <el-tag v-else-if="!row.spares.length && row.is_active" size="small" type="warning">{{ t('parts.spareNone') }}</el-tag>
+          </template>
         </el-table-column>
         <el-table-column v-if="!narrow" :label="t('parts.photo')" width="76" align="center">
           <template #default="{ row }">
@@ -224,15 +247,21 @@ function actions(row, index) {
       <el-form-item :label="t('parts.model')">
         <el-input v-model="model" maxlength="200" :placeholder="t('parts.modelPh')" />
       </el-form-item>
+      <el-form-item :label="t('parts.maker')">
+        <el-input v-model="maker" maxlength="200" />
+        <small class="ep-hint">{{ t('parts.matchHint') }}</small>
+        <el-checkbox v-model="noSpare">{{ t('parts.noSpare') }}</el-checkbox>
+      </el-form-item>
       <el-form-item :label="t('parts.photo')">
         <div class="ep-photo">
           <div class="ep-photo-box">
             <img v-if="preview" :src="preview" alt="" />
             <img v-else-if="editing?.photo_url && !dropPhoto" :src="editing.photo_url" alt="" />
           </div>
+          <small v-if="!preview && editing?.photo_from_spare">{{ t('parts.photoFromSpare') }}</small>
           <input ref="fileInput" type="file" accept="image/*" @change="pickPhoto($event.target.files[0] || null)" />
           <small>{{ t('parts.photoHint') }}</small>
-          <el-checkbox v-if="editing?.photo_url" v-model="dropPhoto" :disabled="!!photo">{{ t('parts.deletePhoto') }}</el-checkbox>
+          <el-checkbox v-if="ownPhoto(editing)" v-model="dropPhoto" :disabled="!!photo">{{ t('parts.deletePhoto') }}</el-checkbox>
         </div>
       </el-form-item>
     </el-form>
@@ -265,6 +294,9 @@ function actions(row, index) {
 .ep-photo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .ep-photo input { max-width: 100%; }
 .ep-photo small { color: #909399; line-height: 1.5; }
+.ep-hint { display: block; width: 100%; color: #909399; line-height: 1.5; }
+.ep-spare-line { word-break: break-all; }
+.ep-spares { margin-top: 2px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .toolbar :deep(.el-button) { margin-left: 0; white-space: normal; min-height: 32px; height: auto; }
 </style>

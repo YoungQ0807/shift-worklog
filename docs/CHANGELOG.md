@@ -694,3 +694,10 @@
   - 同一天用户：窗口标题里的「MICA」不要（左边图标和顶栏已经有），只写「全称 — 口号」。
 
 - 2026-12-15 **设备部件加「型号规格」和图片**（用户：不加二级部件了，部件这栏改成「部件名称 - 型号规格 - 插入图片」；PLC 柜建议单独登记成设备）。迁移 0040：`equipment_parts.model`（String 200，原样不翻译）、`photo_path`（可空）。接口：`POST/PATCH /equipment/{id}/parts` 带 `model`（`""` 清空，没送不动）；`POST/DELETE/GET /equipment/{id}/parts/{pid}/photo`（一张，换图替换；复用 `images.process_spare_photo`，加 `folder` 参数存到 `parts/`，长边 1600 不裁剪、20 MB 上限；GET 用单独签名 `security.part_photo_token`，和备件照片一样不用登录头就能当 `<img>` 显示）。复制部件连同型号和图片路径（共用同一个文件，删图只清自己那条）。前端 `EquipmentParts.vue`：电脑上名称 / 型号规格 / 图片三列，手机上型号和小图放进名称那一格（不被固定的「操作」列挡住）；编辑框加型号和图片（预留图片框，选图不跳）；「重命名部件」改叫「修改部件」。任务表单选部件时显示「名称 · 型号」；AI 问答的设备资料查询带部件和型号。测试 `test_equipment_parts.py::test_part_model_and_photo`。负担：每张图约 0.2～0.5 MB 存在上传目录（跟照片一起备份），没有定时任务。
+
+- 2026-12-15 **设备部件和备件打通**（用户：型号规格、厂家一模一样的不用重复传照片；部件没有备件、备件找不到部件都要在异常提醒里报；设备取消了备件还在，要人工取消关联并备注才不报）。用户选的：型号 + 厂家都一样才算同一种（部件没填厂家只看型号）；不备库存的部件在部件上勾「不需要备件」。
+  - 迁移 0041：`equipment_parts.manufacturer`、`no_spare`；`spare_parts.no_part_note`。只加列，已有数据不变。
+  - `app/part_match.py`：比较时去空白、不分大小写，`is_blank` 占位词不参与；不建关联表，现查现算。部件列表 `PartOut.spares` / `photo_from_spare`，备件 `used_in` / `photo_from_part` / `no_part_note`（列表页一次查好传进 `part_out`，用料记录里不查）。
+  - 自检加 `equipment_part.no_spare`、`equipment_part.no_model`、`part.no_part`（三语在 `spareMessages.js`）；`POST /api/spares/{id}/unlink` = 「取消关联并备注」。前端：部件编辑框加厂家和「不需要备件」，部件列表加「备件」一栏；备件详情加「用在哪些设备部件」；修改备件加「不对应设备部件的原因」；异常提醒行里加「取消关联并备注」。
+  - 坑：整套测试跑下来测试库里待翻译的任务超过 200 条（`retry_pending` 每次最多 200 条、最早的先），`test_translation.py` 的两个重试测试排不上、失败（和这次改动无关，拿掉改动照样失败）。加了 autouse fixture 先把以前的待翻译任务挪开（`parked`）再放回去，程序不变。老的 `test_spare_issues.complete_part` 顺手给设备加一个型号一样的部件。
+  - 服务器负担：没有新定时任务；自检多两次查询（本车间部件和备件，内存里比），部件列表 / 备件台账每次多一次查询。第一次自检可能一下子多出很多条（以前录的部件、导入的备件对不上），逐条处理或勾「不需要备件」。
