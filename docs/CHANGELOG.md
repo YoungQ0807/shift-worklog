@@ -692,3 +692,5 @@
 
 - 2026-12-15 **窗口标题加 MICA 全称和口号**（用户截图：桌面应用左上角窗口标题只有「MICA」，要按语言显示全称和口号）。`document.title` 改用 `branding.windowTitle`：系统名称含 MICA 时 = 「名称 · 全称 — 口号」，文字在 `i18n.js` 的 `app.tagline`（中文、英文用用户给的原文；塞语我们翻的「Rudarska inteligencija i kolaborativna AI — Bez jezičkih barijera, bolja saradnja, pametnije upravljanje」，请塞方同事看一下）；名称不是 MICA（默认安装）时不变。主屏幕 / 桌面应用名称仍只用系统名称。没有迁移，服务器负担不变。
   - 同一天用户：窗口标题里的「MICA」不要（左边图标和顶栏已经有），只写「全称 — 口号」。
+
+- 2026-12-15 **设备部件加「型号规格」和图片**（用户：不加二级部件了，部件这栏改成「部件名称 - 型号规格 - 插入图片」；PLC 柜建议单独登记成设备）。迁移 0040：`equipment_parts.model`（String 200，原样不翻译）、`photo_path`（可空）。接口：`POST/PATCH /equipment/{id}/parts` 带 `model`（`""` 清空，没送不动）；`POST/DELETE/GET /equipment/{id}/parts/{pid}/photo`（一张，换图替换；复用 `images.process_spare_photo`，加 `folder` 参数存到 `parts/`，长边 1600 不裁剪、20 MB 上限；GET 用单独签名 `security.part_photo_token`，和备件照片一样不用登录头就能当 `<img>` 显示）。复制部件连同型号和图片路径（共用同一个文件，删图只清自己那条）。前端 `EquipmentParts.vue`：电脑上名称 / 型号规格 / 图片三列，手机上型号和小图放进名称那一格（不被固定的「操作」列挡住）；编辑框加型号和图片（预留图片框，选图不跳）；「重命名部件」改叫「修改部件」。任务表单选部件时显示「名称 · 型号」；AI 问答的设备资料查询带部件和型号。测试 `test_equipment_parts.py::test_part_model_and_photo`。负担：每张图约 0.2～0.5 MB 存在上传目录（跟照片一起备份），没有定时任务。

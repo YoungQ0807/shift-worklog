@@ -303,6 +303,8 @@ class EquipmentPart(Base):
     name_zh: Mapped[str | None] = mapped_column(String(200))
     name_sr: Mapped[str | None] = mapped_column(String(200))
     name_en: Mapped[str | None] = mapped_column(String(200))
+    model: Mapped[str | None] = mapped_column(String(200))  # 型号规格（原样，不翻译）
+    photo_path: Mapped[str | None] = mapped_column(String(300))  # 上传目录下的图片，例如 parts/xxx.jpg
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())

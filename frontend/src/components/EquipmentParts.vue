@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ElButton, ElDialog, ElDrawer, ElForm, ElFormItem,
+  ElButton, ElCheckbox, ElDialog, ElDrawer, ElForm, ElFormItem, ElImage, ElInput,
   ElMessageBox, ElOption, ElSelect, ElTable, ElTableColumn,
   ElTag,
 } from 'element-plus'
@@ -11,6 +11,7 @@ import { localText } from '../i18n'
 import RowActions from './RowActions.vue'
 import TriNames from './TriNames.vue'
 import { useActionsWidth } from '../rowActions'
+import { isNarrow } from '../format'
 
 const props = defineProps({ equipment: { type: Object, default: null } })
 const open = defineModel({ type: Boolean })
@@ -23,6 +24,14 @@ const copier = ref(false)
 const editing = ref(null)
 const sourceId = ref(null)
 const name = ref({})
+const model = ref('')
+const photo = ref(null) // 新选的图片文件
+const preview = ref('') // 新选图片的本地预览
+const dropPhoto = ref(false)
+const fileInput = ref()
+const narrow = ref(isNarrow()) // 手机：型号和图片放进名称那一格，不被固定的「操作」列挡住
+const onResize = () => { narrow.value = isNarrow() }
+window.addEventListener('resize', onResize)
 const langs = ['zh', 'sr', 'en']
 const base = computed(() => `/equipment/${props.equipment?.id}/parts`)
 const label = (e) => `${e.code} · ${localText(e.name, e.source_lang).text}`
@@ -64,12 +73,23 @@ watch(() => [open.value, props.equipment?.id], async ([active, id]) => {
   } catch { /* API interceptor displays the error */ }
   finally { if (current === generation) busy.value = false }
 })
-onUnmounted(() => { generation++; clearTimeout(timer) })
+onUnmounted(() => { generation++; clearTimeout(timer); window.removeEventListener('resize', onResize); pickPhoto(null) })
 
 function edit(row) {
   editing.value = row
   name.value = { ...row?.name }
+  model.value = row?.model || ''
+  pickPhoto(null)
+  dropPhoto.value = false
+  if (fileInput.value) fileInput.value.value = ''
   editor.value = true
+}
+
+function pickPhoto(file) {
+  if (preview.value) URL.revokeObjectURL(preview.value)
+  photo.value = file
+  preview.value = file ? URL.createObjectURL(file) : ''
+  if (file) dropPhoto.value = false
 }
 
 async function write(method, suffix = '', data) {
@@ -80,7 +100,7 @@ async function write(method, suffix = '', data) {
   busy.value = true
   try {
     const response = await api.request({ method, url: url + suffix, data })
-    if (method === 'delete') {
+    if (method === 'delete' && !suffix.endsWith('/photo')) {
       const id = Number(suffix.slice(1))
       setRows(rows.value.filter((row) => row.id !== id), current)
     } else {
@@ -99,7 +119,18 @@ async function write(method, suffix = '', data) {
 
 async function save() {
   const row = editing.value
-  if (await write(row ? 'patch' : 'post', row ? `/${row.id}` : '', { name: name.value })) editor.value = false
+  const before = new Set(rows.value.map((r) => r.id))
+  if (!await write(row ? 'patch' : 'post', row ? `/${row.id}` : '', { name: name.value, model: model.value.trim() })) return
+  // 新加的部件：保存后才有编号，再传图片
+  const id = row?.id ?? rows.value.find((r) => !before.has(r.id))?.id
+  if (id && photo.value) {
+    const data = new FormData()
+    data.append('file', photo.value)
+    if (!await write('post', `/${id}/photo`, data)) return
+  } else if (id && dropPhoto.value && row?.photo_url) {
+    if (!await write('delete', `/${id}/photo`)) return
+  }
+  editor.value = false
 }
 
 async function openCopy() {
@@ -156,10 +187,26 @@ function actions(row, index) {
         <el-button @click="openCopy">{{ t('parts.copy') }}</el-button>
       </div>
       <el-table :data="rows" row-key="id" border size="small">
-        <el-table-column :label="t('eq.name')" min-width="135">
+        <el-table-column :label="t('eq.name')" min-width="120">
           <template #default="{ row }">
-            {{ localText(row.name).text }}
-            <el-tag v-if="!row.is_active" size="small" type="info">{{ t('eq.inactive') }}</el-tag>
+            <div class="ep-name">
+              <el-image v-if="narrow && row.photo_url" :src="row.photo_url" :preview-src-list="[row.photo_url]" fit="contain"
+                        preview-teleported class="ep-thumb" :alt="localText(row.name).text" />
+              <div>
+                {{ localText(row.name).text }}
+                <el-tag v-if="!row.is_active" size="small" type="info">{{ t('eq.inactive') }}</el-tag>
+                <div v-if="narrow && row.model" class="ep-model ep-sub">{{ row.model }}</div>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!narrow" :label="t('parts.model')" min-width="120">
+          <template #default="{ row }"><span class="ep-model">{{ row.model || '' }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="!narrow" :label="t('parts.photo')" width="76" align="center">
+          <template #default="{ row }">
+            <el-image v-if="row.photo_url" :src="row.photo_url" :preview-src-list="[row.photo_url]" fit="contain"
+                      preview-teleported class="ep-thumb" :alt="localText(row.name).text" />
           </template>
         </el-table-column>
         <el-table-column :label="t('common.actions')" :width="actionsWidth" fixed="right">
@@ -173,6 +220,20 @@ function actions(row, index) {
     <el-form label-position="top" @submit.prevent="save">
       <el-form-item :label="t('eq.name')" required>
         <TriNames v-model="name" prefix="" :maxlength="200" />
+      </el-form-item>
+      <el-form-item :label="t('parts.model')">
+        <el-input v-model="model" maxlength="200" :placeholder="t('parts.modelPh')" />
+      </el-form-item>
+      <el-form-item :label="t('parts.photo')">
+        <div class="ep-photo">
+          <div class="ep-photo-box">
+            <img v-if="preview" :src="preview" alt="" />
+            <img v-else-if="editing?.photo_url && !dropPhoto" :src="editing.photo_url" alt="" />
+          </div>
+          <input ref="fileInput" type="file" accept="image/*" @change="pickPhoto($event.target.files[0] || null)" />
+          <small>{{ t('parts.photoHint') }}</small>
+          <el-checkbox v-if="editing?.photo_url" v-model="dropPhoto" :disabled="!!photo">{{ t('parts.deletePhoto') }}</el-checkbox>
+        </div>
       </el-form-item>
     </el-form>
     <template #footer>
@@ -194,6 +255,16 @@ function actions(row, index) {
 
 <style scoped>
 .equipment-parts-manager { min-height: 160px; }
+.ep-model { word-break: break-all; }
+.ep-name { display: flex; align-items: center; gap: 8px; }
+.ep-name .ep-thumb { margin: 0; flex: none; }
+.ep-sub { color: #909399; font-size: 12px; line-height: 1.4; }
+.ep-thumb { width: 48px; height: 40px; display: block; margin: 0 auto; cursor: zoom-in; }
+.ep-photo { display: flex; flex-direction: column; gap: 8px; max-width: 100%; }
+.ep-photo-box { width: 120px; height: 100px; border: 1px dashed var(--el-border-color); border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+.ep-photo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ep-photo input { max-width: 100%; }
+.ep-photo small { color: #909399; line-height: 1.5; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .toolbar :deep(.el-button) { margin-left: 0; white-space: normal; min-height: 32px; height: auto; }
 </style>

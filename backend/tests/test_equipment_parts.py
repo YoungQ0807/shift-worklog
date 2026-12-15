@@ -203,3 +203,51 @@ def test_equipment_added_later_is_classified(client, leader_h, fake):
     fake.calls.clear()
     tk = edit(client, leader_h, tk["id"], equipment_id=bare)  # 没有部件、也不是故障维修：不调接口
     assert tk["equipment_part_id"] is None and tk["classify_source"] == "ai" and not fake.calls
+
+
+def test_part_model_and_photo(client, admin_h, leader_h, fake):
+    """部件：名称 - 型号规格 - 图片（用户 2026-12-15）。"""
+    from PIL import Image
+
+    src = eq(client, admin_h, "PART-PLC", "3#皮带 PLC柜")
+    dst = eq(client, admin_h, "PART-PLC2", "4#皮带 PLC柜")
+    base = f"/api/equipment/{src}/parts"
+    r = client.post(base, headers=leader_h, json={"name": {"zh": "DI模块"}, "model": "  6ES7 321-1BL00-0AA0 "})
+    assert r.status_code == 201, r.text
+    di = next(p for p in r.json() if p["name"]["zh"] == "DI模块")
+    assert di["model"] == "6ES7 321-1BL00-0AA0" and di["photo_url"] is None
+
+    buf = io.BytesIO()
+    Image.new("RGB", (3000, 2000), (200, 30, 30)).save(buf, "JPEG")
+    r = client.post(f"{base}/{di['id']}/photo", headers=leader_h,
+                    files={"file": ("di.jpg", buf.getvalue(), "image/jpeg")})
+    assert r.status_code == 200, r.text
+    url = next(p for p in r.json() if p["id"] == di["id"])["photo_url"]
+    img = client.get(url)
+    assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg"
+    assert max(Image.open(io.BytesIO(img.content)).size) == 1600  # 压到长边 1600，不裁剪
+    assert client.get(url.split("&t=")[0] + "&t=bad").status_code == 404  # 没有签名看不了
+    bad = client.post(f"{base}/{di['id']}/photo", headers=leader_h, files={"file": ("x.jpg", b"not an image", "image/jpeg")})
+    assert bad.status_code == 400
+
+    # 只改名称不动型号；送空字符串清空型号
+    r = client.patch(f"{base}/{di['id']}", headers=leader_h, json={"name": {"zh": "DI 模块"}})
+    assert next(p for p in r.json() if p["id"] == di["id"])["model"] == "6ES7 321-1BL00-0AA0"
+    # 复制到另一个 PLC 柜：型号和图片一起带过去
+    copied = client.post(f"/api/equipment/{dst}/parts/copy", headers=leader_h, json={"equipment_id": src}).json()
+    assert copied[0]["model"] == "6ES7 321-1BL00-0AA0" and copied[0]["photo_url"]
+    r = client.patch(f"{base}/{di['id']}", headers=leader_h, json={"model": ""})
+    assert next(p for p in r.json() if p["id"] == di["id"])["model"] is None
+
+    r = client.delete(f"{base}/{di['id']}/photo", headers=leader_h)
+    assert next(p for p in r.json() if p["id"] == di["id"])["photo_url"] is None
+    assert client.get(f"/api/equipment/{dst}/parts", headers=leader_h).json()[0]["photo_url"]  # 复制的那份还在
+    # 没有设备管理权限的不能上传
+    worker = client.post("/api/workers", headers=admin_h, json={"name": "Photo member", "team_id": 1}).json()
+    account = client.put(f"/api/workers/{worker['id']}/account", headers=admin_h, json={"password": "1111"}).json()
+    token = client.post("/api/auth/pin", json={"user_id": account["user_id"], "pin": "1111"}).json()["access_token"]
+    member = {"Authorization": f"Bearer {token}"}
+    client.post("/api/auth/change-password", headers=member, json={"old_password": "1111", "new_password": "2222"})
+    denied = client.post(f"{base}/{di['id']}/photo", headers=member, files={"file": ("di.jpg", buf.getvalue(), "image/jpeg")})
+    assert denied.status_code == 403
+    assert client.patch(f"{base}/{di['id']}", headers=member, json={"model": "X"}).status_code == 403

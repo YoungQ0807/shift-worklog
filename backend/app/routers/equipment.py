@@ -11,7 +11,8 @@ import re
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from pathlib import Path
 from openpyxl import Workbook, load_workbook
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
@@ -21,7 +22,9 @@ from .. import audit, equipment_parts, permissions, translation_service, usage
 from ..db import get_db
 from ..models import Equipment, EquipmentPart, Task, User, utcnow
 from ..schemas import Lang, Trilingual, UTCDateTime
-from ..security import get_current_user
+from ..config import get_settings
+from ..images import InvalidImage, process_spare_photo
+from ..security import get_current_user, part_photo_url, verify_part_photo_token
 from ..departments import get_dept
 
 router = APIRouter(prefix="/api/equipment", tags=["equipment"])
@@ -260,6 +263,7 @@ def delete_equipment(eid: int, db: Session = Depends(get_db), user: User = Depen
 
 class PartIn(BaseModel):
     name: Trilingual | None = None
+    model: str | None = Field(default=None, max_length=200)  # 型号规格；送 "" 清空
     sort_order: int | None = None
     is_active: bool | None = None
 
@@ -270,6 +274,8 @@ class PartOut(BaseModel):
     sort_order: int
     is_active: bool
     used: bool
+    model: str | None = None
+    photo_url: str | None = None
 
 
 class PartsCopy(BaseModel):
@@ -297,8 +303,8 @@ def _part_names(name):
     return values
 
 
-def _add_part(db, user, eid, names, order):
-    columns = {f"name_{l}": value for l, value in names.items()}
+def _add_part(db, user, eid, names, order, model=None, photo_path=None):
+    columns = {f"name_{l}": value for l, value in names.items()} | {"model": model or None, "photo_path": photo_path}
     part = EquipmentPart(equipment_id=eid, sort_order=order, **columns)
     db.add(part)
     db.flush()
@@ -311,7 +317,9 @@ def _parts_out(db, eid):
     used = set(db.scalars(select(Task.equipment_part_id).join(
         EquipmentPart, EquipmentPart.id == Task.equipment_part_id).where(EquipmentPart.equipment_id == eid).distinct()))
     return [PartOut(id=p.id, name=equipment_parts.brief(p), sort_order=p.sort_order,
-                    is_active=p.is_active, used=p.id in used) for p in _parts(db, eid)]
+                    is_active=p.is_active, used=p.id in used, model=p.model,
+                    photo_url=part_photo_url(eid, p.id, p.photo_path) if p.photo_path else None)
+            for p in _parts(db, eid)]
 
 
 @router.get("/{eid}/parts", response_model=list[PartOut])
@@ -324,7 +332,7 @@ def list_parts(eid: int, db: Session = Depends(get_db), user: User = Depends(get
 def add_part(eid: int, body: PartIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     _part_owner(db, eid, user)
     order = max((p.sort_order for p in _parts(db, eid)), default=-1) + 1
-    pid = _add_part(db, user, eid, _part_names(body.name), order)
+    pid = _add_part(db, user, eid, _part_names(body.name), order, (body.model or "").strip() or None)
     db.commit()
     translation_service.enqueue_part(pid)
     return _parts_out(db, eid)
@@ -344,7 +352,7 @@ def copy_parts(eid: int, body: PartsCopy, db: Session = Depends(get_db), user: U
         names = equipment_parts.names(p)
         keys = {(l, v.casefold()) for l, v in names.items() if v}
         if p.is_active and not (known & keys):
-            added.append(_add_part(db, user, eid, names, order))
+            added.append(_add_part(db, user, eid, names, order, p.model, p.photo_path))
             known.update(keys)
             order += 1
     db.commit()
@@ -382,6 +390,8 @@ def update_part(eid: int, pid: int, body: PartIn, db: Session = Depends(get_db),
     changes = {}
     if body.name is not None:
         changes.update({f"name_{l}": v for l, v in _part_names(body.name).items()})
+    if "model" in body.model_fields_set:
+        changes["model"] = (body.model or "").strip() or None
     if body.sort_order is not None:
         changes["sort_order"] = body.sort_order
     if body.is_active is not None:
@@ -394,6 +404,42 @@ def update_part(eid: int, pid: int, body: PartIn, db: Session = Depends(get_db),
         translation_service.enqueue_part(pid)
         db.expire(part)
     return _parts_out(db, eid)
+
+
+@router.post("/{eid}/parts/{pid}/photo", response_model=list[PartOut])
+def upload_part_photo(eid: int, pid: int, file: UploadFile = File(...), db: Session = Depends(get_db),
+                      user: User = Depends(get_current_user)):
+    """部件图片：一张，换图就替换（和备件照片一样压到长边 1600、不裁剪）。"""
+    part, _ = _part_for_write(db, user, eid, pid)
+    data = file.file.read(20 * 1024 * 1024 + 1)
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(413, "file too large")
+    try:
+        path = process_spare_photo(data, Path(get_settings().upload_dir), "parts")
+    except InvalidImage:
+        raise HTTPException(400, "not a supported image") from None
+    audit.log_changes(db, part, {"photo_path": path}, user_id=user.id, entity="equipment_part", entity_id=pid)
+    db.commit()
+    return _parts_out(db, eid)
+
+
+@router.delete("/{eid}/parts/{pid}/photo", response_model=list[PartOut])
+def delete_part_photo(eid: int, pid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    part, _ = _part_for_write(db, user, eid, pid)
+    audit.log_changes(db, part, {"photo_path": None}, user_id=user.id, entity="equipment_part", entity_id=pid)
+    db.commit()
+    return _parts_out(db, eid)
+
+
+@router.get("/{eid}/parts/{pid}/photo", include_in_schema=False)
+def part_photo(eid: int, pid: int, t: str, db: Session = Depends(get_db)):
+    part = db.get(EquipmentPart, pid)
+    if part is None or part.equipment_id != eid or not part.photo_path or not verify_part_photo_token(t, pid):
+        raise HTTPException(404)
+    path = Path(get_settings().upload_dir) / part.photo_path
+    if not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=43200"})
 
 
 @router.delete("/{eid}/parts/{pid}", status_code=204)
