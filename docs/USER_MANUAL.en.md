@@ -70,7 +70,7 @@ There are two ways to sign in.
 
 ## 4. Pages at a glance
 
-On a computer, use the top navigation bar. On a phone, the bottom tabs are "Home" / "Tasks" / "Attendance" / "Schedule". The other pages are in "More".
+On a computer, use the top navigation bar. The top bar order is Home, Tasks, Projects, Equipment, Spare parts…, with Attendance and Schedule at the end (you only see what you have permission for). On a phone, the bottom tabs are "Home" / "Tasks" / "Projects" / "Equipment". The other pages (spare parts, attendance, schedule…) are in "More".
 
 | Page | What it shows | Who can see it |
 |---|---|---|

@@ -75,7 +75,7 @@ onMounted(loadPast)
 </script>
 
 <template>
-  <div class="asst-page">
+  <div class="page asst-page">
     <h2 class="asst-h">{{ t('asst.title') }}</h2>
     <div class="asst-hint">{{ t('asst.hint') }}</div>
     <div ref="box" class="asst-chat" @click="onClick">
@@ -122,7 +122,8 @@ onMounted(loadPast)
 </template>
 
 <style scoped>
-.asst-page { max-width: 900px; }
+/* 居中，左右留白（用户 2026-12-15）；.page 给 16px 内边距和 margin auto */
+.asst-page { max-width: 960px; }
 .asst-h { margin: 0 0 4px; }
 .asst-hint { color: var(--el-text-color-secondary); font-size: 13px; margin-bottom: 10px; line-height: 1.5; }
 .asst-chat { border: 1px solid var(--el-border-color); border-radius: 8px; padding: 12px; height: 55vh; min-height: 300px; overflow-y: auto; background: var(--el-fill-color-blank); }

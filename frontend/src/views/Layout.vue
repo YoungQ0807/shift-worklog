@@ -36,12 +36,13 @@ onUnmounted(() => window.removeEventListener('resize', onResize))
 const main = computed(() => [
   { name: 'home', label: t('nav.home'), icon: House },
   { name: 'tasks', label: t('nav2.tasks'), icon: Document },
-  { name: 'attendance', label: t('att.title'), icon: Calendar },
-  { name: 'schedule', label: t('nav.schedule'), icon: Clock },
+  // 出勤、排班不常用，放在后面（用户 2026-12-15）；手机底部标签栏取前 4 个
   { name: 'projects', label: t('proj.title'), icon: Folder },
   { name: 'equipment', label: t('eq.title'), icon: Setting },
   ...(auth.can('spare.view') ? [{ name: 'spares', label: t('spare.title'), icon: Setting }] : []),
   ...(auth.can('ai.ask') ? [{ name: 'assistant', label: t('asst.title'), icon: ChatDotRound }] : []),
+  { name: 'attendance', label: t('att.title'), icon: Calendar },
+  { name: 'schedule', label: t('nav.schedule'), icon: Clock },
   ...(!auth.isAdmin && !auth.can('worker.manage') && auth.can('worker.pin') ? [{ name: 'workers', label: t('nav2.workers') }] : []), // 班长：给成员重设个人密码
 ])
 const admin = computed(() => auth.isAdmin ? [
