@@ -184,7 +184,40 @@ def test_pause_clears_busy_status(client, admin_h, teams, clock):
     assert state() == "assigned"
 
 
-def test_paused_project_skips_auto_handover(client, admin_h, teams, clock):
+def test_paused_transferable_sub_is_still_auto_handed_over(client, admin_h, teams, clock):
+    """可移交的子项目点了「今天先到这」也照样自动移交（用户 2026-12-15）；那一段按暂停时间结束。"""
+    res = client.post("/api/projects", headers=admin_h, json={
+        "name": "Continue project", "lang": "en", "team_id": teams["T4"], "transferable": True,
+        "subs": [{"content": "Keep working", "team_id": teams["T4"]},
+                 {"content": "Only T4", "team_id": teams["T4"]}],
+    })
+    assert res.status_code == 201, res.text
+    task, fixed = res.json()["subs"]
+    paused_at = clock.replace(hour=5)
+    with SessionLocal() as db:
+        for tid in (task["id"], fixed["id"]):
+            row = db.get(Task, tid)
+            row.shift_date, row.shift_kind = clock.date(), "night"
+            row.start_at, row.status = to_utc(clock.replace(hour=4)), "in_progress"
+        db.get(Task, fixed["id"]).transferable = False  # 子项目自己设了「不可移交」
+        db.commit()
+    for t in (task, fixed):
+        assert post(client, admin_h, t, "pause", action="pause",
+                    end_at=to_utc(paused_at).isoformat()).status_code == 200
+        assert get(client, admin_h, t)["paused"]
+    with SessionLocal() as db:
+        due = {t.id for t in project_service.due_for_auto_handover(db, clock)}
+        assert task["id"] in due and fixed["id"] not in due  # 不可移交的照旧留在原班组
+        created = project_service.auto_handover(db, clock)
+        db.commit()
+        new = next(t for t in created if t.source_task_id == task["id"])
+        assert new.team_id == teams["T1"] and new.status == "not_started"
+    old = get(client, admin_h, task)
+    assert old["status"] == "handed_over" and instant(old["end_at"]) == to_utc(paused_at)
+    assert get(client, admin_h, fixed)["status"] == "in_progress"
+
+
+def test_paused_project_sub_can_continue_on_non_transferable_project(client, admin_h, teams, clock):
     res = client.post("/api/projects", headers=admin_h, json={
         "name": "Continue project", "lang": "en", "team_id": teams["T4"], "transferable": True,
         "subs": [{"content": "Keep working", "team_id": teams["T4"]}],
@@ -196,15 +229,12 @@ def test_paused_project_skips_auto_handover(client, admin_h, teams, clock):
         row.shift_date, row.shift_kind = clock.date(), "night"
         row.start_at, row.status = to_utc(clock.replace(hour=4)), "in_progress"
         db.commit()
-        assert task["id"] in {t.id for t in project_service.due_for_auto_handover(db, clock)}
     assert post(client, admin_h, task, "pause").status_code == 200
-    with SessionLocal() as db:
-        assert task["id"] not in {t.id for t in project_service.due_for_auto_handover(db, clock)}
-        assert task["id"] not in {t.source_task_id for t in project_service.auto_handover(db, clock)}
-        db.rollback()
     assert get(client, admin_h, task)["paused"]
     project_id = res.json()["id"]
     assert client.patch(f"/api/projects/{project_id}", headers=admin_h, json={"transferable": False}).status_code == 200
+    with SessionLocal() as db:
+        assert task["id"] not in {t.id for t in project_service.due_for_auto_handover(db, clock)}
     new = post(client, admin_h, task, "continue", team_id=teams["T1"]).json()
     assert new["project"]["id"] == project_id and not new["transferable"]
     moved = client.patch(f"/api/projects/{project_id}", headers=admin_h, json={
