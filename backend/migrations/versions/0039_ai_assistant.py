@@ -2,6 +2,7 @@
 - equipment_docs / equipment_doc_chunks：设备的图纸、说明书，抽出的文字分段
 - ai_questions：问答记录
 - 角色权限加 ai.ask（AI 问答）：已有角色里能新建任务的（班长、副班长、车间管理员……）→ 本车间；其他 → 不能
+- 角色权限加 equipment.docs（设备资料上传 / 删除）：先和原来的 equipment.manage 一样
 
 Revision ID: 0039
 Revises: 0038
@@ -63,10 +64,14 @@ def upgrade() -> None:
     roles = sa.table("roles", sa.column("id", sa.Integer), sa.column("permissions", sa.JSON))
     for rid, perms in conn.execute(sa.select(roles.c.id, roles.c.permissions)).all():
         perms = dict(perms or {})
-        if "ai.ask" not in perms:
-            create = perms.get("task.create", "none")
-            perms["ai.ask"] = "all" if create == "all" else "dept" if create != "none" else "none"
-            conn.execute(roles.update().where(roles.c.id == rid).values(permissions=perms))
+        new = dict(perms)
+        if "ai.ask" not in new:
+            create = new.get("task.create", "none")
+            new["ai.ask"] = "all" if create == "all" else "dept" if create != "none" else "none"
+        if "equipment.docs" not in new:  # 设备资料上传 / 删除：先和「设备台账」一样，以后在角色权限里单独改
+            new["equipment.docs"] = new.get("equipment.manage", "none")
+        if new != perms:
+            conn.execute(roles.update().where(roles.c.id == rid).values(permissions=new))
 
 
 def downgrade() -> None:
@@ -74,7 +79,8 @@ def downgrade() -> None:
     roles = sa.table("roles", sa.column("id", sa.Integer), sa.column("permissions", sa.JSON))
     for rid, perms in conn.execute(sa.select(roles.c.id, roles.c.permissions)).all():
         perms = dict(perms or {})
-        if perms.pop("ai.ask", None) is not None:
+        removed = [perms.pop(k, None) for k in ("ai.ask", "equipment.docs")]
+        if any(v is not None for v in removed):
             conn.execute(roles.update().where(roles.c.id == rid).values(permissions=perms))
     op.drop_table("ai_questions")
     op.drop_table("equipment_doc_chunks")

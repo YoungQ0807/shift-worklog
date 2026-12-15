@@ -211,7 +211,7 @@ const fileInput = ref(null)
     </el-table>
 
     <EquipmentParts v-model="partsOpen" :equipment="partsEquipment" />
-    <EquipmentDocs v-model="docsOpen" :equipment="docsEquipment" :can-manage="!!docsEquipment?.can_manage" />
+    <EquipmentDocs v-model="docsOpen" :equipment="docsEquipment" />
 
     <el-dialog v-model="dlg" :title="editing ? `${t('common.edit')} · ${editing.code}` : t('eq.add')" width="min(520px, 94vw)" append-to-body>
       <el-form label-position="top" @submit.prevent>

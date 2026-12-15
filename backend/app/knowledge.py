@@ -5,10 +5,10 @@
 - 图片、CAD 图纸、扫描版 PDF：只存文件（text_status = none），AI 读不了里面的内容（不做 OCR：服务器没有显卡，太慢）
 """
 
-import io
 import re
 import uuid
 from pathlib import Path
+from typing import BinaryIO
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .models import Equipment, EquipmentDoc, EquipmentDocChunk
 
-MAX_BYTES = 50 * 1024 * 1024  # 一个文件最多 50 MB
+MAX_BYTES = 200 * 1024 * 1024  # 一个文件最多 200 MB
 CHUNK = 1500
 MAX_CHARS = 2_000_000  # 一个文件最多存 200 万字文字（约 1000 页）
 KINDS = ("manual", "drawing", "other")
@@ -56,25 +56,28 @@ def _clean(text: str) -> str:
     return re.sub(r"\n\s*\n+", "\n", text).strip()
 
 
-def extract(data: bytes, ext: str) -> tuple[list[tuple[int | None, str]], int | None]:
-    """抽文字：返回 ([(页码, 文字)], 页数)。读不出文字返回 ([], 页数)。出错抛异常。"""
+def extract(src: Path, ext: str) -> tuple[list[tuple[int | None, str]], int | None]:
+    """抽文字（从硬盘上的文件读，大文件不整个放进内存）：返回 ([(页码, 文字)], 页数)。读不出文字返回 ([], 页数)。出错抛异常。"""
     if ext == ".pdf":
         from pypdf import PdfReader
 
-        reader = PdfReader(io.BytesIO(data))
-        pages = []
+        reader = PdfReader(str(src))
+        pages, total = [], 0
         for i, p in enumerate(reader.pages, 1):
+            if total >= MAX_CHARS:  # 字够多了，后面的页不再读（省时间）
+                break
             try:
                 t = _clean(p.extract_text() or "")
             except Exception:  # 个别页坏了，跳过
                 t = ""
             if t:
                 pages.append((i, t))
+                total += len(t)
         return pages, len(reader.pages)
     if ext == ".docx":
         import docx
 
-        d = docx.Document(io.BytesIO(data))
+        d = docx.Document(str(src))
         parts = [p.text for p in d.paragraphs]
         for table in d.tables:
             for row in table.rows:
@@ -82,6 +85,8 @@ def extract(data: bytes, ext: str) -> tuple[list[tuple[int | None, str]], int | 
         t = _clean("\n".join(parts))
         return ([(None, t)] if t else []), None
     if ext == ".txt":
+        with open(src, "rb") as f:
+            data = f.read(MAX_CHARS * 4)
         for enc in ("utf-8-sig", "gb18030", "cp1250", "latin-1"):
             try:
                 t = _clean(data.decode(enc))
@@ -108,32 +113,40 @@ def chunks(pages: list[tuple[int | None, str]]) -> list[tuple[int | None, str]]:
     return out
 
 
-def save(db: Session, equipment: Equipment, *, title: str, kind: str, filename: str, data: bytes,
+def save(db: Session, equipment: Equipment, *, title: str, kind: str, filename: str, stream: BinaryIO,
          user_id: int) -> EquipmentDoc:
-    """存文件、抽文字。不 commit。"""
+    """一块一块存进文件（200 MB 也不占多少内存）、抽文字。不 commit。"""
     ext = ext_of(filename)
     if ext not in EXTS:
         raise DocError("unsupported file type")
-    if not data:
-        raise DocError("empty file")
-    if len(data) > MAX_BYTES:
-        raise DocError("file too large")
     if kind not in KINDS:
         kind = "other"
     rel = Path("docs") / str(equipment.id) / f"{uuid.uuid4().hex}{ext}"
     path = root() / rel
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    size = 0
+    try:
+        with open(path, "wb") as out:
+            while block := stream.read(1024 * 1024):
+                size += len(block)
+                if size > MAX_BYTES:
+                    raise DocError("file too large")
+                out.write(block)
+        if not size:
+            raise DocError("empty file")
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
     status, pages, parts = "none", None, []
     try:
-        texts, pages = extract(data, ext)
+        texts, pages = extract(path, ext)
         parts = chunks(texts)
         status = "ok" if parts else "none"
     except Exception:  # 文件坏了 / 加密的 PDF：照样保存文件
         status = "failed"
     doc = EquipmentDoc(equipment_id=equipment.id, title=(title or Path(filename).stem)[:200], kind=kind,
                        filename=Path(filename).name[:255], path=rel.as_posix(), content_type=EXTS[ext],
-                       size=len(data), pages=pages, text_status=status,
+                       size=size, pages=pages, text_status=status,
                        text_chars=sum(len(t) for _, t in parts), created_by=user_id)
     db.add(doc)
     db.flush()

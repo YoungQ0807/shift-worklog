@@ -9,7 +9,8 @@ import {
 import api, { download } from '../api'
 import { localText } from '../i18n'
 
-const props = defineProps({ equipment: { type: Object, default: null }, canManage: { type: Boolean, default: false } })
+const props = defineProps({ equipment: { type: Object, default: null } })
+const canManage = ref(false) // 角色权限「设备资料（上传、删除）」，服务器按这台设备的车间判断
 const open = defineModel({ type: Boolean })
 const { t } = useI18n()
 const rows = ref([])
@@ -25,7 +26,9 @@ async function load() {
   if (!props.equipment) return
   loading.value = true
   try {
-    rows.value = (await api.get(`/equipment/${props.equipment.id}/docs`)).data
+    const { data } = await api.get(`/equipment/${props.equipment.id}/docs`)
+    rows.value = data.items
+    canManage.value = data.can_upload
   } finally {
     loading.value = false
   }
@@ -40,14 +43,14 @@ async function onFile(e) {
   const f = e.target.files?.[0]
   e.target.value = ''
   if (!f) return
-  if (f.size > 50 * 1048576) { ElMessage.error(t('docs.tooLarge')); return }
+  if (f.size > 200 * 1048576) { ElMessage.error(t('docs.tooLarge')); return }
   const fd = new FormData()
   fd.append('file', f)
   fd.append('title', title.value.trim())
   fd.append('kind', kind.value)
   uploading.value = true
   try {
-    const r = await api.post(`/equipment/${props.equipment.id}/docs`, fd, { timeout: 300000 })
+    const r = await api.post(`/equipment/${props.equipment.id}/docs`, fd, { timeout: 1800000 })
     ElMessage.success(r.data.text_status === 'ok' ? t('docs.uploadedText') : t('docs.uploadedNoText'))
     title.value = ''
     await load()

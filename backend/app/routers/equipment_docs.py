@@ -1,4 +1,4 @@
-"""设备资料（图纸、说明书）：看 = 能看设备的人都能看；上传 / 删除 = 能管这台设备的人（equipment.manage）。"""
+"""设备资料（图纸、说明书）：看 = 能看设备的人都能看；上传 / 删除 = 角色权限「设备资料（上传、删除）」equipment.docs。"""
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
@@ -30,6 +30,11 @@ class DocOut(BaseModel):
     can_delete: bool
 
 
+class DocList(BaseModel):
+    items: list[DocOut]
+    can_upload: bool  # 角色权限「设备资料（上传、删除）」管得到这台设备
+
+
 def _equipment(db: Session, eid: int) -> Equipment:
     e = db.get(Equipment, eid)
     if e is None:
@@ -43,24 +48,23 @@ def _out(d: EquipmentDoc, can: bool) -> DocOut:
                   text_chars=d.text_chars, created_at=d.created_at, can_delete=can)
 
 
-@router.get("/{eid}/docs", response_model=list[DocOut])
+@router.get("/{eid}/docs", response_model=DocList)
 def list_docs(eid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     e = _equipment(db, eid)
-    can = permissions.who(db, user).dept_ok("equipment.manage", e.department_id)
+    can = permissions.who(db, user).dept_ok("equipment.docs", e.department_id)
     rows = db.scalars(select(EquipmentDoc).where(EquipmentDoc.equipment_id == eid, EquipmentDoc.is_active.is_(True))
                       .order_by(EquipmentDoc.kind, EquipmentDoc.title))
-    return [_out(d, can) for d in rows]
+    return DocList(items=[_out(d, can) for d in rows], can_upload=can)
 
 
 @router.post("/{eid}/docs", response_model=DocOut, status_code=201)
-async def upload_doc(eid: int, file: UploadFile = File(...), title: str = Form(""), kind: str = Form("manual"),
+def upload_doc(eid: int, file: UploadFile = File(...), title: str = Form(""), kind: str = Form("manual"),
                      db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     e = _equipment(db, eid)
-    permissions.require(permissions.who(db, user).dept_ok("equipment.manage", e.department_id),
-                        "no permission to manage equipment")
-    data = await file.read(knowledge.MAX_BYTES + 1)
-    try:
-        doc = knowledge.save(db, e, title=title.strip(), kind=kind, filename=file.filename or "", data=data,
+    permissions.require(permissions.who(db, user).dept_ok("equipment.docs", e.department_id),
+                        "no permission to manage equipment documents")
+    try:  # 普通 def：在线程里跑，抽大文件的文字时不卡住别的请求
+        doc = knowledge.save(db, e, title=title.strip(), kind=kind, filename=file.filename or "", stream=file.file,
                              user_id=user.id)
     except knowledge.DocError as err:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(err)) from err
@@ -90,8 +94,8 @@ def delete_doc(doc_id: int, db: Session = Depends(get_db), user: User = Depends(
     if d is None or not d.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     e = _equipment(db, d.equipment_id)
-    permissions.require(permissions.who(db, user).dept_ok("equipment.manage", e.department_id),
-                        "no permission to manage equipment")
+    permissions.require(permissions.who(db, user).dept_ok("equipment.docs", e.department_id),
+                        "no permission to manage equipment documents")
     d.is_active, d.deleted_by, d.deleted_at = False, user.id, utcnow()
     audit.log(db, user_id=user.id, action="delete", entity="equipment_doc", entity_id=d.id,
               extra={"equipment_id": e.id, "title": d.title})

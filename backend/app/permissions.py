@@ -45,7 +45,8 @@ PERMS: dict[str, tuple[str, ...]] = {
     "export": ("none", "team", "dept", "all"),  # 导出 Excel
     "worker.avatar": ("none", "team", "dept", "all"),  # 改员工头像
     "worker.pin": ("none", "team", "dept", "all"),  # 重设成员的个人密码
-    "equipment.manage": ("none", "dept", "all"),  # 设备台账：新增、修改、导入、停用（看设备所有人都可以）
+    "equipment.manage": ("none", "dept", "all"),
+    "equipment.docs": ("none", "dept", "all"),  # 设备资料（图纸、说明书）：上传、删除（看、下载所有人都可以）  # 设备台账：新增、修改、导入、停用（看设备所有人都可以）
     "project.manage": ("none", "team", "dept", "all"),  # 建项目、加子项目、改派（team = 子项目只能分给本班组和合并的班组）
     "worker.manage": ("none", "dept", "all"),  # 员工名册：加人、改信息 / 班组 / 角色、开账号、个人排班
     "team.manage": ("none", "dept", "all"),  # 班组管理：新增 / 修改 / 删除班组
@@ -60,7 +61,7 @@ LEADER_PERMS = {
     "photo.upload": "team", "photo.delete": "team", "translation.correct": "team",
     "attendance.edit": "team", "overtime.edit": "team", "schedule.team_shift": "team", "schedule.why": "dept",
     "inspection.manage": "team", "export": "team", "worker.avatar": "team", "worker.pin": "team",
-    "project.manage": "team", "equipment.manage": "dept", "worker.manage": "none", "team.manage": "none",
+    "project.manage": "team", "equipment.manage": "dept", "equipment.docs": "dept", "worker.manage": "none", "team.manage": "none",
     "analysis": "none", "ai.ask": "dept",
 }
 MEMBER_PERMS = {k: ("team" if k == "task.view" else "self" if k in ("task.status", "photo.upload", "photo.delete")

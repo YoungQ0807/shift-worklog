@@ -34,7 +34,13 @@
 {$SITE_HOSTS} {
 	tls internal
 	encode gzip
-	request_body {
+	# 设备资料（图纸、说明书）单个最大 200 MB，留点余量；其它请求照旧 40 MB
+	@eqdocs path_regexp eqdocs ^/api/equipment/[0-9]+/docs$
+	@others not path_regexp eqdocs2 ^/api/equipment/[0-9]+/docs$
+	request_body @eqdocs {
+		max_size 210MB
+	}
+	request_body @others {
 		max_size 40MB
 	}
 	reverse_proxy {$APP_UPSTREAM:app:8000}

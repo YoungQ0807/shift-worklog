@@ -52,6 +52,13 @@ def _member_h(client, admin_h):
     return h
 
 
+def _set_perm(client, admin_h, code, key, scope):
+    role = next(r for r in client.get("/api/roles", headers=admin_h).json() if r["code"] == code)
+    body = {k: role[k] for k in ("name_zh", "name_sr", "name_en", "login_mode", "show_on_top")}
+    body["permissions"] = role["permissions"] | {key: scope}
+    assert client.put(f"/api/roles/{role['id']}", headers=admin_h, json=body).status_code == 200
+
+
 # ---------------- 资料库 ----------------
 def test_docs_upload_extract_search_delete(client, admin_h, leader_h, equip):
     eid = equip["id"]
@@ -78,7 +85,7 @@ def test_docs_upload_extract_search_delete(client, admin_h, leader_h, equip):
                        files={"file": ("x.exe", b"MZ", "application/octet-stream")}).status_code == 400
     # 成员能看能下载，不能传
     mh = _member_h(client, admin_h)
-    assert len(client.get(f"/api/equipment/{eid}/docs", headers=mh).json()) == 3
+    assert len(client.get(f"/api/equipment/{eid}/docs", headers=mh).json()["items"]) == 3
     assert client.post(f"/api/equipment/{eid}/docs", headers=mh,
                        files={"file": ("a.txt", b"hello", "text/plain")}).status_code == 403
     f = client.get(f"/api/equipment/docs/{doc['id']}/file", headers=mh)
@@ -92,7 +99,7 @@ def test_docs_upload_extract_search_delete(client, admin_h, leader_h, equip):
     # 删除 = 软删除，检索不到了
     assert client.delete(f"/api/equipment/docs/{doc['id']}", headers=mh).status_code == 403
     assert client.delete(f"/api/equipment/docs/{doc['id']}", headers=leader_h).status_code == 204
-    assert len(client.get(f"/api/equipment/{eid}/docs", headers=leader_h).json()) == 2
+    assert len(client.get(f"/api/equipment/{eid}/docs", headers=leader_h).json()["items"]) == 2
     with SessionLocal() as db:
         assert knowledge.search(db, "E07", [eid]) == []
         assert db.scalar(select(AuditLog).where(AuditLog.entity == "equipment_doc", AuditLog.action == "delete",
@@ -237,3 +244,30 @@ def test_tools_respect_visibility(client, admin_h, equip):
         duty = assistant.tool_on_duty(ctx)
         assert {"shift_date", "shift", "people"} <= set(duty)
         assert other is None or True
+
+
+def test_docs_permission_is_separate_and_size_limit(client, admin_h, leader_h, equip, monkeypatch):
+    """上传 / 删除资料是单独的权限 equipment.docs（角色权限里分配），和「设备台账」分开；超过大小不留文件。"""
+    eid = equip["id"]
+    pdf = ("m.pdf", _pdf("Manual"), "application/pdf")
+    _set_perm(client, admin_h, "leader", "equipment.docs", "none")  # 班长能管设备，但不给资料权限
+    try:
+        r = client.get(f"/api/equipment/{eid}/docs", headers=leader_h).json()
+        assert r["can_upload"] is False
+        assert client.post(f"/api/equipment/{eid}/docs", headers=leader_h, files={"file": pdf}).status_code == 403
+    finally:
+        _set_perm(client, admin_h, "leader", "equipment.docs", "dept")
+    mh = _member_h(client, admin_h)
+    _set_perm(client, admin_h, "member", "equipment.docs", "dept")  # 成员只给资料权限
+    try:
+        assert client.get(f"/api/equipment/{eid}/docs", headers=mh).json()["can_upload"] is True
+        r = client.post(f"/api/equipment/{eid}/docs", headers=mh, files={"file": pdf})
+        assert r.status_code == 201
+        assert client.patch(f"/api/equipment/{eid}", headers=mh, json={"model": "x"}).status_code == 403  # 设备本身照样不能改
+        before = set((knowledge.root() / "docs" / str(eid)).iterdir())
+        monkeypatch.setattr(knowledge, "MAX_BYTES", 10)
+        r = client.post(f"/api/equipment/{eid}/docs", headers=mh, files={"file": ("big.txt", b"x" * 100, "text/plain")})
+        assert r.status_code == 400 and r.json()["detail"] == "file too large"
+        assert set((knowledge.root() / "docs" / str(eid)).iterdir()) == before  # 半截文件删掉了
+    finally:
+        _set_perm(client, admin_h, "member", "equipment.docs", "none")
