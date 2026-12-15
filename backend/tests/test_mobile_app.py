@@ -57,3 +57,25 @@ def test_discover_cors(client):
 
     response = client.get("/api/app-info", headers={"Origin": "https://localhost"})
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_manifest_name_follows_branding(client, admin_h):
+    """装到桌面 / 主屏幕的应用名称跟着「系统名称」走。"""
+    from app.main import STATIC_DIR, manifest_with_name
+
+    base = {"name": "工作记录 · Radni dnevnik", "short_name": "工作记录", "icons": [1]}
+    assert manifest_with_name(base, {}) == base
+    assert manifest_with_name(base, {"zh": "MICA", "sr": "MICA", "en": "MICA"}) == {**base, "name": "MICA", "short_name": "MICA"}
+    assert manifest_with_name(base, {"zh": "选矿厂", "sr": "Flotacija", "en": "Plant"})["name"] == "选矿厂 · Flotacija"
+    assert manifest_with_name(base, {"zh": "", "sr": "", "en": "Plant"})["short_name"] == "Plant"
+    if not (STATIC_DIR / "manifest.webmanifest").is_file():
+        return  # 没构建前端时没有这个文件
+    old = client.get("/api/branding").json()
+    try:
+        assert client.put("/api/branding", json={"zh": "MICA", "sr": "MICA", "en": "MICA"}, headers=admin_h).status_code == 200
+        r = client.get("/manifest.webmanifest")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/manifest+json")
+        assert r.headers["cache-control"] == "no-cache"
+        assert r.json()["name"] == "MICA" and r.json()["short_name"] == "MICA" and r.json()["icons"]
+    finally:
+        assert client.put("/api/branding", json=old, headers=admin_h).status_code == 200

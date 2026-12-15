@@ -153,7 +153,30 @@ class ImmutableStatic(StaticFiles):
         return resp
 
 
+def manifest_with_name(base: dict, name: dict) -> dict:
+    """装到桌面 / 主屏幕的应用名称跟着「系统设置 → 系统名称」走（没设 = 构建时写的默认名称）。"""
+    zh, sr, en = (str(name.get(k) or "").strip() for k in ("zh", "sr", "en"))
+    first = zh or sr or en
+    if not first:
+        return base
+    parts = list(dict.fromkeys(p for p in (zh, sr) if p)) or [first]
+    return {**base, "name": " · ".join(parts), "short_name": first}
+
+
 if STATIC_DIR.exists():
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest(db=Depends(get_db)):
+        import json
+        from fastapi.responses import JSONResponse
+        from .models import AppSetting
+        f = STATIC_DIR / "manifest.webmanifest"
+        if not f.is_file():
+            raise HTTPException(404)
+        row = db.get(AppSetting, branding.KEY)
+        data = manifest_with_name(json.loads(f.read_text(encoding="utf-8")),
+                                  row.value if row and isinstance(row.value, dict) else {})
+        return JSONResponse(data, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
+
     app.mount("/assets", ImmutableStatic(directory=STATIC_DIR / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
