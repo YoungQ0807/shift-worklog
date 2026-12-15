@@ -11,7 +11,8 @@ import { ExpirationPlugin } from 'workbox-expiration'
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
 
 cleanupOutdatedCaches()
-precacheAndRoute(self.__WB_MANIFEST)
+// manifest.webmanifest 不进缓存：应用名称由后端按「系统名称」现给（main.py），缓存了浏览器就一直看到构建时的默认名
+precacheAndRoute(self.__WB_MANIFEST.filter((e) => !String(e.url || e).endsWith('manifest.webmanifest')))
 
 // 单页应用：所有页面地址都返回 index.html（接口地址除外）
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//] }))
