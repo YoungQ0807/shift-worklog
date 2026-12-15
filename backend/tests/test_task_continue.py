@@ -275,3 +275,37 @@ def test_round_creator_with_status_only_can_assign_people(client, admin_h, teams
     third = post(client, member, new, "continue").json()
     assert third["round_no"] == 3 and third["handover_count"] == 0
     assert get(client, member, third)["round_no"] == 3
+
+
+def test_started_chain_handed_over_shows_in_progress_and_receiver_picks_start(client, admin_h, teams, clock):
+    """用户 2026-12-15：上一班已经开始干、没做完移交过来的，显示「进行中」；开始时间由接手的人选。"""
+    started = make(client, admin_h, teams["T4"], status="in_progress",
+                   start_at=to_utc(clock - timedelta(hours=8)).isoformat())
+    fresh = make(client, admin_h, teams["T4"])
+    got = client.post("/api/handover", headers=admin_h, json={
+        "task_ids": [started["id"], fresh["id"]], "to_team_id": teams["T1"],
+        "end_at": to_utc(clock - timedelta(hours=5)).isoformat()})
+    assert got.status_code == 200, got.text
+    new_started, new_fresh = got.json()
+    assert new_started["status"] == "not_started" and new_started["taken_over"] is True
+    assert new_fresh["taken_over"] is False  # 没开始过的照旧是未开始
+    # 再往下移交一次（还没人接手）：链前面开始过，照样算
+    again = client.post("/api/handover", headers=admin_h, json={"task_ids": [new_started["id"]], "to_team_id": teams["T2"]})
+    assert again.status_code == 200, again.text
+    assert again.json()[0]["taken_over"] is True
+
+    with SessionLocal() as db:  # 移交过来的时间 = 这一段的录入时间
+        for tid in (again.json()[0]["id"], new_fresh["id"]):
+            db.get(Task, tid).created_at = to_utc(clock - timedelta(hours=5))
+        db.commit()
+    # 接手的人点「接着干」选开始时间：早于移交时间的按移交时间
+    chosen = to_utc(clock - timedelta(hours=2))
+    r = post(client, admin_h, again.json()[0], "status", status="in_progress", start_at=chosen.isoformat())
+    assert r.status_code == 200, r.text
+    assert instant(r.json()["start_at"]) == chosen and r.json()["taken_over"] is False
+    # 直接完成时也能选开始时间；早于移交时间的拉回到移交时间
+    r = post(client, admin_h, new_fresh, "status", status="done",
+             start_at=to_utc(clock - timedelta(hours=9)).isoformat(), end_at=to_utc(clock - timedelta(hours=1)).isoformat())
+    assert r.status_code == 200, r.text
+    assert instant(r.json()["start_at"]) == to_utc(clock - timedelta(hours=5))
+    assert instant(r.json()["end_at"]) == to_utc(clock - timedelta(hours=1))

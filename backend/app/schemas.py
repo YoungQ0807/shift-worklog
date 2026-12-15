@@ -391,6 +391,8 @@ class TaskStatusChange(BaseModel):
     # at = 实际点的时间（开始 / 完成时间按它记，最多往前 3 天）
     expect: Literal["not_started", "in_progress", "done"] | None = None
     at: datetime | None = None
+    # 这一段还没有开始时间时（例如移交过来的），点开始 / 完成的人自己选的开始时间
+    start_at: datetime | None = None
 
 
 class AttachmentOut(BaseModel):
@@ -439,6 +441,7 @@ class TaskContinue(BaseModel):
 class TaskOut(BaseModel):
     work_plan: WorkPlanOut | None = None
     paused: bool = False
+    taken_over: bool = False  # 移交过来、前面已经开始干过：显示为进行中
     continued: bool = False
     round_no: int | None = None
     continue_end_default: UTCDateTime | None = None

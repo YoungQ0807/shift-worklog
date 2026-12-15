@@ -143,8 +143,23 @@ const doneOpen = ref(false)
 const doneLog = ref('')
 const doneEnd = ref(null)
 const savedDoneEnd = ref(null)
+// 移交过来、上一班已经开始的：显示为进行中；开始时间由接手的人点「接着干」或完成时自己选
+const shownStatus = computed(() => task.value?.taken_over ? 'in_progress' : task.value?.status)
+const takeOpen = ref(false)
+const takeStart = ref(null)
+const doneStart = ref(null)
+const needsStart = computed(() => !!task.value?.taken_over && !task.value.start_at)
+function askTake() {
+  takeStart.value = new Date()
+  takeOpen.value = true
+}
+async function confirmTake() {
+  takeOpen.value = false
+  await setStatus('in_progress', undefined, takeStart.value?.toISOString())
+}
 function askDone() {
   doneLog.value = ''
+  doneStart.value = needsStart.value ? new Date() : null
   savedDoneEnd.value = task.value.paused ? new Date(task.value.end_at) : null
   doneEnd.value = savedDoneEnd.value
   doneOpen.value = true
@@ -166,13 +181,13 @@ async function confirmDone() {
   busy.value = false
   doneOpen.value = false
   const endAt = doneEnd.value && +doneEnd.value !== +savedDoneEnd.value ? doneEnd.value.toISOString() : undefined
-  await setStatus('done', endAt)
+  await setStatus('done', endAt, needsStart.value ? doneStart.value?.toISOString() : undefined)
 }
 
-async function setStatus(status, endAt) {
+async function setStatus(status, endAt, startAt) {
   busy.value = true
   try {
-    const res = await outbox.submitStatus(task.value, status, endAt)
+    const res = await outbox.submitStatus(task.value, status, endAt, startAt)
     if (res) {
       await changed()
     } else { // 断网：存在手机上，联网后自动提交
@@ -199,6 +214,7 @@ const mainAction = computed(() => {
   const offline = !net.online || tk.pendingSync
   if (needsContinue.value) return { key: 'continue', type: 'primary', disabled: offline || busy.value, run: () => askWork('continue') }
   if (!tk.perms?.status) return null
+  if (tk.status === 'not_started' && tk.taken_over) return { key: 'continue', type: 'primary', disabled: !!tk.work_plan?.waiting, run: askTake }
   if (tk.status === 'not_started') return { key: 'start', type: 'warning', disabled: !!tk.work_plan?.waiting, run: () => setStatus('in_progress') }
   if (tk.status === 'in_progress' && !tk.paused) return { key: 'pause', type: 'default', disabled: offline, run: () => askWork('pause') }
   return null
@@ -368,7 +384,7 @@ function histText(h) {
   <el-drawer v-model="visible" :size="isNarrow() ? '100%' : '560px'" :title="task ? `#${task.id}` : ''" append-to-body>
     <div v-if="task" class="detail">
       <div class="head">
-        <el-tag :type="task.continued ? 'info' : STATUS_TYPE[task.status]" effect="dark">{{ task.continued ? t('continuation.continued') : t(`status.${task.status}`) }}</el-tag>
+        <el-tag :type="task.continued ? 'info' : STATUS_TYPE[shownStatus]" effect="dark" :title="task.taken_over ? t('continuation.takenHint') : undefined">{{ task.continued ? t('continuation.continued') : t(`status.${shownStatus}`) }}</el-tag>
         <span class="team">{{ auth.teamLabel(task.team_id) }}</span>
         <ShiftTag :kind="task.shift_kind" />
         <el-tag v-if="task.round_no" size="small" effect="plain">{{ t('continuation.round', { n: task.round_no }) }}</el-tag>
@@ -511,7 +527,23 @@ function histText(h) {
       </el-collapse>
     </div>
     <el-skeleton v-else :rows="6" animated />
+    <el-dialog v-model="takeOpen" :title="t('continuation.continue')" width="min(480px, 94vw)" append-to-body>
+      <el-form v-if="task" label-position="top">
+        <el-form-item :label="t('continuation.myStart')">
+          <DateTimeField v-model="takeStart" :min="task.created_at" :max="'now'" :clearable="false" style="width: 100%" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="takeOpen = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="busy" :disabled="!takeStart" @click="confirmTake">{{ t('common.confirm') }}</el-button>
+      </template>
+    </el-dialog>
     <el-dialog v-model="doneOpen" :title="t('task.confirmDone')" width="min(480px, 94vw)" append-to-body>
+      <el-form v-if="needsStart" label-position="top">
+        <el-form-item :label="t('continuation.myStart')">
+          <DateTimeField v-model="doneStart" :min="task.created_at" :max="'now'" :clearable="false" style="width: 100%" />
+        </el-form-item>
+      </el-form>
       <el-form v-if="task?.paused" label-position="top">
         <el-form-item :label="t('task.end')">
           <DateTimeField v-model="doneEnd" :min="task.start_at" :max="'now'" :clearable="false" style="width: 100%" />
