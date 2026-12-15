@@ -151,6 +151,7 @@ deploy/Caddyfile, deploy/install/install.html
 - 存储与备份：备份目录写进 `data/*.txt` 给 `backup.ps1` 读；原图超过 N 个月归档到另一块盘（`attachments.archived_at`）。
 - 术语表 `glossary` 拼进翻译提示词。
 - AI 分析报告 `ai_reports`。
+- AI 问答 `ai_questions`（`app/assistant.py`：固定查询 `TOOLS` + DeepSeek function calling，按提问人权限过滤；`routers/assistant.py`）；设备资料 `equipment_docs` / `equipment_doc_chunks`（`app/knowledge.py` 抽文字、切块、关键词检索；`routers/equipment_docs.py`）；推荐人员 `app/dispatch.py`（纯统计）。权限 `ai.ask`（迁移 0039）。加新的问答查询：在 `assistant.py` 写 `tool_xxx(ctx, ...)`，结果只放提问人能看的，加进 `TOOLS` 和 `TOOL_SPECS`，在 `tests/test_assistant.py` 补测试。
 
 ### 3.7 备件、预留和确认出库（迁移0032、0033）
 
@@ -268,6 +269,9 @@ npm run build    # 输出到 backend/static
 | 项目 / 巡查 | `/projects`（`/subs`、`/subs/{id}/assign`、`/people`）、`/inspections`（`/preview`、`/{id}/run-now`、`/{id}/runs`） |
 | 设备 | `/equipment`、`/equipment/export/xlsx`、`/equipment/import/xlsx`（部件按录入语言合并，只新增）；`GET/POST /equipment/{id}/parts`、`PATCH/DELETE /equipment/{id}/parts/{part_id}`、`PUT /equipment/{id}/parts/order`（完整部件 ID 顺序）、`POST /equipment/{id}/parts/copy`（`{equipment_id}` 为来源，复制在用部件）。写权限同设备管理。 |
 | 导出 / 分析 | `GET /export/tasks`、`/analysis`（报告带 `kind` = manual / daily / weekly / monthly 和 `feishu_status`；`GET/PUT /schedule` 定期报表开关和「隐去人名」、`PUT /feishu` 机器人地址 / 密钥、`POST /feishu/test`、`POST /{id}/feishu` 重发，都只给系统管理员；`/{id}` 返回 `has_html`，`/{id}/retry`，`GET /{id}/html` 按原报告权限返回 HTML，可传逗号分隔的 `sections`，`?download=1` 下载并写导出日志；未完成或历史 Markdown 报告返回 409） |
+| AI 问答 | `POST /assistant/ask`（`{question, lang, history}`）、`GET /assistant/history?all_users&only_bad`、`POST /assistant/{id}/rating` |
+| 设备资料 | `GET/POST /equipment/{id}/docs`（multipart：file、title、kind）、`GET /equipment/docs/{doc_id}/file`、`DELETE /equipment/docs/{doc_id}` |
+| 推荐人员 | `GET /dispatch/recommend?task_id|team_id&equipment_id&part_id&kind&text` |
 | 班次日志 | `GET/POST /tasks/{id}/logs`、`DELETE /task-logs/{id}` |
 | 设备统计 | `GET /equipment-stats?start&end`、`GET /equipment-stats/{id}/timeline`、`GET /equipment-stats/{id}/breakdown`（按部件统计和故障类别次数）、`GET /equipment-stats/xlsx` |
 | 报警 | `GET /alerts`（管理员：备份失败 / 太久没备份 / 磁盘快满，`app/alerts.py`）；服务停了由 `deploy/windows/watchdog.ps1` 检查 |

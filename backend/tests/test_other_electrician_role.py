@@ -82,7 +82,9 @@ def test_0034_preserves_existing_roles_workers_and_independent_settings(engine, 
         db.commit()
         before = {code: _snapshot(role) for code, role in _roles(db).items()}
         workers = list(db.execute(sa.select(Worker.id, Worker.role_id)))
-    migrate.upgrade(engine)
+    with engine.begin() as connection:  # 只升到 0034：后面的迁移（例如 0039 加 ai.ask）本来就会给角色加新权限
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, "0034")
     with Session(engine) as db:
         roles = _roles(db)
         assert all(_snapshot(roles[code]) == old for code, old in before.items())

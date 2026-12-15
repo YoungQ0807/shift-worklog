@@ -20,6 +20,7 @@ import DateTimeField from './DateTimeField.vue'
 import LocalPhotos from './LocalPhotos.vue'
 import PhotoPicker from './PhotoPicker.vue'
 import WorkPlanFields from './WorkPlanFields.vue'
+import TaskRecommend from './TaskRecommend.vue'
 import WorkPlanBadge from './WorkPlanBadge.vue'
 import { isMaintenancePlan, planBody, planInput, validWorkPlan } from '../workPlanning'
 
@@ -264,6 +265,19 @@ function endError() {
   return ''
 }
 
+// 推荐人员：点一个人 = 没带队人时设为带队人，否则加进参与人员
+const recQuery = computed(() => ({
+  task_id: props.task && !original.value?.booked ? props.task.id : null,
+  team_id: props.task && !original.value?.booked ? null : fixedTeam.value,
+  equipment_id: form.equipment_id || null, part_id: form.equipment_part_id || null, kind: form.kind,
+  text: (form.content || '').slice(0, 500),
+}))
+function pickRec(id) {
+  if (form.lead_worker_id === id || form.worker_ids.includes(id)) return
+  if (!form.lead_worker_id) form.lead_worker_id = id
+  else form.worker_ids = [...form.worker_ids, id]
+}
+
 async function save() {
   if (!form.content?.trim() || !workPlanOk.value) return
   if (planError.value || (form.booked && planChanged.value && preview.value?.note_code)) return
@@ -458,6 +472,7 @@ async function saveEdit() {
           </el-option-group>
         </el-select>
       </el-form-item>
+      <TaskRecommend v-if="!autoBooking" :query="recQuery" :picked="[form.lead_worker_id, ...form.worker_ids]" @pick="pickRec" />
       <el-form-item v-if="!task && !form.booked && !maintenanceWaiting" :label="t('task.status')">
         <el-radio-group v-model="form.status">
           <el-radio-button v-for="s in ['not_started', 'in_progress', 'done']" :key="s" :value="s">{{ t(`status.${s}`) }}</el-radio-button>
