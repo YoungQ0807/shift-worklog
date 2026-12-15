@@ -4,9 +4,11 @@ import io
 import json
 import re
 import uuid
+from datetime import timedelta
 
 import httpx
 import pytest
+from sqlalchemy import func, select
 
 from app import translation_service, translator
 from app.config import get_settings
@@ -125,6 +127,11 @@ def test_failure_then_background_retry(client, leader_h, fake):
     with SessionLocal() as db:
         task = db.get(Task, t["id"])
         assert task.translation_attempts == 1 and "500" in task.translation_error
+        # retry_pending 每次只处理最早的 200 条。让本例进入首批，
+        # 避免执行顺序和其他测试在共享数据库里留下的任务影响断言。
+        oldest = db.scalar(select(func.min(Task.updated_at)).where(Task.translation_status == "pending"))
+        task.updated_at = oldest - timedelta(seconds=1)
+        db.commit()
     fake.mode = "ok"
     assert translation_service.retry_pending() >= 1
     t = client.get(f"/api/tasks/{t['id']}", headers=leader_h).json()
