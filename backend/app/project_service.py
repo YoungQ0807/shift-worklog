@@ -171,14 +171,18 @@ def reschedule_subs(db: Session, project: Project) -> None:
 
 # ---------------- 自动移交 ----------------
 def due_for_auto_handover(db: Session, now_local: datetime) -> list[Task]:
-    """可移交项目里，所在班次已经结束 AUTO_GRACE 以上、班组现在不在班、还没做完的子项目。"""
+    """可移交项目里，所在班次已经结束 AUTO_GRACE 以上、班组现在不在班、还没做完的子项目。
+
+    点了「今天先到这」（暂停）的也算：可移交的子项目任何班都能接着干，不留在原班组等它下次上班
+    （用户 2026-12-15；只想本班组做的设「不可移交」）。暂停的那一段按暂停时间结束。
+    """
     sched = load_schedule(db)
     from .task_service import visible_now
 
     now_utc = now_local.replace(tzinfo=planning_service.get_settings().tz).astimezone(timezone.utc)
     d, k = sched.shift_at(now_local)
     rows = db.scalars(select(Task).join(Project, Project.id == Task.project_id).where(
-        (Task.status == "not_started") | ((Task.status == "in_progress") & Task.end_at.is_(None)),
+        Task.status.in_(("not_started", "in_progress")),
         Project.transferable.is_(True), Task.transferable.is_(True),
         visible_now(now_utc))).all()
     out = []
@@ -202,7 +206,7 @@ def auto_handover(db: Session, now_local: datetime | None = None) -> list[Task]:
     created = []
     for candidate in due_for_auto_handover(db, now_local):
         t = db.get(Task, candidate.id, with_for_update={"of": Task}, populate_existing=True)
-        if t is None or t.status not in OPEN or (t.status == "in_progress" and t.end_at is not None):
+        if t is None or t.status not in OPEN:
             continue
         now_utc = now_local.replace(tzinfo=planning_service.get_settings().tz).astimezone(timezone.utc)
         if planning_service.waiting(t.work_plan, now_utc) or (t.visible_from and _aware(t.visible_from) > now_utc):
