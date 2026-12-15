@@ -51,6 +51,8 @@ def test_review_without_required_order_number(client, spare_workshop, left, righ
     other = api_part(client, w, **right)
     check(client, w)
     issue, = pairs(client, w)
+    filtered = client.get(BASE + "/issues", headers=w["h"], params={"duplicates_only": True}).json()
+    assert filtered["total"] == 1 and filtered["items"][0]["id"] == issue["id"]
     assert issue["raw"]["basis"] == expected
     check(client, w)
     assert [r["id"] for r in pairs(client, w)] == [issue["id"]]
@@ -174,3 +176,103 @@ def test_guards_and_chained_merges(client, spare_workshop, admin_h):
     assert not pairs(client, w)
     assert api_stock(client, w, c)["merged_codes"] == sorted([a["code"], b["code"]])
     assert client.delete(f"{BASE}/{c['id']}", headers=w["h"]).status_code == 409
+
+
+def test_completion_can_raise_and_resolve_findings_without_deleting_parts(client, spare_workshop):
+    w = spare_workshop
+    a = api_part(client, w, manufacturer="SKF", technical_parameters="P6")
+    b = api_part(client, w, model="other")
+    check(client, w)
+    assert not pairs(client, w)
+    url = f"{BASE}/{b['id']}"
+    patch = {"model": a["model"], "manufacturer": "SKF", "technical_parameters": "P6"}
+    assert client.patch(url, headers=w["h"], json=patch).status_code == 200
+    check(client, w)
+    row, = pairs(client, w)
+    assert row["raw"]["basis"] == "exact"
+    response = client.patch(f"{BASE}/issues/{row['id']}", headers=w["h"],
+                            json={"status": "resolved", "note": "Different items"})
+    assert response.status_code == 200, response.text
+    check(client, w)
+    assert not pairs(client, w)
+    assert client.patch(url, headers=w["h"], json={"order_number": "123"}).status_code == 200
+    check(client, w)
+    assert pairs(client, w)[0]["id"] == row["id"]
+    assert client.patch(url, headers=w["h"], json={"model": "other"}).status_code == 200
+    check(client, w)
+    assert not pairs(client, w)
+    assert client.get(BASE, headers=w["h"]).json()["total"] == 2
+
+
+def test_failure_rolls_back_balance_history_and_archiving(client, spare_workshop, monkeypatch):
+    from app import spare_issue_service
+
+    w = spare_workshop
+    a, b = api_part(client, w), api_part(client, w)
+    api_receive(client, w, a, 3)
+    api_receive(client, w, b, 5)
+    check(client, w)
+    issue, = pairs(client, w)
+    plan = inspect(client, w, issue, a)
+    def fail(*_args):
+        raise RuntimeError("injected failure")
+    monkeypatch.setattr(spare_issue_service, "refresh_duplicates", fail)
+    with pytest.raises(RuntimeError, match="injected failure"):
+        apply(client, w, plan)
+    assert amounts(api_stock(client, w, a)) == (3, 0, 3)
+    assert amounts(api_stock(client, w, b)) == (5, 0, 5)
+    assert pairs(client, w)[0]["id"] == issue["id"]
+    with SessionLocal() as db:
+        assert db.get(SpareMerge, b["id"]) is None
+        assert db.scalar(select(SpareMovement).where(SpareMovement.spare_id == b["id"])).quantity == 5
+
+
+def test_confirmed_usage_stays_returnable_and_unrelated_issue_stays_open(client, spare_workshop):
+    w = spare_workshop
+    a, b = api_part(client, w), api_part(client, w)
+    api_receive(client, w, b, 7)
+    u = reserve(client, w, b, 3)
+    url = f"{BASE}/usages/{u['id']}"
+    assert client.post(url + "/confirm", headers=w["h"]).status_code == 200
+    note = client.post(BASE + "/issues", headers=w["h"], json={
+        "category": "other", "problem": "Verify shelf", "spare_id": b["id"],
+    })
+    assert note.status_code == 201, note.text
+    check(client, w)
+    issue, = pairs(client, w)
+    assert apply(client, w, inspect(client, w, issue, a)).status_code == 200
+    manual = next(i for i in issues(client, w) if i["problem"] == "Verify shelf")
+    assert manual["status"] == "open" and manual["spare_id"] == a["id"]
+    assert client.post(url + "/return", headers=w["h"],
+                       json={"client_id": str(uuid4()), "quantity": 2}).status_code == 200
+    assert amounts(api_stock(client, w, a)) == (6, 0, 6)
+    check(client, w)
+    assert not [i for i in issues(client, w) if i["category"] == "stock" and i["status"] == "open"]
+
+
+def test_two_reservations_for_same_task_remain_individually_traceable(client, spare_workshop):
+    from .test_spares import api_task, api_usage
+
+    w = spare_workshop
+    a, b = api_part(client, w), api_part(client, w)
+    api_receive(client, w, a, 3)
+    api_receive(client, w, b, 5)
+    task = api_task(client, w)
+    left = api_usage(client, w, a, task=task, quantity=1)
+    right = api_usage(client, w, b, task=task, quantity=2)
+    check(client, w)
+    row, = pairs(client, w)
+    assert apply(client, w, inspect(client, w, row, a)).status_code == 200
+    assert amounts(api_stock(client, w, a)) == (8, 3, 5)
+    with SessionLocal() as db:
+        reservations = list(db.scalars(select(SpareUsage).where(SpareUsage.task_id == task["id"])))
+        assert {r.id for r in reservations} == {left["id"], right["id"]}
+        assert all(r.spare_id == a["id"] for r in reservations)
+        assert len({r.balance_id for r in reservations}) == 1
+        assert sum(r.active_key is not None for r in reservations) == 1
+    assert api_usage(client, w, a, task=task)["id"] == left["id"]
+    assert client.post(f"{BASE}/usages/{left['id']}/cancel", headers=w["h"]).status_code == 200
+    assert client.post(f"{BASE}/usages/{right['id']}/confirm", headers=w["h"]).status_code == 200
+    assert amounts(api_stock(client, w, a)) == (6, 0, 6)
+    check(client, w)
+    assert not [i for i in issues(client, w) if i["category"] == "stock" and i["status"] == "open"]

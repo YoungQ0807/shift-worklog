@@ -69,6 +69,7 @@ async function confirm() {
               <template v-for="[key, field] in [['model','model'], ['manufacturer','manufacturer'], ['orderNumber','order_number'], ['technicalParameters','technical_parameters'], ['minimum','minimum_qty']]" :key="key">
                 <dt>{{ t('spare.' + key) }}</dt><dd>{{ plan[side][field] || '—' }}</dd>
               </template>
+              <template v-if="plan[side].no_part_note"><dt>{{t('spare.noPartNote')}}</dt><dd>{{plan[side].no_part_note}}</dd></template>
               <dt>{{t('spare.note')}}</dt><dd>{{visibleSpareNote(plan[side].note,plan[side].source_lang) || '—'}}</dd>
               <dt>{{label('qty')}} / {{label('reserved')}}</dt>
               <dd>{{fmt(plan[side].quantity)}} / {{fmt(plan[side].reserved)}} {{t('spare.units.'+plan[side].unit)}}</dd>

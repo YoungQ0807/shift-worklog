@@ -36,7 +36,12 @@ export default {
     "incompleteAny": "资料待完善",
     "incompleteOf": "缺{field}",
     "missingTag": "缺：{fields}",
-    "missingShort": {"model": "型号", "manufacturer": "厂家", "technical_parameters": "参数", "equipment": "适用设备"},
+    "missingShort": {
+      "model": "型号",
+      "manufacturer": "厂家",
+      "technical_parameters": "参数",
+      "equipment": "适用设备"
+    },
     "none": "暂无备件",
     "noRecords": "暂无记录",
     "note": "备注 / 原因",
@@ -144,6 +149,7 @@ export default {
     "manufacturer": "生产厂家",
     "merge": {
       "title": "核对重复备件",
+      "only": "只看重复备件",
       "compare": "核对合并",
       "high": "高度疑似重复",
       "suspect": "疑似重复",
@@ -161,7 +167,7 @@ export default {
       "result": "合并后",
       "history": "保留 {movements} 条库存流水和 {usages} 条用料记录。",
       "policy": "保留主备件的资料和最低库存，仅补空白字段。适用设备去重后合并。旧编码可搜索，合并后无法直接撤销。",
-      "confirm": "已核实为同一备件，保留 {keep}，归档 {source}",
+      "confirm": "已核实为同一备件且库存未重复计数，保留 {keep}，归档 {source}",
       "apply": "确认合并",
       "done": "合并完成，已保留 {code}",
       "aliases": "合并前编码",
@@ -226,7 +232,8 @@ export default {
         "part": {
           "missing_fields": "备件资料缺少：{fields}",
           "duplicate": "疑似重复备件",
-          "equipment_mapping": "备件适用设备包含停用、异车间或不存在的设备，需核对"
+          "equipment_mapping": "备件适用设备包含停用、异车间或不存在的设备，需核对",
+          "no_part": "备件找不到对应的设备部件（没有哪台在用设备的部件型号、厂家和它一样）"
         },
         "movement": {
           "invalid_link": "库存流水的备件、库位或车间关联不一致，需核对",
@@ -284,6 +291,10 @@ export default {
           "disk_low": "数据或备份磁盘剩余空间不足",
           "unavailable": "未能完成备份与磁盘健康检查",
           "other": "存储健康检查返回问题"
+        },
+        "equipment_part": {
+          "no_spare": "设备部件「{part}」（型号 {model}）没有对应的备件",
+          "no_model": "设备部件「{part}」没填型号规格，找不到对应的备件"
         }
       },
       "categories": {
@@ -310,8 +321,19 @@ export default {
         "accounts": "账号关联",
         "migration": "数据库结构"
       },
-      "editPart": "修改备件"
-    }
+      "editPart": "修改备件",
+      "unlink": "取消关联并备注",
+      "unlinkTitle": "取消关联并备注",
+      "unlinkHint": "去掉已停用 / 别的车间的适用设备，并写下这个备件为什么对不上设备部件。保存后自检不再提醒这个备件「找不到对应的设备部件」。",
+      "unlinkNote": "原因",
+      "unlinkDefault": "该设备已取消",
+      "unlinked": "已取消关联"
+    },
+    "usedIn": "用在哪些设备部件",
+    "usedInNone": "没有型号、厂家一样的设备部件",
+    "noPartNote": "不对应设备部件的原因",
+    "noPartNoteHint": "填了以后，自检不再提醒这个备件「找不到对应的设备部件」；清空恢复提醒。",
+    "photoFromPart": "图片来自型号、厂家一样的设备部件"
   },
   "sr": {
     "title": "Rezervni delovi",
@@ -350,7 +372,12 @@ export default {
     "incompleteAny": "Podaci za dopunu",
     "incompleteOf": "Nedostaje: {field}",
     "missingTag": "Nedostaje: {fields}",
-    "missingShort": {"model": "model", "manufacturer": "proizvođač", "technical_parameters": "parametri", "equipment": "oprema"},
+    "missingShort": {
+      "model": "model",
+      "manufacturer": "proizvođač",
+      "technical_parameters": "parametri",
+      "equipment": "oprema"
+    },
     "none": "Nema rezervnih delova",
     "noRecords": "Nema zapisa",
     "note": "Napomena / razlog",
@@ -458,6 +485,7 @@ export default {
     "manufacturer": "Proizvođač",
     "merge": {
       "title": "Provera duplikata delova",
+      "only": "Samo duplikati",
       "compare": "Uporedi i spoji",
       "high": "Vrlo verovatan duplikat",
       "suspect": "Mogući duplikat",
@@ -475,7 +503,7 @@ export default {
       "result": "Nakon spajanja",
       "history": "Ostaje {movements} promena zaliha i {usages} evidencija upotrebe.",
       "policy": "Zadržavaju se podaci i minimalna zaliha glavnog dela. Dopunjavaju se prazna polja i objedinjuje oprema. Pretraga po staroj šifri ostaje. Spajanje nema direktno poništavanje.",
-      "confirm": "Potvrđujem da je isti deo. Zadržati {keep}, arhivirati {source}",
+      "confirm": "Potvrđujem da je isti deo i da zalihe nisu dvaput obračunate. Zadržati {keep}, arhivirati {source}",
       "apply": "Potvrdi spajanje",
       "done": "Spojeno, zadržana šifra {code}",
       "aliases": "Prethodne šifre",
@@ -540,7 +568,8 @@ export default {
         "part": {
           "missing_fields": "Nedostaju podaci o delu: {fields}",
           "duplicate": "Mogući duplikat dela",
-          "equipment_mapping": "Odgovarajuća oprema dela uključuje isključenu opremu, opremu iz drugog pogona ili opremu koja ne postoji. Proverite."
+          "equipment_mapping": "Odgovarajuća oprema dela uključuje isključenu opremu, opremu iz drugog pogona ili opremu koja ne postoji. Proverite.",
+          "no_part": "Rezervni deo nema odgovarajući deo opreme (nijedan deo aktivne opreme nema isti model i proizvođača)"
         },
         "movement": {
           "invalid_link": "Promena zaliha nije usklađena sa delom, mestom skladištenja ili pogonom. Proverite.",
@@ -598,6 +627,10 @@ export default {
           "disk_low": "Na disku za podatke ili kopije ima premalo prostora",
           "unavailable": "Provera rezervnih kopija i diska nije završena",
           "other": "Provera skladišta je vratila problem"
+        },
+        "equipment_part": {
+          "no_spare": "Deo opreme „{part}” (model {model}) nema odgovarajući rezervni deo",
+          "no_model": "Deo opreme „{part}” nema unet model / specifikaciju, pa se ne može naći rezervni deo"
         }
       },
       "categories": {
@@ -624,8 +657,19 @@ export default {
         "accounts": "Veze naloga",
         "migration": "Struktura baze"
       },
-      "editPart": "Izmeni deo"
-    }
+      "editPart": "Izmeni deo",
+      "unlink": "Ukloni vezu uz napomenu",
+      "unlinkTitle": "Ukloni vezu uz napomenu",
+      "unlinkHint": "Uklanja isključenu opremu ili opremu iz drugog pogona iz odgovarajuće opreme i beleži zašto ovaj rezervni deo nema odgovarajući deo opreme. Posle toga provera ga više ne prijavljuje.",
+      "unlinkNote": "Razlog",
+      "unlinkDefault": "Oprema je ukinuta",
+      "unlinked": "Veza je uklonjena"
+    },
+    "usedIn": "Koristi se na delovima opreme",
+    "usedInNone": "Nema dela opreme sa istim modelom i proizvođačem",
+    "noPartNote": "Razlog zašto nema dela opreme",
+    "noPartNoteHint": "Kada je popunjeno, provera više ne prijavljuje da ovaj rezervni deo nema odgovarajući deo opreme; obrišite da bi se opet prijavljivalo.",
+    "photoFromPart": "Slika je od dela opreme sa istim modelom i proizvođačem"
   },
   "en": {
     "title": "Spare parts",
@@ -664,7 +708,12 @@ export default {
     "incompleteAny": "Data to complete",
     "incompleteOf": "Missing {field}",
     "missingTag": "Missing: {fields}",
-    "missingShort": {"model": "model", "manufacturer": "manufacturer", "technical_parameters": "parameters", "equipment": "equipment"},
+    "missingShort": {
+      "model": "model",
+      "manufacturer": "manufacturer",
+      "technical_parameters": "parameters",
+      "equipment": "equipment"
+    },
     "none": "No spare parts yet",
     "noRecords": "No records",
     "note": "Note / reason",
@@ -772,6 +821,7 @@ export default {
     "manufacturer": "Manufacturer",
     "merge": {
       "title": "Review duplicate spares",
+      "only": "Duplicates only",
       "compare": "Review merge",
       "high": "Likely duplicate",
       "suspect": "Possible duplicate",
@@ -789,7 +839,7 @@ export default {
       "result": "After merge",
       "history": "Retains {movements} stock movements and {usages} usage records.",
       "policy": "The retained spare keeps its details and minimum stock. Blank fields are filled and equipment links combined. Old codes remain searchable. There is no direct undo.",
-      "confirm": "I verified these are the same spare. Keep {keep} and archive {source}",
+      "confirm": "I verified these are the same spare and stock is not double-counted. Keep {keep} and archive {source}",
       "apply": "Confirm merge",
       "done": "Merged into {code}",
       "aliases": "Previous codes",
@@ -854,7 +904,8 @@ export default {
         "part": {
           "missing_fields": "Part information missing: {fields}",
           "duplicate": "Possible duplicate spare",
-          "equipment_mapping": "Applicable equipment includes disabled equipment, equipment from another workshop or equipment that does not exist. Please check."
+          "equipment_mapping": "Applicable equipment includes disabled equipment, equipment from another workshop or equipment that does not exist. Please check.",
+          "no_part": "This spare has no matching equipment part (no part on active equipment has the same model and manufacturer)"
         },
         "movement": {
           "invalid_link": "A stock movement does not match its part, location or workshop. Please check.",
@@ -912,6 +963,10 @@ export default {
           "disk_low": "The data or backup disk is low on space",
           "unavailable": "The backup and disk check could not be completed",
           "other": "The storage check reported a problem"
+        },
+        "equipment_part": {
+          "no_spare": "Equipment part \"{part}\" (model {model}) has no matching spare",
+          "no_model": "Equipment part \"{part}\" has no model / specification, so no spare can be matched"
         }
       },
       "categories": {
@@ -938,7 +993,18 @@ export default {
         "accounts": "Account links",
         "migration": "Database structure"
       },
-      "editPart": "Edit part"
-    }
+      "editPart": "Edit part",
+      "unlink": "Unlink with note",
+      "unlinkTitle": "Unlink with note",
+      "unlinkHint": "Removes disabled or other-workshop equipment from the applicable equipment and records why this spare has no matching equipment part. After that the self-check no longer reports it.",
+      "unlinkNote": "Reason",
+      "unlinkDefault": "The equipment has been decommissioned",
+      "unlinked": "Unlinked"
+    },
+    "usedIn": "Used on equipment parts",
+    "usedInNone": "No equipment part with the same model and manufacturer",
+    "noPartNote": "Reason there is no equipment part",
+    "noPartNoteHint": "When filled, the self-check no longer reports that this spare has no matching equipment part; clear it to report again.",
+    "photoFromPart": "Photo from the equipment part with the same model and manufacturer"
   }
 }

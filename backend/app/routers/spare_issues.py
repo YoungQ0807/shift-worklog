@@ -68,11 +68,14 @@ def _who(db, user, dept, perm):
 
 
 @router.get("/issues")
-def issues(status: Literal["open", "resolved", "all"] = "open", q: str = "",
+def issues(status: Literal["open", "resolved", "all"] = "open", q: str = "", duplicates_only: bool = False,
            page: int = Query(1, ge=1), page_size: int = Query(30, ge=1, le=200),
            db: Session = Depends(get_db), user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     _who(db, user, dept, "spare.view")
     query = service.visible_query(user, dept)
+    if duplicates_only:
+        query = query.where(SpareIssue.origin == "self_check",
+                            SpareIssue.source_key.like("check:spares:part:%:duplicate"))
     if status != "all":
         query = query.where(SpareIssue.status == status)
     if q.strip():

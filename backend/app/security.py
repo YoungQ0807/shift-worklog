@@ -108,6 +108,25 @@ def verify_spare_photo_token(token: str, spare_id: int) -> bool:
     return value.get("spare") == spare_id
 
 
+# 设备部件的图片：同样单独的签名用途
+def part_photo_token(part_id: int) -> str:
+    exp = datetime.now(timezone.utc) + timedelta(hours=FILE_TOKEN_HOURS)
+    return jwt.encode({"part": part_id, "exp": exp}, get_settings().secret_key + ":part-photo", algorithm=ALGORITHM)
+
+
+def verify_part_photo_token(token: str, part_id: int) -> bool:
+    try:
+        value = jwt.decode(token, get_settings().secret_key + ":part-photo", algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        return False
+    return value.get("part") == part_id
+
+
+def part_photo_url(equipment_id: int, part_id: int, path: str) -> str:
+    version = path.rsplit("/", 1)[-1].split(".")[0][:12]
+    return f"/api/equipment/{equipment_id}/parts/{part_id}/photo?v={version}&t={part_photo_token(part_id)}"
+
+
 def spare_photo_url(spare_id: int, path: str) -> str:
     version = path.rsplit("/", 1)[-1].split(".")[0][:12]
     return f"/api/spares/{spare_id}/photo?v={version}&t={spare_photo_token(spare_id)}"

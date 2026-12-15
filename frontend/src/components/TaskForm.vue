@@ -410,7 +410,7 @@ async function saveEdit() {
         <div v-if="props.task" class="two">
           <el-form-item :label="t('parts.part')" :style="{ visibility: form.equipment_id ? 'visible' : 'hidden' }">
             <el-select v-model="form.equipment_part_id" clearable filterable :aria-label="t('parts.part')" style="width: 100%">
-              <el-option v-for="p in partOptions" :key="p.id" :value="p.id" :label="localText(p.name).text" />
+              <el-option v-for="p in partOptions" :key="p.id" :value="p.id" :label="localText(p.name).text + (p.model ? ` · ${p.model}` : '')" />
             </el-select>
           </el-form-item>
           <el-form-item :label="t('parts.category')" :style="{ visibility: form.equipment_id && form.kind === 'fault' ? 'visible' : 'hidden' }">

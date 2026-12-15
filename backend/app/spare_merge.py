@@ -21,7 +21,8 @@ def _describe(p):
     return {
         "id": p.id, "code": p.code, "source_lang": p.source_lang, "name": spare_service.tri(p, "name"),
         "model": p.model, "manufacturer": p.manufacturer, "order_number": p.order_number,
-        "technical_parameters": p.technical_parameters, "unit": p.unit, "note": spare_service.tri(p, "note"),
+        "technical_parameters": p.technical_parameters, "no_part_note": p.no_part_note,
+        "unit": p.unit, "note": spare_service.tri(p, "note"),
         "minimum_qty": str(p.minimum_qty), "updated_at": p.updated_at.isoformat(),
         "aliases": sorted(m.source_code for m in p.merged_codes),
         "equipment": sorted(e.code for e in p.equipment),
@@ -188,6 +189,15 @@ def _apply(db, user, dept, keep, source, usages, movements):
         alias.target_id = keep.id
     db.add(SpareMerge(source_id=source.id, target_id=keep.id, source_code=source.code,
                       merged_by=user.id, merged_at=now))
-    # Keep the original imported text and the identity of the issue itself.
+    # Checks tied to the archived row no longer describe a live spare.
+    # Preserve import and manual issues, including their original text.
+    for item in db.scalars(select(SpareIssue).where(
+            SpareIssue.department_id == dept, SpareIssue.origin == "self_check",
+            SpareIssue.source_key.like(f"check:spares:part:{source.id}:%"),
+            SpareIssue.status == "open").with_for_update()):
+        audit.log_changes(db, item, {"status": "resolved", "resolved_by": user.id, "resolved_at": now,
+                                     "ack_signature": None}, user_id=user.id, entity="spare_issue", entity_id=item.id)
+        item.updated_by, item.updated_at = user.id, now
+    db.flush()
     db.execute(update(SpareIssue).where(SpareIssue.department_id == dept, SpareIssue.spare_id == source.id)
                .values(spare_id=keep.id))

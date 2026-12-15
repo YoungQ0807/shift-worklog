@@ -14,7 +14,7 @@ const equipment = ref([]), saving = ref(false), photo = ref(null), fileInput = r
 watch(visible, async open => {
   if (!open) return
   const p = props.part
-  Object.assign(form, { code: p?.code || '', name: localText(p?.name || {}, p?.source_lang).text, model: p?.model || '', technical_parameters: p?.technical_parameters || '', manufacturer: p?.manufacturer || '', order_number: p?.order_number || '', unit: p?.unit || 'piece', minimum_qty: Number(p?.minimum_qty || 0), equipment_ids: [...(p?.equipment_ids || [])], note: visibleSpareNote(p?.note || {}, p?.source_lang), is_active: p?.is_active ?? true, deletePhoto: false })
+  Object.assign(form, { code: p?.code || '', name: localText(p?.name || {}, p?.source_lang).text, model: p?.model || '', technical_parameters: p?.technical_parameters || '', manufacturer: p?.manufacturer || '', order_number: p?.order_number || '', unit: p?.unit || 'piece', minimum_qty: Number(p?.minimum_qty || 0), equipment_ids: [...(p?.equipment_ids || [])], note: visibleSpareNote(p?.note || {}, p?.source_lang), is_active: p?.is_active ?? true, deletePhoto: false, no_part_note: p?.no_part_note || '' })
   photo.value = null
   savedPart.value = null
   equipment.value = (await api.get('/equipment')).data
@@ -25,13 +25,13 @@ async function save() {
   saving.value = true
   try {
     const p = props.part || savedPart.value
-    const body = { code: form.code.trim() || null, name: { ...(p?.name || {}), [locale.value]: form.name.trim() }, lang: locale.value, model: form.model.trim(), technical_parameters: form.technical_parameters?.trim() || '', manufacturer: form.manufacturer?.trim() || '', order_number: form.order_number?.trim() || '', unit: form.unit, minimum_qty: form.minimum_qty, equipment_ids: form.equipment_ids, note: { ...(p?.note || {}), [locale.value]: noteWithMetadata(form.note || null, p?.note?.[locale.value]) }, is_active: form.is_active }
+    const body = { code: form.code.trim() || null, name: { ...(p?.name || {}), [locale.value]: form.name.trim() }, lang: locale.value, model: form.model.trim(), technical_parameters: form.technical_parameters?.trim() || '', manufacturer: form.manufacturer?.trim() || '', order_number: form.order_number?.trim() || '', unit: form.unit, minimum_qty: form.minimum_qty, equipment_ids: form.equipment_ids, note: { ...(p?.note || {}), [locale.value]: noteWithMetadata(form.note || null, p?.note?.[locale.value]) }, is_active: form.is_active, ...(p ? { no_part_note: form.no_part_note?.trim() || '' } : {}) }
     const result = p ? await api.patch(`/spares/${p.id}`, body) : await api.post('/spares', body)
     savedPart.value = result.data
     emit('saved', result.data)
     const id = result.data.id
     if (photo.value) { const data = new FormData(); data.append('file', photo.value); await api.post(`/spares/${id}/photo`, data) }
-    else if (form.deletePhoto && p?.photo_url) await api.delete(`/spares/${id}/photo`)
+    else if (form.deletePhoto && p?.photo_url && !p.photo_from_part) await api.delete(`/spares/${id}/photo`)
     visible.value = false
     ElMessage.success(t('common.saved')); emit('saved', result.data)
   } finally { saving.value = false }
@@ -55,9 +55,11 @@ async function save() {
       <el-form-item :label="t('spare.photo')">
         <div class="spf-photo"><img v-if="part?.photo_url && !form.deletePhoto && !photo" :src="part.photo_url" :alt="form.name" />
           <input ref="fileInput" type="file" accept="image/*" @change="photo = $event.target.files[0] || null" />
-          <small>{{ t('spare.photoHint') }}</small><el-checkbox v-if="part?.photo_url" v-model="form.deletePhoto">{{ t('spare.deletePhoto') }}</el-checkbox>
+          <small v-if="part?.photo_from_part && !photo">{{ t('spare.photoFromPart') }}</small>
+          <small>{{ t('spare.photoHint') }}</small><el-checkbox v-if="part?.photo_url && !part.photo_from_part" v-model="form.deletePhoto">{{ t('spare.deletePhoto') }}</el-checkbox>
         </div>
       </el-form-item>
+      <el-form-item v-if="part" :label="t('spare.noPartNote')"><el-input v-model="form.no_part_note" maxlength="500" clearable /><small class="spf-hint">{{ t('spare.noPartNoteHint') }}</small></el-form-item>
       <el-checkbox v-model="form.is_active">{{ t('spare.enabled') }}</el-checkbox>
       <p class="spf-hint">{{ t('spare.newPartHint') }}</p>
     </el-form>

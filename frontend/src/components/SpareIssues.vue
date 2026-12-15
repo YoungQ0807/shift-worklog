@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ElButton, ElDialog, ElForm, ElFormItem, ElInput, ElMessage,
+  ElButton, ElCheckbox, ElDialog, ElForm, ElFormItem, ElInput, ElMessage,
   ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag,
 } from 'element-plus'
 import api from '../api'
@@ -21,6 +21,7 @@ const { t, te, locale } = useI18n()
 const auth = useAuth()
 const narrow = useNarrow()
 const canManage = computed(() => auth.deptOk('spare.manage'))
+const duplicatesOnly = ref(false)
 const status = ref('open'), q = ref(''), page = ref(1)
 const rows = ref([]), total = ref(0), openCount = ref(0)
 const loading = ref(false), checking = ref(false)
@@ -30,7 +31,7 @@ const form = reactive({})
 const parts = ref([]), equipment = ref([])
 const categories = ['model', 'equipment', 'data', 'import', 'stock', 'system', 'other']
 let loadSequence = 0, editSequence = 0, searchTimer
-const actionWidth = useActionsWidth(() => [t('spare.alert.edit'), t(canManage.value ? 'spare.alert.editPart' : 'spare.alert.viewPart')])
+const actionWidth = useActionsWidth(() => [t('spare.alert.edit'), t(canManage.value ? 'spare.alert.editPart' : 'spare.alert.viewPart'), ...(canManage.value ? [t('spare.alert.unlink')] : [])])
 const rowCanManage = row => typeof row.can_manage === 'boolean' ? row.can_manage : canManage.value
 const categoryLabel = value => te('spare.alert.categories.' + value) ? t('spare.alert.categories.' + value) : value
 const equipmentName = spareEquipmentLabel
@@ -51,6 +52,9 @@ function problemText(row) {
     const fields = (Array.isArray(raw.missing_fields) ? raw.missing_fields : []).map(f => FIELD_LABELS[f] ? t('spare.' + FIELD_LABELS[f]) : f)
     return t(base + code, { fields: fields.join(locale.value === 'zh' ? '、' : ', ') })
   }
+  if (raw.object_type === 'equipment_part' && te(base + code)) {
+    return t(base + code, { part: localText(raw.part_name || {}).text, model: [raw.model, raw.manufacturer].filter(Boolean).join(' · ') })
+  }
   if (code.startsWith('missing_') && te(base + 'missing_ref')) return t(base + 'missing_ref', { field: raw.field || code.slice(8) })
   if (te(base + code)) return t(base + code)
   if (raw.object_type === 'health' && te(base + 'other')) return t(base + 'other')
@@ -68,7 +72,7 @@ async function load() {
   const sequence = ++loadSequence, department = auth.dept
   loading.value = true
   try {
-    const data = (await api.get('/spares/issues', { params: { status: status.value, q: q.value || undefined, page: page.value, page_size: 30 } })).data
+    const data = (await api.get('/spares/issues', { params: { status: status.value, duplicates_only: duplicatesOnly.value, q: q.value || undefined, page: page.value, page_size: 30 } })).data
     if (sequence !== loadSequence || department !== auth.dept) return
     rows.value = data.items || []
     total.value = data.total || 0
@@ -133,17 +137,33 @@ function merged() {
   emit('merged')
   load()
 }
+// 设备取消了、备件还在：人工去掉停用设备的关联并写原因，自检就不再报（用户 2026-12-15）
+const UNLINK_CODES = ['no_part', 'equipment_mapping']
+const canUnlink = row => row.status === 'open' && row.spare_id && rowCanManage(row) && row.raw?.object_type === 'part' && UNLINK_CODES.includes(row.raw?.check_code)
+const unlinkOpen = ref(false), unlinkRow = ref(null), unlinkNote = ref(''), unlinking = ref(false)
+function openUnlink(row) { unlinkRow.value = row; unlinkNote.value = t('spare.alert.unlinkDefault'); unlinkOpen.value = true }
+async function unlink() {
+  if (!unlinkNote.value.trim() || unlinking.value || !requireStockOnline(t)) return
+  unlinking.value = true
+  try {
+    await api.post(`/spares/${unlinkRow.value.spare_id}/unlink`, { note: unlinkNote.value.trim() })
+    unlinkOpen.value = false
+    ElMessage.success(t('spare.alert.unlinked'))
+    await load()
+  } finally { unlinking.value = false }
+}
 function actions(row) {
   const review = row.origin === 'self_check' && row.raw?.check_code === 'duplicate' &&
     row.status === 'open' && rowCanManage(row)
   return [
     ...(review ? [{ label:t('spare.merge.compare'), type:'primary', onClick:() => { merging.value = row } }] : []),
+    ...(canUnlink(row) ? [{ label: t('spare.alert.unlink'), onClick: () => openUnlink(row) }] : []),
     ...(row.spare_id ? [{ label: t(rowCanManage(row) ? 'spare.alert.editPart' : 'spare.alert.viewPart'), onClick: () => emit(rowCanManage(row) ? 'edit-spare' : 'open-spare', row.spare_id) }] : []),
     ...(rowCanManage(row) ? [{ label: t('spare.alert.edit'), type: 'primary', onClick: () => edit(row) }] : []),
   ]
 }
 onMounted(load)
-watch(status, () => { page.value = 1; if (!checking.value) load() })
+watch([status, duplicatesOnly], () => { page.value = 1; if (!checking.value) load() })
 watch(() => auth.dept, () => { ++editSequence; merging.value = null; dialog.value = false; rows.value = []; parts.value = []; equipment.value = []; lastCheck.value = null; page.value = 1; load() })
 onNetworkRecovery(load)
 onUnmounted(() => { clearTimeout(searchTimer); ++loadSequence; ++editSequence })
@@ -158,6 +178,7 @@ defineExpose({ load })
       <el-select v-model="status" :disabled="checking" :aria-label="t('spare.alert.status')">
         <el-option v-for="value in ['open', 'resolved', 'all']" :key="value" :value="value" :label="t('spare.alert.statuses.' + value)" />
       </el-select>
+      <el-checkbox v-model="duplicatesOnly" :disabled="checking">{{t('spare.merge.only')}}</el-checkbox>
       <el-button v-if="canManage" type="primary" :loading="checking" @click="check">{{ t('spare.alert.check') }}</el-button>
       <el-button v-if="canManage" @click="edit()">{{ t('spare.alert.add') }}</el-button>
     </div>
@@ -191,6 +212,16 @@ defineExpose({ load })
     <el-pagination v-if="total > 30" v-model:current-page="page" :page-size="30" :total="total" layout="prev,pager,next" :small="narrow" @current-change="load" />
 
     <SpareMergeDialog :issue="merging" @close="merging=null" @merged="merged" />
+    <el-dialog v-model="unlinkOpen" :title="t('spare.alert.unlinkTitle')" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
+      <p v-if="unlinkRow" class="spi-problem">{{ problemText(unlinkRow) }}</p>
+      <p v-if="unlinkRow?.spare" class="spi-related">{{ spareName(unlinkRow.spare) }} · {{ unlinkRow.spare.model }}</p>
+      <p class="spi-hint">{{ t('spare.alert.unlinkHint') }}</p>
+      <el-form label-position="top" @submit.prevent="unlink">
+        <el-form-item :label="t('spare.alert.unlinkNote')" required><el-input v-model="unlinkNote" type="textarea" :rows="2" maxlength="500" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="unlinkOpen = false">{{ t('common.cancel') }}</el-button><el-button type="primary" :loading="unlinking" :disabled="!unlinkNote.trim()" @click="unlink">{{ t('common.confirm') }}</el-button></template>
+    </el-dialog>
+
     <el-dialog v-model="dialog" :title="t(editing ? 'spare.alert.edit' : 'spare.alert.add')" width="min(620px, 96vw)" append-to-body :close-on-click-modal="false">
       <el-form label-position="top" v-loading="formLoading" @submit.prevent="save">
         <template v-if="editing">
