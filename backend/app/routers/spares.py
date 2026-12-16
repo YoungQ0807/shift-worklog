@@ -64,7 +64,7 @@ def catalog(q: str = "", equipment_id: int | None = None, stock_status: Literal[
             db: Session = Depends(get_db), user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     who = permissions.who(db, user)
     svc.require(who, "spare.view", dept)
-    query = select(SparePart).where(SparePart.department_id == dept)
+    query = select(SparePart).where(SparePart.department_id == dept, svc.current_catalog())
     if not include_inactive:
         query = query.where(SparePart.is_active.is_(True))
     if stock_status != "all":
@@ -73,8 +73,8 @@ def catalog(q: str = "", equipment_id: int | None = None, stock_status: Literal[
         query = query.where(available > 0 if stock_status == "in_stock" else available < SparePart.minimum_qty)
     if q.strip():
         text = "%" + q.strip() + "%"
-        query = query.where(or_(SparePart.code.ilike(text), SparePart.model.ilike(text),
-             SparePart.technical_parameters.ilike(text), SparePart.manufacturer.ilike(text),
+        query = query.where(or_(SparePart.code.ilike(text), svc.alias_matches(text), SparePart.model.ilike(text),
+             SparePart.technical_parameters.ilike(text), SparePart.manufacturer.ilike(text), SparePart.order_number.ilike(text),
              SparePart.name_zh.ilike(text), SparePart.name_sr.ilike(text), SparePart.name_en.ilike(text)))
     if equipment_id is not None:
         svc.check_equipment(db, equipment_id, dept)
@@ -234,7 +234,7 @@ def delete(spare_id: int, db: Session = Depends(get_db), user: User = Depends(ge
            dept: int | None = Depends(get_dept)):
     svc.require(permissions.who(db, user), "spare.manage", dept)
     part = svc.get_part(db, spare_id, dept, lock=True)
-    if db.scalar(select(SpareUsage.id).where(SpareUsage.spare_id == part.id).limit(1)) or db.scalar(
+    if part.merged_codes or db.scalar(select(SpareUsage.id).where(SpareUsage.spare_id == part.id).limit(1)) or db.scalar(
         select(SpareMovement.id).where(SpareMovement.spare_id == part.id).limit(1)) or db.scalar(
         select(SpareIssue.id).where(SpareIssue.spare_id == part.id).limit(1)) or any(b.quantity or b.reserved_qty for b in part.balances):
         raise HTTPException(409, "spare already used")

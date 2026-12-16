@@ -66,10 +66,10 @@ def test_old_workbooks_and_blank_new_cells_never_clear_existing_technical_data(c
 
 def test_technical_field_limits_are_reported_per_original_row_and_batch_is_atomic(client, spare_workshop):
     w = spare_workshop
-    rows = [["备件编码", "名称", "主要技术参数", "生产厂家"],
-            ["FIELD-GOOD", "Good row", "24 V DC", "Maker"],
-            ["FIELD-BAD-MAKER", "Long maker", "24 V DC", "M" * 201],
-            ["FIELD-BAD-PARAM", "Long parameters", "P" * 10001, "Maker"]]
+    rows = [["备件编码", "名称", "主要技术参数", "生产厂家", "规格型号"],
+            ["FIELD-GOOD", "Good row", "24 V DC", "Maker", "M1"],
+            ["FIELD-BAD-MAKER", "Long maker", "24 V DC", "M" * 201, "M2"],
+            ["FIELD-BAD-PARAM", "Long parameters", "P" * 10001, "Maker", "M3"]]
     checked = preview(client, w, rows)
     assert not checked["valid"]
     assert {error["row"] for error in checked["errors"]} == {3, 4}
@@ -77,8 +77,8 @@ def test_technical_field_limits_are_reported_per_original_row_and_batch_is_atomi
     assert "10000" in next(error["message"] for error in checked["errors"] if error["row"] == 4)
     assert commit(client, w, checked).status_code == 400
     assert find_part(client, w, "FIELD-GOOD") is None
-    boundary = preview(client, w, [["备件编码", "名称", "主要技术参数", "生产厂家"],
-                                    ["FIELD-LIMIT", "Boundary", "P" * 10000, "M" * 200]])
+    boundary = preview(client, w, [["备件编码", "名称", "主要技术参数", "生产厂家", "规格型号"],
+                                    ["FIELD-LIMIT", "Boundary", "P" * 10000, "M" * 200, "M4"]])
     assert boundary["valid"], boundary
     assert commit(client, w, boundary).status_code == 200
     saved = find_part(client, w, "FIELD-LIMIT")

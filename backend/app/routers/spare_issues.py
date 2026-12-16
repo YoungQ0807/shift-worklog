@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
-from .. import audit, permissions, spare_issue_service as service
+from .. import audit, permissions, spare_issue_service as service, spare_merge
 from ..db import get_db
 from ..departments import get_dept
 from ..models import SpareIssue, User, utcnow
@@ -68,11 +68,14 @@ def _who(db, user, dept, perm):
 
 
 @router.get("/issues")
-def issues(status: Literal["open", "resolved", "all"] = "open", q: str = "",
+def issues(status: Literal["open", "resolved", "all"] = "open", q: str = "", duplicates_only: bool = False,
            page: int = Query(1, ge=1), page_size: int = Query(30, ge=1, le=200),
            db: Session = Depends(get_db), user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     _who(db, user, dept, "spare.view")
     query = service.visible_query(user, dept)
+    if duplicates_only:
+        query = query.where(SpareIssue.origin == "self_check",
+                            SpareIssue.source_key.like("check:spares:part:%:duplicate"))
     if status != "all":
         query = query.where(SpareIssue.status == status)
     if q.strip():
@@ -127,5 +130,32 @@ def self_check(db: Session = Depends(get_db), user: User = Depends(get_current_u
                dept: int | None = Depends(get_dept)):
     _who(db, user, dept, "spare.manage")
     result = service.self_check(db, user, dept)
+    db.commit()
+    return result
+
+
+class MergePreview(BaseModel):
+    issue_id: int = Field(gt=0)
+    keep_id: int = Field(gt=0)
+
+
+class MergeConfirm(MergePreview):
+    token: str = Field(min_length=64, max_length=64)
+    confirm: Literal[True]
+
+
+@router.post("/merge/preview")
+def preview_merge(body: MergePreview, db: Session = Depends(get_db), user: User = Depends(get_current_user),
+                  dept: int | None = Depends(get_dept)):
+    _who(db, user, dept, "spare.manage")
+    return spare_merge.reconcile(db, user, dept, body.issue_id, body.keep_id)
+
+
+@router.post("/merge/confirm")
+def confirm_merge(body: MergeConfirm, db: Session = Depends(get_db), user: User = Depends(get_current_user),
+                  dept: int | None = Depends(get_dept)):
+    who = _who(db, user, dept, "spare.manage")
+    permissions.require(who.dept_ok("spare.adjust", dept))
+    result = spare_merge.reconcile(db, user, dept, body.issue_id, body.keep_id, token=body.token)
     db.commit()
     return result

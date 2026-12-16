@@ -14,7 +14,7 @@ const equipment = ref([]), saving = ref(false), photo = ref(null), fileInput = r
 watch(visible, async open => {
   if (!open) return
   const p = props.part
-  Object.assign(form, { code: p?.code || '', name: localText(p?.name || {}, p?.source_lang).text, model: p?.model || '', technical_parameters: p?.technical_parameters || '', manufacturer: p?.manufacturer || '', unit: p?.unit || 'piece', minimum_qty: Number(p?.minimum_qty || 0), equipment_ids: [...(p?.equipment_ids || [])], note: visibleSpareNote(p?.note || {}, p?.source_lang), is_active: p?.is_active ?? true, deletePhoto: false, no_part_note: p?.no_part_note || '' })
+  Object.assign(form, { code: p?.code || '', name: localText(p?.name || {}, p?.source_lang).text, model: p?.model || '', technical_parameters: p?.technical_parameters || '', manufacturer: p?.manufacturer || '', order_number: p?.order_number || '', unit: p?.unit || 'piece', minimum_qty: Number(p?.minimum_qty || 0), equipment_ids: [...(p?.equipment_ids || [])], note: visibleSpareNote(p?.note || {}, p?.source_lang), is_active: p?.is_active ?? true, deletePhoto: false, no_part_note: p?.no_part_note || '' })
   photo.value = null
   savedPart.value = null
   equipment.value = (await api.get('/equipment')).data
@@ -25,7 +25,7 @@ async function save() {
   saving.value = true
   try {
     const p = props.part || savedPart.value
-    const body = { code: form.code.trim() || null, name: { ...(p?.name || {}), [locale.value]: form.name.trim() }, lang: locale.value, model: form.model.trim(), technical_parameters: form.technical_parameters?.trim() || '', manufacturer: form.manufacturer?.trim() || '', unit: form.unit, minimum_qty: form.minimum_qty, equipment_ids: form.equipment_ids, note: { ...(p?.note || {}), [locale.value]: noteWithMetadata(form.note || null, p?.note?.[locale.value]) }, is_active: form.is_active, ...(p ? { no_part_note: form.no_part_note?.trim() || '' } : {}) }
+    const body = { code: form.code.trim() || null, name: { ...(p?.name || {}), [locale.value]: form.name.trim() }, lang: locale.value, model: form.model.trim(), technical_parameters: form.technical_parameters?.trim() || '', manufacturer: form.manufacturer?.trim() || '', order_number: form.order_number?.trim() || '', unit: form.unit, minimum_qty: form.minimum_qty, equipment_ids: form.equipment_ids, note: { ...(p?.note || {}), [locale.value]: noteWithMetadata(form.note || null, p?.note?.[locale.value]) }, is_active: form.is_active, ...(p ? { no_part_note: form.no_part_note?.trim() || '' } : {}) }
     const result = p ? await api.patch(`/spares/${p.id}`, body) : await api.post('/spares', body)
     savedPart.value = result.data
     emit('saved', result.data)
@@ -44,6 +44,7 @@ async function save() {
       <el-form-item :label="t('spare.name')" required><el-input v-model="form.name" maxlength="200" /></el-form-item>
       <el-form-item :label="t('spare.model')" required><el-input v-model="form.model" maxlength="200" /></el-form-item>
       <el-form-item :label="t('spare.manufacturer')"><el-input v-model="form.manufacturer" maxlength="200" /></el-form-item>
+      <el-form-item :label="t('spare.orderNumber')"><el-input v-model="form.order_number" maxlength="200" /></el-form-item>
       <el-form-item :label="t('spare.technicalParameters')"><el-input v-model="form.technical_parameters" type="textarea" :rows="3" maxlength="10000" /></el-form-item>
       <div class="spf-grid">
         <el-form-item :label="t('spare.unit')"><el-select v-model="form.unit"><el-option v-for="u in ['piece','set','device','m','kg','l']" :key="u" :value="u" :label="t('spare.units.' + u)" /></el-select></el-form-item>
