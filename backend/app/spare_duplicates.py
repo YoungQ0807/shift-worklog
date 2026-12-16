@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections import defaultdict
 
+from . import spare_identity as ident
 from .spare_service import LANGS, is_blank
 
 
@@ -16,23 +17,22 @@ def names(part):
 
 
 def order(part):
-    # Siemens, for example, prints a space after 6GK7. Preserve zeros and punctuation.
-    return "".join(key(part.order_number).split())
+    return ident.effective_order(part.model, part.manufacturer, part.order_number)
 
 
 def basis(a, b):
-    maker = key(a.manufacturer)
-    same_maker = maker and maker == key(b.manufacturer)
-    if same_maker and order(a) and order(a) == order(b):
+    maker = ident.maker(a.manufacturer)
+    same_maker = maker and maker == ident.maker(b.manufacturer)
+    if same_maker and ident.same_order(a.model, order(a), b.model, order(b)):
         return "order"
-    if not key(a.model) or key(a.model) != key(b.model):
+    if not ident.model_key(a.model) or ident.model_key(a.model) != ident.model_key(b.model):
         return None
     if names(a) & names(b):
         if same_maker:
             params = key(a.technical_parameters)
             return "exact" if params and params == key(b.technical_parameters) else "identity"
         return "partial"
-    if maker and key(b.manufacturer) and maker != key(b.manufacturer):
+    if maker and ident.maker(b.manufacturer) and not same_maker:
         return "model"
     return None
 
@@ -41,9 +41,10 @@ def conflicts(a, b):
     blocked = []
     if a.unit != b.unit:
         blocked.append("unit")
-    if order(a) and order(b) and order(a) != order(b):
+    if (order(a) and order(b) and order(a) != order(b)) or any(
+            ident.conflicting_order(p.model, p.manufacturer, p.order_number) for p in (a, b)):
         blocked.append("order")
-    x, y = key(a.manufacturer), key(b.manufacturer)
+    x, y = ident.maker(a.manufacturer), ident.maker(b.manufacturer)
     if x and y and x != y:
         blocked.append("maker")
     return blocked
@@ -54,19 +55,30 @@ def _pairs(parts):
     # a common model. Rebuild after merging, even if the representative changed.
     groups = {}
     manufacturers = defaultdict(dict)
+    by_number, by_model = {}, {}
     for p in sorted(parts, key=lambda item: item.id):
         if not p.is_active:
             continue
-        maker, model = key(p.manufacturer), key(p.model)
+        maker, model = ident.maker(p.manufacturer), ident.model_key(p.model)
         keys = []
-        if maker and order(p):
-            keys.append(("order", maker, order(p)))
+        # With a number, look up both declared numbers and model-only rows.
+        # Without one, only a declared number can prove a cross-field match.
+        candidates = {}
+        if maker:
+            number = order(p)
+            token = (maker, number or ident.compact(model))
+            for index in (by_number, by_model) if number else (by_number,):
+                other = index.get(token)
+                if other:
+                    candidates[other.id] = other
+            if token[1]:
+                index = by_number if number else by_model
+                index.setdefault(token, p)
         if model:
             for name in sorted(names(p)):
                 keys.append(("name", model, name))
                 if maker:
                     keys.append(("identity", maker, model, name))
-        candidates = {}
         for k in keys:
             prev = groups.setdefault(k, p)
             if prev.id != p.id:

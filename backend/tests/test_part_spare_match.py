@@ -131,3 +131,15 @@ def test_decommissioned_equipment_needs_manual_unlink_with_note(client, spare_wo
     assert client.patch(f"{BASE}/{spare['id']}", headers=w["h"], json={"no_part_note": ""}).status_code == 200
     check(client, w)
     assert ("part", spare["id"], "no_part") in codes(client, w)
+
+
+def test_order_number_also_matches_equipment_model(client, spare_workshop):
+    w = spare_workshop
+    number = "6GK7542-5FX00-0XE0"
+    spare = api_part(client, w, model="CP1542-5", manufacturer="西门子 Siemens", order_number=number)
+    p = add_part(client, w, model="6GK7 542-5FX00-0XE0", manufacturer="Siemens")
+    assert [s["id"] for s in parts(client, w)[p["id"]]["spares"]] == [spare["id"]]
+    detail = client.get(f"{BASE}/{spare['id']}", headers=w["h"]).json()
+    assert [u["part_id"] for u in detail["used_in"]] == [p["id"]]
+    check(client, w)
+    assert not any(k[2] in ("no_spare", "no_part") for k in codes(client, w))

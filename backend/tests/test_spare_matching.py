@@ -8,7 +8,7 @@ import pytest
 from openpyxl import load_workbook
 
 from .test_spares import BASE, amounts, api_part, api_receive, api_stock, spare_workshop  # noqa: F401
-from .test_spares_excel import commit, find_part, preview
+from .test_spares_excel import commit, find_part, preview, workbook
 
 HEAD = ["名称", "规格型号", "厂家", "订货号", "适用设备编号"]
 SKF = ["轴承", "6205-2RS", "SKF"]
@@ -220,3 +220,137 @@ def test_changed_candidate_set_blocks_a_manual_decision(client, spare_workshop):
     assert checked["valid"]
     bearing(client, w)
     assert commit(client, w, checked).status_code == 409
+
+
+@pytest.mark.parametrize("legacy, incoming", [
+    ({"model": "PN-001"}, ["Drive", "MX", "ACME", "pn-001"]),
+    ({"model": "MX", "order_number": "PN-001"}, ["Drive", "ＰＮ－００１", "ACME"]),
+])
+def test_number_in_either_column_reuses_existing_spare(client, spare_workshop, legacy, incoming):
+    w = spare_workshop
+    original = bearing(client, w, manufacturer="Acme", **legacy)
+    result = preview(client, w, [HEAD, incoming])
+    row, = result["rows"]
+    assert result["valid"] and row["reason"] == "order" and row["code"] == original["code"]
+    assert commit(client, w, result).status_code == 200
+    saved = api_stock(client, w, original)
+    assert saved["model"] == original["model"] and saved["name"] == original["name"]
+    assert saved["order_number"].upper() == "PN-001"
+    assert preview(client, w, [HEAD, incoming])["rows"][0]["action"] == "unchanged"
+
+
+def test_model_as_number_keeps_display_and_suffixes(client, spare_workshop):
+    w = spare_workshop
+    table = [HEAD, ["CP", "6GK7 542-5FX00-0XE0", "西门子 Siemens"],
+             ["CP", "6GK7542-5FX10-0XE0", "Siemens"],
+             ["CPU", "6ES7288-1SR40-0AA0", "西门子"],
+             ["CPU", "6ES7288-1SR40-0AA1", "西门子"]]
+    first = preview(client, w, table)
+    assert first["valid"] and first["summary"]["created"] == 4
+    assert len({r["inferred_order"] for r in first["rows"]}) == 4
+    assert commit(client, w, first).status_code == 200
+    item = find_part(client, w, first["rows"][0]["code"])
+    assert item["model"] == table[1][1] and item["order_number"] == "6GK7542-5FX00-0XE0"
+    again = preview(client, w, [HEAD, ["Processor", "CP1542-5", "SIEMENS", "6gk7542-5fx00-0xe0"]])
+    assert again["valid"] and again["rows"][0]["code"] == item["code"]
+    assert again["rows"][0]["action"] == "unchanged"
+
+
+def test_never_guess_a_number_or_override_a_conflict(client, spare_workshop):
+    w = spare_workshop
+    for model, maker in [("CP1542-5", "Siemens"), ("6ES7505-OKADO-0AB0", "Siemens"),
+                         ("6ES7288-1SR40-0AA1", "Other"), ("001234", "")]:
+        row, = preview(client, w, [HEAD, ["CP", model, maker]])["rows"]
+        assert not row.get("inferred_order") and not row["source"]["order_number"]
+    bad = preview(client, w, [HEAD, ["CP", "6GK7542-5FX00-0XE0", "Siemens", "6GK7542-5FX10-0XE0"]])
+    assert not bad["valid"] and bad["rows"][0]["action"] == "error"
+    assert commit(client, w, bad).status_code == 400
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_cross_field_same_file_in_either_order(client, spare_workshop, reverse):
+    w = spare_workshop
+    rows = [["CP", "6GK7 542-5FX00-0XE0", "Siemens"],
+            ["CP", "CP1542-5", "西门子", "6GK7542-5FX00-0XE0"]]
+    checked = preview(client, w, [HEAD, *(reversed(rows) if reverse else rows)])
+    assert checked["valid"] and checked["summary"]["created"] == 1
+    assert commit(client, w, checked).status_code == 200
+    saved = find_part(client, w, checked["rows"][0]["code"])
+    assert saved["model"] == "CP1542-5" and saved["order_number"] == "6GK7542-5FX00-0XE0"
+
+
+def test_missing_maker_short_code_and_multiple_candidates_require_review(client, spare_workshop):
+    w = spare_workshop
+    model = "6ES7315-2EH14-0AB0"
+    bearing(client, w, model="315-2EH14-0AB0", manufacturer="Siemens")
+    table = [HEAD, ["轴承", model, "西门子"]]
+    assert preview(client, w, table)["rows"][0]["action"] == "review"
+    bearing(client, w, model="CPU", manufacturer="Siemens", order_number=model)
+    assert preview(client, w, [HEAD, ["CPU", model]])["rows"][0]["action"] == "review"
+    bearing(client, w, model="6ES7 315-2EH14-0AB0", manufacturer="西门子")
+    row, = preview(client, w, table)["rows"]
+    assert row["action"] == "review" and row["candidate_count"] == 3
+
+
+def test_cross_field_candidate_insert_invalidates_pending_preview(client, spare_workshop):
+    w = spare_workshop
+    table = [HEAD, ["CP", "ABC-001", "Acme"]]
+    checked = preview(client, w, table)
+    assert checked["valid"]
+    bearing(client, w, model="Other", manufacturer="Acme", order_number="abc-001")
+    assert commit(client, w, checked).status_code == 409
+
+
+@pytest.mark.parametrize("note", ["简称\n疑似重复，请核对订货号", "Possible duplicate", "Mogući duplikat"])
+def test_review_note_prevents_blind_creation(client, spare_workshop, note):
+    w = spare_workshop
+    # Replay uses the file hash, including the XLSX archive timestamps.
+    data = workbook([["名称", "规格型号", "备注"], ["模块", "Series", note]])
+    result = preview(client, w, data=data)
+    assert not result["valid"] and result["rows"][0]["action"] == "review"
+    assert commit(client, w, result).status_code == 400
+    confirmed = preview(client, w, data=data, choices={2: "new"})
+    assert confirmed["valid"] and confirmed["summary"]["created"] == 1
+    assert commit(client, w, confirmed).status_code == 200
+    assert preview(client, w, data=data)["rows"][0]["action"] == "unchanged"
+
+
+def test_order_added_to_existing_part_is_visible_to_other_rows(client, spare_workshop):
+    w = spare_workshop
+    stored = bearing(client, w, model="MX", manufacturer="Acme")
+    table = [HEAD, ["轴承", "PN-001", "ACME"], ["轴承", "MX", "Acme", "PN-001"]]
+    checked = preview(client, w, table)
+    assert checked["valid"] and checked["summary"] == {"created": 0, "updated": 1}
+    assert {r["code"] for r in checked["rows"]} == {stored["code"]}
+    assert commit(client, w, checked).status_code == 200
+    saved = api_stock(client, w, stored)
+    assert saved["order_number"] == "PN-001" and saved["model"] == "MX"
+
+
+def test_conflicting_legacy_order_cannot_win_an_automatic_match(client, spare_workshop):
+    w = spare_workshop
+    bearing(client, w, model="6GK7542-5FX00-0XE0", order_number="6GK7542-5FX10-0XE0", manufacturer="Siemens")
+    checked = preview(client, w, [HEAD, ["CP", "6GK7542-5FX10-0XE0", "西门子"]])
+    assert not checked["valid"] and checked["rows"][0]["action"] == "review"
+
+
+def test_placeholder_models_do_not_identify_spares(client, spare_workshop):
+    from types import SimpleNamespace
+
+    from app import spare_duplicates
+
+    w = spare_workshop
+    assert not preview(client, w, [HEAD, ["电源", "/", "ACME"]])["valid"]
+    items = [SimpleNamespace(id=i, code=f"OLD-{i}", name_zh="电源", name_sr="", name_en="",
+                             manufacturer="ACME", model="/", order_number="", is_active=True,
+                             unit="piece", technical_parameters="") for i in (1, 2)]
+    assert list(spare_duplicates.findings(items)) == []
+
+
+def test_plain_models_keep_voltages_distinct_and_do_not_get_orders(client, spare_workshop):
+    w = spare_workshop
+    result = preview(client, w, [HEAD, ["电源", "PS-24", "Acme"], ["电源", "PS-48", "Acme"]])
+    assert result["valid"] and result["summary"]["created"] == 2
+    assert all(not r["source"]["order_number"] for r in result["rows"])
+    assert commit(client, w, result).status_code == 200
+    assert all(not find_part(client, w, r["code"])["order_number"] for r in result["rows"])

@@ -77,6 +77,8 @@ ERRORS = {
     "code_text": ("编码必须为文本，请核对前导零或科学计数法", "Šifra mora biti tekst; proverite početne nule i naučni zapis", "Code must be text; check leading zeros and scientific notation"),
     "model": ("新增或无编码备件须填写规格型号", "Za novi deo ili deo bez šifre potreban je model", "Model required for new or uncoded spares"),
     "order_number": ("厂家订货号须为文本，最多200个字符", "Kataloški broj mora biti tekst do 200 znakova", "Manufacturer part number must be text, up to 200 characters"),
+    "order_conflict": ("规格型号中的完整订货号与厂家订货号不一致，请核对", "Broj u modelu se ne slaže sa kataloškim brojem proizvođača", "Part number in model conflicts with manufacturer part number"),
+    "review_note": ("备注标有疑似重复，请核对后确认新增，或在表中填写已有编码", "Napomena ukazuje na mogući duplikat. Potvrdite novi deo ili unesite postojeću šifru u tabelu.", "Note flags a possible duplicate. Confirm a new item or enter an existing code in the sheet."),
     "review": ("请选择已有备件或确认新增，再重新预览", "Izaberite deo ili potvrdite novi, pa ponovite pregled", "Select a spare or confirm a new one, then preview again"),
     "conflict": ("同一备件的多行资料冲突，请核对", "Podaci za isti deo se razlikuju", "Conflicting rows for the same spare"),
     "duplicate_location": ("本表存在重复的编码和库位", "Duplirana šifra i mesto u tabeli", "Duplicate code and location in this sheet"),
@@ -241,7 +243,7 @@ def preview(db: Session, user: User, dept: int, content: bytes, mode: str, lang:
                     errors.append(_err("duplicate_location", lang))
                 seen.add((code, location))
             if mode == "catalog":
-                if not part and not _text(values.get("model")):
+                if not part and (spare_service.is_blank(_text(values.get("model"))) or _text(values.get("model")) == "/"):
                     errors.append(_err("model", lang))
                 order = _text(values.get("order_number"))
                 if order:

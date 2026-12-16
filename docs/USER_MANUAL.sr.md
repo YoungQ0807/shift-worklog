@@ -442,7 +442,11 @@ Zadržavaju se podaci i minimalna zaliha glavnog dela. Dopunjavaju se prazna pol
 
 Za nove delove ili delove bez šifre unesite naziv i model. Proizvođač, kataloški broj proizvođača, tehnički podaci i oprema nisu obavezni. Šifre i kataloške brojeve unesite kao tekst da sačuvate početne nule.
 
-Uneta šifra ima prednost u izabranom pogonu. Bez šifre se prvo porede proizvođač i kataloški broj, zatim naziv, model i proizvođač. Ako postoji jedno aktivno podudaranje, dopunjavaju se prazna polja, a minimalna zaliha se čuva. Bez kandidata se dodeljuje nova šifra. Za nejasna podudaranja izaberite deo ili potvrdite novi i ponovite pregled. Neaktivni delovi se ne mogu izabrati. Ako ima više od 50 kandidata, unesite proverenu šifru u Excel.
+Kataloški broj može biti upisan u kolonu za model ili za kataloški broj proizvođača. Pregled zadržava model `6GK7 542-5FX00-0XE0` i prikazuje prepoznati broj `6GK7542-5FX00-0XE0`. Prazno polje se automatski popunjava samo za podržane potpune Siemens brojeve. Proverite kandidate bez proizvođača, sa skraćenim brojevima ili različitim završnim oznakama. Postojeće zalihe se ne spajaju automatski.
+
+Ako red napomene počinje sa „Mogući duplikat”, potvrdite novi deo ili unesite proverenu šifru čak i ako nema kandidata. Napomena ne dokazuje podudaranje. Model dela opreme može da odgovara modelu ili kataloškom broju rezervnog dela. Ako je proizvođač upisan na delu opreme, i on mora da se podudara.
+
+Uneta šifra ima prednost u izabranom pogonu. Bez šifre se prvo porede proizvođač i kataloški broj, zatim naziv, model i proizvođač. Ako postoji jedno aktivno podudaranje, dopunjavaju se prazna polja, a minimalna zaliha se čuva. Ako nema kandidata ni oznake mogućeg duplikata, dodeljuje se nova šifra. Za nejasna podudaranja izaberite deo ili potvrdite novi i ponovite pregled. Neaktivni delovi se ne mogu izabrati. Ako ima više od 50 kandidata, unesite proverenu šifru u Excel.
 
 Redovi za isti deo se spajaju. Razlike u podacima ispravite u tabeli. Oprema se podrazumevano dodaje. Zamena uklanja veze sa nenavedenom opremom samo ako je oprema uneta. Proverite redove i izmene veza pre potvrde. Ponovite pregled ako se podaci promene. Uvoz podataka o delovima ne menja količine i rezervacije.
 

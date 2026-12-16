@@ -235,12 +235,13 @@ def self_check(db, user, dept):
             finding("spares", "part", part.id, "equipment_mapping", "备件适用设备包含停用、异车间或不存在的设备，需核对",
                     category="equipment", spare_id=part.id, raw={"equipment_ids": sorted(set(invalid))})
 
-    # 设备部件 ↔ 备件（型号 + 厂家一样，app/part_match.py；用户 2026-12-15）：
+    # 设备部件 ↔ 备件（部件型号可对应备件型号或订货号，见 app/part_match.py）：
     # 每个设备部件都要有备件（勾了「不需要备件」的除外），每个在用备件都要找得到用在哪个设备部件上
     # （人工「取消关联并备注」过的除外，例如设备已经取消）。
     pairs = part_match.active_parts(db, dept)
-    used = part_match.parts_by_spare([p for p in parts if p.is_active], pairs)
     active_spares = [p for p in parts if p.is_active]
+    used = part_match.parts_by_spare(active_spares, pairs)
+    matched_items = {p.id for links in used.values() for p, _ in links}
     for item, machine in pairs:
         if machine.department_id != dept or item.no_spare:
             continue
@@ -249,7 +250,7 @@ def self_check(db, user, dept):
         if part_match.norm(item.model) is None:
             finding("equipment", "equipment_part", item.id, "no_model", "设备部件没填型号规格，找不到对应的备件",
                     category="equipment", equipment_id=machine.id, raw=info)
-        elif not any(part_match.same(item.model, item.manufacturer, s.model, s.manufacturer) for s in active_spares):
+        elif item.id not in matched_items:
             finding("equipment", "equipment_part", item.id, "no_spare", "设备部件没有对应的备件（型号、厂家一样的）",
                     category="equipment", equipment_id=machine.id, raw=info)
     for part in active_spares:

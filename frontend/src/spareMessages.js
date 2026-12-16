@@ -187,6 +187,7 @@ export default {
     "replaceHint": "仅替换表中填写了设备的备件。请先核对将移除的设备。",
     "matchBasis": "匹配依据",
     "match_code": "备件编码",
+    "inferredOrder": "从型号识别订货号 {number}",
     "match_order": "厂家和订货号",
     "match_identity": "名称、型号和厂家",
     "match_manual": "人工确认",
@@ -233,7 +234,7 @@ export default {
           "missing_fields": "备件资料缺少：{fields}",
           "duplicate": "疑似重复备件",
           "equipment_mapping": "备件适用设备包含停用、异车间或不存在的设备，需核对",
-          "no_part": "备件找不到对应的设备部件（没有哪台在用设备的部件型号、厂家和它一样）"
+          "no_part": "备件找不到对应的设备部件，请核对在用部件的型号、备件订货号和厂家"
         },
         "movement": {
           "invalid_link": "库存流水的备件、库位或车间关联不一致，需核对",
@@ -353,10 +354,10 @@ export default {
       "batchSkipped": "，跳过 {skipped} 条（已经是这个状态或不适用）"
     },
     "usedIn": "用在哪些设备部件",
-    "usedInNone": "没有型号、厂家一样的设备部件",
+    "usedInNone": "没有匹配到设备部件，请核对型号、订货号和厂家",
     "noPartNote": "不对应设备部件的原因",
     "noPartNoteHint": "填了以后，自检不再提醒这个备件「找不到对应的设备部件」；清空恢复提醒。",
-    "photoFromPart": "图片来自型号、厂家一样的设备部件"
+    "photoFromPart": "图片来自匹配的设备部件"
   },
   "sr": {
     "title": "Rezervni delovi",
@@ -546,6 +547,7 @@ export default {
     "replaceHint": "Zamena važi samo za delove sa unetom opremom. Proverite uklanjanja.",
     "matchBasis": "Osnov podudaranja",
     "match_code": "Šifra dela",
+    "inferredOrder": "Kataloški broj iz modela {number}",
     "match_order": "Proizvođač i kataloški broj",
     "match_identity": "Naziv, model i proizvođač",
     "match_manual": "Ručni izbor",
@@ -592,7 +594,7 @@ export default {
           "missing_fields": "Nedostaju podaci o delu: {fields}",
           "duplicate": "Mogući duplikat dela",
           "equipment_mapping": "Odgovarajuća oprema dela uključuje isključenu opremu, opremu iz drugog pogona ili opremu koja ne postoji. Proverite.",
-          "no_part": "Rezervni deo nema odgovarajući deo opreme (nijedan deo aktivne opreme nema isti model i proizvođača)"
+          "no_part": "Nema odgovarajućeg dela aktivne opreme. Proverite model, kataloški broj i proizvođača."
         },
         "movement": {
           "invalid_link": "Promena zaliha nije usklađena sa delom, mestom skladištenja ili pogonom. Proverite.",
@@ -712,10 +714,10 @@ export default {
       "batchSkipped": ", preskočeno: {skipped} (već u tom stanju ili ne odgovara)"
     },
     "usedIn": "Koristi se na delovima opreme",
-    "usedInNone": "Nema dela opreme sa istim modelom i proizvođačem",
+    "usedInNone": "Nema odgovarajućeg dela opreme. Proverite model, kataloški broj i proizvođača.",
     "noPartNote": "Razlog zašto nema dela opreme",
     "noPartNoteHint": "Kada je popunjeno, provera više ne prijavljuje da ovaj rezervni deo nema odgovarajući deo opreme; obrišite da bi se opet prijavljivalo.",
-    "photoFromPart": "Slika je od dela opreme sa istim modelom i proizvođačem"
+    "photoFromPart": "Slika je sa odgovarajućeg dela opreme"
   },
   "en": {
     "title": "Spare parts",
@@ -905,6 +907,7 @@ export default {
     "replaceHint": "Only rows listing equipment replace links. Check the removals before confirming.",
     "matchBasis": "Match basis",
     "match_code": "Spare code",
+    "inferredOrder": "Part number detected in model {number}",
     "match_order": "Manufacturer and part number",
     "match_identity": "Name, model and manufacturer",
     "match_manual": "Manual selection",
@@ -951,7 +954,7 @@ export default {
           "missing_fields": "Part information missing: {fields}",
           "duplicate": "Possible duplicate spare",
           "equipment_mapping": "Applicable equipment includes disabled equipment, equipment from another workshop or equipment that does not exist. Please check.",
-          "no_part": "This spare has no matching equipment part (no part on active equipment has the same model and manufacturer)"
+          "no_part": "No matching part on active equipment. Check the model, part number and manufacturer."
         },
         "movement": {
           "invalid_link": "A stock movement does not match its part, location or workshop. Please check.",
@@ -1071,9 +1074,9 @@ export default {
       "batchSkipped": ", {skipped} skipped (already in that state or not applicable)"
     },
     "usedIn": "Used on equipment parts",
-    "usedInNone": "No equipment part with the same model and manufacturer",
+    "usedInNone": "No matching equipment part. Check the model, part number and manufacturer.",
     "noPartNote": "Reason there is no equipment part",
     "noPartNoteHint": "When filled, the self-check no longer reports that this spare has no matching equipment part; clear it to report again.",
-    "photoFromPart": "Photo from the equipment part with the same model and manufacturer"
+    "photoFromPart": "Photo from the matching equipment part"
   }
 }

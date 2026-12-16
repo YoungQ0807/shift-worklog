@@ -1,34 +1,27 @@
-"""设备部件 ↔ 备件：型号规格 + 厂家一样就算同一种（用户 2026-12-15）。
+"""Match equipment models to spare models or complete order numbers in the same scope.
 
-- 比较时不分大小写、去掉所有空白；「-」「待确认」这类占位词（`spare_service.is_blank`）不参与匹配。
-- 部件没填厂家 → 只比型号；部件填了厂家 → 型号和厂家都要一样。
-- 部件找备件：本车间在用的备件；全厂共用的设备（不属于车间）找所有车间的。
-- 备件找部件：在用设备（本车间或全厂共用）上在用的部件。
-只读，不写库；自检、部件列表、备件台账共用这一套。
+A manufacturer on the equipment part must match. Preserve the equipment/model
+ordering and do not duplicate links if both spare fields contain the same code.
 """
 from collections import defaultdict
-import re
 
 from sqlalchemy import select
 
+from . import spare_identity
 from .models import Equipment, EquipmentPart, SparePart
-from .spare_service import is_blank
-
-_SPACE = re.compile(r"\s+")
 
 
 def norm(value):
-    if is_blank(value):
-        return None
-    return _SPACE.sub("", str(value)).casefold() or None
+    return spare_identity.compact(value) or None
 
 
-def same(part_model, part_mfr, spare_model, spare_mfr):
-    model = norm(part_model)
-    if model is None or model != norm(spare_model):
-        return False
-    mfr = norm(part_mfr)
-    return mfr is None or mfr == norm(spare_mfr)
+def _models(spare):
+    return {norm(spare.model), norm(spare.order_number)} - {None}
+
+
+def _maker_matches(part, spare):
+    maker = spare_identity.maker(part.manufacturer)
+    return not maker or maker == spare_identity.maker(spare.manufacturer)
 
 
 def spares_by_part(db, parts, equipment):
@@ -41,10 +34,9 @@ def spares_by_part(db, parts, equipment):
         q = q.where(SparePart.department_id == equipment.department_id)
     by_model = defaultdict(list)
     for spare in db.scalars(q.order_by(SparePart.code, SparePart.id)):
-        key = norm(spare.model)
-        if key in models:
+        for key in _models(spare) & models:
             by_model[key].append(spare)
-    return {p.id: [s for s in by_model.get(norm(p.model), []) if same(p.model, p.manufacturer, s.model, s.manufacturer)]
+    return {p.id: [s for s in by_model.get(norm(p.model), []) if _maker_matches(p, s)]
             for p in parts if norm(p.model)}
 
 
@@ -60,9 +52,12 @@ def active_parts(db, dept):
 def parts_by_spare(spares, pairs):
     """{spare_id: [(part, equipment)]}，pairs 来自 active_parts。"""
     by_model = defaultdict(list)
-    for part, machine in pairs:
+    for index, (part, machine) in enumerate(pairs):
         key = norm(part.model)
         if key:
-            by_model[key].append((part, machine))
-    return {s.id: [(p, e) for p, e in by_model.get(norm(s.model), []) if same(p.model, p.manufacturer, s.model, s.manufacturer)]
-            for s in spares}
+            by_model[key].append((index, part, machine))
+    result = {}
+    for spare in spares:
+        matches = [entry for key in _models(spare) for entry in by_model.get(key, [])]
+        result[spare.id] = [(p, e) for _, p, e in sorted(matches) if _maker_matches(p, spare)]
+    return result

@@ -442,7 +442,11 @@ The primary record keeps its details and minimum stock. Empty fields are filled 
 
 Enter a name and model for new or uncoded spares. Manufacturer, manufacturer part number, technical parameters and equipment are optional. Format codes and part numbers as text to preserve leading zeros.
 
-A supplied spare code takes priority within the current workshop. Without a code, a unique active match by manufacturer and part number, then by name, model and manufacturer, fills empty fields and preserves minimum stock. No candidates means a new code. For uncertain matches, choose an existing spare or confirm a separate one and preview again. Inactive candidates cannot be selected. If more than 50 matches exist, specify the verified code in Excel.
+An order number can appear in the model or the manufacturer part number column. For example, the preview keeps the model `6GK7 542-5FX00-0XE0` and shows the detected number `6GK7542-5FX00-0XE0`. Only supported, complete Siemens formats can fill an empty number automatically. Check candidates with missing manufacturers, incomplete numbers or conflicting suffixes. Existing stock is never merged automatically.
+
+If a note line begins with “Possible duplicate”, confirm a separate new spare or enter a verified spare code even when no candidate was found. Notes never establish a match. Equipment models can match either spare field. A manufacturer supplied on an equipment part must also match.
+
+A supplied spare code takes priority within the current workshop. Without a code, a unique active match by manufacturer and part number, then by name, model and manufacturer, fills empty fields and preserves minimum stock. An unflagged row with no candidates gets a new code. For uncertain matches, choose an existing spare or confirm a separate one and preview again. Inactive candidates cannot be selected. If more than 50 matches exist, specify the verified code in Excel.
 
 Compatible rows for one spare combine equipment links. Resolve conflicting values in Excel. Append is the default. Replace removes unlisted links only when equipment is supplied. Check source rows and link changes before confirming. Preview again if related data changed. Catalog imports leave quantities and reservations unchanged.
 

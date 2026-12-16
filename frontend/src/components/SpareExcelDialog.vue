@@ -20,7 +20,7 @@ const summary = computed(() => {
 })
 function describe(item) {
   const name = item.name?.[locale.value] || Object.values(item.name || {}).find(Boolean)
-  return [item.code, name, item.model, item.manufacturer, item.order_number, item.active === false && t('spare.inactive')].filter(Boolean).join(' · ')
+  return [item.code, name, item.model, item.manufacturer, item.order_number !== item.model && item.order_number, item.active === false && t('spare.inactive')].filter(Boolean).join(' · ')
 }
 function actionLabel(row) {
   if (row.action === 'merged') return t('spare.mergedInto',{row:row.merged_into})
@@ -115,6 +115,7 @@ function close() {
     </el-table-column>
     <el-table-column :label="catalog ? t('spare.matchBasis')+' / '+t('spare.errors') : t('spare.errors')" min-width="240">
      <template #default="{row}">
+      <div v-if="row.inferred_order" class="sex-hint">{{t('spare.inferredOrder',{number:row.inferred_order})}}</div>
       <div v-if="row.reason">{{t('spare.match_'+row.reason)}}</div>
       <div class="removed">{{row.errors.join(' · ')}}</div>
       <el-select v-if="row.candidates" v-model="choices[row.row]" :disabled="busy" filterable :placeholder="t('spare.match_review')" @change="dirty=true">

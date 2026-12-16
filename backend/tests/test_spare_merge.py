@@ -39,6 +39,10 @@ def reserve(client, w, p, qty):
 
 @pytest.mark.parametrize("left,right,expected", [
     ({}, {}, "partial"),
+    ({"model": "PN-001", "manufacturer": "西门子 Siemens"},
+     {"manufacturer": "Siemens", "order_number": "PN-001", "model": "Drive"}, "order"),
+    ({"model": "Drive", "manufacturer": "Siemens", "order_number": "PN-001"},
+     {"manufacturer": "西门子", "model": "PN-001"}, "order"),
     ({"manufacturer": "SKF"}, {"manufacturer": "skf"}, "identity"),
     ({"manufacturer": "SKF", "technical_parameters": "2 RS"},
      {"manufacturer": "SKF", "technical_parameters": "2 RS"}, "exact"),
@@ -75,8 +79,9 @@ def test_merge_balances_links_reservations_and_old_codes(client, spare_workshop)
     machine = client.post("/api/equipment", headers=w["h"], json={
         "code": f"Motor-{uuid4().hex[:8]}", "name": {"zh": "2号电机"}, "lang": "zh",
     }).json()
-    keep = api_part(client, w, code="SP-0001", manufacturer="SIEMENS", minimum_qty=2)
-    source = api_part(client, w, code="SP-0082", manufacturer="Siemens", order_number="00123",
+    # Use a commercial model here so the keeper genuinely has an empty order field.
+    keep = api_part(client, w, code="SP-0001", model="SM 532 AQ", manufacturer="SIEMENS", minimum_qty=2)
+    source = api_part(client, w, code="SP-0082", model="SM 532 AQ", manufacturer="Siemens", order_number="00123",
                       equipment_ids=[w["equipment"]["id"], machine["id"]], technical_parameters="24V")
     api_receive(client, w, keep, 3, location="A")
     api_receive(client, w, source, 4, location="A")
@@ -125,6 +130,7 @@ def test_merge_balances_links_reservations_and_old_codes(client, spare_workshop)
 
 
 @pytest.mark.parametrize("a,b,reason", [
+    ({"manufacturer": "西门子"}, {"manufacturer": "Siemens", "order_number": "00123"}, "order"),
     ({"order_number": "001"}, {"order_number": "01"}, "order"),
     ({"unit": "kg"}, {"unit": "piece"}, "unit"),
     ({"manufacturer": "A"}, {"manufacturer": "B"}, "maker"),

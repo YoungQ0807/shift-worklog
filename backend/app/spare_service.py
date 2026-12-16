@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from . import audit, permissions, task_service
 from .models import (Equipment, SpareMerge, SparePart, SpareBalance, SpareUsage, SpareMovement, Task, User, Worker, utcnow)
 from .schemas import Trilingual
+from .spare_identity import BLANK_VALUES, infer, is_blank
 
 D = Decimal
 LANGS = ("zh", "sr", "en")
@@ -178,6 +179,10 @@ def save_part(db, user, dept, data, part=None):
     data = dict(data)
     creating = part is None
     if creating:
+        if not (data.get("order_number") or "").strip():
+            inferred = infer(data.get("model"), data.get("manufacturer"))
+            if inferred:
+                data["order_number"] = inferred
         code = (data.get("code") or "").strip() or "SP-" + uuid4().hex[:12].upper()
         part = SparePart(department_id=dept, code=code, created_by=user.id, updated_by=user.id,
                          created_at=utcnow(), updated_at=utcnow())
@@ -449,14 +454,8 @@ def tri(obj, field):
     return {l: getattr(obj, field + "_" + l) for l in LANGS}
 
 
-# Placeholder values people type when they do not know a field; treated as empty.
-BLANK_VALUES = ("", "-", "—", "n/a", "未知", "待确认", "未填写")
 # Optional catalog data: shown as 「资料待完善」 in the catalog, never reported as an issue.
 COMPLETENESS_FIELDS = ("model", "manufacturer", "technical_parameters", "equipment")
-
-
-def is_blank(value):
-    return str(value or "").strip().casefold() in BLANK_VALUES
 
 
 def missing_fields(part):
