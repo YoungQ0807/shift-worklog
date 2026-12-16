@@ -704,3 +704,6 @@
 
 - 2026-12-15 **菜单顺序**（用户：出勤 / 排班不常用放后面，项目、设备台账、备件管理、AI 问答往前）。`views/Layout.vue` 的 `main`：首页、任务、项目、设备台账、备件管理、AI 问答、出勤、排班；手机底部标签栏仍取前 4 个 = 首页 / 任务 / 项目 / 设备台账，出勤、排班进「更多」。只改顺序，不动权限和数据。
 - 2026-12-15 AI 问答页面居中：页面加 `.page`（左右 16px 内边距、居中），宽度最多 960px，左右留白（`views/Assistant.vue`，用户要求）。只改样式。
+- 2026-12-16 备件「异常提醒」按类型筛选、批量处理（用户要求：看同一种异常有多少条，能批量处理）。后端 `routers/spare_issues.py`：`GET /issues/kinds`（各类型条数，跟着状态 / 搜索）、`GET /issues?kind=`、`POST /issues/batch`（ids 或当前筛选，最多 5000；resolve / reopen / note 追加 / unlink 只处理 no_part、equipment_mapping）；单条 PATCH 的改动逻辑抽成 `_apply` 共用。前端 `SpareIssues.vue`：「全部类型」下拉带条数、勾选列（手机卡片左上角）、「选中当前筛选的全部 N 条」、批量按钮一直占位（没选时灰）。没有迁移。测试 `tests/test_spare_issue_batch.py`。
+  - 坑：vue-i18n 的键里不能带点（`kindGeneric.part.missing_fields` 会被当成路径），改成嵌套对象。
+  - 坑：「选中全部」先勾本页再标 allMatching（`toggleRowSelection` 触发的 selection-change 会把 allMatching 撤掉，结果只发了本页 30 条）。

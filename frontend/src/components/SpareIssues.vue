@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ElButton, ElCheckbox, ElDialog, ElForm, ElFormItem, ElInput, ElMessage,
+  ElButton, ElCheckbox, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElMessageBox,
   ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag,
 } from 'element-plus'
 import api from '../api'
@@ -22,7 +22,8 @@ const auth = useAuth()
 const narrow = useNarrow()
 const canManage = computed(() => auth.deptOk('spare.manage'))
 const duplicatesOnly = ref(false)
-const status = ref('open'), q = ref(''), page = ref(1)
+const status = ref('open'), q = ref(''), page = ref(1), kind = ref('')
+const kinds = ref([])
 const rows = ref([]), total = ref(0), openCount = ref(0)
 const loading = ref(false), checking = ref(false)
 const lastCheck = ref(null), merging = ref(null)
@@ -60,6 +61,17 @@ function problemText(row) {
   if (raw.object_type === 'health' && te(base + 'other')) return t(base + 'other')
   return row.problem
 }
+// 异常类型（用户 2026-12-16）：自检按「对象 + 问题代码」，人工 / 导入按「来源 + 分类」，后面写条数
+function kindLabel(k) {
+  if (k.origin === 'self_check') {
+    const key = k.object_type + '.' + k.check_code
+    if (te('spare.alert.kindGeneric.' + key)) return t('spare.alert.kindGeneric.' + key)
+    if (String(k.check_code).startsWith('missing_') && k.check_code !== 'missing_fields') return t('spare.alert.kindGeneric.missing_ref')
+    const base = 'spare.alert.checks.' + key
+    return te(base) ? t(base) : key
+  }
+  return t(k.origin === 'import' ? 'spare.alert.kindImport' : 'spare.alert.kindManual') + ' · ' + categoryLabel(k.category)
+}
 const rawText = row => row.raw && Object.keys(row.raw).length ? JSON.stringify(row.raw, null, 2) : ''
 const checkedModules = computed(() => {
   const values = lastCheck.value?.modules_checked || []
@@ -72,9 +84,21 @@ async function load() {
   const sequence = ++loadSequence, department = auth.dept
   loading.value = true
   try {
-    const data = (await api.get('/spares/issues', { params: { status: status.value, duplicates_only: duplicatesOnly.value, q: q.value || undefined, page: page.value, page_size: 30 } })).data
+    const filter = { status: status.value, duplicates_only: duplicatesOnly.value, q: q.value || undefined }
+    const [data, found] = await Promise.all([
+      api.get('/spares/issues', { params: { ...filter, kind: kind.value || undefined, page: page.value, page_size: 30 } }).then(r => r.data),
+      api.get('/spares/issues/kinds', { params: filter }).then(r => r.data),
+    ])
     if (sequence !== loadSequence || department !== auth.dept) return
+    kinds.value = found || []
+    // 筛选的类型在当前状态 / 搜索下没有了：照样留在下拉里（0 条），不自己跳走
+    if (kind.value && !kinds.value.some(k => k.kind === kind.value)) {
+      const [origin, rest] = kind.value.split(':')
+      const [object_type, check_code] = (rest || '').split('.')
+      kinds.value.push(origin === 'check' ? { kind: kind.value, origin: 'self_check', object_type, check_code, count: 0 } : { kind: kind.value, origin, category: rest, count: 0 })
+    }
     rows.value = data.items || []
+    clearSelection()
     total.value = data.total || 0
     openCount.value = data.open_count || 0
     emit('count', openCount.value)
@@ -162,9 +186,47 @@ function actions(row) {
     ...(rowCanManage(row) ? [{ label: t('spare.alert.edit'), type: 'primary', onClick: () => edit(row) }] : []),
   ]
 }
+// 批量处理：勾选本页的几条，或「选中当前筛选的全部」
+const picked = ref([]), allMatching = ref(false), tableRef = ref(null), batching = ref(false)
+const selCount = computed(() => allMatching.value ? total.value : picked.value.length)
+function clearSelection() { picked.value = []; allMatching.value = false; tableRef.value?.clearSelection() }
+function onSelect(list) { picked.value = list.map(r => r.id); if (allMatching.value && list.length < rows.value.length) allMatching.value = false }
+function toggleCard(row, on) { picked.value = on ? [...picked.value, row.id] : picked.value.filter(id => id !== row.id); allMatching.value = false }
+async function selectAllMatching() {
+  // 先把本页都勾上（会触发 selection-change），再标「全部」，否则中途的事件会把「全部」撤掉
+  rows.value.forEach(r => tableRef.value?.toggleRowSelection(r, true))
+  await nextTick()
+  picked.value = rows.value.map(r => r.id)
+  allMatching.value = true
+}
+const unlinkKinds = ['check:part.no_part', 'check:part.equipment_mapping']
+const canBatchUnlink = computed(() => allMatching.value ? unlinkKinds.includes(kind.value)
+  : rows.value.some(r => picked.value.includes(r.id) && r.raw?.object_type === 'part' && UNLINK_CODES.includes(r.raw?.check_code) && r.status === 'open'))
+const batchTarget = () => allMatching.value
+  ? { filter: { status: status.value, q: q.value || '', kind: kind.value || '', duplicates_only: duplicatesOnly.value } }
+  : { ids: [...picked.value] }
+async function runBatch(action, note = '') {
+  if (!selCount.value || batching.value || !requireStockOnline(t)) return false
+  batching.value = true
+  try {
+    const r = (await api.post('/spares/issues/batch', { ...batchTarget(), action, note }, { timeout: 120000 })).data
+    ElMessage.success(t('spare.alert.batchDone', { changed: r.changed }) + (r.skipped ? t('spare.alert.batchSkipped', { skipped: r.skipped }) : ''))
+    await load()
+    return true
+  } finally { batching.value = false }
+}
+async function batchStatus(action) {
+  const label = t(action === 'resolve' ? 'spare.alert.batchResolve' : 'spare.alert.batchReopen')
+  try { await ElMessageBox.confirm(t('spare.alert.batchConfirm', { n: selCount.value, action: label }), label, { type: 'warning' }) } catch { return }
+  await runBatch(action)
+}
+const batchOpen = ref(false), batchAction = ref('note'), batchNote = ref('')
+function openBatch(action) { batchAction.value = action; batchNote.value = action === 'unlink' ? t('spare.alert.unlinkDefault') : ''; batchOpen.value = true }
+async function submitBatch() { if (batchNote.value.trim() && await runBatch(batchAction.value, batchNote.value.trim())) batchOpen.value = false }
 onMounted(load)
 watch([status, duplicatesOnly], () => { page.value = 1; if (!checking.value) load() })
-watch(() => auth.dept, () => { ++editSequence; merging.value = null; dialog.value = false; rows.value = []; parts.value = []; equipment.value = []; lastCheck.value = null; page.value = 1; load() })
+watch(kind, () => { page.value = 1; load() })
+watch(() => auth.dept, () => { ++editSequence; merging.value = null; dialog.value = false; rows.value = []; kind.value = ''; parts.value = []; equipment.value = []; lastCheck.value = null; page.value = 1; load() })
 onNetworkRecovery(load)
 onUnmounted(() => { clearTimeout(searchTimer); ++loadSequence; ++editSequence })
 defineExpose({ load })
@@ -178,11 +240,28 @@ defineExpose({ load })
       <el-select v-model="status" :disabled="checking" :aria-label="t('spare.alert.status')">
         <el-option v-for="value in ['open', 'resolved', 'all']" :key="value" :value="value" :label="t('spare.alert.statuses.' + value)" />
       </el-select>
+      <el-select v-model="kind" class="spi-kind" :disabled="checking" :aria-label="t('spare.alert.kind')" :placeholder="t('spare.alert.kindAll')">
+        <el-option value="" :label="t('spare.alert.kindAll')" />
+        <el-option v-for="k in kinds" :key="k.kind" :value="k.kind" :label="kindLabel(k) + '（' + k.count + '）'">
+          <span class="spi-kopt"><span>{{ kindLabel(k) }}</span><b>{{ k.count }}</b></span>
+        </el-option>
+      </el-select>
       <el-checkbox v-model="duplicatesOnly" :disabled="checking">{{t('spare.merge.only')}}</el-checkbox>
       <el-button v-if="canManage" type="primary" :loading="checking" @click="check">{{ t('spare.alert.check') }}</el-button>
       <el-button v-if="canManage" @click="edit()">{{ t('spare.alert.add') }}</el-button>
     </div>
     <p class="spi-count">{{ t('spare.alert.openCount', { n: openCount }) }}</p>
+    <div v-if="canManage" class="spi-batch">
+      <span class="spi-sel">{{ allMatching ? t('spare.alert.selectAllOn', { n: total }) : t('spare.alert.selected', { n: picked.length }) }}</span>
+      <el-button v-if="!allMatching && total > 0" link type="primary" @click="selectAllMatching">{{ t('spare.alert.selectAll', { n: total }) }}</el-button>
+      <el-button v-else-if="allMatching" link @click="clearSelection">{{ t('spare.alert.clearSel') }}</el-button>
+      <span class="spi-bbtns">
+        <el-button size="small" type="primary" :disabled="!selCount" :loading="batching" @click="batchStatus('resolve')">{{ t('spare.alert.batchResolve') }}</el-button>
+        <el-button size="small" :disabled="!selCount" @click="batchStatus('reopen')">{{ t('spare.alert.batchReopen') }}</el-button>
+        <el-button size="small" :disabled="!selCount" @click="openBatch('note')">{{ t('spare.alert.batchNote') }}</el-button>
+        <el-button size="small" :disabled="!selCount || !canBatchUnlink" @click="openBatch('unlink')">{{ t('spare.alert.batchUnlink') }}</el-button>
+      </span>
+    </div>
     <p v-if="lastCheck" class="spi-checked">
       {{ t('spare.alert.lastChecked') }} {{ fmtFull(lastCheck.checked_at) }}
       <span v-if="checkedModules"> · {{ t('spare.alert.scope') }}：{{ checkedModules }}</span>
@@ -190,7 +269,7 @@ defineExpose({ load })
     <div v-if="narrow" class="spi-cards">
       <p v-if="!rows.length && !loading" class="spi-muted">{{ t('spare.alert.none') }}</p>
       <article v-for="row in rows" :key="row.id" class="spi-card">
-        <div class="spi-head"><el-tag :type="row.status === 'open' ? 'warning' : 'success'" size="small">{{ t('spare.alert.statuses.' + row.status) }}</el-tag><span>{{ categoryLabel(row.category) }}</span></div>
+        <div class="spi-head"><el-checkbox v-if="canManage && rowCanManage(row)" :model-value="allMatching || picked.includes(row.id)" @change="v => toggleCard(row, v)" /><el-tag :type="row.status === 'open' ? 'warning' : 'success'" size="small">{{ t('spare.alert.statuses.' + row.status) }}</el-tag><span>{{ categoryLabel(row.category) }}</span></div>
         <p class="spi-problem">{{ problemText(row) }}</p>
         <p v-if="row.spare" class="spi-related"><el-button link type="primary" @click="emit('open-spare', row.spare_id)">{{ spareName(row.spare) }}</el-button> {{ row.spare.model }}</p>
         <p v-if="row.equipment" class="spi-related">{{ equipmentName(row.equipment) }}</p>
@@ -201,7 +280,8 @@ defineExpose({ load })
         <RowActions :items="actions(row)" :max="2" />
       </article>
     </div>
-    <el-table v-else :data="rows" border size="small" :empty-text="t('spare.alert.none')">
+    <el-table v-else ref="tableRef" :data="rows" row-key="id" border size="small" :empty-text="t('spare.alert.none')" @selection-change="onSelect">
+      <el-table-column v-if="canManage" type="selection" width="40" :selectable="row => rowCanManage(row)" />
       <el-table-column :label="t('spare.alert.status')" width="105"><template #default="{ row }"><el-tag :type="row.status === 'open' ? 'warning' : 'success'" size="small">{{ t('spare.alert.statuses.' + row.status) }}</el-tag></template></el-table-column>
       <el-table-column :label="t('spare.alert.problem')" min-width="270"><template #default="{ row }"><small class="spi-muted">{{ categoryLabel(row.category) }}</small><p class="spi-problem">{{ problemText(row) }}</p><details v-if="rawText(row)" class="spi-raw"><summary>{{ t('spare.alert.original') }}</summary><pre>{{ rawText(row) }}</pre></details></template></el-table-column>
       <el-table-column :label="t('spare.alert.related')" min-width="180"><template #default="{ row }"><el-button v-if="row.spare" link type="primary" @click="emit('open-spare', row.spare_id)">{{ spareName(row.spare) }}</el-button><div v-if="row.spare" class="spi-model">{{ row.spare.model }}</div><div v-if="row.equipment">{{ equipmentName(row.equipment) }}</div></template></el-table-column>
@@ -210,6 +290,15 @@ defineExpose({ load })
       <el-table-column :label="t('common.actions')" :width="actionWidth" fixed="right"><template #default="{ row }"><RowActions :items="actions(row)" :max="2" /></template></el-table-column>
     </el-table>
     <el-pagination v-if="total > 30" v-model:current-page="page" :page-size="30" :total="total" layout="prev,pager,next" :small="narrow" @current-change="load" />
+
+    <el-dialog v-model="batchOpen" :title="batchAction === 'unlink' ? t('spare.alert.batchUnlink') : t('spare.alert.batchNoteTitle', { n: selCount })" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
+      <p class="spi-hint">{{ batchAction === 'unlink' ? t('spare.alert.batchUnlinkHint') : t('spare.alert.batchNoteHint') }}</p>
+      <p class="spi-count">{{ allMatching ? t('spare.alert.selectAllOn', { n: total }) : t('spare.alert.selected', { n: picked.length }) }}</p>
+      <el-form label-position="top" @submit.prevent="submitBatch">
+        <el-form-item :label="t(batchAction === 'unlink' ? 'spare.alert.unlinkNote' : 'spare.alert.note')" required><el-input v-model="batchNote" type="textarea" :rows="3" maxlength="2000" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="batchOpen = false">{{ t('common.cancel') }}</el-button><el-button type="primary" :loading="batching" :disabled="!batchNote.trim()" @click="submitBatch">{{ t('common.confirm') }}</el-button></template>
+    </el-dialog>
 
     <SpareMergeDialog :issue="merging" @close="merging=null" @merged="merged" />
     <el-dialog v-model="unlinkOpen" :title="t('spare.alert.unlinkTitle')" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
@@ -247,6 +336,12 @@ defineExpose({ load })
 .spare-issues { min-height: 160px; }
 .spare-issues .toolbar .el-input { width: 300px; }
 .spare-issues .toolbar .el-select { width: 190px; }
+.spare-issues .toolbar .el-select.spi-kind { width: 320px; }
+.spi-kopt { display: flex; justify-content: space-between; gap: 12px; }
+.spi-kopt b { color: #909399; font-weight: 500; }
+.spi-batch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 32px; margin: 4px 0 10px; font-size: 13px; color: #606266; }
+.spi-bbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.spi-bbtns .el-button + .el-button { margin-left: 0; }
 .spi-hint, .spi-muted, .spi-meta { color: #909399; font-size: 13px; line-height: 1.6; }
 .spi-count { color: #606266; font-size: 13px; }
 .spi-checked { color: #606266; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -261,5 +356,8 @@ defineExpose({ load })
 .spi-raw pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font-family: inherit; line-height: 1.5; }
 .spi-raw summary { cursor: pointer; color: #409eff; }
 .spare-issues :deep(.el-table .cell) { overflow-wrap: anywhere; }
-@media (max-width: 767px) { .spare-issues .toolbar .el-input, .spare-issues .toolbar .el-select { width: 100%; } }
+@media (max-width: 767px) {
+  .spare-issues .toolbar .el-input, .spare-issues .toolbar .el-select, .spare-issues .toolbar .el-select.spi-kind { width: 100%; }
+  .spi-bbtns { margin-left: 0; width: 100%; }
+}
 </style>
