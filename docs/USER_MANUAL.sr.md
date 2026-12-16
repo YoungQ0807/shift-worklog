@@ -434,6 +434,13 @@ I ručni zahtev sa strane zaliha prolazi istu potvrdu. Popis unosi stvarnu koli�
 
 Otvorite „Nepravilnosti" za nalaze „Za proveru", pređite na „Rešeno" ili pretražite probleme, izvore i napomene. Zapis čuva prvobitni problem, izvornu datoteku / list / red i izvorne podatke. Ovlašćena osoba preko „Nova napomena" dodaje nalaz, a preko „Napomena i obrada" beleži rezultat, povezuje deo ili opremu i menja stanje. „Izmeni deo" otvara stvarne podatke dela radi ispravke parametara, proizvođača ili veze sa opremom. Sama izmena napomene ne menja podatke dela ni zalihe.
 
+**Po vrsti i grupna obrada**: padajuća lista „Sve vrste" prikazuje koliko ima stavki svake vrste za trenutni filter (npr. „Rezervni deo nema odgovarajući deo opreme 31", „Ručni unos · Usklađenost zaliha 3"); izaberite jednu vrstu da vidite samo nju. Ovlašćena osoba označava stavke levo u tabeli (na telefonu u gornjem levom uglu kartice) ili klikne „Izaberi sve po filteru (N)" (ne samo ovu stranu), a zatim:
+- „Označi kao rešeno" / „Ponovo otvori": posle potvrde menja sve odjednom.
+- „Dodaj napomenu": napomena se dodaje posle postojeće, ništa se ne briše.
+- „Ukloni vezu uz napomenu": obrađuje samo izabrane stavke tipa „rezervni deo nema odgovarajući deo opreme" i „odgovarajuća oprema sadrži isključenu opremu" (isto kao za jednu stavku); ostale vrste se preskaču.
+
+Na kraju se prikazuje koliko je obrađeno i koliko preskočeno (već u tom stanju ili ne odgovara). Najviše 5000 stavki odjednom.
+
 Osobe sa pravom upravljanja delovima biraju „Pokreni proveru" radi provere podataka o delovima, opreme, veza zadataka / projekata / radnika i usklađenosti stanja, rezervacija i prometa svog pogona. Administrator sistema dodatno proverava uloge / naloge, verziju migracije baze, kao i postojeće informacije o rezervnim kopijama i disku. Strana prikazuje stvarno proverene oblasti i vreme završetka. Provera beleži nalaze i ne menja automatski količine, pripadnost opreme ili izvorne podatke.
 
 Za podatke o delu provera traži samo **naziv i model / specifikaciju** (dovoljno da se deo nađe među postojećim delovima). Šifra, proizvođač, glavni tehnički parametri i odgovarajuća oprema mogu ostati prazni i ne izazivaju upozorenje; šta nedostaje vidi se u „Spisku delova" preko „Podaci za dopunu" (vidi gore).

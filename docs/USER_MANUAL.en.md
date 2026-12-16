@@ -434,6 +434,13 @@ Manual requests on the stock page use the same confirmation flow. Counts record 
 
 Open "Issues" to review "Needs review" findings, switch to "Resolved", or search problems, sources and notes. Each record retains the original problem, source file / worksheet / row and source data. Authorized managers can use "Add note" for a new finding, then "Notes and status" to record the result, link the relevant part or equipment and change its status. "Edit part" opens the actual catalog record so its parameters, manufacturer or equipment links can be corrected. Editing an issue note alone does not change the catalog or stock.
 
+**By type and in bulk**: the "All types" dropdown lists how many items of each kind match the current filter (for example "Spare has no matching equipment part 31", "Manual entry · Stock consistency 3"); pick one to see only that kind. Authorized managers tick items on the left of the table (on a phone, at the top left of each card) or click "Select all N matching the filter" (not just this page), then:
+- "Mark handled" / "Reopen": after confirmation, changes them all at once.
+- "Add note": the note is added after each existing note; nothing is overwritten.
+- "Unlink with note": processes only selected items of the kinds "spare has no matching equipment part" and "applicable equipment includes disabled equipment" (same as for a single item); other kinds are skipped.
+
+At the end it shows how many were processed and how many skipped (already in that state or not applicable). At most 5,000 at once.
+
 Users with part-management permission can select "Run self-check" for current-workshop part information, equipment, task / project / worker links, and consistency between balances, reservations and movement records. System administrators also check roles / accounts, the database migration version, and existing backup / disk health information. The page shows the scope actually checked and when it finished. The check records findings and does not automatically change quantities, equipment ownership or source information.
 
 For part information the check requires only the **name and model** (enough to find the part among existing parts). Code, manufacturer, main technical parameters and applicable equipment may stay empty and raise no finding; see what is missing under "Data to complete" in the parts catalog (above).
