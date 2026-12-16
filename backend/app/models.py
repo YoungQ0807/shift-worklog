@@ -665,6 +665,7 @@ class SparePart(Base):
     unit: Mapped[str] = mapped_column(String(12), default="piece", server_default="piece")
     technical_parameters: Mapped[str] = mapped_column(Text, default="", server_default="")
     manufacturer: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    order_number: Mapped[str] = mapped_column(String(200), default="", server_default="")
     minimum_qty: Mapped[Decimal] = mapped_column(Numeric(18, 3), default=0, server_default="0")
     photo_path: Mapped[str | None] = mapped_column(String(255))
     # 不对应设备部件的原因（例如「该设备已取消」）：「取消关联」时人工写，自检不再报「找不到对应的设备部件」
@@ -675,7 +676,19 @@ class SparePart(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     equipment: Mapped[list[Equipment]] = relationship(secondary="spare_equipment", lazy="selectin")
+    merged_codes: Mapped[list["SpareMerge"]] = relationship(foreign_keys="SpareMerge.target_id", viewonly=True, lazy="selectin")
     balances: Mapped[list["SpareBalance"]] = relationship(back_populates="part", lazy="selectin")
+
+
+class SpareMerge(Base):
+    """The original catalog row stays archived. Its code can never be recycled."""
+    __tablename__ = "spare_merges"
+    __table_args__ = (CheckConstraint("source_id != target_id", name="different_spares"),)
+    source_id: Mapped[int] = mapped_column(ForeignKey("spare_parts.id"), primary_key=True)
+    target_id: Mapped[int] = mapped_column(ForeignKey("spare_parts.id"), index=True)
+    source_code: Mapped[str] = mapped_column(String(80))
+    merged_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    merged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class SpareEquipment(Base):
@@ -700,6 +713,7 @@ class SpareBalance(Base):
 
 class SpareUsage(Base):
     __tablename__ = "spare_usages"
+    original_code: Mapped[str | None] = mapped_column(String(80))
     __table_args__ = (CheckConstraint("quantity > 0 AND returned_qty >= 0 AND returned_qty <= quantity", name="valid_usage"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     client_id: Mapped[str] = mapped_column(String(36), unique=True)
@@ -723,6 +737,7 @@ class SpareUsage(Base):
 
 class SpareMovement(Base):
     __tablename__ = "spare_movements"
+    original_code: Mapped[str | None] = mapped_column(String(80))
     id: Mapped[int] = mapped_column(primary_key=True)
     client_id: Mapped[str] = mapped_column(String(100), unique=True)
     group_id: Mapped[str] = mapped_column(String(100), index=True)

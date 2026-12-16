@@ -14,17 +14,19 @@ import { useActionsWidth, useNarrow } from '../rowActions'
 import { uuid } from '../offline'
 import { asItems, requireStockOnline, spareEquipmentLabel, spareName } from '../spareUi'
 import RowActions from './RowActions.vue'
+import SpareMergeDialog from './SpareMergeDialog.vue'
 
-const emit = defineEmits(['count', 'open-spare', 'edit-spare'])
+const emit = defineEmits(['count', 'open-spare', 'edit-spare', 'merged'])
 const { t, te, locale } = useI18n()
 const auth = useAuth()
 const narrow = useNarrow()
 const canManage = computed(() => auth.deptOk('spare.manage'))
+const duplicatesOnly = ref(false)
 const status = ref('open'), q = ref(''), page = ref(1), kind = ref('')
 const kinds = ref([])
 const rows = ref([]), total = ref(0), openCount = ref(0)
 const loading = ref(false), checking = ref(false)
-const lastCheck = ref(null)
+const lastCheck = ref(null), merging = ref(null)
 const dialog = ref(false), saving = ref(false), editing = ref(null), formLoading = ref(false)
 const form = reactive({})
 const parts = ref([]), equipment = ref([])
@@ -41,6 +43,11 @@ function problemText(row) {
   const raw = row?.raw || {}
   if (row?.origin !== 'self_check' || !raw.object_type || !raw.check_code) return row?.problem || ''
   const code = String(raw.check_code)
+  if (code === 'duplicate' && raw.codes && raw.basis) {
+    const strong = ['order', 'exact'].includes(raw.basis) && !raw.conflicts?.length
+    return [t(strong ? 'spare.merge.high' : 'spare.merge.suspect'), raw.codes.join(' / '),
+      t('spare.merge.' + raw.basis), ...(raw.conflicts || []).map(reason => t('spare.merge.block_' + reason))].join(' · ')
+  }
   const base = 'spare.alert.checks.' + raw.object_type + '.'
   if (code === 'missing_fields' && te(base + code)) {
     const fields = (Array.isArray(raw.missing_fields) ? raw.missing_fields : []).map(f => FIELD_LABELS[f] ? t('spare.' + FIELD_LABELS[f]) : f)
@@ -77,7 +84,7 @@ async function load() {
   const sequence = ++loadSequence, department = auth.dept
   loading.value = true
   try {
-    const filter = { status: status.value, q: q.value || undefined }
+    const filter = { status: status.value, duplicates_only: duplicatesOnly.value, q: q.value || undefined }
     const [data, found] = await Promise.all([
       api.get('/spares/issues', { params: { ...filter, kind: kind.value || undefined, page: page.value, page_size: 30 } }).then(r => r.data),
       api.get('/spares/issues/kinds', { params: filter }).then(r => r.data),
@@ -147,6 +154,13 @@ async function save() {
     await load()
   } finally { saving.value = false }
 }
+function merged() {
+  merging.value = null
+  lastCheck.value = null
+  page.value = 1
+  emit('merged')
+  load()
+}
 // 设备取消了、备件还在：人工去掉停用设备的关联并写原因，自检就不再报（用户 2026-12-15）
 const UNLINK_CODES = ['no_part', 'equipment_mapping']
 const canUnlink = row => row.status === 'open' && row.spare_id && rowCanManage(row) && row.raw?.object_type === 'part' && UNLINK_CODES.includes(row.raw?.check_code)
@@ -163,7 +177,10 @@ async function unlink() {
   } finally { unlinking.value = false }
 }
 function actions(row) {
+  const review = row.origin === 'self_check' && row.raw?.check_code === 'duplicate' &&
+    row.status === 'open' && rowCanManage(row)
   return [
+    ...(review ? [{ label:t('spare.merge.compare'), type:'primary', onClick:() => { merging.value = row } }] : []),
     ...(canUnlink(row) ? [{ label: t('spare.alert.unlink'), onClick: () => openUnlink(row) }] : []),
     ...(row.spare_id ? [{ label: t(rowCanManage(row) ? 'spare.alert.editPart' : 'spare.alert.viewPart'), onClick: () => emit(rowCanManage(row) ? 'edit-spare' : 'open-spare', row.spare_id) }] : []),
     ...(rowCanManage(row) ? [{ label: t('spare.alert.edit'), type: 'primary', onClick: () => edit(row) }] : []),
@@ -186,7 +203,7 @@ const unlinkKinds = ['check:part.no_part', 'check:part.equipment_mapping']
 const canBatchUnlink = computed(() => allMatching.value ? unlinkKinds.includes(kind.value)
   : rows.value.some(r => picked.value.includes(r.id) && r.raw?.object_type === 'part' && UNLINK_CODES.includes(r.raw?.check_code) && r.status === 'open'))
 const batchTarget = () => allMatching.value
-  ? { filter: { status: status.value, q: q.value || '', kind: kind.value || '' } }
+  ? { filter: { status: status.value, q: q.value || '', kind: kind.value || '', duplicates_only: duplicatesOnly.value } }
   : { ids: [...picked.value] }
 async function runBatch(action, note = '') {
   if (!selCount.value || batching.value || !requireStockOnline(t)) return false
@@ -207,9 +224,9 @@ const batchOpen = ref(false), batchAction = ref('note'), batchNote = ref('')
 function openBatch(action) { batchAction.value = action; batchNote.value = action === 'unlink' ? t('spare.alert.unlinkDefault') : ''; batchOpen.value = true }
 async function submitBatch() { if (batchNote.value.trim() && await runBatch(batchAction.value, batchNote.value.trim())) batchOpen.value = false }
 onMounted(load)
-watch(status, () => { page.value = 1; if (!checking.value) load() })
+watch([status, duplicatesOnly], () => { page.value = 1; if (!checking.value) load() })
 watch(kind, () => { page.value = 1; load() })
-watch(() => auth.dept, () => { ++editSequence; dialog.value = false; rows.value = []; kind.value = ''; parts.value = []; equipment.value = []; lastCheck.value = null; page.value = 1; load() })
+watch(() => auth.dept, () => { ++editSequence; merging.value = null; dialog.value = false; rows.value = []; kind.value = ''; parts.value = []; equipment.value = []; lastCheck.value = null; page.value = 1; load() })
 onNetworkRecovery(load)
 onUnmounted(() => { clearTimeout(searchTimer); ++loadSequence; ++editSequence })
 defineExpose({ load })
@@ -229,6 +246,7 @@ defineExpose({ load })
           <span class="spi-kopt"><span>{{ kindLabel(k) }}</span><b>{{ k.count }}</b></span>
         </el-option>
       </el-select>
+      <el-checkbox v-model="duplicatesOnly" :disabled="checking">{{t('spare.merge.only')}}</el-checkbox>
       <el-button v-if="canManage" type="primary" :loading="checking" @click="check">{{ t('spare.alert.check') }}</el-button>
       <el-button v-if="canManage" @click="edit()">{{ t('spare.alert.add') }}</el-button>
     </div>
@@ -282,6 +300,7 @@ defineExpose({ load })
       <template #footer><el-button @click="batchOpen = false">{{ t('common.cancel') }}</el-button><el-button type="primary" :loading="batching" :disabled="!batchNote.trim()" @click="submitBatch">{{ t('common.confirm') }}</el-button></template>
     </el-dialog>
 
+    <SpareMergeDialog :issue="merging" @close="merging=null" @merged="merged" />
     <el-dialog v-model="unlinkOpen" :title="t('spare.alert.unlinkTitle')" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
       <p v-if="unlinkRow" class="spi-problem">{{ problemText(unlinkRow) }}</p>
       <p v-if="unlinkRow?.spare" class="spi-related">{{ spareName(unlinkRow.spare) }} · {{ unlinkRow.spare.model }}</p>

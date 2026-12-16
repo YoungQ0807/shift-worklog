@@ -13,8 +13,8 @@ import re
 
 from sqlalchemy import or_, select
 
-from . import alerts, audit, migrate, part_match, permissions, spare_service
-from .models import (Equipment, Project, Role, SpareBalance, SpareEquipment, SpareIssue,
+from . import alerts, audit, migrate, part_match, permissions, spare_service, spare_duplicates
+from .models import (Department, Equipment, Project, Role, SpareBalance, SpareEquipment, SpareIssue,
                      SpareMovement, SparePart, SpareUsage, Task, Team, User, Worker, utcnow)
 from .schedule_service import local_now
 
@@ -58,7 +58,7 @@ def open_count(db, user, dept):
 def validate_links(db, dept, spare_id, equipment_id):
     from fastapi import HTTPException
     if spare_id is not None:
-        part = db.get(SparePart, spare_id)
+        part = db.scalar(select(SparePart).where(SparePart.id == spare_id, spare_service.current_catalog()))
         if part is None or part.department_id != dept:
             raise HTTPException(400, "spare issue link invalid")
     if equipment_id is not None:
@@ -169,10 +169,11 @@ def _decimal(value):
 
 def self_check(db, user, dept):
     """Inspect current-workshop data and, for system admins, basic global health."""
+    db.scalar(select(Department.id).where(Department.id == dept).with_for_update())
     modules = list(BASE_MODULES) + (list(ADMIN_MODULES) if user.role == "admin" else [])
     counts = dict.fromkeys(modules, 0)
     findings = {}
-    parts = list(db.scalars(select(SparePart).where(SparePart.department_id == dept)))
+    parts = list(db.scalars(select(SparePart).where(SparePart.department_id == dept, spare_service.current_catalog())))
     own_parts = {p.id: p for p in parts}
     machines = list(db.scalars(select(Equipment)))
     machine_map = {item.id: item for item in machines}
@@ -211,6 +212,9 @@ def self_check(db, user, dept):
             "equipment_id": equipment_id if machine_map.get(equipment_id) is not None and
                 machine_map[equipment_id].department_id == dept else None,
             "raw": {"module": module, "object_type": kind, "object_id": ident, "check_code": code, **(raw or {})}}
+
+    for duplicate in spare_duplicates.findings(parts):
+        findings[duplicate["source_key"]] = duplicate
 
     for part in parts:
         if not part.is_active:
@@ -441,3 +445,22 @@ def self_check(db, user, dept):
               "checked_at": spare_service.as_utc(utcnow()), "counts": counts}
     audit.log(db, user_id=user.id, action="self_check", entity="spare_issue", entity_id=f"department:{dept}", new=result)
     return result
+
+
+def refresh_duplicates(db, user, dept):
+    """After a merge, update only duplicate findings. Leave unrelated issues alone."""
+    parts = db.scalars(select(SparePart).where(SparePart.department_id == dept,
+                                               SparePart.is_active.is_(True)))
+    current = set()
+    for value in spare_duplicates.findings(parts):
+        current.add(value["source_key"])
+        upsert_issue(db, user, dept, **value, reopen=True)
+    for row in db.scalars(select(SpareIssue).where(
+            SpareIssue.department_id == dept, SpareIssue.status == "open",
+            SpareIssue.origin == "self_check",
+            SpareIssue.source_key.like("check:spares:part:%:duplicate")).with_for_update()):
+        if row.source_key not in current:
+            audit.log_changes(db, row, {"status": "resolved", "resolved_by": user.id, "resolved_at": utcnow(),
+                                        "ack_signature": None}, user_id=user.id, entity="spare_issue", entity_id=row.id)
+            row.updated_by, row.updated_at = user.id, utcnow()
+    db.flush()
