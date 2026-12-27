@@ -91,18 +91,26 @@
 
 ## 7. 接口和权限
 
-不加新权限。
+快照单独设权限，和 WinCC 监控页分开，都放在「角色权限」的「WinCC 监控」一组（用户 2026-12-27）。这一组已经单独分出来，下面三项随功能一起加，**默认只有系统管理员有**：
+
+| 权限 | 能做什么 | 还要同时有 |
+|---|---|---|
+| `wincc.link` | 给设备关联测点 | `equipment.manage` |
+| `wincc.snapshot` | 看故障快照 | 能看那条任务 |
+| `wincc.snapshot_edit` | 改故障时刻、重新截取 | `wincc.snapshot`，且能改那条任务 |
+
+- 三项都是「不能 / 全厂」两档，要加进 `permissions.NO_DEPT`，不算「全厂范围的角色」；能看到哪些快照，仍按任务的可见范围过滤。
+- **只有 `wincc.snapshot` 的人进不了 WinCC 监控页**，只看得到自己看得见的任务的快照；反过来，有 `wincc.view` 也不自动能看快照。
+- 迁移给已有角色补上这三项，值都是 `none`。没有权限的人，界面上什么都不多出来，后台照样留存。
 
 | 接口 | 权限 | 内容 |
 |---|---|---|
-| `GET /api/equipment/{id}/wincc-points` | `wincc.view` | 已关联的点和建议的点 |
-| `PUT /api/equipment/{id}/wincc-points` | `wincc.view` + 能管这台设备（`equipment.manage`） | 整份替换，留痕 |
-| `GET /api/fault-snapshots?task_id=` 或 `?equipment_id=` | `wincc.view` + 能看这条任务 / 设备统计 | 列表，不带曲线 |
-| `GET /api/fault-snapshots/{id}/data` | 同上 | 曲线，按宽度抽稀 |
-| `PUT /api/fault-snapshots/{id}` | `wincc.view` + 能改这条任务 | 改故障时刻，留痕，重新截取 |
-| `POST /api/fault-snapshots/{id}/recapture` | 同上 | 重新截取 |
-
-`wincc.view` 默认只有系统管理员有。**要让班长看到快照，得在「角色权限」里给班长开**；不开时，班长的界面上什么都不多出来，后台照样留存。
+| `GET /api/equipment/{id}/wincc-points` | `wincc.link` | 已关联的点和建议的点 |
+| `PUT /api/equipment/{id}/wincc-points` | `wincc.link` + `equipment.manage` | 整份替换，留痕 |
+| `GET /api/fault-snapshots?task_id=` 或 `?equipment_id=` | `wincc.snapshot` | 列表，不带曲线 |
+| `GET /api/fault-snapshots/{id}/data` | `wincc.snapshot` | 曲线，按宽度抽稀 |
+| `PUT /api/fault-snapshots/{id}` | `wincc.snapshot_edit` | 改故障时刻，留痕，重新截取 |
+| `POST /api/fault-snapshots/{id}/recapture` | `wincc.snapshot_edit` | 重新截取 |
 
 ## 8. 改哪些地方
 
@@ -116,7 +124,7 @@
 
 ## 9. 怎么算做好
 
-测试：移交链只存一份；一条任务多台设备各存各的；三种推测和都没有；补录的任务；采集机时钟慢几小时能对上、快 5 分钟以上没有数据要说明；缺数据、坏质量不变成 0；秒级已删只剩分钟；秒级已删后重新截取，原来的秒级还在；最后一段改成正常后，旧的几段不会再触发；补全、失败重试、取消故障后又恢复；写文件中途失败不留坏记录；没有 `wincc.view` 看不到；夏令时那天；SQLite 和 PostgreSQL 都过。
+测试：移交链只存一份；一条任务多台设备各存各的；三种推测和都没有；补录的任务；采集机时钟慢几小时能对上、快 5 分钟以上没有数据要说明；缺数据、坏质量不变成 0；秒级已删只剩分钟；秒级已删后重新截取，原来的秒级还在；最后一段改成正常后，旧的几段不会再触发；补全、失败重试、取消故障后又恢复；写文件中途失败不留坏记录；三项权限各自管用，只有 `wincc.snapshot` 的人打不开监控页；夏令时那天；SQLite 和 PostgreSQL 都过。
 
 现场（试点 5 台，运行两周）：
 - 关联的点由维修人员逐个核对过。
@@ -132,5 +140,4 @@
 ## 11. 要用户定的
 
 1. 试点哪 5 台设备。建议故障多、停机影响大、测点全的。
-2. 班长能不能看快照（要给 `wincc.view`，同时就能看整个 WinCC 监控页）。
-3. 第 4 节的时间范围合不合适（秒级前 2 小时后 1 小时，分钟前 7 天后 1 天）。
+2. 第 4 节的时间范围合不合适（秒级前 2 小时后 1 小时，分钟前 7 天后 1 天）。

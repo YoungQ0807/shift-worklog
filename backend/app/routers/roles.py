@@ -99,7 +99,9 @@ def presets(_: User = Depends(get_current_user)):
         elif group == "ai":
             options = {"off": off, "ask": off | {"ai.ask": "dept"}, "full": full}
         elif group == "topology":
-            options = {"off": off, "view": leader | {"wincc.view": "all"}, "edit": dict.fromkeys(keys, "all")}
+            options = {"off": off, "view": leader, "edit": dict.fromkeys(keys, "all")}
+        elif group == "wincc":
+            options = {"off": off, "view": off | {"wincc.view": "all"}, "edit": dict.fromkeys(keys, "all")}
         result[group] = [{"key": key, "permissions": perms} for key, perms in options.items()]
     return result
 

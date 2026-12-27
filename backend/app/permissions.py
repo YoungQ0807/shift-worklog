@@ -82,12 +82,14 @@ GROUPS = {
         "analysis": ("none", "dept", "all"),  # AI 工作量分析
     },
     "topology": {
-        "wincc.view": ("none", "all"),
-        "wincc.edit": ("none", "all"),
         "topology.view": ("none", "all"),  # 网络拓扑图：看（台账全厂一份，不分车间）
         "topology.edit": ("none", "all"),  # 网络拓扑图：修改、导入
         "camera.view": ("none", "all"),  # 监控视频拓扑图：看（全厂一份）
         "camera.edit": ("none", "all"),  # 监控视频拓扑图：修改、导入
+    },
+    "wincc": {  # WinCC 相关的权限都放这一组（用户 2026-12-27）
+        "wincc.view": ("none", "all"),  # WinCC 监控：看
+        "wincc.edit": ("none", "all"),  # WinCC 监控：改点名、画面、报表
     },
 }
 PERMS = {key: scopes for group in GROUPS.values() for key, scopes in group.items()}

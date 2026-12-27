@@ -596,7 +596,7 @@ Permissions are in "Roles & permissions": everyone has "Network topology: view";
 The exported files (the downloaded HTML too) contain real IP addresses and site photos. Do not share them publicly.
 
 ### 10.5 WinCC monitoring
-Menu "WinCC monitoring". The collector sends WinCC data to this server in one direction only, and you view it on this page. **You can only look; equipment cannot be controlled from here.** At first only the system administrator sees it. Give other roles access under "Roles & permissions → Topology & WinCC".
+Menu "WinCC monitoring". The collector sends WinCC data to this server in one direction only, and you view it on this page. **You can only look; equipment cannot be controlled from here.** At first only the system administrator sees it. Give other roles access under "Roles & permissions → WinCC monitoring".
 
 - **Top right** shows the state of each source and how much data arrived in the last hour. When it says "Offline" or "Data not updating", the equipment fades and values show "—". Old values are never shown as current.
 - **Process diagram**: green is running (and moves), grey is stopped, blinking red is a fault, faded means no data. Zoom with the wheel or two fingers, drag to move. Click a machine for its values, then "Show trend". "Full screen" suits a large display.
@@ -657,7 +657,7 @@ Open "Admin" → "Accounts & permissions" → "Roles & permissions".
 You set up one role at a time, in the same way on a phone and a computer.
 
 1. Choose the role: on the left on a computer, in the list at the top on a phone.
-2. Permissions are in 8 groups (Tasks, Projects & inspections, Equipment, Spare parts, Attendance & schedule, People & teams, AI, Topology). Click a group to open it. The number on the right shows how many are allowed.
+2. Permissions are in 10 groups (Tasks, Projects & inspections, Equipment, Spare parts, Attendance & schedule, People & teams, Training & exams, AI, Topology, WinCC monitoring). Click a group to open it. The number on the right shows how many are allowed.
 3. Set permissions in any of these ways:
    - **"Quick set"**: common levels for the group, for example "View only", "Daily upkeep" and "Full control" for equipment.
    - **Choose a scope** for each permission.

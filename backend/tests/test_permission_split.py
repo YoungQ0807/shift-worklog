@@ -65,7 +65,7 @@ def test_roles_contract(client, admin_h):
         for choice in choices:
             for k, v in choice["permissions"].items():
                 assert k in permissions.GROUPS[group] and v in permissions.PERMS[k]
-                assert group == "topology" or v != "all"
+                assert group in ("topology", "wincc") or v != "all"
                 assert k != "ai.import" or choice["key"] == "off"
     source = next(r for r in client.get(base, headers=admin_h).json() if r["code"] == "leader")
     body = {"name_zh": "copy", "permissions": {"equipment.retire": "none"}}

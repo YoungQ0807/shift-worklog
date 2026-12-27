@@ -596,7 +596,7 @@ Prava su u „Uloge i prava": „Topologija mreže: pregled" imaju svi, a „Top
 Izvezene datoteke (i preuzeti HTML) sadrže stvarne IP adrese i fotografije sa terena. Ne objavljujte ih javno.
 
 ### 10.5 WinCC nadzor
-Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → Topologija i WinCC nadzor”.
+Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → WinCC nadzor”.
 
 - **Gore desno** je stanje svakog izvora i koliko je podataka primljeno u poslednjih sat vremena. Kod „Prekid veze” i „Podaci ne stižu” uređaji na šemi izblede i umesto vrednosti stoji „—”. Stare vrednosti se ne prikazuju kao trenutne.
 - **Šema procesa**: zeleno radi (i pokreće se), sivo stoji, crveno trepće kad je kvar, izbledelo nema podatke. Uvećajte točkićem ili sa dva prsta, pomerajte prevlačenjem. Kliknite uređaj da vidite vrednosti, pa „Prikaži trend”. „Ceo ekran” je za veliki monitor.
@@ -657,7 +657,7 @@ Otvorite „Upravljanje" → „Nalozi i prava" → „Uloge i prava".
 Podešava se jedna po jedna uloga, isto na telefonu i na računaru.
 
 1. Izaberite ulogu: na računaru levo, na telefonu u listi pri vrhu.
-2. Prava su u 8 grupa (Zadaci, Projekti i obilasci, Oprema, Rezervni delovi, Prisustvo i raspored, Ljudi i ekipe, AI, Topologija). Kliknite na grupu da je otvorite. Broj desno pokazuje koliko je prava dozvoljeno.
+2. Prava su u 10 grupa (Zadaci, Projekti i obilasci, Oprema, Rezervni delovi, Prisustvo i raspored, Ljudi i ekipe, Obuka i testovi, AI, Topologija, WinCC nadzor). Kliknite na grupu da je otvorite. Broj desno pokazuje koliko je prava dozvoljeno.
 3. Prava možete da podesite na tri načina:
    - **„Brzo"**: uobičajeni nivoi za grupu, na primer „Samo pregled", „Održavanje" i „Sve" za opremu.
    - **Izbor obima** za svako pravo.
