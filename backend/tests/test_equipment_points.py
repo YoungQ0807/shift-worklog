@@ -155,7 +155,8 @@ def test_linear_match():
 def test_separate_grant(client, admin_h, leader_h):
     presets = client.get("/api/roles/presets", headers=admin_h).json()["wincc"]
     edit = next(p["permissions"] for p in presets if p["key"] == "edit")
-    assert edit == {"wincc.view": "all", "wincc.edit": "all", "wincc.link": "none"}
+    assert edit == {"wincc.view": "all", "wincc.edit": "all", "wincc.link": "none",
+                    "wincc.snapshot": "none", "wincc.snapshot_edit": "none"}
     eid = eq(client, admin_h, "LP-跨车间", "泵")
     url = f"/api/equipment/{eid}/wincc-points"
     with SessionLocal() as db:

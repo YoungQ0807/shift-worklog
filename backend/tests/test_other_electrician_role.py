@@ -104,7 +104,7 @@ def test_0062_keeps_the_role_and_people_but_makes_it_custom(engine):
         assert c.scalar(sa.text("SELECT role_id FROM workers WHERE name = 'Synthetic'")) == role_id
         after = dict(c.execute(sa.select(roles.c.code, roles.c.permissions)).all())
         assert after == {k: v | dict.fromkeys(("menu.manage", "exam.scores"), "dept" if k == "dept_admin" else "none")
-                         | dict.fromkeys(("wincc.view", "wincc.edit", "wincc.link"), "none")  # 0073、0077
+                         | dict.fromkeys(("wincc.view", "wincc.edit", "wincc.link", "wincc.snapshot", "wincc.snapshot_edit"), "none")  # 0073、0077、0078
                          for k, v in perms.items()}  # exam.scores 是 0069 加的
         assert c.scalar(sa.select(Department.menu).limit(1)) == {"topology": {"zh": "全厂网络图", "sr": "", "en": ""}}
         assert c.scalar(sa.select(settings.c.key).where(settings.c.key == "menu_names")) is None

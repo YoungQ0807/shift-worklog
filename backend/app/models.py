@@ -385,7 +385,7 @@ class Task(Base):
 
     team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)  # 当前所属班组
     origin_team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))  # 创建班组
-    source_task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), nullable=True)
+    source_task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), nullable=True, index=True)
     inspection_id: Mapped[int | None] = mapped_column(ForeignKey("inspection_templates.id"), nullable=True, index=True)
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)  # 属于哪个项目（子项目）
     # 第一台关联设备（= task_equipment 里 position 0 那台，由 app/task_equipment.py 维护）；部件、检查结果在 task_equipment
@@ -424,7 +424,7 @@ class Task(Base):
 
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     updated_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # 录入时间（离线草稿为本地保存时间）
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)  # 录入时间（离线草稿为本地保存时间）
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -1401,3 +1401,31 @@ class WinccEvent(Base):
     value: Mapped[float | None] = mapped_column(Float)
     limit: Mapped[float | None] = mapped_column(Float)
     at: Mapped[int] = mapped_column(BigInteger, index=True)
+
+
+class FaultSnapshot(Base):
+    """移交链每台设备一份。曲线文件不可变，库中只指向最后成功写入的版本。"""
+
+    __tablename__ = "fault_snapshots"
+    __table_args__ = (
+        UniqueConstraint("root_task_id", "equipment_id"),
+        Index("ix_fault_snapshots_device_time", "equipment_id", "fault_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    root_task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"))
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id"))
+    rev: Mapped[int] = mapped_column(default=1, server_default="1")
+    fault_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    fault_source: Mapped[str] = mapped_column(String(10))
+    fault_set_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(10), default="empty", server_default="empty")
+    ignored: Mapped[bool] = mapped_column(default=False, server_default=false())
+    next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    points: Mapped[list] = mapped_column(JSON)
+    coverage: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    clock_offsets: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    path: Mapped[str | None] = mapped_column(Text)
+    size: Mapped[int] = mapped_column(default=0, server_default="0")
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

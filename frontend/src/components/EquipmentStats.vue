@@ -11,6 +11,7 @@ import { fmtTime, isNarrow, STATUS_TYPE } from '../format'
 import { useAuth } from '../stores/auth'
 import TransText from './TransText.vue'
 import TaskDetail from './TaskDetail.vue'
+import FaultSnapshotDialog from './FaultSnapshotDialog.vue'
 import ShiftTag from './ShiftTag.vue'
 import { colWidth, useNarrow } from '../rowActions'
 
@@ -61,6 +62,10 @@ const breakdown = ref(null)
 const breakdownKeys = {
   fault: 'eqs.faults', maintenance: 'task.kinds.maintenance', total: 'eqs.total', open: 'eqs.open',
 }
+// 故障快照：按移交链第一段的任务号对上时间线；没数据、也不会再补的不显示
+const snaps = ref(new Map())
+const snapOpen = ref(false)
+const snapCur = ref(null)
 let timelineRequest = 0
 async function openTimeline(row, refresh = false) {
   const request = ++timelineRequest
@@ -68,6 +73,7 @@ async function openTimeline(row, refresh = false) {
   if (!refresh) {
     tl.value = []
     breakdown.value = null
+    snaps.value = new Map()
   }
   tlOpen.value = true
   tlLoading.value = true
@@ -81,6 +87,15 @@ async function openTimeline(row, refresh = false) {
   if (timeline.status === 'fulfilled') tl.value = timeline.value.data
   if (parts.status === 'fulfilled') breakdown.value = parts.value.data
   tlLoading.value = false
+  if (!auth.can('wincc.snapshot')) return
+  const roots = tl.value.filter((c) => c.fault).map((c) => c.task_id)
+  const found = new Map()
+  for (let i = 0; i < roots.length; i += 200) {
+    const r = await api.get('/fault-snapshots', { params: { equipment_id: row.equipment.id, roots: roots.slice(i, i + 200).join(',') } }).catch(() => null)
+    if (request !== timelineRequest) return
+    for (const s of r?.data.items || []) found.set(s.task_id, s)
+  }
+  snaps.value = found
 }
 function refreshTimeline() {
   if (tlOpen.value && tlEq.value) openTimeline({ equipment: tlEq.value }, true)
@@ -190,7 +205,8 @@ const KIND_TYPE = { fault: 'danger', maintenance: 'warning', inspection: 'succes
             <el-tag size="small" :type="STATUS_TYPE[c.status]">{{ t('status.' + c.status) }}</el-tag>
             <span class="muted">{{ c.team_ids.map((id) => auth.teamLabel(id)).join(' → ') }}</span>
             <span v-if="c.hours != null" class="muted">{{ t('eqs.fixedIn', { h: c.hours }) }}</span>
-            <el-button link type="primary" size="small" class="open" @click="detailId = c.last_task_id; detailOpen = true">#{{ c.last_task_id }}</el-button>
+            <el-button v-if="snaps.has(c.task_id)" link type="primary" size="small" class="open" @click="snapCur = snaps.get(c.task_id); snapOpen = true">📈 {{ t('snap.title') }}</el-button>
+            <el-button link type="primary" size="small" :class="{ open: !snaps.has(c.task_id) }" @click="detailId = c.last_task_id; detailOpen = true">#{{ c.last_task_id }}</el-button>
           </div>
           <div v-if="c.result || c.part || c.fault_category" class="ev-device small">
             <el-tag v-if="c.result" size="small" effect="plain" :type="RESULT_TYPE[c.result]">{{ t('devres.' + c.result) }}</el-tag>
@@ -206,6 +222,7 @@ const KIND_TYPE = { fault: 'danger', maintenance: 'warning', inspection: 'succes
       </div>
     </el-drawer>
     <TaskDetail v-model="detailOpen" :task-id="detailId" @changed="refreshTimeline" />
+    <FaultSnapshotDialog v-model="snapOpen" :snapshot="snapCur" @changed="refreshTimeline" />
   </div>
 </template>
 
