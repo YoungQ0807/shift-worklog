@@ -25,7 +25,7 @@ def test_upgrade(engine):
         command.upgrade(cfg, "0056")
         roles = sa.Table("roles", sa.MetaData(), autoload_with=conn)
         for code, _, _, _, defaults, *_ in permissions.BUILTIN_ROLES:
-            defaults = {k: v for k, v in defaults.items() if k not in ("exam.manage", "exam.assign", "exam.grade", "exam.scores", "menu.manage", "wincc.view", "wincc.edit")}  # 0058～0073 才新增
+            defaults = {k: v for k, v in defaults.items() if k not in ("exam.manage", "exam.assign", "exam.grade", "exam.scores", "menu.manage", "wincc.view", "wincc.edit", "wincc.link")}  # 0058～0077 才新增
             # Old defaults reconstructed independently of the migration map.
             old = {k: v for k, v in defaults.items() if k in migration.OLD}
             old.update({"equipment.docs": defaults["equipment.manage"],
@@ -42,7 +42,7 @@ def test_upgrade(engine):
         command.upgrade(cfg, "0057")
         rows = dict(conn.execute(sa.select(roles.c.code, roles.c.permissions)).all())
         for code, _, _, _, defaults, *_ in permissions.BUILTIN_ROLES:
-            defaults = {k: v for k, v in defaults.items() if k not in ("exam.manage", "exam.assign", "exam.grade", "exam.scores", "menu.manage", "wincc.view", "wincc.edit")}  # 0058～0073 才新增
+            defaults = {k: v for k, v in defaults.items() if k not in ("exam.manage", "exam.assign", "exam.grade", "exam.scores", "menu.manage", "wincc.view", "wincc.edit", "wincc.link")}  # 0058～0077 才新增
             assert rows[code] == defaults
         p = rows["custom"]
         assert p["task.view"] == "team" and p["planning.manage"] == p["worker.account"] == "none"
@@ -58,7 +58,7 @@ def test_roles_contract(client, admin_h):
     base = "/api/roles"
     defs = client.get(base + "/perms", headers=admin_h).json()
     assert [k for keys in permissions.GROUPS.values() for k in keys] == list(permissions.PERMS)
-    assert [d["key"] for d in defs] == list(permissions.PERMS) and len(defs) == 52
+    assert [d["key"] for d in defs] == list(permissions.PERMS) and len(defs) == 53
     presets = client.get(base + "/presets", headers=admin_h).json()
     assert presets.keys() == permissions.GROUPS.keys()
     for group, choices in presets.items():

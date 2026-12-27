@@ -1329,6 +1329,17 @@ class WinccPoint(Base):
     active: Mapped[bool] = mapped_column(default=True, server_default=true())
 
 
+class EquipmentPoint(Base):
+    """设备关联的 WinCC 测点（多对多，迁移 0077）。读写在 routers/equipment_points.py。"""
+
+    __tablename__ = "equipment_points"
+
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id"), primary_key=True)
+    point_id: Mapped[int] = mapped_column(ForeignKey("wincc_points.id"), primary_key=True, index=True)
+    part_id: Mapped[int | None] = mapped_column(ForeignKey("equipment_parts.id"), index=True)
+    role: Mapped[str] = mapped_column(String(5), default="other", server_default="other")  # run / fault / other
+
+
 class WinccPointTable(Base):
     __tablename__ = "wincc_point_tables"
 

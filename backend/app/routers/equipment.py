@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit, equipment_parts, part_match, permissions, translation_service, usage
 from ..db import get_db
-from ..models import Equipment, EquipmentPart, Task, User, utcnow
+from ..models import Equipment, EquipmentPart, EquipmentPoint, Task, User, utcnow
 from ..schemas import Lang, Trilingual, UTCDateTime
 from ..config import get_settings
 from ..images import InvalidImage, process_spare_photo
@@ -260,6 +260,8 @@ def delete_equipment(eid: int, db: Session = Depends(get_db), user: User = Depen
 
     if db.scalar(select(Task.id).where(task_equipment.matches([eid])).limit(1)):
         raise HTTPException(status.HTTP_409_CONFLICT, "equipment has tasks; deactivate it instead")
+    if db.scalar(select(EquipmentPoint.point_id).where(EquipmentPoint.equipment_id == eid).limit(1)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "equipment is linked to wincc points; unlink them first")
     if usage.equipment_refs(db, eid):
         raise HTTPException(status.HTTP_409_CONFLICT, "equipment has related records; deactivate it instead")
     audit.log(db, user_id=user.id, action="delete", entity="equipment", entity_id=e.id,
@@ -343,7 +345,8 @@ def _spare_brief(spare):
 def _parts_out(db, eid, user=None):
     from .. import task_equipment
 
-    used = task_equipment.used_parts(db, eid)
+    used = task_equipment.used_parts(db, eid) | set(db.scalars(
+        select(EquipmentPoint.part_id).where(EquipmentPoint.equipment_id == eid)))
     parts = _parts(db, eid)
     matches = part_match.spares_by_part(db, parts, db.get(Equipment, eid))
     who = permissions.who(db, user) if user else None
@@ -424,7 +427,9 @@ def _part_for_write(db, user, eid, pid):
         raise HTTPException(404, "equipment part not found")
     from .. import task_equipment
 
-    used = task_equipment.part_used(db, pid)
+    used = "tasks" if task_equipment.part_used(db, pid) else None
+    if used is None and db.scalar(select(EquipmentPoint.point_id).where(EquipmentPoint.part_id == pid).limit(1)):
+        used = "points"
     return part, used
 
 
@@ -496,6 +501,8 @@ def part_photo(eid: int, pid: int, t: str, db: Session = Depends(get_db)):
 @router.delete("/{eid}/parts/{pid}", status_code=204)
 def delete_part(eid: int, pid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     part, used = _part_for_write(db, user, eid, pid)
+    if used == "points":
+        raise HTTPException(409, "part is linked to wincc points; deactivate it instead")
     if used:
         raise HTTPException(409, "part has tasks; deactivate it instead")
     _audit_part_deletion(db, user, part)

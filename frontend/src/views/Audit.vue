@@ -81,6 +81,9 @@ function fmtVal(f, v) {
     const how = v.pattern ? `${t('ws.personal')} ${v.pattern.map((k) => shortEntry(k, t)).join(' ')}` : t('ws.follow')
     return `${v.from <= '2000-01-01' ? t('ws.since') : v.from} · ${team} · ${how}`
   }
+  if (f === 'wincc_points' && Array.isArray(v)) { // 设备关联的测点：位号（用途 · 部件）
+    return v.map((x) => `${x.point}（${[t('epts.' + x.role), x.part].filter(Boolean).join(' · ')}）`).join('、') || '∅'
+  }
   if (Array.isArray(v)) return v.join('、') || '∅'
   if (typeof v === 'boolean') return v ? t('common.yes') : t('common.no')
   if (f === 'team_shift' && /^\d{4}-\d{2}-\d{2} \w+$/.test(String(v))) {

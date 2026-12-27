@@ -70,8 +70,9 @@ def _out(db: Session, r: Role) -> RoleOut:
 def perm_defs(_: User = Depends(get_current_user)):
     """所有权限和每个权限可选的范围（页面按这个画表格）。"""
     sensitive = {"equipment.retire", "equipment.docs_delete", "ai.import", "spare.adjust",
-                 "worker.assign_role", "worker.account", "topology.edit", "camera.edit", "wincc.edit"}
-    needs = {"ai.import": ["equipment.docs_upload"], "equipment.import": ["equipment.manage"]}
+                 "worker.assign_role", "worker.account", "topology.edit", "camera.edit", "wincc.edit", "wincc.link"}
+    needs = {"ai.import": ["equipment.docs_upload"], "equipment.import": ["equipment.manage"],
+             "wincc.link": ["equipment.manage"]}
     needs.update({k: ["spare.view"] for k in GROUPS["spare"] if k != "spare.view"})
     return [PermDef(key=k, scopes=list(PERMS[k]), group=g, sensitive=k in sensitive, needs=needs.get(k, []))
             for g, keys in GROUPS.items() for k in keys]

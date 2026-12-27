@@ -1,6 +1,6 @@
 # 从现场数据里学习：路线与第一步设计
 
-> 状态：**方案，还没写代码**（2026-12-27，Claude 和 Codex 讨论，等用户确认）。本文写「打算做成什么」，做完后把规则写进 `RULES.md`、接口写进 `WINCC_DESIGN.md`，这里只留路线。
+> 状态：第一步的**关联测点已做**（2026-12-27，迁移 0077，规则见 `RULES.md`「设备关联 WinCC 测点」）；**故障快照还没写代码**。方案由 Claude 和 Codex 讨论。本文写「打算做成什么」，做完后把规则写进 `RULES.md`、接口写进 `WINCC_DESIGN.md`，这里只留路线。
 > 仓库是公开的：试点设备的真实编号、位号不写进本文件和测试。
 
 ## 1. 路线
@@ -91,7 +91,7 @@
 
 ## 7. 接口和权限
 
-快照单独设权限，和 WinCC 监控页分开，都放在「角色权限」的「WinCC 监控」一组（用户 2026-12-27）。这一组已经单独分出来，下面三项随功能一起加，**默认只有系统管理员有**：
+快照单独设权限，和 WinCC 监控页分开，都放在「角色权限」的「WinCC 监控」一组（用户 2026-12-27）。`wincc.link` 已加，另两项随快照一起加，**默认只有系统管理员有**：
 
 | 权限 | 能做什么 | 还要同时有 |
 |---|---|---|
@@ -101,12 +101,12 @@
 
 - 三项都是「不能 / 全厂」两档，要加进 `permissions.NO_DEPT`，不算「全厂范围的角色」；能看到哪些快照，仍按任务的可见范围过滤。
 - **只有 `wincc.snapshot` 的人进不了 WinCC 监控页**，只看得到自己看得见的任务的快照；反过来，有 `wincc.view` 也不自动能看快照。
-- 迁移给已有角色补上这三项，值都是 `none`。没有权限的人，界面上什么都不多出来，后台照样留存。
+- 迁移给已有角色补上，值都是 `none`。没有权限的人，界面上什么都不多出来，后台照样留存。
 
 | 接口 | 权限 | 内容 |
 |---|---|---|
-| `GET /api/equipment/{id}/wincc-points` | `wincc.link` | 已关联的点和建议的点 |
-| `PUT /api/equipment/{id}/wincc-points` | `wincc.link` + `equipment.manage` | 整份替换，留痕 |
+| `GET /api/equipment/{id}/wincc-points` | `wincc.link` + `equipment.manage` | 已关联的点、建议的点和其他能选的点（已做） |
+| `PUT /api/equipment/{id}/wincc-points` | `wincc.link` + `equipment.manage` | 整份替换，留痕；带 `rev`，别人改过就 409（已做） |
 | `GET /api/fault-snapshots?task_id=` 或 `?equipment_id=` | `wincc.snapshot` | 列表，不带曲线 |
 | `GET /api/fault-snapshots/{id}/data` | `wincc.snapshot` | 曲线，按宽度抽稀 |
 | `PUT /api/fault-snapshots/{id}` | `wincc.snapshot_edit` | 改故障时刻，留痕，重新截取 |
@@ -119,8 +119,8 @@
 - 定时任务加在 `translation_service.py` 现有的调度器里。
 - `equipment_parts.py` / `routers/equipment.py`：关联了测点的部件只能停用、不能删。设备按外键检查，`usage.py` 会自动算上。
 - 前端：`EquipmentPoints.vue`（关联）、`FaultSnapshot.vue`（曲线），接到 `Equipment.vue`、`TaskDetail.vue`、`EquipmentStats.vue`；`i18n.js`、`apiErrors.js` 三语。
-- 叫法：故障快照 / Snimak kvara / Fault snapshot；WinCC 测点 / WinCC signali / WinCC signals。
-- 分两个 PR：① 关联测点；② 快照（后端 + 查看）。①先上，现场可以先把点对好。
+- 叫法：故障快照 / Snimak kvara / Fault snapshot；WinCC 测点 / WinCC tačke / WinCC points。
+- 分两个 PR：① 关联测点（已做）；② 快照（后端 + 查看）。①先上，现场可以先把点对好。
 
 ## 9. 怎么算做好
 

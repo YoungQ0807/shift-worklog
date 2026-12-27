@@ -1082,3 +1082,10 @@
   - 数据协议没变，旧版采集程序照样能用；要更清楚的启动提示才需要换新版。
   - 没有验证：真实 WinCC（OPC DA）。
   - 负担：几乎不变。每人几行小表；没有启用来源时，接收服务每 10 秒写一次心跳；「设置」页开着时每 5 秒查一次原因。不调用 AI。
+
+- 2026-12-27 **设备关联 WinCC 测点**（用户：「开始做关联测点」，`LEARNING_DESIGN.md` 第一步的前一半）。规则见 `RULES.md`「设备关联 WinCC 测点」。
+  - 迁移 0077（`equipment_points`；角色补 `wincc.link` = `none`）。后端 `routers/equipment_points.py`、`routers/equipment.py`（删设备 / 部件的检查）；前端 `EquipmentPoints.vue`、`Equipment.vue`、`Audit.vue`；测试 `test_equipment_points.py`。
+  - 坑：按编号找点不能只看「包含」：P-1 会配上 P-10；`\b` 又把下划线、汉字当成字母，「DEMO_P01_RUN」「磨机P-1泵」都认不出，所以只拿拉丁字母和数字当边界。
+  - 坑：pytest-xdist 并行跑时 `test_wincc_trends.py::test_unused_account_cascades_preferences` 失败过一次，按 CI 的顺序跑正常，和这次改动无关。
+  - 没有验证：真实位号的命名习惯，建议准不准要在现场看。
+  - 负担：几乎不增加。一张小表，没有定时任务，不调用 AI。
