@@ -20,9 +20,13 @@ const APP = (() => {
   const locale = () => LOC[A.lang], code = () => CODES[A.lang];
 
   /** 服务器的错误文字 → 三语。没列出的 409 一律当「别人刚改过」 */
-  const ERRORS = [[/^wincc screen was changed/, 'conflict'], [/^feishu is not configured/, 'noFeishu'], [/^feishu: delivery failed/, 'x_feishu'], [/^invalid feishu webhook/, 'x_webhook'], [/^too many wincc bots/, 'x_bots'], [/^wincc (bot|screen|source) not found|^invalid wincc (bot|source)|^duplicate wincc source/, 'changed'], [/^wincc source code is retired/, 'x_retired'], [/^wincc point source is retired/, 'x_retired'], [/^invalid wincc alarm delay/, 'x_delay'], [/^wincc low limit must be below/, 'x_lohi'], [/^wincc alarm requires a limit/, 'x_nolimit'], [/^wincc screen html exceeds/, 'bgBig'], [/^invalid wincc screen html/, 'bgRead']];
+  const ERRORS = [[/^wincc screen was changed/, 'conflict'], [/^feishu is not configured/, 'noFeishu'], [/^feishu: delivery failed/, 'x_feishu'], [/^invalid feishu webhook/, 'x_webhook'], [/^too many wincc bots/, 'x_bots'], [/^wincc (bot|screen|source) not found|^invalid wincc (bot|source)|^duplicate wincc source/, 'changed'], [/^wincc source code is retired/, 'x_retired'], [/^wincc point source is retired/, 'x_retired'], [/^duplicate wincc trend group/, 'x_groupDup'], [/^too many wincc trend groups/, 'x_groupMany'], [/^wincc (trend group|point) not found/, 'changed'], [/^invalid wincc alarm delay/, 'x_delay'], [/^wincc low limit must be below/, 'x_lohi'], [/^wincc alarm requires a limit/, 'x_nolimit'], [/^wincc screen html exceeds/, 'bgBig'], [/^invalid wincc screen html/, 'bgRead']];
+  /** 登录的是谁（令牌里的账号）。别的标签页换了账号，这里就整页重来，不把前一个人选的点存到后一个人名下 */
+  const who = () => { const k = localStorageGet('token') || ''; try { return String(JSON.parse(atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub); } catch { return k; } };
+  let me = null;
   async function call(path, opt = {}) {
     if (A.offline) throw Error('offline');
+    const now = who(); me ??= now; if (now && me && now !== me) { location.reload(); throw Error(t('changed')); }
     const headers = { Authorization: 'Bearer ' + (localStorageGet('token') || '') };
     if (opt.body) { headers['Content-Type'] = 'application/json'; opt = { ...opt, body: JSON.stringify(opt.body) }; }
     let r; try { r = await fetch('/api/wincc' + path, { signal: AbortSignal.timeout(opt.slow ? 60000 : 8000), ...opt, headers, cache: 'no-store' }); } catch { throw Error(t('netErr')); }
@@ -51,7 +55,7 @@ const APP = (() => {
   const srcOf = c => A.live.sources.find(s => s.code === c);
   /** 一个点现在的值：断线、质量不好时 fresh = false，旧值不当真 */
   function now(id) {
-    const p = A.byId.get(id), v = A.live.values[id], s = p && srcOf(p.source);
+    const p = A.byId.get(id), v = p?.active === false ? null : A.live.values[id], s = p && srcOf(p.source);
     const q = v ? v[1] : null, good = q != null && (q & 192) === 192 && v[0] != null, on = !!s && s.state === 'online' && !A.lost && (A.newest[p.source] - (v?.[2] ?? 0)) <= Math.max(5000, 3 * (s.period_ms || 1000)); // 来源在线、这个点却不再更新（采集端删掉了）也不算新
     return { p, v: v ? v[0] : null, q, at: v ? v[2] : null, good, fresh: good && on, over: good && on && A.live.alarms?.[id] || null, // 已经报警：'hi' / 'lo'，持续够了时间由接收端判定
       out: !good || !on || p.kind === 'bool' ? null : p.hi != null && v[0] > p.hi ? 'hi' : p.lo != null && v[0] < p.lo ? 'lo' : null }; // 此刻越过界限（可能还没到报警时间）
@@ -145,7 +149,7 @@ const APP = (() => {
     const v = $('#view'); v.replaceChildren(h('div', { class: 'empty' }, t('loading')));
     try {
       if (A.offline) { A.meta = { can_edit: false, is_admin: false, ...A.offline.meta }; A.points = A.offline.points; A.live = A.offline.live; A.lost = !!A.offline.lost; fillPoints(); newest(); }
-      else { [A.meta] = await Promise.all([call('/meta'), loadPoints()]); await tick(); if (A.denied) return; setInterval(tick, 2000); setInterval(watchdog, 1000); document.addEventListener('visibilitychange', () => { watchdog(); tick(); }); }
+      else { [A.meta] = await Promise.all([call('/meta'), loadPoints()]); await A.loadGroups(); await tick(); if (A.denied) return; setInterval(tick, 2000); setInterval(watchdog, 1000); document.addEventListener('visibilitychange', () => { watchdog(); tick(); }); }
     } catch (e) { v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: start }, t('retry'))))); return; }
     drawSources(); go('flow');
   }

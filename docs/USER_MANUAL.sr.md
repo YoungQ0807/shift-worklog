@@ -601,8 +601,9 @@ Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo
 - **Gore desno** je stanje svakog izvora i koliko je podataka primljeno u poslednjih sat vremena. Kod „Prekid veze” i „Podaci ne stižu” uređaji na šemi izblede i umesto vrednosti stoji „—”. Stare vrednosti se ne prikazuju kao trenutne.
 - **Šema procesa**: zeleno radi (i pokreće se), sivo stoji, crveno trepće kad je kvar, izbledelo nema podatke. Uvećajte točkićem ili sa dva prsta, pomerajte prevlačenjem. Kliknite uređaj da vidite vrednosti, pa „Prikaži trend”. „Ceo ekran” je za veliki monitor.
 - **Preuzmi HTML**: šema i trenutne vrednosti u jednoj datoteci koja se otvara i bez mreže. Sadrži stvarne oznake, zato je ne objavljujte.
-- **Lista**: pretraga oznaka i naziva. „Samo neispravno” ostavlja loše, neosvežene i vrednosti van granica. Označite do 8 tačaka, pa „Prikaži trendove”.
+- **Lista**: pretraga oznaka i naziva. „Samo neispravno” ostavlja loše, neosvežene i vrednosti van granica. Označite do 8 tačaka, pa „Prikaži trendove”. Tačke koje ne trebaju označite i kliknite „Isključi izabrane” (uz pravo izmene): više se ne prikazuju, ne beleže i ne daju alarme, a istorija ostaje. Nalaze se pod „Isključene tačke”, a vraća ih „Vrati izabrane”.
 - **Trendovi**: svaka tačka ima svoj red, a vremenska osa je zajednička. Pređite mišem za vrednost u tom trenutku. Gde podaci nisu stigli linija je prekinuta, to nije nula. Poslednji minut se iscrtava sa malim zakašnjenjem. „Izvezi CSV” otvara se u Excelu.
+- **Grupe trendova**: izaberite tačke i period, pa „Sačuvaj kao grupu” i upišite naziv. Kasnije je dovoljno izabrati grupu; posle izmene tačaka kliknite „Ažuriraj grupu”. Grupe i poslednji izbor vezani su za vaš nalog i dostupni na svakom računaru, a drugi ih ne vide.
 - **Alarmi**: prekidi i ponovno uspostavljanje veze, i tačke van zadatih granica, sa trajanjem u sekundama.
 
 **Crtanje šeme** (uz pravo izmene, na računaru): kliknite „Izmeni šemu”, levo izaberite simbol i prevucite ga na mesto. Desno upišite naziv i u „Signal rada”, „Signal kvara”, „Nivo” i „Prikaz vrednosti” izaberite tačku. „Crtaj cev”: klik dodaje tačku, dvoklik završava. Na kraju „Sačuvaj”, a grešku vraća „Poništi”. Prvi put možete da izaberete „Počni od primera”.
@@ -620,6 +621,8 @@ Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo
 2. Kliknite „Napravi ključ” i unesite ga u program na kolektoru. Ključ se prikazuje samo jednom.
 3. Na kolektoru instalirajte program (64-bitni, OPC DA i OPC UA, pokreće se sa Windowsom). Koraci su u `collector/README.md`.
 4. Kad gore desno piše „Na vezi”, u „Listi” upišite nazive, jedinice i granice tačaka.
+
+**Kad podaci ne stižu**: u „Podešavanjima” ispod svakog izvora piše razlog, na primer pogrešan ključ, stara verzija kolektora ili nijedan paket sa te IP adrese. Postupite po uputstvu.
 
 **Brisanje izvora**: u „Podešavanjima” kliknite „Obriši” u tom redu, pa „Sačuvaj”. Raniji podaci i nazivi ostaju. Za ponovno korišćenje izaberite „Dodaj izvor → Vrati” i napravite novi ključ. Kolektor i posle brisanja šalje, zato ga isključite i na njemu.
 

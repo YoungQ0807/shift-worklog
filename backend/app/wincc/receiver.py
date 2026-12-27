@@ -2,6 +2,7 @@
 
 import base64
 import errno
+import hashlib
 import logging
 import os
 import signal
@@ -14,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from ipaddress import IPv4Address
 from pathlib import Path
 
+from cryptography.exceptions import InvalidTag
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -31,6 +33,11 @@ REPORT_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wincc-report
 
 def millis():
     return time.time_ns() // 1_000_000
+
+
+def source_version(source):
+    # 只存配置摘要，重启或网页端先看到新配置时也能识别过期的实时记录。
+    return hashlib.sha256(f"{source.allowed_ip}:{source.key_enc}".encode()).hexdigest()
 
 
 def state(live, now):
@@ -57,6 +64,8 @@ class Receiver:
         self.counts = defaultdict(lambda: defaultdict(int))
         self.limits = {}
         self.live = self.store.live()
+        self.passive = self.live.pop("", {}).get("arrivals", {})
+        self.published = self.passive.copy()
         self.events = []
         self.candidates = {}
         self.changes = self.store.period_history()
@@ -93,7 +102,12 @@ class Receiver:
         with SessionLocal() as db:
             self.cfg = settings(db)
             sources = {}
-            for s in db.scalars(select(WinccSource).where(WinccSource.enabled, ~WinccSource.deleted)):
+            self.registered = {}
+            self.by_ip = defaultdict(list)
+            for s in db.scalars(select(WinccSource).where(~WinccSource.deleted)):
+                self.registered[s.code] = s.allowed_ip
+                if not s.enabled:
+                    continue
                 key = secretbox.decrypt(s.key_enc) if s.key_enc else None
                 if key and s.allowed_ip:
                     ip, raw_key = str(IPv4Address(s.allowed_ip)), base64.b64decode(key)
@@ -101,7 +115,16 @@ class Receiver:
                     # 没改过的来源沿用原来的 Opener，否则每 5 秒重载都会忘掉防重放记录
                     same = old and old[0] == ip and old[1].key == raw_key
                     sources[s.code] = old if same else (ip, protocol.Opener(raw_key, s.code))
-                    self.live.setdefault(s.code, {"values": {}})
+                    self.by_ip[ip].append(s.code)
+                    item = self.live.setdefault(s.code, {"values": {}})
+                    version = source_version(s)
+                    if item.get("version", version) != version:
+                        item.clear()
+                        item["values"] = {}
+                    item["version"] = version
+            # 停用或无密钥的来源也可能与其他来源共用 IP，只记录到包时间。
+            passive_ips = {ip for code, ip in self.registered.items() if ip and code not in sources}
+            self.passive = {ip: self.passive.get(ip) for ip in passive_ips}
             if sources != self.sources:
                 self.waiting.clear()
                 self.parts.clear()
@@ -113,10 +136,9 @@ class Receiver:
                     self.flush(millis(), force=True)
                 self.store.remove_live(removed)
                 for code in removed:
-                    self.live.pop(code)
+                    if code not in replaced:
+                        self.live.pop(code)
                     self.counts.pop(code, None)
-                for code in replaced:
-                    self.live[code] = {"values": {}}
                 # 删除前已确认、还没到下一次 tick 的事件保留在历史中，不再通知。
                 finished = [WinccEvent(**e) for e in self.events if e["source"] in removed]
                 if finished:
@@ -247,15 +269,33 @@ class Receiver:
         return True
 
     def receive(self, raw, ip, now):
-        if not protocol.MIN_PACKET <= len(raw) <= protocol.MAX_PACKET:
+        # 只更新登记来源的固定字段，不按来包 IP、代号或内容分配记录。
+        if ip in self.passive:
+            self.passive[ip] = now
+        peers = self.by_ip.get(ip, ())
+        for code in peers:
+            self.live[code]["packet_at"] = now
+        if not raw.startswith(b"MWC4"):
+            for code in peers:
+                self.live[code]["rejected"] = (now, "old", "")
+            return False
+        if len(raw) < 5 or not 65 <= raw[4] <= 90:
             return False
         src = chr(raw[4])
+        if self.registered.get(src) != ip:
+            for code in peers:
+                self.live[code]["rejected"] = (now, "code", src)
+            if src in self.sources:
+                self.live[src]["rejected"] = (now, "ip", ip)
+            return False
         auth = self.sources.get(src)
-        if not auth or ip != auth[0]:
+        if not auth or not protocol.MIN_PACKET <= len(raw) <= protocol.MAX_PACKET:
             return False
         try:
             p = auth[1].open(raw)
-        except ValueError:
+        except ValueError as exc:
+            if isinstance(exc.__cause__, InvalidTag):
+                self.live[src]["rejected"] = (now, "key", "")
             return False
         live = self.live[src]
         if p.type == protocol.TABLE:
@@ -310,11 +350,9 @@ class Receiver:
             live["clock_error"] = (
                 f"Clock ahead: sample is {p.sample_ms - now} ms ahead of server (limit 300000 ms). Data rejected."
             )
+            live["rejected"] = (now, "clock", "")
             if not p.flags:
-                live.update(
-                    last_at=now,
-                    clock_offset=p.sent_ms - now,
-                )
+                live["clock_offset"] = p.sent_ms - now
             return False
         if p.sample_ms < 0 or (days and p.sample_ms < now - days * DAY * 1000):
             return False
@@ -459,13 +497,19 @@ class Receiver:
         self.flush(now)
         for src in self.sources:
             live = self.live[src]
+            live["receiver_at"] = now
             online = state(live, now) not in ("offline", "never")
             if live.get("connected", False) != online:
                 self.events.append(dict(source=src, kind="online" if online else "offline", at=now))
             live["connected"] = online
             points = live.get("points") or live.get("table_size") or sum(s == src for s in self.owners.values())
             live["completeness"] = self.completeness(src, now // 1000, points)
-        self.store.save_live({s: self.live[s] for s in self.sources})
+        # 没有可接收的来源时，用空代号发布接收服务心跳。
+        publish = self.live
+        if not publish or self.passive != self.published:
+            publish = self.live | {"": {"receiver_at": now, "arrivals": self.passive}}
+            self.published = self.passive.copy()
+        self.store.save_live(publish)
         if self.events:
             with SessionLocal() as db:
                 db.add_all(WinccEvent(**event) for event in self.events)
@@ -624,18 +668,19 @@ def run(stop):
                         receiver.flush(now, force=True)
                     if ips:
                         sock = open_socket(port)
+                        publish_at = 0
                         maintenance_at = 0
                     bound = port, ips
                     _status("running" if ips else "idle")
+            if now >= publish_at:
+                receiver.tick(now)
+                publish_at = now + (1000 if sock else 10000)
             if not sock:
                 if now >= maintenance_at:
                     receiver.cleanup(now)
                     maintenance_at = now + 60000
                 stop.wait(1)
                 continue
-            if now >= publish_at:
-                receiver.tick(now)
-                publish_at = now + 1000
             if now >= maintenance_at:
                 receiver.cleanup(now)
                 _status("disk" if receiver.low else "running")
