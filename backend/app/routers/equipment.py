@@ -19,7 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import audit, equipment_parts, part_match, permissions, translation_service, usage
-from ..db import get_db
+from ..db import begin_sqlite_write, get_db
 from ..models import Equipment, EquipmentPart, EquipmentPoint, Task, User, utcnow
 from ..schemas import Lang, Trilingual, UTCDateTime
 from ..config import get_settings
@@ -255,6 +255,7 @@ def _update(db: Session, e: Equipment, body: EquipmentIn) -> dict:
 @router.delete("/{eid}", status_code=204)
 def delete_equipment(eid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """只能删没关联过任务的设备；关联过的请停用。"""
+    begin_sqlite_write(db)
     e = _part_owner(db, eid, user, "equipment.retire")
     from .. import task_equipment
 
@@ -500,6 +501,7 @@ def part_photo(eid: int, pid: int, t: str, db: Session = Depends(get_db)):
 
 @router.delete("/{eid}/parts/{pid}", status_code=204)
 def delete_part(eid: int, pid: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    begin_sqlite_write(db)
     part, used = _part_for_write(db, user, eid, pid)
     if used == "points":
         raise HTTPException(409, "part is linked to wincc points; deactivate it instead")

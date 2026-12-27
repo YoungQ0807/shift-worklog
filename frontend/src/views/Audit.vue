@@ -44,7 +44,7 @@ async function load(append = false) {
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
 onMounted(() => { loadUsers(); load() })
 
-const ENTITIES = ['task', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
+const ENTITIES = ['task', 'equipment', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
 
 // ---- 把同一次操作（同一人、同一对象、同一动作、2 秒内）的多条字段改动合成一句 ----
 const entries = computed(() => {

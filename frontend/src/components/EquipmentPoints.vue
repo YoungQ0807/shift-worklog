@@ -15,9 +15,11 @@ const props = defineProps({ equipment: { type: Object, default: null } })
 const open = defineModel({ type: Boolean })
 const { t, locale } = useI18n()
 const MAX = 200 // 一次最多画这么多行，再多就搜索
+const LIMIT = 200 // 一台设备最多关联这么多点（和后端一致）
 const ROLES = ['run', 'fault', 'other']
 const data = ref(null)
 const links = ref(new Map()) // 点 id → { part_id, role }
+let drafts = new Map() // 取消勾选时留着填过的用途和部件，再勾回来不用重填
 const view = ref('pick')
 const q = ref('')
 const loading = ref(false)
@@ -33,7 +35,7 @@ const partName = (p) => p.name[locale.value] || p.name.zh || p.name.sr || p.name
 const text = (p) => [p.item_id, p.alias, p.name.zh, p.name.sr, p.name.en].join(' ').toLowerCase()
 const found = computed(() => {
   const words = q.value.toLowerCase().split(/\s+/).filter(Boolean)
-  return items.value.filter((p) => (view.value === 'pick' ? p.usable || links.value.has(p.id) : links.value.has(p.id))
+  return items.value.filter((p) => (view.value === 'pick' ? p.usable || p.linked || links.value.has(p.id) : links.value.has(p.id))
     && words.every((w) => text(p).includes(w)))
 })
 const shown = computed(() => found.value.slice(0, MAX))
@@ -43,6 +45,7 @@ const dirty = computed(() => state() !== saved)
 
 function fill(body) {
   data.value = body
+  drafts = new Map()
   links.value = new Map(body.items.filter((p) => p.linked).map((p) => [p.id, { part_id: p.part_id, role: p.role }]))
   saved = state()
 }
@@ -64,10 +67,25 @@ watch(open, async (v) => {
   }
 })
 function toggle(p, on) {
-  if (on) links.value.set(p.id, p.linked ? { part_id: p.part_id, role: p.role } : { part_id: null, role: p.role })
-  else links.value.delete(p.id)
+  if (on) {
+    links.value.set(p.id, drafts.get(p.id) || { part_id: p.linked ? p.part_id : null, role: p.role })
+  } else {
+    drafts.set(p.id, { ...links.value.get(p.id) })
+    links.value.delete(p.id)
+  }
 }
-function addAll() { for (const p of suggestions.value) toggle(p, true) }
+const full = computed(() => links.value.size >= LIMIT)
+const addable = computed(() => Math.min(suggestions.value.length, LIMIT - links.value.size))
+function addAll() {
+  for (const p of suggestions.value.slice(0, addable.value)) toggle(p, true)
+}
+// 光标在下拉框里时 Ctrl + 回车会被它截走，先接住；下拉正开着就不管
+function quickSave(e) {
+  if (e.target.getAttribute?.('aria-expanded') === 'true') return
+  e.stopPropagation()
+  e.preventDefault()
+  save()
+}
 // 停用的部件只有已经选着时才列出来
 const partsFor = (id) => data.value.parts.filter((x) => x.is_active || x.id === links.value.get(id)?.part_id)
 
@@ -107,13 +125,16 @@ const cancel = () => beforeClose(() => { open.value = false })
       <el-input v-model="q" class="epts-q" size="small" clearable :placeholder="t('epts.search')" />
     </div>
     <div class="epts-line">
-      <el-button v-if="view === 'pick'" size="small" :disabled="!suggestions.length" @click="addAll">{{ t('epts.addAll', { n: suggestions.length }) }}</el-button>
+      <template v-if="view === 'pick'">
+        <el-button size="small" :disabled="!suggestions.length || full || saving" @click="addAll">{{ t('epts.addAll', { n: addable }) }}</el-button>
+        <span v-if="full" class="epts-muted epts-full">{{ t('epts.full', { n: LIMIT }) }}</span>
+      </template>
       <span v-else class="epts-muted">{{ t('epts.roleHint') }}</span>
     </div>
-    <div v-loading="loading" class="epts-list" :key="view">
+    <div v-loading="loading" class="epts-list" :key="view" @keydown.ctrl.enter.capture="quickSave">
       <template v-if="data">
         <div v-for="p in shown" :key="p.id" class="epts-row">
-          <el-checkbox v-if="view === 'pick'" :model-value="links.has(p.id)" class="epts-check" @change="(v) => toggle(p, v)">
+          <el-checkbox v-if="view === 'pick'" :model-value="links.has(p.id)" :disabled="saving || (full && !links.has(p.id))" class="epts-check" @change="(v) => toggle(p, v)">
             <span class="epts-name">{{ pointName(p) }}</span>
           </el-checkbox>
           <div v-else class="epts-name"><b>{{ pointName(p) }}</b></div>
@@ -123,13 +144,13 @@ const cancel = () => beforeClose(() => { open.value = false })
             {{ [`${p.source_name} · ${p.item_id}`, p.unit, p.others.length && t('epts.also', { c: p.others.join(', ') })].filter(Boolean).join(' · ') }}
           </div>
           <div v-if="view === 'chosen' && links.has(p.id)" class="epts-set">
-            <el-select v-model="links.get(p.id).role" size="small" :aria-label="t('epts.role')" class="epts-sel">
+            <el-select v-model="links.get(p.id).role" size="small" :disabled="saving" :aria-label="t('epts.role')" class="epts-sel">
               <el-option v-for="r in ROLES" :key="r" :value="r" :label="t('epts.' + r)" :disabled="r !== 'other' && p.kind !== 'bool'" />
             </el-select>
-            <el-select v-model="links.get(p.id).part_id" size="small" clearable :placeholder="t('epts.part')" :aria-label="t('epts.part')" class="epts-sel">
+            <el-select v-model="links.get(p.id).part_id" size="small" :disabled="saving" clearable :placeholder="t('epts.part')" :aria-label="t('epts.part')" class="epts-sel">
               <el-option v-for="x in partsFor(p.id)" :key="x.id" :value="x.id" :label="partName(x)" />
             </el-select>
-            <el-button size="small" link type="danger" @click="toggle(p, false)">{{ t('epts.remove') }}</el-button>
+            <el-button size="small" link type="danger" :disabled="saving" @click="toggle(p, false)">{{ t('epts.remove') }}</el-button>
           </div>
         </div>
         <p v-if="!shown.length" class="epts-muted">{{ t(q ? 'epts.empty' : view === 'chosen' ? 'epts.none' : 'epts.nopts') }}</p>
@@ -149,6 +170,7 @@ const cancel = () => beforeClose(() => { open.value = false })
 .epts-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .epts-q { flex: 1; min-width: 180px; }
 .epts-line { min-height: 40px; display: flex; align-items: center; }
+.epts-full { margin-left: 8px; }
 .epts-list { height: min(48vh, 460px); overflow-y: auto; scrollbar-gutter: stable; border: 1px solid var(--el-border-color-lighter); border-radius: 4px; padding: 0 10px; }
 .epts-row { padding: 6px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
 .epts-check { height: auto; min-height: 24px; white-space: normal; margin: 0; max-width: 100%; }

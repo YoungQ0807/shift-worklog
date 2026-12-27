@@ -102,7 +102,8 @@ def presets(_: User = Depends(get_current_user)):
         elif group == "topology":
             options = {"off": off, "view": leader, "edit": dict.fromkeys(keys, "all")}
         elif group == "wincc":
-            options = {"off": off, "view": off | {"wincc.view": "all"}, "edit": dict.fromkeys(keys, "all")}
+            view = off | {"wincc.view": "all"}
+            options = {"off": off, "view": view, "edit": view | {"wincc.edit": "all"}}
         result[group] = [{"key": key, "permissions": perms} for key, perms in options.items()]
     return result
 

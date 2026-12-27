@@ -1085,7 +1085,11 @@
 
 - 2026-12-27 **设备关联 WinCC 测点**（用户：「开始做关联测点」，`LEARNING_DESIGN.md` 第一步的前一半）。规则见 `RULES.md`「设备关联 WinCC 测点」。
   - 迁移 0077（`equipment_points`；角色补 `wincc.link` = `none`）。后端 `routers/equipment_points.py`、`routers/equipment.py`（删设备 / 部件的检查）；前端 `EquipmentPoints.vue`、`Equipment.vue`、`Audit.vue`；测试 `test_equipment_points.py`。
-  - 坑：按编号找点不能只看「包含」：P-1 会配上 P-10；`\b` 又把下划线、汉字当成字母，「DEMO_P01_RUN」「磨机P-1泵」都认不出，所以只拿拉丁字母和数字当边界。
+  - 后端第一版由 Claude 写，用户要求后由 Codex 重写，两边互相审查（Claude 审后端，Codex 审前端）。审查改掉的：
+    - 用编号拼正则，编号里有很多段 0 时回溯会卡死整个服务 → 分词 + KMP；P-1 不再配上 P-1-A、P-1-2、P1ARUN；`\b` 把下划线、汉字当字母，不能用。
+    - PostgreSQL 下「停用点 / 删除来源」和「新关联」同时发生，能关联上已停用的点 → 固定顺序加锁；SQLite 下删设备 / 部件先拿写锁。
+    - 一键「可以修改」会顺带给出 `wincc.link` → 单独授权。
+    - 前端：保存期间还能改、改动会丢；超过 200 个点存不了；取消勾选再勾回丢了用途和部件；移除的停用点找不回来；下拉框里 Ctrl + 回车不保存；操作记录不能只看「设备」。
   - 坑：pytest-xdist 并行跑时 `test_wincc_trends.py::test_unused_account_cascades_preferences` 失败过一次，按 CI 的顺序跑正常，和这次改动无关。
   - 没有验证：真实位号的命名习惯，建议准不准要在现场看。
   - 负担：几乎不增加。一张小表，没有定时任务，不调用 AI。
