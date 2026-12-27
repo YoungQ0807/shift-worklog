@@ -1074,3 +1074,11 @@
   - `permissions.GROUPS`、`routers/roles.py`、`roleMessages.js`。没有迁移，各角色已有的权限不变。
   - 故障快照的三项新权限（`wincc.link` / `wincc.snapshot` / `wincc.snapshot_edit`）写进了 `LEARNING_DESIGN.md`，等功能做的时候再加，免得现在出现没用的开关。
   - 负担：不增加服务器负担。
+
+- 2026-12-27 **WinCC 监控：曲线组跟账号保存、说明为什么没数据、点可以停用；采集程序说清启动失败的原因**（用户现场第一次联调时碰到的问题；GPT 写后端和采集程序，Claude 写网页，互相审查）。规则见 `RULES.md`「WinCC 监控」。
+  - 迁移 0076（`wincc_trend_groups`）。后端 `routers/wincc.py`、`wincc/receiver.py`（拒收原因、接收服务心跳）、`wincc/reports.py`（跳过停用的点）、`usage.py`（曲线组不算「用过」）；网页 `wincc-app/pages.js`、`app.js`；采集程序 `App/ServiceChecks.cs`（新）、`ServiceSetup.cs`、`MainForm.cs`。
+  - 现场的坑：程序放在「下载」里装成服务，「网络服务」账户读不到，只弹一句 `Cannot start service`；两台机器 IP 前三段不同也可能在同一网段，要看子网掩码；密钥不对时接收端直接丢包，页面上什么也看不出来。
+  - 审查改掉的：慢网下「上次看的点」乱序覆盖；改名时把另一台电脑刚存的点覆盖掉；自动刷新重画下拉框，手机上正在选就被关掉；切换曲线组后马上导出，时间范围是旧的。
+  - 数据协议没变，旧版采集程序照样能用；要更清楚的启动提示才需要换新版。
+  - 没有验证：真实 WinCC（OPC DA）。
+  - 负担：几乎不变。每人几行小表；没有启用来源时，接收服务每 10 秒写一次心跳；「设置」页开着时每 5 秒查一次原因。不调用 AI。

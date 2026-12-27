@@ -98,6 +98,9 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 | `PUT /points` | `[{id, 要改的字段…}]` → 改完的列表 |
 | `GET /live` | `{now, sources:[{code, state, last_at, error, protocol, points, good, completeness, clock_offset, period_ms}], values:{"点id":[值或null, 质量, 采样时间]}, alarms:{"点id":"lo"|"hi"}}`（`alarms` 只有已经确认的报警）。`state`：`online` / `stale`（超过 5 秒和 3 个采集周期中较长的一个没有新数据）/ `opc_error`（心跳在、采集出错）/ `offline`（> 15 秒什么都没收到）/ `never`。`completeness` = 最近 1 小时收到的比例 0～1（按采集周期算应收多少）。`clock_offset` = 采集机时钟 − 服务器时钟（毫秒，取首次发送的包）。生产网常常没有校时，**判断断线、停更一律用服务器收到的时间，不拿两台机器的时钟比** |
 | `GET /trend?points=1,2&start=&end=&max=1500` | `{step, series:[{id, t:[…], avg:[…], min:[…], max:[…]}]}`，step 秒 = 1 / 60 / 3600 或其倍数；没有数据的时段也要有点、值为 null。最多 8 个点 |
+| `GET /trend-groups` | 自己的曲线组 `{last:{point_ids, span}|null, groups:[{id, name, point_ids, span}]}`，`span` 秒 = 3600 / 28800 / 86400 / 604800 / 2592000 |
+| `PUT /trend-groups/last`、`POST /trend-groups`、`PUT /trend-groups/{id}`、`DELETE /trend-groups/{id}` | 有查看权限就能用，只能动自己的（别人的 404）。`point_ids` 最多 8 个；PUT 只带 `name` = 只改名。重名 409 `duplicate wincc trend group`，超过 30 组 409 `too many wincc trend groups` |
+| `GET /sources/diagnostics`（管理员） | `[{code, state, last_at, packet_at, reason, detail, receiver_at}]`，`reason`：null（正常）/ `disabled` / `no_key` / `receiver`（接收服务超过 30 秒没动静）/ `key` / `old` / `code` / `ip` / `clock`（最近 60 秒内拒收过）/ `opc` / `none`（没收到任何包）。拒收原因每个来源只记最近一次，常数内存 |
 | `GET /export.csv?points=&start=&end=&step=` | CSV，UTF-8 BOM；第一列本地时间，第二列 UTC 毫秒；防公式注入 |
 | `GET /screens`、`POST /screens`、`PUT /screens/{id}`、`DELETE /screens/{id}` | 画面 `{id, version, name_zh, name_sr, name_en, sort, data, has_html}`；POST / PUT 可带底图 `html`（≤ 3 MB，超出 413；PUT 不带 = 不改，`""` = 去掉）；PUT 带 `base_version`，不是最新 → 409 `wincc screen was changed by someone else` |
 | `GET /screens/{id}/html` | 底图正文 `{id, version, html}`，没有底图时 `html` 为空 |

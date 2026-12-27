@@ -637,3 +637,165 @@ def test_alarm_text():
     assert line("zh", kind="normal", value=10.125) == "磨矿 · 液位 3：10.13%，已恢复正常"
     assert line("zh", kind="online") == "磨矿 · 已恢复连接"
     assert line("sr", kind="offline") == "A · Veza je prekinuta"
+
+
+def test_diagnostics(client, admin_h, monkeypatch):
+    other = Device("W")
+    d = Device("Y")
+    url = URL + "/sources/diagnostics"
+    now = NOW
+    monkeypatch.setattr("app.routers.wincc.millis", lambda: now)
+
+    def read(publish=True):
+        if publish:
+            d.r.tick(now)
+        return {s["code"]: s for s in client.get(url, headers=admin_h).json()}
+
+    raw = seal(
+        v4.Packet(
+            3,
+            d.src,
+            0,
+            NOW,
+            5,
+            NOW,
+            d.version,
+            heartbeat=dict(protocol="ua", state="error", error="DEMO OPC", points=1, good=0),
+        )
+    )
+    assert read()["Y"]["reason"] == "opc"
+    assert d.r.receive(raw, IP, now)
+    now += 1000
+    assert not d.r.receive(raw, IP, now)
+    row = read()["Y"]
+    assert row == dict(
+        code="Y", state="opc_error", last_at=NOW, packet_at=now, reason="opc", detail="DEMO OPC", receiver_at=now
+    )
+    assert read()[other.src]["reason"] == "none"
+    now += 16000
+    for packet, ip, reason, detail in [
+        (b"MWC3", IP, "old", ""),
+        (b"MWC4Z" + raw[5:], IP, "code", "Z"),
+        (raw, "192.0.2.78", "ip", "192.0.2.78"),
+        (
+            v4.encode(
+                v4.Packet(
+                    3, "Y", 0, NOW, 6, NOW, d.version, heartbeat=dict(protocol="ua", state="running", points=1, good=1)
+                ),
+                v4.Sealer(bytes(32), "Y"),
+            ),
+            IP,
+            "key",
+            "",
+        ),
+    ]:
+        now += 1
+        assert not d.r.receive(packet, ip, now)
+        row = read()["Y"]
+        assert (row["reason"], row["detail"]) == (reason, detail)
+        assert row["packet_at"] == (now if ip == IP else now - 1)
+        assert row["last_at"] == NOW and row["state"] == "offline"
+    now += 30001
+    assert read(False)["Y"]["reason"] == "receiver"
+    assert read()["Y"]["reason"] == "key"
+    now += 30000
+    assert read()["Y"]["reason"] == "none"
+    assert not d.value(500, delay=now - NOW - 500000)
+    assert read()["Y"]["reason"] == "clock"
+    assert d.value(80, delay=now - NOW - 80000)
+    assert not d.r.receive(raw, "192.0.2.78", now)
+    assert read()["Y"]["reason"] is None
+    now += 16000
+    assert read()["Y"]["reason"] == "ip"
+    client.post(URL + "/sources/Y/key", headers=admin_h).raise_for_status()
+    assert read(False)["Y"]["reason"] == "none"
+    d.r.reload()
+    assert read()["Y"]["packet_at"] is None
+    assert not d.r.receive(raw, IP, now)
+    assert read()["Y"]["reason"] == "key"
+    with SessionLocal() as db:
+        source = db.get(WinccSource, "Y")
+        source.allowed_ip = "192.0.2.87"
+        db.commit()
+        d.r.reload()
+        assert read()["Y"]["reason"] == "none"
+        source.enabled = False
+        source.key_enc = None
+        db.commit()
+        assert read()["Y"]["reason"] == "disabled"
+        source.enabled = True
+        db.commit()
+        d.r.reload()
+        assert not d.r.receive(raw, source.allowed_ip, now)
+        row = read()["Y"]
+        assert row["reason"] == "no_key" and row["packet_at"] == now
+        source.deleted = True
+        db.commit()
+        assert "Y" not in read()
+
+
+def test_batch_active_and_history(client, admin_h):
+    a = Device("U")
+    b = Device("V")
+    ids = [a.pid, b.pid]
+
+    def enable(active):
+        body = [dict(id=pid, active=active, hi=2, hi_delay=0, alarm=True) for pid in ids]
+        rows = client.put(URL + "/points", json=body, headers=admin_h).json()
+        assert [p["active"] for p in rows] == [active, active]
+
+    def check_live(active):
+        live = client.get(URL + "/live", headers=admin_h).json()
+        for pid in ids:
+            assert (str(pid) in live["values"]) == active
+            assert (str(pid) in live["alarms"]) == active
+
+    a.r = b.r
+    enable(True)
+    a.r.reload()
+    assert a.value(0, 3) and b.value(0, 3)
+    a.r.tick(NOW)
+    check_live(True)
+    enable(False)
+    check_live(False)
+    a.r.reload()
+    assert a.value(5, 3) and b.value(5, 3)
+    assert not a.r.events
+    a.r.tick(NOW + 71000)
+    check_live(False)
+    params = dict(points=",".join(map(str, ids)), start=NOW, end=NOW + 6000)
+    series = client.get(URL + "/trend", headers=admin_h, params=params).json()["series"]
+    assert [s["avg"] for s in series] == [[3, None, None, None, None, None]] * 2
+    report = WinccReport(name="DEMO", kind="daily", lang="zh", point_ids=ids)
+    with SessionLocal() as db:
+        assert reports.preview(db, report, (T, T + 60, "DEMO"))["rows"] == []
+        enable(True)
+        assert len(reports.preview(db, report, (T, T + 60, "DEMO"))["rows"]) == 2
+    a.r.reload()
+    assert a.value(72, 3) and b.value(72, 3)
+    a.r.tick(NOW + 72000)
+    check_live(True)
+
+
+def test_idle_receiver_heartbeat(client, monkeypatch):
+    # 模拟没有可接收来源时的主循环，不开套接字也要续心跳。
+    r = receiver.Receiver(NOW)
+    r.sources = {}
+    r.live = {}
+    published = []
+    monkeypatch.setattr(r.store, "save_live", published.append)
+    monkeypatch.setattr(r, "reload", lambda: None)
+    monkeypatch.setattr(r, "cleanup", lambda now: None)
+    monkeypatch.setattr(receiver, "Receiver", lambda: r)
+    monkeypatch.setattr(receiver.Firewall, "sync", lambda *args: None)
+    monkeypatch.setattr(receiver, "millis", iter([NOW, NOW + 5000, NOW + 10000, NOW + 10001]).__next__)
+
+    class Stop:
+        def is_set(self):
+            return len(published) >= 2
+
+        def wait(self, seconds):
+            pass
+
+    receiver.run(Stop())
+    assert [item[""]["receiver_at"] for item in published] == [NOW, NOW + 10000]

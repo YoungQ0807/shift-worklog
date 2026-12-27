@@ -18,6 +18,17 @@ internal static class ServiceTests
     static void WaitUntil(Func<bool> ready, string message) =>
         Check(SpinWait.SpinUntil(ready, TimeSpan.FromSeconds(35)), message);
 
+    static void CheckStartBlocked(string expected)
+    {
+        try { ServiceSetup.Control("启动"); }
+        catch (Exception e) when (ServiceChecks.Error(e).Contains(expected))
+        {
+            Check(true, "阻止启动并提示 " + expected);
+            return;
+        }
+        throw new InvalidOperationException("未阻止启动，预期提示 " + expected);
+    }
+
     static IEnumerable<Control> Children(Control parent) =>
         parent.Controls.Cast<Control>().SelectMany(c => Children(c).Prepend(c));
 
@@ -50,8 +61,11 @@ internal static class ServiceTests
             }
 
             Program.Config.Save([source with { Enabled = false }]);
+            CheckStartBlocked("错误码 1060");
             ServiceSetup.Install("", "", exe);
             installed = true;
+            // 当前程序是测试工具，服务登记的是复制到安装目录的发布版。
+            CheckStartBlocked("服务登记的程序和当前打开的程序不同");
             string key = @$"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\{Program.ServiceName}";
             Check(Registry.GetValue(key, "DelayedAutoStart", 0) is 1, "安装时启用延迟启动");
             Check(Registry.GetValue(key, "FailureActions", null) is byte[] { Length: > 0 }, "安装时注册失败恢复动作");
@@ -81,7 +95,7 @@ internal static class ServiceTests
                 finally { if (!first.HasExited) first.Kill(); first.WaitForExit(); }
             }
             File.Delete(Program.Status('A'));
-            ServiceSetup.Control("启动");
+            ServiceSetup.Control("启动", exe);
             WaitUntil(() => Program.ReadStatus('A') != null, "覆盖程序后服务能启动并采集");
             using var worker = Process.GetProcessById(Program.ReadStatus('A')!.Pid);
             using var parent = Process.GetProcessesByName(Program.ServiceName).Single(p => p.Id != worker.Id);

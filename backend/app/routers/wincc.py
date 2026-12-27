@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, FiniteFloat, field_validator, model_validator
+from pydantic import BaseModel, Field, FiniteFloat, StrictInt, StringConstraints, field_validator, model_validator
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -28,10 +28,11 @@ from ..models import (
     WinccReport,
     WinccScreen,
     WinccSource,
+    WinccTrendGroup,
 )
 from ..security import get_current_user, require_admin
 from ..wincc import ai, reports, store
-from ..wincc.receiver import millis, state
+from ..wincc.receiver import millis, source_version, state
 
 router = APIRouter(prefix="/api/wincc", tags=["wincc"])
 DB = Annotated[Session, Depends(get_db)]
@@ -187,7 +188,160 @@ def live(db: DB, w: View):
         )
         values.update(item.get("values", {}))
         alarms.update({k: v for k, v in item.get("alarms", {}).items() if v in ("lo", "hi")})
+    # 接收进程尚未重载或已停止时，也不能展示停用点的旧值。
+    for pid in db.scalars(select(WinccPoint.id).where(~WinccPoint.active)):
+        values.pop(str(pid), None)
+        alarms.pop(str(pid), None)
     return dict(now=now, sources=sources, values=values, alarms=alarms)
+
+
+def _diagnosis(source, has_key, item, status, now, receiver_at):
+    if not source.enabled:
+        return "disabled", ""
+    if not has_key:
+        return "no_key", ""
+    if status == "online":
+        return None, ""
+    if receiver_at is None or now - receiver_at > 30000:
+        return "receiver", ""
+    if (rejected := item.get("rejected")) and now - rejected[0] <= 60000:
+        return rejected[1], rejected[2]
+    if status in ("opc_error", "stale"):
+        return "opc", item.get("error", "")
+    return "none", ""
+
+
+@router.get("/sources/diagnostics")
+def diagnostics(db: DB, admin: Admin):
+    now = millis()
+    data = store.history().live()
+    receiver_at = max((v["receiver_at"] for v in data.values() if "receiver_at" in v), default=None)
+    result = []
+    for source in _sources(db):
+        item = data.get(source.code, {})
+        if "version" in item and item["version"] != source_version(source):
+            item = {}
+        has_key = bool(source.key_enc and secretbox.decrypt(source.key_enc))
+        if not source.enabled or not has_key:
+            item = {"packet_at": data.get("", {}).get("arrivals", {}).get(source.allowed_ip)}
+        status = state(item, now)
+        reason, detail = _diagnosis(source, has_key, item, status, now, receiver_at)
+        result.append(
+            dict(
+                code=source.code,
+                state=status,
+                last_at=item.get("last_at"),
+                packet_at=item.get("packet_at"),
+                reason=reason,
+                detail=detail,
+                receiver_at=receiver_at,
+            )
+        )
+    return result
+
+
+class TrendLast(BaseModel):
+    point_ids: list[StrictInt] = Field(max_length=8)
+    span: Literal[3600, 28800, 86400, 604800, 2592000]
+
+
+class TrendGroup(TrendLast):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=r"^[^\x00]+$")]
+    point_ids: list[StrictInt] = Field(min_length=1, max_length=8)
+
+
+class TrendPatch(TrendGroup):
+    # 只改名时不带点和时间，不覆盖同一账号在别的电脑上刚存的内容
+    point_ids: list[StrictInt] | None = Field(None, min_length=1, max_length=8)
+    span: Literal[3600, 28800, 86400, 604800, 2592000] | None = None
+
+
+def _group(row):
+    data = dict(point_ids=row.point_ids, span=row.span)
+    if row.name:
+        data.update(id=row.id, name=row.name)
+    return data
+
+
+@router.get("/trend-groups")
+def trend_groups(db: DB, w: View):
+    query = select(WinccTrendGroup).where(WinccTrendGroup.user_id == w.user.id).order_by(WinccTrendGroup.name)
+    last, groups = None, []
+    for row in db.scalars(query):
+        if row.name:
+            groups.append(_group(row))
+        else:
+            last = _group(row)
+    return dict(last=last, groups=groups)
+
+
+def _locked_groups(db, uid):
+    # 锁账号，首次保存和检查数量上限时也能串行。
+    begin_sqlite_write(db)
+    db.scalar(select(User.id).where(User.id == uid).with_for_update())
+    return db.scalars(select(WinccTrendGroup).where(WinccTrendGroup.user_id == uid)).all()
+
+
+def _named_group(rows, ident):
+    for row in rows:
+        if row.name and row.id == ident:
+            return row
+    raise HTTPException(404, "wincc trend group not found")
+
+
+def _save_group(db, uid, body, ident=None):
+    rows = _locked_groups(db, uid)
+    by_name = {r.name: r for r in rows}
+    name = getattr(body, "name", "")
+    if name:
+        row = _named_group(rows, ident) if ident is not None else None
+        if name in by_name and by_name[name] is not row:
+            raise HTTPException(409, "duplicate wincc trend group")
+        if row is None and len(by_name.keys() - {""}) >= 30:
+            raise HTTPException(409, "too many wincc trend groups")
+    else:
+        row = by_name.get("")
+    if body.point_ids is None:
+        ids = row.point_ids
+    else:
+        ids = list(dict.fromkeys(body.point_ids))
+        known = select(WinccPoint.id).where(WinccPoint.id.in_(ids))
+        if any(i < 1 or i > 2147483647 for i in ids) or set(ids) != set(db.scalars(known)):
+            raise HTTPException(404, "wincc point not found")
+    fields = dict(name=name, point_ids=ids, span=body.span or row.span)
+    if row is None:
+        row = WinccTrendGroup(user_id=uid, **fields)
+        db.add(row)
+        db.flush()
+        audit.log(db, user_id=uid, action="create", entity="wincc_trend_group", entity_id=row.id, new=fields)
+    elif not audit.log_changes(db, row, fields, user_id=uid, entity="wincc_trend_group", entity_id=row.id):
+        return _group(row)
+    db.commit()
+    return _group(row)
+
+
+@router.put("/trend-groups/last")
+def put_last(body: TrendLast, db: DB, w: View):
+    return _save_group(db, w.user.id, body)
+
+
+@router.post("/trend-groups")
+def create_group(body: TrendGroup, db: DB, w: View):
+    return _save_group(db, w.user.id, body)
+
+
+@router.put("/trend-groups/{ident}")
+def put_group(ident: int, body: TrendPatch, db: DB, w: View):
+    return _save_group(db, w.user.id, body, ident)
+
+
+@router.delete("/trend-groups/{ident}", status_code=204)
+def delete_group(ident: int, db: DB, w: View):
+    uid = w.user.id
+    row = _named_group(_locked_groups(db, uid), ident)
+    audit.log(db, user_id=uid, action="delete", entity="wincc_trend_group", entity_id=row.id, old=_group(row))
+    db.delete(row)
+    db.commit()
 
 
 def _range(db, points, start, end, limit, step=None):

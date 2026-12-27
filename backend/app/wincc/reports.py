@@ -68,9 +68,10 @@ def _rows(ids, start, end):
 
 def preview(db, report, window=None):
     start, end, label = window or period(db, report, schedule_service.local_now())
-    points = {p.id: p for p in db.scalars(select(WinccPoint).where(WinccPoint.id.in_(report.point_ids)))}
+    query = select(WinccPoint).where(WinccPoint.active, WinccPoint.id.in_(report.point_ids))
+    points = {p.id: p for p in db.scalars(query)}
     # 保留上一段末秒，统计恰好在交班时启动的设备。
-    previous = {r.pid: r.tail for r in history().rows("minute", report.point_ids, start - 60, start)}
+    previous = {r.pid: r.tail for r in history().rows("minute", points, start - 60, start)}
     grouped = {pid: Summary(previous.get(pid), start) for pid in points}
     changes = history().period_history()
     totals = {}

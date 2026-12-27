@@ -68,13 +68,8 @@ internal sealed class MainForm : Form
         Size = new Size(1090, 790);
         MinimumSize = new Size(970, 660);
         var layout = Ui.Stack();
-        layout.Add(Ui.Row("服务账户", account, "密码", password, Ui.Button("安装并设为自动启动", () =>
-        {
-            try { ServiceSetup.Install(account.Text.Trim(), password.Text); }
-            finally { password.Clear(); }
-            RefreshState();
-            return Task.CompletedTask;
-        }), Ui.Button("卸载", () => ControlService("卸载"))));
+        layout.Add(Ui.Row("服务账户", account, "密码", password, Ui.Button("安装并设为自动启动", () => ControlService("安装")),
+            Ui.Button("卸载", () => ControlService("卸载"))));
         layout.Add(Ui.Row(Ui.Button("启动", () => ControlService("启动")), Ui.Button("停止", () => ControlService("停止")),
             service, Ui.Button("保存全部配置", () =>
             {
@@ -103,7 +98,24 @@ internal sealed class MainForm : Form
     {
         if (action == "卸载" && MessageBox.Show("停止服务并卸载？保留配置和存档。", "卸载服务",
             MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-        await Task.Run(() => ServiceSetup.Control(action));
+        try
+        {
+            if (action == "安装")
+            {
+                try { ServiceSetup.Install(account.Text.Trim(), password.Text); }
+                finally { password.Clear(); }
+            }
+            else await Task.Run(() => ServiceSetup.Control(action));
+        }
+        catch (System.ServiceProcess.TimeoutException)
+        {
+            string state = action == "启动" ? "运行" : "停止";
+            MessageBox.Show($"等待 25 秒后服务仍未进入{state}状态，请查看“最近日志”。", action + "超时");
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show(ServiceChecks.Error(e), action + "失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
         RefreshState();
     }
 
