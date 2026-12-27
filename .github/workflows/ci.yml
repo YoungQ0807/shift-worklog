@@ -86,6 +86,8 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - name: WinCC JSON 结构体检工具（报告不能带出现场名称）
+        run: node scripts/test_wincc_json_check.mjs
 
   windows-scripts:
     name: Windows 脚本格式
