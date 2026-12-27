@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Text;
 
 namespace MicaCollector;
@@ -21,6 +22,42 @@ public class CollectorTests : IDisposable
     {
         public string Open(string value) => Encoding.UTF8.GetString(Convert.FromBase64String(value));
         public string Seal(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+    }
+
+    [Theory]
+    [InlineData("0.0.0.0")]
+    [InlineData("224.0.0.1")]
+    [InlineData("239.255.255.250")]
+    [InlineData("255.255.255.255")]
+    [InlineData("::1")]
+    [InlineData("127.1")]
+    public void RejectNonUnicast(string ip)
+    {
+        Assert.Throws<ArgumentException>(() => (Demo with { Target = ip }).Validate());
+        Assert.Throws<ArgumentException>(() => new UdpOutput(ip, 5100));
+    }
+
+    [Fact]
+    public void BroadcastDependsOnPrefix()
+    {
+        var local = IPAddress.Parse("192.0.2.10");
+        var target = IPAddress.Parse("192.0.2.255");
+        Assert.True(Source.IsBroadcast(target, local, 24));
+        Assert.False(Source.IsBroadcast(target, local, 23));
+        Assert.True(Source.IsBroadcast(IPAddress.Parse("192.0.2.15"), local, 28));
+        Assert.False(Source.IsBroadcast(IPAddress.Parse("192.0.2.11"), local, 31));
+        Assert.Equal(new[] { 3, 3, 6, 12, 24, 48, 60, 60 }, Enumerable.Range(0, 8).Select(WorkerWatchdog.RestartDelay));
+    }
+
+    [Fact]
+    public async Task OneReplayPerSource()
+    {
+        var sender = new Delivery(Demo, _ => { }, _ => { });
+        Task<int>? second = null;
+        var first = new Delivery(Demo, _ => second = sender.ReplayAsync(Table, default), _ => { });
+        Assert.Equal(1, await first.ReplayAsync(Table, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => second!);
+        Assert.Equal(1, await sender.ReplayAsync(Table, default));
     }
 
     [Fact]

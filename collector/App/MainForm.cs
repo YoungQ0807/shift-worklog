@@ -221,7 +221,7 @@ internal sealed class SourcePanel : UserControl
         mode.SelectedIndexChanged += (_, _) => Switch();
         protocol.SelectedIndexChanged += (_, _) => Switch();
         address.TextChanged += (_, _) => fingerprint = "";
-        layout.Add(Ui.Row("目标 IP", target, "UDP 端口", port, "Base64 密钥", key));
+        layout.Add(Ui.Row("MICA 服务器 IP", target, "UDP 端口", port, "Base64 密钥", key));
         layout.Add(Ui.Row(Ui.Button("测试连接并试读", () => Probe(false)), Ui.Button("浏览并勾选", () => Probe(true)),
             Ui.Button("导入 CSV", () => Csv(true)), Ui.Button("导出 CSV", () => Csv(false)),
             "最多 1000 点。选中整行按 Delete 删除。"));

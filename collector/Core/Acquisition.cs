@@ -72,6 +72,7 @@ public sealed class Supervisor(Source source, Func<IReader> factory, Action<long
 public sealed class WorkerWatchdog(int pid)
 {
     long lastUpdate, lastChangeMs;
+    public static int RestartDelay(int rapidFailures) => Math.Min(60, 3 << Math.Clamp(rapidFailures - 1, 0, 5));
     public bool TimedOut(long elapsedMs, int? reportedPid, long? updated)
     {
         if (reportedPid == pid && updated is long value && value != lastUpdate)

@@ -603,9 +603,15 @@ Menu "WinCC monitoring". The collector sends WinCC data to this server in one di
 - **Download HTML**: saves the diagram and the current values as one file that opens without a network. It contains real tags, so do not publish it.
 - **List**: search tags and names. "Problems only" keeps bad, outdated and out-of-limit points. Tick up to 8 points, then "Show trends".
 - **Trends**: each point has its own lane on a shared time axis. Hover to read a moment. Where data did not arrive the line breaks; it is not zero. The last minute or so appears with a short delay. "Export CSV" opens in Excel.
-- **Alarms**: connection lost and restored, and points outside their limits.
+- **Alarms**: connection lost and restored, and points outside their limits, with how many seconds it lasted.
 
 **Drawing a diagram** (edit permission, on a computer): click "Edit diagram", pick a symbol on the left and drag it into place. On the right, enter its name and choose points for "Running signal", "Fault signal", "Level" and "Value shown". "Draw pipe": click to add a point, double-click to finish. Then "Save"; "Undo" takes back a mistake. The first time you can choose "Start from the sample".
+
+**Importing an existing picture**: click "Import HTML / image" and choose an HTML, SVG or image file; it is saved as a new diagram. Click a text or shape on it and choose a signal on the right: the value replaces the text, and running and fault change the colour. If the selection is too small, click "Select the group around it". Scripts and external images are removed; if something is missing, save the page from your browser as a single file and import that. WinCC picture files (.pdl) cannot be opened: import a screenshot, then add "Value box" and equipment from the left.
+
+**Alarms**: in "List" click "Edit", enter the low and high limits, "for … s" for each, and tick "Alarm outside limits". For example, low limit 20 for 10 s means the alarm comes after the value has been below 20 for 10 seconds. If the value comes back, the count restarts; 0 = at once. Yellow in the list means the limit has just been passed, red means the alarm is confirmed.
+
+**Alarms to more Feishu groups** (administrator): "Settings → More Feishu bots → Add bot", enter the address of the group's custom bot, choose what it gets (limits, offline, disk nearly full) and the sources, then click "Send a test".
 
 **Reports to Feishu**: "Reports → New report", then choose every shift / daily / weekly / monthly, the time, language and points. "Preview" shows the latest period and "Send now" sends it at once. An administrator sets up the Feishu bot once.
 
@@ -614,6 +620,8 @@ Menu "WinCC monitoring". The collector sends WinCC data to this server in one di
 2. Click "Generate key" and enter it in the program on the collector. The key is shown only once.
 3. Install the collector program (64-bit, OPC DA and OPC UA, starts with Windows). See `collector/README.md`.
 4. When the top right says "Online", fill in names, units and limits for the points in "List".
+
+**Deleting a source**: in "Settings" click "Delete" on its row, then "Save". Earlier data and names are kept. To use it again choose "Add source → Restore" and generate a new key. The collector keeps sending after this, so turn the source off there too.
 
 You can change how long data is kept; a shorter time deletes the older data. The collector resends lost packets and fills gaps from a few minutes offline or a server update by itself. After a longer break, choose the period on the collector and send it again.
 

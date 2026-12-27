@@ -203,11 +203,11 @@ def test_latest_kind_and_keep_manual_settings(client):
 
 def test_alarms_debounce_recovery_retention(client):
     d = Device("K")
-    d.r.limits[d.pid] = (10, 110)
-    # 慢钟仍能报警。几次短暂超限和一个坏点都不能触发。
+    d.r.limits[d.pid] = (10, 110, 5, 5)
+    # 慢钟仍能报警。短时坏点不触发，也不清空越限计时。
     for sec, v in enumerate([111, 109, 111, 111, 111, 111, 111, 111, 111, 111, 111, 111, 110, 109.5, 109]):
         assert d.value(sec, v, delay=8000, quality=0 if sec == 5 else 192)
-    assert [(e["kind"], e["at"]) for e in d.r.events] == [("hi", NOW + 11000), ("normal", NOW + 14000)]
+    assert [(e["kind"], e["at"]) for e in d.r.events] == [("hi", NOW + 7000), ("normal", NOW + 14000)]
     for sec, v in enumerate([9] * 6 + [10.5, 11], 15):
         assert d.value(sec, v, delay=8000)
     assert [e["kind"] for e in d.r.events] == ["hi", "normal", "lo", "normal"]
@@ -373,3 +373,267 @@ def test_screen_data_is_checked(client, admin_h):
     ):
         assert client.post(url, headers=admin_h, json=dict(name_zh="DEMO", data=data)).status_code == 422, data
     client.delete(url + "/" + str(made.json()["id"]), headers=admin_h)
+
+
+def test_point_delay_and_retire(client, admin_h):
+    d = Device("N")
+
+    def patch(**fields):
+        return client.put(URL + "/points", headers=admin_h, json=[dict(id=d.pid, **fields)])
+
+    with SessionLocal() as db:
+        p = db.get(WinccPoint, d.pid)
+        p.hi = p.lo = 10
+        db.commit()
+    point = patch(alias="DEMO_N").json()[0]
+    assert point["lo_delay"] == point["hi_delay"] == 5 and not point["source_deleted"]
+    assert patch(alarm=True).json()["detail"] == "wincc low limit must be below high limit"
+    assert patch(alarm=True, hi=None, lo=None).json()["detail"] == "wincc alarm requires a limit"
+    for delay in (None, True, 1.5, "1", -1, 3601):
+        assert patch(lo_delay=delay).json()["detail"] == "invalid wincc alarm delay"
+    assert patch(lo=8, hi=20, alarm=True, lo_delay=0, hi_delay=3600).is_success
+    d.r.reload()
+    assert d.value(0, 7, flags=1) and d.value(1, 7, flags=2)
+    assert not d.r.events
+    assert d.value(2, 7)
+    assert d.r.events[-1]["duration_s"] == 0
+
+    def alarms(second):
+        d.r.tick(NOW + second * 1000)
+        return client.get(URL + "/live", headers=admin_h).json()["alarms"]
+
+    key = str(d.pid)
+    assert alarms(2)[key] == "lo"
+    events = client.get(URL + "/events?limit=10000", headers=admin_h).json()
+    assert next(e for e in events if e["point_id"] == d.pid)["duration_s"] == 0
+    for fields in (dict(lo=5), dict(alarm=False), dict(active=False)):
+        assert patch(**fields).is_success
+        d.r.reload()
+        assert key not in alarms(3)
+        assert patch(active=True, alarm=True, lo=8).is_success
+        d.r.reload()
+        sec = (d.live["sample"] - NOW) // 1000 + 1
+        assert d.value(sec, 7)
+        assert alarms(sec)[key] == "lo"
+    assert d.value(6, 12)
+    url = URL + "/settings"
+    cfg = client.get(url, headers=admin_h).json()
+    src = next(x for x in cfg["sources"] if x["code"] == d.src)
+    cfg["sources"].remove(src)
+    saved = client.put(url, headers=admin_h, json=cfg).json()
+    assert dict(code="N", name="DEMO_N") in saved["retired_sources"]
+    assert client.post(URL + "/sources/N/key", headers=admin_h).status_code == 404
+    assert patch(alias="new").status_code == 409
+    assert next(p for p in client.get(URL + "/points", headers=admin_h).json() if p["id"] == d.pid)["source_deleted"]
+    d.r.reload()
+    assert d.src not in d.r.live and d.src not in d.r.store.live()
+    assert not d.value(10, 7) and d.pid not in d.r.limits
+    assert next(d.r.store.rows("minute", [d.pid], T, T + 60)).n == 7
+    with SessionLocal() as db:
+        assert db.scalar(select(WinccEvent.id).where(WinccEvent.point_id == d.pid, WinccEvent.kind == "normal"))
+    saved["sources"].append(src)
+    assert client.put(url, headers=admin_h, json=saved).status_code == 409
+    saved["restore_codes"] = ["N"]
+    restored = client.put(url, headers=admin_h, json=saved).json()
+    assert not next(x for x in restored["sources"] if x["code"] == "N")["has_key"]
+    with SessionLocal() as db:
+        assert db.get(WinccSource, "N").key_enc is None
+    d.r.reload()
+    assert not d.value(11, 7)
+    assert patch().json()[0]["alias"] == "DEMO_N"
+
+
+def test_alarm_gap_period_and_reload(client):
+    d = Device("O")
+    with SessionLocal() as db:
+        p = db.get(WinccPoint, d.pid)
+        p.lo, p.hi, p.lo_delay, p.hi_delay, p.alarm = 10, 20, 6, 5, True
+        db.commit()
+    d.r.reload()
+    assert d.beat()
+    for sec, val in [(0, 9), (5, 9), (6, 10), (7, 9), (9, 21), (15, 21), (16, 21)]:
+        assert d.value(sec, val)
+    d.r.reload()
+    assert d.value(20, 21, quality=0) and not d.r.events
+    assert d.value(21, 21)
+    assert [(e["kind"], e["duration_s"]) for e in d.r.events] == [("hi", 6)]
+    assert d.value(22, 15) and d.value(23, 9)
+    assert d.beat(24000, step=10, seq=40)
+    assert d.value(30, 9) and d.value(50, 9, quality=0)
+    assert d.r.events[-1]["kind"] == "normal"
+    assert d.value(60, 9)
+    assert d.r.events[-1]["kind"] == "lo" and d.r.events[-1]["duration_s"] == 30
+    # 从低限直接跳到高限、没到报警时间又回来：仍要发「恢复正常」
+    assert d.value(70, 21) and d.r.live["O"]["alarms"] == {str(d.pid): "lo"}
+    assert d.value(71, 15) and d.r.events[-1]["kind"] == "normal"
+
+
+def test_alarm_bots(client, admin_h, leader_h, monkeypatch):
+    url = URL + "/bots"
+    assert client.get(url, headers=leader_h).status_code == 403
+    cfg = client.get(url, headers=admin_h).json()
+
+    def put(*items):
+        return client.put(url, headers=admin_h, json=dict(rev=cfg["rev"], items=items))
+
+    with SessionLocal() as db:
+        db.add(WinccSource(code="P", name="DEMO_P", allowed_ip=""))
+        db.commit()
+    hook = "https://open.feishu.cn/open-apis/bot/v2/hook/DEMO_1234"
+    bot = dict(name="DEMO", lang="en", kinds=["limit", "disk"], sources=["P"], url=hook, secret="DEMO_SECRET")
+    for invalid in (dict(url=""), dict(url="http://localhost"), dict(kinds=[]), dict(sources=["?"])):
+        assert put(bot | invalid).status_code == 422
+    assert put(*[bot] * 11).json()["detail"] == "too many wincc bots"
+    saved = put(bot)
+    assert hook not in saved.text and "DEMO_SECRET" not in saved.text
+    assert put(bot).status_code == 409
+    cfg = saved.json()
+    row = cfg["items"][0]
+    assert row["url_hint"] == "…1234" and row["has_secret"]
+    test = f"{url}/{row['id']}/test"
+    calls = []
+    monkeypatch.setattr(feishu, "post_message", lambda *args: calls.append(args))
+    assert client.post(test, headers=admin_h).json() == {"ok": True}
+    assert calls[0][:2] == (hook, "DEMO_SECRET")
+    settings = client.get(URL + "/settings", headers=admin_h).json()
+    settings["sources"] = [src for src in settings["sources"] if src["code"] != "P"]
+    retired = client.put(URL + "/settings", headers=admin_h, json=settings).json()
+    assert dict(code="P", name="DEMO_P") in retired["retired_sources"]
+    assert client.get(url, headers=admin_h).json()["items"][0]["sources"] == ["P"]
+    cfg = put(row | dict(secret="", enabled=True)).json()
+    assert cfg["items"][0]["sources"] == ["P"]
+    assert not cfg["items"][0]["has_secret"]
+    monkeypatch.setattr(reports, "_enqueue", lambda *a: calls.append(a))
+    reports.notify(
+        [
+            dict(kind="normal", source="P"),
+            dict(kind="online", source="P"),
+            dict(kind="lo", source="Q"),
+            dict(kind="disk", source="MICA"),
+            dict(kind="hi", source="P", limit=5, value=6, duration_s=10),
+        ],
+        dict(alarm_feishu=False),
+    )
+    assert len(calls) == 2 and calls[-1][1] == (hook, None)
+    assert calls[-1][2] == [
+        "DEMO_P · Normal",
+        "MICA · Less than 15 GB free",
+        "DEMO_P: 6.00, above high limit 5.00 for 10 s",
+    ]
+
+    def fail(*args):
+        raise feishu.FeishuError(hook)
+
+    monkeypatch.setattr(feishu, "post_message", fail)
+    response = client.post(test, headers=admin_h)
+    assert response.status_code == 502 and response.json()["detail"] == "feishu: delivery failed"
+    assert put().json()["items"] == []
+    assert client.post(test, headers=admin_h).status_code == 404
+    with SessionLocal() as db:
+        for entry in db.scalars(select(AuditLog).where(AuditLog.entity == "wincc_bot")):
+            assert hook not in str(vars(entry)) and "DEMO_SECRET" not in str(vars(entry))
+
+
+def test_screen_html(client, admin_h):
+    url = URL + "/screens"
+    data = dict(items=[dict(type="html", el="node_1", bind=dict(value=7))])
+    html = "<div>DEMO_底图</div>"
+    for invalid, status in [(None, 422), (7, 422), ("a\0", 422), ("图" * (1024**2) + "!", 413)]:
+        r = client.post(url, headers=admin_h, json=dict(data=data, html=invalid))
+        assert r.status_code == status
+    row = client.post(url, headers=admin_h, json=dict(data=data, html=html)).json()
+    assert row["has_html"] and "html" not in row and row["data"] == data
+    listing = client.get(url, headers=admin_h).json()
+    assert row in listing and all("html" not in item for item in listing)
+    path = f"{url}/{row['id']}"
+    updated = client.put(path, headers=admin_h, json=dict(data=data, base_version=row["version"])).json()
+    assert client.get(path + "/html", headers=admin_h).json() == dict(
+        id=row["id"], version=updated["version"], html=html
+    )
+    changed = client.put(path, headers=admin_h, json=dict(data=data, base_version=updated["version"], html=html+"2"))
+    assert changed.json()["has_html"] and "html" not in changed.json()
+    cleared = client.put(path, headers=admin_h, json=dict(data=data, base_version=changed.json()["version"], html=""))
+    assert not cleared.json()["has_html"]
+    assert client.get(path + "/html", headers=admin_h).json()["html"] == ""
+    assert client.delete(path, headers=admin_h).is_success
+    assert client.get(path + "/html", headers=admin_h).json()["detail"] == "wincc screen not found"
+    with SessionLocal() as db:
+        for entry in db.scalars(select(AuditLog).where(AuditLog.entity == "wincc_screen")):
+            assert html not in str(vars(entry))
+
+
+def test_bot_queues_independent_and_bounded(monkeypatch):
+    from threading import Event
+
+    blocked, release, sent = Event(), Event(), Event()
+
+    def post(config, title, lines):
+        if config[0] == "slow":
+            blocked.set()
+            release.wait(5)
+            raise feishu.FeishuError("DEMO")
+        sent.set()
+
+    monkeypatch.setattr(reports, "_post", post)
+    with receiver.ThreadPoolExecutor(max_workers=2) as pool:
+        monkeypatch.setattr(reports, "ALARM_POOL", pool)
+        try:
+            reports._enqueue(101, ("slow", None), ["first"])
+            assert blocked.wait(2)
+            for i in range(61):
+                reports._enqueue(101, ("slow", None), [str(i)])
+            assert len(reports._queues[101]) == 60 and reports._queues[101][0][1] == ["1"]
+            reports._enqueue(102, ("fast", None), ["second"])
+            assert sent.wait(2)
+        finally:
+            release.set()
+    assert not reports._queues
+
+
+def test_long_delay_packet_loss_and_notify_failure(client, monkeypatch, caplog):
+    d = Device("R")
+    with SessionLocal() as db:
+        p = db.get(WinccPoint, d.pid)
+        p.lo, p.lo_delay, p.alarm = 10, 60, True
+        db.commit()
+    d.r.reload()
+    assert d.beat()
+    for sec in range(100):
+        if sec != 30:
+            assert d.value(sec, 9)
+        if sec % 5 == 0:
+            d.r.reload()
+    assert [(e["at"], e["duration_s"]) for e in d.r.events] == [(NOW + 60000, 60)]
+    calls = []
+
+    def fail(events, cfg):
+        assert not d.r.events
+        calls.extend(e["kind"] for e in events)
+        raise RuntimeError("DEMO_PRIVATE")
+
+    monkeypatch.setattr(reports, "notify", fail)
+    d.r.tick(NOW + 99000)
+    d.r.tick(NOW + 100000)
+    with SessionLocal() as db:
+        assert db.scalars(select(WinccEvent.kind).where(WinccEvent.point_id == d.pid)).all() == ["lo"]
+    monkeypatch.setattr(d.r.store, "cleanup", lambda *args: (True, []))
+    d.r.cleanup(NOW)
+    d.r.cleanup(NOW)
+    assert calls.count("lo") == calls.count("disk") == 1
+    assert caplog.text.count("报警通知失败") == 2 and "DEMO_PRIVATE" not in caplog.text
+
+
+def test_alarm_text():
+    point = WinccPoint(name_zh="液位 3", name_sr="Nivo 3", name_en="Level 3", decimals=2, unit="m")
+    event = dict(kind="lo", point_id=1, source="A", value=3.0703429984092288, limit=9, duration_s=6)
+
+    def line(lang, **changes):
+        return reports._alarm_line(event | changes, lang, {1: point}, {"A": "磨矿"} if lang == "zh" else {})
+
+    assert line("zh") == "磨矿 · 液位 3：3.07 m，低于低限 9.00 m，已持续 6 秒"
+    assert line("sr") == "A · Nivo 3: 3,07 m, ispod donje granice 9,00 m, traje 6 s"
+    assert line("en") == "A · Level 3: 3.07 m, below low limit 9.00 m for 6 s"
+    point.unit = "%"
+    assert line("zh", kind="normal", value=10.125) == "磨矿 · 液位 3：10.13%，已恢复正常"
+    assert line("zh", kind="online") == "磨矿 · 已恢复连接"
+    assert line("sr", kind="offline") == "A · Veza je prekinuta"

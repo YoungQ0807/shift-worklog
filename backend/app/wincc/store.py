@@ -278,6 +278,10 @@ class Store:
                 add(r.pid, r._mapping["t"], r.avg, r.min, r.max, r.n)
         return dict(step=step, series=list(series.values()))
 
+    def remove_live(self, sources):
+        with self.engine.begin() as c:
+            c.execute(text(f"DELETE FROM {self.prefix}live WHERE source=:code"), [dict(code=s) for s in sources])
+
     def save_live(self, sources):
         if sources:
             with self.engine.begin() as c:

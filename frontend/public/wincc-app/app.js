@@ -19,6 +19,8 @@ const APP = (() => {
   const t = (k, v = {}) => (TXT[k]?.[A.lang] ?? k).replace(/\{(\w)\}/g, (_, n) => v[n] ?? '');
   const locale = () => LOC[A.lang], code = () => CODES[A.lang];
 
+  /** 服务器的错误文字 → 三语。没列出的 409 一律当「别人刚改过」 */
+  const ERRORS = [[/^wincc screen was changed/, 'conflict'], [/^feishu is not configured/, 'noFeishu'], [/^feishu: delivery failed/, 'x_feishu'], [/^invalid feishu webhook/, 'x_webhook'], [/^too many wincc bots/, 'x_bots'], [/^wincc (bot|screen|source) not found|^invalid wincc (bot|source)|^duplicate wincc source/, 'changed'], [/^wincc source code is retired/, 'x_retired'], [/^wincc point source is retired/, 'x_retired'], [/^invalid wincc alarm delay/, 'x_delay'], [/^wincc low limit must be below/, 'x_lohi'], [/^wincc alarm requires a limit/, 'x_nolimit'], [/^wincc screen html exceeds/, 'bgBig'], [/^invalid wincc screen html/, 'bgRead']];
   async function call(path, opt = {}) {
     if (A.offline) throw Error('offline');
     const headers = { Authorization: 'Bearer ' + (localStorageGet('token') || '') };
@@ -27,7 +29,7 @@ const APP = (() => {
     if (r.ok) return opt.raw ? r : r.status === 204 ? null : r.json();
     if (r.status === 401) { if (parent !== window) parent.postMessage({ type: 'topology-auth' }, location.origin); else location.href = '/login?next=/wincc'; }
     let d = ''; try { d = (await r.json()).detail; } catch { /* 不是 JSON */ }
-    const text = r.status === 403 ? t('noPerm') : r.status === 409 ? t(/screen/.test(d) ? 'conflict' : 'changed') : /^feishu is not configured/.test(d) ? t('noFeishu') : typeof d === 'string' && d ? d : 'HTTP ' + r.status;
+    const own = ERRORS.find(x => typeof d === 'string' && x[0].test(d)), text = r.status === 403 ? t('noPerm') : own ? t(own[1]) : r.status === 409 ? t('changed') : typeof d === 'string' && d ? d : 'HTTP ' + r.status;
     throw Object.assign(Error(text), { status: r.status });
   }
   const fail = e => toast(t('failed', { x: e.message }), 6000);
@@ -51,7 +53,8 @@ const APP = (() => {
   function now(id) {
     const p = A.byId.get(id), v = A.live.values[id], s = p && srcOf(p.source);
     const q = v ? v[1] : null, good = q != null && (q & 192) === 192 && v[0] != null, on = !!s && s.state === 'online' && !A.lost && (A.newest[p.source] - (v?.[2] ?? 0)) <= Math.max(5000, 3 * (s.period_ms || 1000)); // 来源在线、这个点却不再更新（采集端删掉了）也不算新
-    return { p, v: v ? v[0] : null, q, at: v ? v[2] : null, good, fresh: good && on, over: good && on && p.kind !== 'bool' && ((p.hi != null && v[0] > p.hi) || (p.lo != null && v[0] < p.lo)) };
+    return { p, v: v ? v[0] : null, q, at: v ? v[2] : null, good, fresh: good && on, over: good && on && A.live.alarms?.[id] || null, // 已经报警：'hi' / 'lo'，持续够了时间由接收端判定
+      out: !good || !on || p.kind === 'bool' ? null : p.hi != null && v[0] > p.hi ? 'hi' : p.lo != null && v[0] < p.lo ? 'lo' : null }; // 此刻越过界限（可能还没到报警时间）
   }
 
   // ---- 弹窗 ----
@@ -81,14 +84,17 @@ const APP = (() => {
   const valid = el => { for (const i of el.querySelectorAll('input')) { if (i.inputMode === 'decimal') i.onchange(); if (!i.reportValidity()) return false; } return true; };
 
   // ---- 选点：输入框 + 候选；onpick(点id 或 null) ----
-  function picker(id, onpick, opt = {}) {
-    const box = h('input', { list: 'pointList', value: id && A.byId.has(id) ? pkey(A.byId.get(id)) : '', placeholder: opt.placeholder || t('pickPoint'), 'aria-label': opt.label || t('pickPoint'), autocomplete: 'off' });
-    let many = false; const find = s => { const k = s.trim().toLowerCase(); if (!k) return null; const only = f => { const m = A.points.filter(f); if (m.length > 1) many = true; return m.length === 1 ? m[0] : undefined; }; many = false; return only(p => pkey(p).toLowerCase() === k) || only(p => [p.item_id, name(p), pname(p)].some(x => x.toLowerCase() === k)); };
+  /** 能选来用的点：没停用、来源没删 */
+  const usable = p => p.active && !p.source_deleted;
+  function picker(id, onpick, opt = {}) { // opt.all = 已删来源的点也能选（查历史曲线）
+    const pool = () => opt.all ? A.points : A.points.filter(usable);
+    const box = h('input', { list: opt.all ? 'pointListAll' : 'pointList', value: id && A.byId.has(id) ? pkey(A.byId.get(id)) : '', placeholder: opt.placeholder || t('pickPoint'), 'aria-label': opt.label || t('pickPoint'), autocomplete: 'off' });
+    let many = false; const find = s => { const k = s.trim().toLowerCase(); if (!k) return null; const only = f => { const m = pool().filter(f); if (m.length > 1) many = true; return m.length === 1 ? m[0] : undefined; }; many = false; return only(p => pkey(p).toLowerCase() === k) || only(p => [p.item_id, name(p), pname(p)].some(x => x.toLowerCase() === k)); };
     box.onchange = () => { const p = find(box.value); box.setCustomValidity(p === undefined ? t(many ? 'whichSource' : 'badPoint') : ''); if (p === undefined) { box.reportValidity(); return; } onpick(p ? p.id : null); if (opt.clear) box.value = ''; };
-    box.oninput = () => { box.setCustomValidity(''); if (A.points.some(p => pkey(p) === box.value)) box.onchange(); };
+    box.oninput = () => { box.setCustomValidity(''); if (pool().some(p => pkey(p) === box.value)) box.onchange(); };
     return box;
   }
-  function fillPoints() { A.byId = new Map(A.points.map(p => [p.id, p])); $('#pointList').replaceChildren(...A.points.map(p => h('option', { value: pkey(p) }))); }
+  function fillPoints() { A.byId = new Map(A.points.map(p => [p.id, p])); const opts = a => a.map(p => h('option', { value: pkey(p) })); $('#pointList').replaceChildren(...opts(A.points.filter(usable))); $('#pointListAll').replaceChildren(...opts(A.points)); }
 
   // ---- 顶栏 ----
   const TABS = () => A.offline ? ['flow', 'list'] : ['flow', 'list', 'trend', 'events', 'reports', ...(A.meta.is_admin ? ['settings'] : [])];
@@ -143,6 +149,6 @@ const APP = (() => {
     } catch (e) { v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: start }, t('retry'))))); return; }
     drawSources(); go('flow');
   }
-  return Object.assign(A, { $, h, t, locale, code, call, fail, toast, name, pname, fmt, time, pct, now, dialog, ask, download, stamp, picker, number, valid, pkey, go, loadPoints, fillPoints, setLang, start, dirty: () => !!A.isDirty?.() });
+  return Object.assign(A, { $, h, t, locale, code, call, fail, toast, name, pname, fmt, time, pct, now, dialog, ask, download, stamp, picker, usable, number, valid, pkey, go, loadPoints, fillPoints, setLang, start, dirty: () => !!A.isDirty?.() });
 })();
 window.winccApp = APP; // 外层页面（views/Wincc.vue）用：换语言、离开前检查

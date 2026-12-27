@@ -603,9 +603,15 @@ Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo
 - **Preuzmi HTML**: šema i trenutne vrednosti u jednoj datoteci koja se otvara i bez mreže. Sadrži stvarne oznake, zato je ne objavljujte.
 - **Lista**: pretraga oznaka i naziva. „Samo neispravno” ostavlja loše, neosvežene i vrednosti van granica. Označite do 8 tačaka, pa „Prikaži trendove”.
 - **Trendovi**: svaka tačka ima svoj red, a vremenska osa je zajednička. Pređite mišem za vrednost u tom trenutku. Gde podaci nisu stigli linija je prekinuta, to nije nula. Poslednji minut se iscrtava sa malim zakašnjenjem. „Izvezi CSV” otvara se u Excelu.
-- **Alarmi**: prekidi i ponovno uspostavljanje veze, i tačke van zadatih granica.
+- **Alarmi**: prekidi i ponovno uspostavljanje veze, i tačke van zadatih granica, sa trajanjem u sekundama.
 
 **Crtanje šeme** (uz pravo izmene, na računaru): kliknite „Izmeni šemu”, levo izaberite simbol i prevucite ga na mesto. Desno upišite naziv i u „Signal rada”, „Signal kvara”, „Nivo” i „Prikaz vrednosti” izaberite tačku. „Crtaj cev”: klik dodaje tačku, dvoklik završava. Na kraju „Sačuvaj”, a grešku vraća „Poništi”. Prvi put možete da izaberete „Počni od primera”.
+
+**Uvoz gotove slike**: kliknite „Uvezi HTML / sliku” i izaberite HTML, SVG ili sliku; čuva se kao nova šema. Kliknite tekst ili oblik na podlozi i desno izaberite signal: vrednost zamenjuje tekst, a rad i kvar menjaju boju. Ako je izabran premali deo, kliknite „Izaberi grupu oko njega”. Skripte i spoljne slike se uklanjaju; ako nešto nedostaje, sačuvajte stranicu iz pregledača kao jednu datoteku pa je uvezite. WinCC datoteke (.pdl) ne mogu da se otvore: uvezite snimak ekrana, pa sleva dodajte „Vrednost” i uređaje.
+
+**Alarmi**: u „Listi” kliknite „Izmeni”, unesite donju i gornju granicu, za svaku „duže od … s”, i označite „Alarm van granica”. Na primer, donja granica 20 i 10 s znači: alarm kad je vrednost ispod 20 punih 10 sekundi. Kad se vrednost vrati, vreme kreće ispočetka; 0 = odmah. Žuto u listi znači da je granica upravo pređena, crveno da je alarm potvrđen.
+
+**Alarmi u više Feishu grupa** (administrator): „Podešavanja → Dodatni Feishu botovi → Dodaj bota”, unesite adresu prilagođenog bota iz Feishu grupe, izaberite šta prima (van granica, prekid veze, disk skoro pun) i izvore, pa kliknite „Pošalji probu”.
 
 **Izveštaji u Feishu**: „Izveštaji → Novi izveštaj”, izaberite svaku smenu / dnevno / nedeljno / mesečno, vreme, jezik i tačke. „Pregled” prikazuje poslednji period, „Pošalji sada” šalje odmah. Feishu bot jednom podešava administrator.
 
@@ -614,6 +620,8 @@ Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo
 2. Kliknite „Napravi ključ” i unesite ga u program na kolektoru. Ključ se prikazuje samo jednom.
 3. Na kolektoru instalirajte program (64-bitni, OPC DA i OPC UA, pokreće se sa Windowsom). Koraci su u `collector/README.md`.
 4. Kad gore desno piše „Na vezi”, u „Listi” upišite nazive, jedinice i granice tačaka.
+
+**Brisanje izvora**: u „Podešavanjima” kliknite „Obriši” u tom redu, pa „Sačuvaj”. Raniji podaci i nazivi ostaju. Za ponovno korišćenje izaberite „Dodaj izvor → Vrati” i napravite novi ključ. Kolektor i posle brisanja šalje, zato ga isključite i na njemu.
 
 Rok čuvanja podataka može da se menja; kraći rok briše starije podatke. Izgubljene pakete, prekid od nekoliko minuta i ažuriranje servera kolektor sam nadoknađuje. Posle dužeg prekida na kolektoru izaberite period i ponovo ga pošaljite.
 

@@ -48,6 +48,8 @@ const DRAW = (() => {
     value: [110, 34, (w, h) => R(0, 0, w, h, 'readout', 5), ''],
     text: [140, 30, () => '', ''],
     frame: [320, 220, (w, h) => R(0, 0, w, h, 'frame', 8), ''],
+    // 导入底图上的元素：图形在底图里，这里只画液位和写不进去的数值
+    html: [60, 30, (w, h) => `<rect class="liq htmlLiq" x="0" y="${h}" width="${w}" height="0" data-top="0" data-bottom="${h}"/>`, 'run level'],
   };
   function mill(w, h, n) {
     const y = h * .1, bh = h * .66, x = w * .2, bw = w * .6, id = 'c' + (++uid);
@@ -58,7 +60,7 @@ const DRAW = (() => {
   }
   function gear(r) { return Array.from({ length: 8 }, (_, i) => `<rect transform="rotate(${i * 45})" x="${-r * .18}" y="${-r * 1.15}" width="${r * .36}" height="${r * .4}" class="blade"/>`).join('') + C(0, 0, r * .85, 'blade') + C(0, 0, r * .3, 'hub'); }
 
-  const TYPES = Object.keys(S);
+  const TYPES = Object.keys(S).filter(k => k !== 'html');
   const can = (type, what) => S[type]?.[3].includes(what) || false;
   const shape = (type, w, h) => (S[type] || S.frame)[2](w, h);
 
@@ -68,6 +70,7 @@ const DRAW = (() => {
     const size = it.size || (it.type === 'text' ? 18 : 13);
     const cap = it.type === 'text' ? `<text class="cap free" x="0" y="${h / 2}" dominant-baseline="central" style="font-size:${size}px">${esc(label)}</text>`
       : it.type === 'frame' ? `<text class="cap frameCap" x="12" y="22" style="font-size:${size + 1}px">${esc(label)}</text>`
+      : it.type === 'html' ? `<text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.max(10, Math.min(18, h * .6))}px"></text>`
       : it.type === 'value' ? `<text class="cap" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size - 1}px">${esc(label)}</text><text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.min(18, h * .55)}px"></text>`
       : `<text class="cap" x="${w / 2}" y="${h + size + 3}" text-anchor="middle" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${h + 2 * size + 6}" text-anchor="middle" style="font-size:${size}px"></text>`;
     return `<g class="shape" transform="rotate(${it.rot || 0} ${w / 2} ${h / 2})${m}">${shape(it.type, w, h)}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;

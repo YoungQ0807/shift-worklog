@@ -1281,8 +1281,23 @@ class SystemUpdate(Base):
     commits: Mapped[list | None] = mapped_column(JSON(none_as_null=True))  # [{title, date}]，新的在前；空 = 还没从 GitHub 取到
 
 
+class WinccBot(Base):
+    __tablename__ = "wincc_bots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    url_enc: Mapped[str] = mapped_column(Text)
+    secret_enc: Mapped[str | None] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    lang: Mapped[str] = mapped_column(String(2))
+    sources: Mapped[list[str]] = mapped_column(JSON)
+    kinds: Mapped[list[str]] = mapped_column(JSON)
+
+
 class WinccSource(Base):
     __tablename__ = "wincc_sources"
+
+    deleted: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     code: Mapped[str] = mapped_column(String(1), primary_key=True)
     name: Mapped[str] = mapped_column(Text)
@@ -1293,6 +1308,9 @@ class WinccSource(Base):
 
 class WinccPoint(Base):
     __tablename__ = "wincc_points"
+
+    lo_delay: Mapped[int] = mapped_column(default=5, server_default="5")
+    hi_delay: Mapped[int] = mapped_column(default=5, server_default="5")
     __table_args__ = (UniqueConstraint("source", "item_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -1323,6 +1341,8 @@ class WinccPointTable(Base):
 class WinccScreen(Base):
     __tablename__ = "wincc_screens"
 
+    html: Mapped[str | None] = mapped_column(Text, deferred=True)
+
     id: Mapped[int] = mapped_column(primary_key=True)
     version: Mapped[int] = mapped_column(default=1, server_default="1")
     name_zh: Mapped[str] = mapped_column(Text, default="")
@@ -1349,6 +1369,8 @@ class WinccReport(Base):
 
 class WinccEvent(Base):
     __tablename__ = "wincc_events"
+
+    duration_s: Mapped[int | None]
 
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(10))

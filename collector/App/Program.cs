@@ -186,8 +186,10 @@ internal sealed class CollectorService : ServiceBase
 
     static async Task Watch(char code, CancellationToken token)
     {
+        int rapidFailures = 0;
         while (!token.IsCancellationRequested)
         {
+            var lifetime = Stopwatch.StartNew();
             try
             {
                 var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
@@ -223,8 +225,11 @@ internal sealed class CollectorService : ServiceBase
             catch (Exception e) { Program.Log("service", $"{code} 监督异常 {e.Message}"); }
             if (!token.IsCancellationRequested)
             {
-                Program.Log("service", $"{code} 子进程退出，稍后重启");
-                await Task.Delay(3000, token);
+                // 只对连续快速退出退避，正常运行或看门狗超时仍在 3 秒后恢复。
+                rapidFailures = lifetime.ElapsedMilliseconds < 30000 ? rapidFailures + 1 : 0;
+                int delay = WorkerWatchdog.RestartDelay(rapidFailures);
+                Program.Log("service", $"{code} 子进程退出，{delay} 秒后重启");
+                await Task.Delay(delay * 1000, token);
             }
         }
     }

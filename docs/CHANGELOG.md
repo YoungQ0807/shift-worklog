@@ -1056,3 +1056,11 @@
   - 原因：新版本一启动就崩溃，Windows 按服务配置每隔 10～30 秒重新拉起；退回时正好撞上，`Stop-Service` 报「stop failed」，退回就中断，系统停在坏版本。
   - `deploy/windows/common.ps1` 加 `Stop-OneService`：报错时看实际状态，没停就隔 3 秒再试，最多 6 次。更新、恢复、安装、卸载都用它。提示文字和步骤没变，部署指南不用改。
   - 负担：不增加服务器负担。
+
+- 2026-12-26 **WinCC 监控：报警延时、多个飞书群、删除来源、导入 HTML / 图片底图；采集程序防误发广播**（用户提出六点；Claude 和 GPT 先讨论方案，GPT 写后端和采集端，Claude 写前端，互相审查）。规则见 `RULES.md`「WinCC 监控」，接口见 `WINCC_DESIGN.md`。
+  - 迁移 0075（`wincc_bots`；`wincc_points.lo_delay / hi_delay`；`wincc_sources.deleted`；`wincc_screens.html`；`wincc_events.duration_s`）。以前真删掉的来源，迁移时按「已删除」补一行，代号不会被误用。存量的点延时都是 5 秒，和以前一样。
+  - 前端 `wincc-app/backdrop.js`（新）、`screen.js`、`pages.js`、`app.js`；后端 `routers/wincc.py`、`wincc/receiver.py`、`wincc/reports.py`；采集端 `Configuration.cs`、`Delivery.cs`、`Program.cs`。
+  - 采集端：目标只收 IPv4 单播地址；同一来源同时只能有一个补发；子进程连续很快崩溃时重启间隔从 3 秒逐步加到 60 秒。**要用这些得换新版采集程序**，旧版仍能正常发数据。
+  - 坑：原来只要丢一个包就重新计时，延时设到 60 秒时 1% 丢包就几乎报不出来；列表和流程图原来自己拿数值比界限标红，没开报警的点也红，改成看接收端的结果。
+  - 没有验证：真实 WinCC、真实飞书群、现场网络流量（0.4 Mbps 是按协议算的）。
+  - 负担：CPU 几乎不变，不调用 AI。底图存在每日备份的库里，每张最多 3 MB。

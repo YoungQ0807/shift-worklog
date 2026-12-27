@@ -85,7 +85,7 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 
 500 点实测推算：秒级每天约 0.48 GB（7 天约 3.4 GB），分钟每天约 0.13 GB（90 天约 12 GB），小时每年约 1 GB。1000 点时接收进程约占一个核心的 0.8%、内存约 172 MB。
 
-实现口径：采集周期按来源保存变更记录（精确到分钟），完整率、运行小时都按当时的周期算；连续一小时没有新采样，完整率从下次接入重新起算；超限持续 5 秒才报警，恢复有 1% 回差；事件保留 365 天；画面 `data` 的数值在服务端也检查，不是数字的拒收。
+实现口径：采集周期按来源保存变更记录（精确到分钟），完整率、运行小时都按当时的周期算；连续一小时没有新采样，完整率从下次接入重新起算；超限持续够每个点设定的秒数（`lo_delay` / `hi_delay`，默认 5）才报警，短于「5 秒和 3 个周期中较长的一个」的缺数据不打断计时，恢复有 1% 回差；事件保留 365 天；画面 `data` 的数值在服务端也检查，不是数字的拒收。
 
 ## 4. 网页接口（`/api/wincc`）
 
@@ -94,21 +94,24 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 | 接口 | 内容 |
 |---|---|
 | `GET /meta` | `{can_edit, is_admin, now, sources:[{code,name}], feishu_ready}` |
-| `GET /points` | `[{id, source, item_id, alias, name_zh, name_sr, name_en, unit, kind:"number"|"bool", decimals, lo, hi, alarm, active}]`。点表包到了自动建；别名、单位只在第一次带入，之后以网页改的为准 |
+| `GET /points` | `[{id, source, item_id, alias, name_zh, name_sr, name_en, unit, kind:"number"|"bool", decimals, lo, hi, lo_delay, hi_delay, alarm, active, source_deleted}]`，延时是整数秒 0～3600。点表包到了自动建；别名、单位只在第一次带入，之后以网页改的为准 |
 | `PUT /points` | `[{id, 要改的字段…}]` → 改完的列表 |
-| `GET /live` | `{now, sources:[{code, state, last_at, error, protocol, points, good, completeness, clock_offset, period_ms}], values:{"点id":[值或null, 质量, 采样时间]}}`。`state`：`online` / `stale`（超过 5 秒和 3 个采集周期中较长的一个没有新数据）/ `opc_error`（心跳在、采集出错）/ `offline`（> 15 秒什么都没收到）/ `never`。`completeness` = 最近 1 小时收到的比例 0～1（按采集周期算应收多少）。`clock_offset` = 采集机时钟 − 服务器时钟（毫秒，取首次发送的包）。生产网常常没有校时，**判断断线、停更一律用服务器收到的时间，不拿两台机器的时钟比** |
+| `GET /live` | `{now, sources:[{code, state, last_at, error, protocol, points, good, completeness, clock_offset, period_ms}], values:{"点id":[值或null, 质量, 采样时间]}, alarms:{"点id":"lo"|"hi"}}`（`alarms` 只有已经确认的报警）。`state`：`online` / `stale`（超过 5 秒和 3 个采集周期中较长的一个没有新数据）/ `opc_error`（心跳在、采集出错）/ `offline`（> 15 秒什么都没收到）/ `never`。`completeness` = 最近 1 小时收到的比例 0～1（按采集周期算应收多少）。`clock_offset` = 采集机时钟 − 服务器时钟（毫秒，取首次发送的包）。生产网常常没有校时，**判断断线、停更一律用服务器收到的时间，不拿两台机器的时钟比** |
 | `GET /trend?points=1,2&start=&end=&max=1500` | `{step, series:[{id, t:[…], avg:[…], min:[…], max:[…]}]}`，step 秒 = 1 / 60 / 3600 或其倍数；没有数据的时段也要有点、值为 null。最多 8 个点 |
 | `GET /export.csv?points=&start=&end=&step=` | CSV，UTF-8 BOM；第一列本地时间，第二列 UTC 毫秒；防公式注入 |
-| `GET /screens`、`POST /screens`、`PUT /screens/{id}`、`DELETE /screens/{id}` | 画面 `{id, version, name_zh, name_sr, name_en, sort, data}`；PUT 带 `base_version`，不是最新 → 409 `wincc screen was changed by someone else` |
-| `GET /events?limit=200` | `[{id, kind:"offline"|"online"|"hi"|"lo"|"normal", source, point_id, value, limit, at}]` |
+| `GET /screens`、`POST /screens`、`PUT /screens/{id}`、`DELETE /screens/{id}` | 画面 `{id, version, name_zh, name_sr, name_en, sort, data, has_html}`；POST / PUT 可带底图 `html`（≤ 3 MB，超出 413；PUT 不带 = 不改，`""` = 去掉）；PUT 带 `base_version`，不是最新 → 409 `wincc screen was changed by someone else` |
+| `GET /screens/{id}/html` | 底图正文 `{id, version, html}`，没有底图时 `html` 为空 |
+| `GET /events?limit=200` | `[{id, kind:"offline"|"online"|"hi"|"lo"|"normal", source, point_id, value, limit, at, duration_s}]`，`duration_s` = 报警前持续了几秒 |
 | `GET /reports`、`PUT /reports` | 报表 `[{id, name, kind:"shift"|"daily"|"weekly"|"monthly", time:"HH:MM", lang, point_ids, feishu, enabled, ai}]`，外面包一层 `{rev, items}`，整份替换；`rev` 不是最新 → 409 `wincc reports were changed by someone else` |
 | `GET /reports/{id}/preview` | 最近一期 `{title, start, end, rows:[{point_id, name, unit, kind, avg, min, max, last, run_hours, starts, completeness}]}` |
 | `POST /reports/{id}/send` | 立即发飞书 → `{ok:true}`；没设机器人 → 400 `feishu is not configured` |
 | `POST /reports/{id}/ai` | 试写 AI 总结，返回 `{summary, items:[…], sent}`（`sent` = 实际发给模型的内容）。要 `wincc.edit`，最长等 4 分钟；报表的 `ai` = 发飞书时附上 |
-| `GET /settings`、`PUT /settings`（管理员） | `{rev, port, sec_days, minute_days, hour_days, alarm_feishu, alarm_lang, sources:[{code, name, allowed_ip, enabled, has_key}], usage:{sec_bytes, minute_bytes, hour_bytes, disk_free}}`；PUT 带 `rev`，不是最新 → 409 `wincc settings were changed by someone else` |
+| `GET /settings`、`PUT /settings`（管理员） | `{rev, port, sec_days, minute_days, hour_days, alarm_feishu, alarm_lang, sources:[{code, name, allowed_ip, enabled, has_key}], retired_sources:[{code, name}], usage:{sec_bytes, minute_bytes, hour_bytes, disk_free}}`；PUT 带 `rev`，不是最新 → 409 `wincc settings were changed by someone else`。`sources` 里没有的来源 = 删除（隐藏、作废密钥）；恢复要写进 `sources` 并列在 `restore_codes`，否则 409 `wincc source code is retired` |
+| `GET /bots`、`PUT /bots`（管理员） | 额外的报警机器人 `{rev, items:[{id, name, enabled, lang, sources, kinds, url_hint, has_secret}]}`，整份替换；写入用 `url` / `secret`（不带 = 不改，`secret:""` = 去掉），`kinds` = `limit` / `offline` / `disk`，`sources` 空 = 全部 |
+| `POST /bots/{id}/test`（管理员） | 发一条测试 → `{ok:true}`，失败 502 `feishu: delivery failed` |
 | `POST /sources/{code}/key`（管理员） | 生成新密钥 → `{key}`，只显示这一次，加密存库 |
 
-画面 `data`（前端定义，后端只限大小 ≤ 1 MB、必须是对象）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。
+画面 `data`（前端定义，后端只限大小 ≤ 1 MB、必须是对象）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。`type:"html"` 是底图上的一个元素，`el` = 底图里的 `data-w` 编号，位置按底图量，不能拖。
 
 报表按班次口径：夜班归属下班那天（23:00～07:00），见 `RULES.md`「排班」；`shift` 报表在每班结束后发。飞书用现有的群机器人（`feishu.py`）。
 
@@ -117,4 +120,6 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 - 采集端账号只要 OPC 读权限；程序没有写值代码。
 - 采集机防火墙：入站不为本程序开任何规则；MICA 服务器只对采集机 IP 放行 UDP 端口（默认 5100）。
 - AES-256-GCM 加密并防伪造：能抓包的人看不到位号和数值，只看得到两台机器的 IP、协议标识、来源字母、随机 salt、计数器、包的大小和频率。采集机本机存档不加密，靠目录权限保护。
+- 采集端只发给一个 IPv4 单播地址，拒绝广播、组播；流量见 `RULES.md`「WinCC 监控」。
+- 导入的底图按不可信内容处理：清洗 + 不给脚本权限的 iframe + CSP 不许联网。
 - 没有网闸时两个网络仍是相通的，程序不能代替网络隔离。

@@ -129,7 +129,9 @@ def test_feishu_settings_and_send(client, admin_h, net, schedule, task_day):
     # 飞书报错（例如签名不对）→ 502，页面上显示原因
     net.feishu_reply = {"code": 19021, "msg": "sign match fail"}
     r = client.post("/api/analysis/feishu/test", headers=admin_h, json={})
-    assert r.status_code == 502 and "19021" in r.json()["detail"]
+    assert r.status_code == 502 and "feishu 200 code=19021: sign match fail" in r.json()["detail"]
+    net.feishu_reply = {}
+    assert client.post("/api/analysis/feishu/test", headers=admin_h, json={"lang": "zh"}).status_code == 502
     net.feishu_reply = {"code": 0}
 
     # 周报：开了「发到飞书」→ 生成完自动发

@@ -553,3 +553,19 @@ def test_0045_moves_classification_to_each_device(engine):
                                     "FROM tasks WHERE id = 1")).one()) == (1, 9, "electrical", "manual")
         assert [tuple(r) for r in c.execute(text(
             "SELECT equipment_id, position FROM task_extra_equipment ORDER BY position")).all()] == [(3, 1), (2, 2)]
+
+
+def test_0075_wincc_defaults_and_deleted_sources(engine):
+    cfg = migrate.alembic_config()
+    with engine.begin() as c:
+        cfg.attributes["connection"] = c
+        command.upgrade(cfg, "0074")
+        c.execute(text("INSERT INTO wincc_sources(code,name,allowed_ip) VALUES ('A','DEMO_A','')"))
+        c.execute(text(
+            "INSERT INTO wincc_points(source,item_id,alias,name_zh,name_sr,name_en,unit,kind,lo,hi) "
+            "VALUES ('B','DEMO_B','','','','','','number',10,10)"))
+    migrate.upgrade(engine)
+    with engine.connect() as c:
+        sources = c.execute(text("SELECT code,deleted FROM wincc_sources ORDER BY code")).all()
+        assert sources == [("A", False), ("B", True)]
+        assert c.execute(text("SELECT lo,hi,lo_delay,hi_delay FROM wincc_points")).one() == (10, 10, 5, 5)

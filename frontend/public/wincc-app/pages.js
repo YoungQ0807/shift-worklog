@@ -14,28 +14,32 @@
     const head = [!A.offline && '', t('name'), t('tag'), t('value'), t('quality'), t('time'), t('sources'), A.meta.can_edit && ''].filter(x => x !== false);
     v.append(h('div', { class: 'row gap' }, q, select([['', t('all')], ...A.meta.sources.map(s => [s.code, srcName(s.code)])], L.src, x => { L.src = x; build(); }, { 'aria-label': t('sources') }), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: L.bad, onchange: e => { L.bad = e.target.checked; build(); } }), t('onlyBad')), count, h('span', { class: 'grow' }), !A.offline && trend),
       h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, head.map((x, i) => h('th', { class: x === t('value') ? 'num' : '' }, x)))), body)), h('div', { class: 'row', style: 'margin-top:10px' }, more));
-    const problem = n => !n.fresh || n.over;
-    const match = () => { const k = L.q.trim().toLowerCase(); return A.points.filter(p => p.active && (!L.src || p.source === L.src) && (!k || [p.item_id, p.alias, p.name_zh, p.name_sr, p.name_en].some(s => s && s.toLowerCase().includes(k))) && (!L.bad || problem(A.now(p.id)))); };
+    const problem = n => !n.fresh || n.over || n.out;
+    const match = () => { const k = L.q.trim().toLowerCase(); return A.points.filter(p => A.usable(p) && (!L.src || p.source === L.src) && (!k || [p.item_id, p.alias, p.name_zh, p.name_sr, p.name_en].some(s => s && s.toLowerCase().includes(k))) && (!L.bad || problem(A.now(p.id)))); };
     const showSel = () => { trend.textContent = t('showSel', { x: L.sel.size }); trend.disabled = !L.sel.size; };
     function build() {
-      const m = match(); rows = new Map(); count.textContent = t('shown', { a: Math.min(limit, m.length), b: A.points.filter(p => p.active).length }); more.hidden = m.length <= limit;
+      const m = match(); rows = new Map(); count.textContent = t('shown', { a: Math.min(limit, m.length), b: A.points.filter(A.usable).length }); more.hidden = m.length <= limit;
       body.replaceChildren(...m.slice(0, limit).map(p => {
         const c = { val: h('td', { class: 'num' }), q: h('td'), at: h('td', { class: 'nw' }) };
         c.tr = h('tr', {}, !A.offline && h('td', {}, h('input', { type: 'checkbox', 'aria-label': A.pname(p), checked: L.sel.has(p.id), onchange: e => { if (e.target.checked && L.sel.size >= 8) { e.target.checked = false; A.toast(t('max8')); return; } L.sel[e.target.checked ? 'add' : 'delete'](p.id); showSel(); } })), h('td', {}, A.name(p)), h('td', { class: 'tagcode' }, p.item_id), c.val, c.q, c.at, h('td', { class: 'nw' }, srcName(p.source)), A.meta.can_edit && h('td', {}, h('button', { onclick: () => editPoint(p, build) }, t('editR'))));
         rows.set(p.id, c); return c.tr;
       })); fill(); showSel();
     }
-    function fill() { for (const [id, c] of rows) { const n = A.now(id), k = n.q == null ? 'none' : !n.fresh && n.good ? 'none' : n.good ? 'good' : (n.q & 192) === 64 ? 'unc' : 'bad', key = [n.v, n.q, n.at, k, n.over].join(); if (c.key === key) continue; c.key = key; c.val.textContent = n.fresh || n.v == null ? A.fmt(n.v, n.p) : `(${A.fmt(n.v, n.p)})`; c.tr.className = n.fresh ? '' : 'bad'; c.q.replaceChildren(h('span', { class: 'pill ' + (n.over ? 'bad' : { good: 'good', bad: 'bad', unc: 'warn', none: '' }[k]) }, n.over ? t(n.p.hi != null && n.v > n.p.hi ? 'e_hi' : 'e_lo') : k === 'none' && n.q != null ? t('st_stale') : t('q_' + k))); c.at.textContent = A.time(n.at); } }
+    function fill() { for (const [id, c] of rows) { const n = A.now(id), k = n.q == null ? 'none' : !n.fresh && n.good ? 'none' : n.good ? 'good' : (n.q & 192) === 64 ? 'unc' : 'bad', lim = n.over || n.out, key = [n.v, n.q, n.at, k, n.over, n.out].join(); if (c.key === key) continue; c.key = key; c.val.textContent = n.fresh || n.v == null ? A.fmt(n.v, n.p) : `(${A.fmt(n.v, n.p)})`; c.tr.className = n.fresh ? '' : 'bad'; c.q.replaceChildren(h('span', { class: 'pill ' + (n.over ? 'bad' : lim ? 'warn' : { good: 'good', bad: 'bad', unc: 'warn', none: '' }[k]) }, lim ? t('e_' + lim) : k === 'none' && n.q != null ? t('st_stale') : t('q_' + k))); c.at.textContent = A.time(n.at); } }
     build(); A.onPoints = build; A.onLive = () => { if (L.bad) { const now = match().slice(0, limit).map(p => p.id).join(); if (now !== [...rows.keys()].join()) { build(); return; } } fill(); };
   };
   function editPoint(p, done) {
     const o = { ...p }, id = k => 'pt_' + k, lab = k => h('label', { htmlFor: id(k) }, t({ name_zh: 'nZh', name_sr: 'nSr', name_en: 'nEn' }[k] || k)), inp = (k, more = {}) => [lab(k), h('input', { id: id(k), value: o[k] ?? '', maxLength: 120, ...more, oninput: e => { o[k] = e.target.value.trim(); } })], nmb = (k, more = {}) => [lab(k), A.number(o[k], x => { o[k] = x; }, { id: id(k), ...more })];
+    /** 界限 + 持续多少秒才报警 */
+    const lim = k => { const [l, box] = nmb(k); return [l, h('div', { class: 'limitRow' }, box, h('span', {}, t('lasting')), A.number(o[k + '_delay'] ?? 5, x => { o[k + '_delay'] = x; }, { class: 'sec', min: 0, max: 3600, int: true, required: true, 'aria-label': `${t(k)} · ${t('lasting')} ${t('secThen')}` }), h('span', {}, t('secThen')))]; };
     const err = h('div', { class: 'err' });
-    const box = h('div', {}, h('p', { class: 'muted tagcode', style: 'margin-bottom:10px' }, p.item_id), h('div', { class: 'form' }, inp('name_zh'), inp('name_sr'), inp('name_en'), inp('unit', { maxLength: 30 }), p.kind !== 'bool' && [...nmb('decimals', { min: 0, max: 6, int: true, required: true }), ...nmb('lo'), ...nmb('hi'), h('span'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.alarm, onchange: e => { o.alarm = e.target.checked; } }), t('alarmOn'))]), err);
+    const box = h('div', {}, h('p', { class: 'muted tagcode', style: 'margin-bottom:10px' }, p.item_id), h('div', { class: 'form' }, inp('name_zh'), inp('name_sr'), inp('name_en'), inp('unit', { maxLength: 30 }), p.kind !== 'bool' && [...nmb('decimals', { min: 0, max: 6, int: true, required: true }), ...lim('lo'), ...lim('hi'), h('span'), h('p', { class: 'muted' }, t('delayHint')), h('span'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.alarm, onchange: e => { o.alarm = e.target.checked; } }), t('alarmOn'))]), err);
     A.dialog(t('editPoint'), box, [[t('cancel'), '', null], [t('save'), 'primary', async () => {
-        if (!A.valid(box)) return false;
-        if (o.lo != null && o.hi != null && o.lo >= o.hi) { err.textContent = `${t('lo')} < ${t('hi')}`; return false; }
-        const ch = { id: p.id }; for (const k of ['name_zh', 'name_sr', 'name_en', 'unit', 'decimals', 'lo', 'hi', 'alarm']) if ((o[k] ?? null) !== (p[k] ?? null)) ch[k] = o[k] ?? null;
+        err.textContent = ''; if (!A.valid(box)) return false;
+        const ch = { id: p.id }; for (const k of ['name_zh', 'name_sr', 'name_en', 'unit', 'decimals', 'lo', 'hi', 'lo_delay', 'hi_delay', 'alarm']) if ((o[k] ?? null) !== (p[k] ?? null)) ch[k] = o[k] ?? null;
+        const lims = 'lo' in ch || 'hi' in ch || 'alarm' in ch; // 以前存的界限不合规矩，也不挡着改名称
+        if (lims && o.lo != null && o.hi != null && o.lo >= o.hi) { err.textContent = t('x_lohi'); return false; }
+        if (lims && p.kind !== 'bool' && o.alarm && o.lo == null && o.hi == null) { err.textContent = t('x_nolimit'); return false; }
         if (Object.keys(ch).length > 1) { await A.call('/points', { method: 'PUT', body: [ch] }); await A.loadPoints(); done(); A.toast(t('saved')); }
       }]]);
   }
@@ -49,7 +53,7 @@
     const local = ms => { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
     const from = h('input', { type: 'datetime-local', 'aria-label': t('from') }), to = h('input', { type: 'datetime-local', 'aria-label': t('to') });
     const spans = SPANS.map(([k, ms]) => h('button', { onclick: () => { T.span = ms; T.follow = true; load(); } }, t(k)));
-    const add = A.picker(null, id => { if (id == null || T.ids.includes(id)) return; if (T.ids.length >= 8) { A.toast(t('max8')); return; } T.ids.push(id); L.sel = new Set(T.ids); load(); }, { clear: true, placeholder: t('addPoint'), label: t('addPoint') });
+    const add = A.picker(null, id => { if (id == null || T.ids.includes(id)) return; if (T.ids.length >= 8) { A.toast(t('max8')); return; } T.ids.push(id); L.sel = new Set(T.ids); load(); }, { clear: true, all: true, placeholder: t('addPoint'), label: t('addPoint') }); // 已删来源的历史也能查
     v.append(h('div', { class: 'row gap' }, add, spans, h('span', { class: 'row' }, from, '–', to, h('button', { onclick: () => { const a = new Date(from.value).getTime(), b = new Date(to.value).getTime(); if (!(a < b)) { A.toast(t('badRange')); return; } T.start = a; T.end = b; T.follow = false; load(); } }, t('show'))), h('span', { class: 'grow' }), info, h('button', { onclick: () => csv().catch(A.fail) }, t('csv'))), h('div', { class: 'gap row' }, chips), lanes);
     async function csv() { if (!T.ids.length || !view.end) return; const r = await A.call(`/export.csv?points=${T.ids}&start=${Math.round(view.start)}&end=${Math.round(view.end)}&step=${step || 60}`, { raw: true, slow: true }); A.download(`WinCC_${A.stamp()}.csv`, await r.blob()); }
     let step = 60;
@@ -84,8 +88,9 @@
   // ---- 报警记录 ----
   A.pages.events = async (v, _, here) => {
     const rows = await A.call('/events?limit=200'); if (!here()) return;
+    if (A.meta.is_admin) v.append(h('div', { class: 'row gap' }, h('button', { onclick: () => A.go('settings', 'bots') }, t('botsBtn'))));
     if (!rows.length) { v.append(h('div', { class: 'empty' }, t('noEvents'))); return; }
-    v.append(h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('time'), t('event'), t('name'), t('value'), t('limit')].map((x, i) => h('th', { class: i > 2 ? 'num' : '' }, x)))), h('tbody', {}, rows.map(e => { const p = A.byId.get(e.point_id); return h('tr', {}, h('td', { class: 'nw' }, A.time(e.at)), h('td', {}, h('span', { class: 'pill ' + (['online', 'normal'].includes(e.kind) ? 'good' : 'bad') }, t('e_' + e.kind))), h('td', {}, p ? A.pname(p) : srcName(e.source)), h('td', { class: 'num' }, e.value == null ? '' : A.fmt(e.value, p)), h('td', { class: 'num' }, e.limit == null ? '' : A.fmt(e.limit, p))); })))));
+    v.append(h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('time'), t('event'), t('name'), t('value'), t('limit'), t('lasted')].map((x, i) => h('th', { class: i > 2 ? 'num' : '' }, x)))), h('tbody', {}, rows.map(e => { const p = A.byId.get(e.point_id); return h('tr', {}, h('td', { class: 'nw' }, A.time(e.at)), h('td', {}, h('span', { class: 'pill ' + (['online', 'normal'].includes(e.kind) ? 'good' : 'bad') }, t('e_' + e.kind))), h('td', {}, p ? A.pname(p) : srcName(e.source)), h('td', { class: 'num' }, e.value == null ? '' : A.fmt(e.value, p)), h('td', { class: 'num' }, e.limit == null ? '' : A.fmt(e.limit, p)), h('td', { class: 'num' }, e.duration_s == null ? '' : t('nSec', { x: e.duration_s }))); })))));
   };
 
   // ---- 报表 ----
@@ -118,10 +123,20 @@
 
   // ---- 设置（管理员） ----
   const size = b => { if (b == null) return '—'; const g = b / 2 ** 30; return g >= 1 ? g.toLocaleString(A.locale(), { maximumFractionDigits: 1 }) + ' GB' : (b / 2 ** 20).toLocaleString(A.locale(), { maximumFractionDigits: 0 }) + ' MB'; };
-  A.pages.settings = async (v, _, here) => {
-    const old = await A.call('/settings', { slow: true }); if (!here()) return; const o = structuredClone(old), src = h('tbody');
+  A.pages.settings = async (v, arg, here) => {
+    const [old, bots0] = await Promise.all([A.call('/settings', { slow: true }), A.call('/bots')]); if (!here()) return; const o = structuredClone(old), src = h('tbody');
     const num = (k, min, max) => A.number(o[k], x => { o[k] = x; }, { id: 's_' + k, min, max, int: true, required: true }), row = (l, el) => [h('label', { htmlFor: el.id }, t(l)), el];
-    const drawSrc = () => src.replaceChildren(...o.sources.map(s => h('tr', {}, h('td', {}, h('b', {}, s.code)), h('td', {}, h('input', { value: s.name || '', maxLength: 60, 'aria-label': t('name'), onchange: e => { s.name = e.target.value.trim(); } })), h('td', {}, h('input', { value: s.allowed_ip || '', placeholder: '192.0.2.10', 'aria-label': t('allowedIp'), onchange: e => { s.allowed_ip = e.target.value.trim(); } })), h('td', { class: 'nw' }, h('span', { class: 'pill ' + (s.has_key ? 'good' : 'warn') }, t(s.has_key ? 'hasKey' : 'noKey')), ' ', h('button', { disabled: !old.sources.some(x => x.code === s.code), onclick: e => { const b = e.currentTarget; b.disabled = true; makeKey(s).catch(A.fail).finally(() => { b.disabled = false; }); } }, t('makeKey'))), h('td', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.enabled, onchange: e => { s.enabled = e.target.checked; } }), t('enabled'))))));
+    const drawSrc = () => src.replaceChildren(...o.sources.map(s => h('tr', {}, h('td', {}, h('b', {}, s.code)), h('td', {}, h('input', { value: s.name || '', maxLength: 60, 'aria-label': t('name'), onchange: e => { s.name = e.target.value.trim(); } })), h('td', {}, h('input', { value: s.allowed_ip || '', placeholder: '192.0.2.10', 'aria-label': t('allowedIp'), onchange: e => { s.allowed_ip = e.target.value.trim(); } })), h('td', { class: 'nw' }, h('span', { class: 'pill ' + (s.has_key ? 'good' : 'warn') }, t(s.has_key ? 'hasKey' : 'noKey')), ' ', h('button', { disabled: !old.sources.some(x => x.code === s.code), onclick: e => { const b = e.currentTarget; b.disabled = true; makeKey(s).catch(A.fail).finally(() => { b.disabled = false; }); } }, t('makeKey'))), h('td', {}, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.enabled, onchange: e => { s.enabled = e.target.checked; } }), t('enabled'))), h('td', {}, h('button', { class: 'danger', 'aria-label': `${t('del')} ${s.code}`, onclick: () => delSrc(s).catch(A.fail) }, t('del'))))));
+    const saved = c => old.sources.find(x => x.code === c);
+    async function delSrc(s) { if (saved(s.code) && !await A.ask(t('delSource', { x: srcName(s.code) }), t('del'), true)) return; o.sources = o.sources.filter(x => x !== s); drawSrc(); if (saved(s.code)) A.toast(t('needSave'), 5000); }
+    /** 加来源：用过的代号不给新来源用（会和旧数据混在一起），只能「恢复」 */
+    function addSrc() {
+      const has = c => o.sources.some(s => s.code === c), back = [...old.sources.map(s => ({ ...s })), ...old.retired_sources].filter(s => !has(s.code)), free = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find(c => !has(c) && !back.some(s => s.code === c));
+      const put = s => { o.sources.push(s); o.sources.sort((a, b) => a.code < b.code ? -1 : 1); drawSrc(); }, fresh = () => put({ code: free, name: '', allowed_ip: '', enabled: true, has_key: false });
+      if (!back.length) { if (free) fresh(); return; }
+      let pick = back[0].code; const opts = [...back.map(s => [s.code, t('restoreSrc', { x: `${s.code}${s.name ? ' ' + s.name : ''}` })]), ...(free ? [['', t('newSrc', { x: free })]] : [])];
+      A.dialog(t('addSource'), h('div', {}, select(opts, pick, x => { pick = x; }, { 'aria-label': t('addSource'), style: 'width:100%' }), h('p', { class: 'muted', style: 'margin-top:10px' }, t('restoreHint'))), [[t('cancel'), '', null], [t('ok'), 'primary', () => { const s = back.find(x => x.code === pick); if (s) put({ allowed_ip: '', enabled: true, has_key: false, ...s }); else fresh(); }]]);
+    }
     async function makeKey(s) {
       if (s.has_key && !await A.ask(t('makeKeyAsk', { x: s.code }), t('makeKey'), true)) return; const { key } = await A.call(`/sources/${s.code}/key`, { method: 'POST' }); s.has_key = true; drawSrc();
       const box = h('input', { value: key, readOnly: true, class: 'tagcode', style: 'width:100%', onfocus: e => e.target.select(), 'aria-label': t('key') });
@@ -129,13 +144,35 @@
     }
     async function save() {
       const less = (k, a = o[k] || Infinity, b = old[k] || Infinity) => a < b; if (['sec_days', 'minute_days', 'hour_days'].some(k => less(k)) && !await A.ask(t('shorter'), t('save'), true)) return;
-      const { usage, ...body } = o; await A.call('/settings', { method: 'PUT', body: { ...body, sources: o.sources.map(({ has_key, ...s }) => s) } }); A.meta = await A.call('/meta'); A.toast(t('saved')); if (here()) A.go('settings');
+      const { usage, retired_sources, ...body } = o, restore_codes = o.sources.map(s => s.code).filter(c => old.retired_sources.some(x => x.code === c)); await A.call('/settings', { method: 'PUT', slow: true, body: { ...body, restore_codes, sources: o.sources.map(({ has_key, ...s }) => s) } }); A.meta = await A.call('/meta'); await A.loadPoints(); A.toast(t('saved')); if (here()) A.go('settings');
+    }
+    // 额外的飞书机器人：每次改动马上保存，和上面的「保存」无关
+    let bots = bots0; const botCard = h('div', { class: 'card' }), KINDS = ['limit', 'offline', 'disk'];
+    const putBots = async items => { bots = await A.call('/bots', { method: 'PUT', body: { rev: bots.rev, items } }); if (here()) drawBots(); A.toast(t('saved')); };
+    const plain = ({ url_hint, has_secret, ...b }) => b, codes = b => b.sources.length ? b.sources.map(srcName).join(' / ') : t('allSrc');
+    const drawBots = () => botCard.replaceChildren(h('h2', {}, t('bots')), h('p', { class: 'muted', style: 'margin-bottom:8px' }, t('botsHint')),
+      ...(bots.items.length ? [h('div', { class: 'scroll' }, h('table', {}, h('tbody', {}, bots.items.map(b => h('tr', {}, h('td', {}, h('b', {}, b.name), h('br'), h('span', { class: 'muted' }, b.url_hint)), h('td', {}, h('span', { class: 'pill ' + (b.enabled ? 'good' : '') }, t(b.enabled ? 'enabled' : 'offT'))), h('td', { class: 'muted' }, `${codes(b)} · ${b.kinds.map(k => t('bk_' + k)).join(' / ')}`),
+        h('td', { class: 'nw right' }, h('button', { onclick: e => { const x = e.currentTarget; x.disabled = true; A.call(`/bots/${b.id}/test`, { method: 'POST', slow: true }).then(() => A.toast(t('sent'))).catch(A.fail).finally(() => { x.disabled = false; }); } }, t('botTest')), ' ', h('button', { onclick: () => botForm(b) }, t('editR')), ' ', h('button', { class: 'danger', onclick: async () => { if (await A.ask(t('delBot', { x: b.name }), t('del'), true)) putBots(bots.items.filter(x => x !== b).map(plain)).catch(A.fail); } }, t('del'))))))))] : []),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { disabled: bots.items.length >= 10, onclick: () => botForm(null) }, t('addBot'))));
+    function botForm(b) {
+      const f = b ? structuredClone(plain(b)) : { name: '', enabled: true, lang: A.code(), sources: [], kinds: ['limit', 'offline'] }, err = h('div', { class: 'err' }); let url = '', secret = '', clear = false;
+      const tick = (list, x, l) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: list().includes(x), onchange: e => { const a = list(); if (e.target.checked) a.push(x); else a.splice(a.indexOf(x), 1); } }), l), src = [...new Set([...A.meta.sources.map(s => s.code), ...f.sources])];
+      const sec = h('input', { value: '', autocomplete: 'off', placeholder: b?.has_secret ? t('keepAs') : t('optional'), 'aria-label': t('botSecret'), oninput: e => { secret = e.target.value.trim(); } });
+      A.dialog(t(b ? 'editR' : 'addBot'), h('div', {}, h('div', { class: 'form' }, h('label', {}, t('name')), h('input', { value: f.name, maxLength: 80, 'aria-label': t('name'), oninput: e => { f.name = e.target.value.trim(); } }),
+        h('label', {}, t('botUrl')), h('input', { value: '', autocomplete: 'off', placeholder: b ? t('keepAs') + ' ' + b.url_hint : 'https://open.feishu.cn/open-apis/bot/v2/hook/…', 'aria-label': t('botUrl'), oninput: e => { url = e.target.value.trim(); } }),
+        h('label', {}, t('botSecret')), sec, b?.has_secret && [h('span'), h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: e => { clear = e.target.checked; sec.disabled = clear; } }), t('botClear'))],
+        h('label', {}, t('botKinds')), h('div', { class: 'row' }, KINDS.map(k => tick(() => f.kinds, k, t('bk_' + k)))), h('label', {}, t('sources')), h('div', {}, h('div', { class: 'row' }, src.map(c => tick(() => f.sources, c, srcName(c)))), h('small', { class: 'muted' }, t('botSrcHint'))),
+        h('label', {}, t('lang')), select([['zh', '中文'], ['sr', 'Srpski'], ['en', 'English']], f.lang, x => { f.lang = x; }, { 'aria-label': t('lang') }), h('span'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.enabled, onchange: e => { f.enabled = e.target.checked; } }), t('enabled'))), err),
+        [[t('cancel'), '', null], [t('save'), 'primary', async () => {
+          err.textContent = !f.name ? t('needName') : !b && !url ? t('x_webhook') : !f.kinds.length ? t('botNoKind') : ''; if (err.textContent) return false;
+          const n = { ...f, ...(url ? { url } : {}), ...(clear ? { secret: '' } : secret ? { secret } : {}) }; try { await putBots(b ? bots.items.map(x => x === b ? n : plain(x)) : [...bots.items.map(plain), n]); } catch (e) { err.textContent = e.message; return false; }
+        }]]);
     }
     const u = o.usage || {}, use = (u.sec_bytes || 0) + (u.minute_bytes || 0) + (u.hour_bytes || 0);
-    v.append(h('div', { class: 'card' }, h('h2', {}, t('sources')), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('code'), t('name'), t('allowedIp'), t('key'), ''].map(x => h('th', {}, x)))), src)), h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: () => { const code = [...'ABCDEFGH'].find(c => !o.sources.some(s => s.code === c)); if (code) { o.sources.push({ code, name: '', allowed_ip: '', enabled: true, has_key: false }); drawSrc(); } } }, t('addSource')), row('port', num('port', 1024, 65535)))),
+    v.append(h('div', { class: 'card' }, h('h2', {}, t('sources')), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('code'), t('name'), t('allowedIp'), t('key'), '', ''].map(x => h('th', {}, x)))), src)), h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: addSrc }, t('addSource')), row('port', num('port', 1024, 65535)))),
       h('div', { class: 'card' }, h('h2', {}, t('keep')), h('div', { class: 'form' }, row('keepSec', num('sec_days', 1, 365)), row('keepMin', num('minute_days', 1, 3650)), row('keepHour', num('hour_days', 0, 36500))), h('p', { class: 'muted' }, t('usage', { a: size(use), b: size(u.disk_free) }))),
       h('div', { class: 'card' }, h('h2', {}, t('events')), h('div', { class: 'row' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.alarm_feishu, onchange: e => { o.alarm_feishu = e.target.checked; } }), t('alarmFeishu')), select([['zh', '中文'], ['sr', 'Srpski'], ['en', 'English']], o.alarm_lang, x => { o.alarm_lang = x; }, { 'aria-label': t('lang') }))),
-      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: e => { const b = e.currentTarget; if (!A.valid(v)) return; b.disabled = true; save().catch(A.fail).finally(() => { b.disabled = false; }); } }, t('save'))));
-    drawSrc();
+      h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: e => { const b = e.currentTarget; if (!A.valid(v)) return; b.disabled = true; save().catch(A.fail).finally(() => { b.disabled = false; }); } }, t('save'))), botCard);
+    drawSrc(); drawBots(); if (arg === 'bots') botCard.scrollIntoView({ block: 'center' });
   };
 })();

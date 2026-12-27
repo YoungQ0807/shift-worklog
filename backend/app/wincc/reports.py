@@ -1,14 +1,18 @@
 """按工厂班次日期统计，飞书调用放在接收循环之外。"""
 
 import logging
+import threading
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from sqlalchemy import select, update
 
-from .. import audit, feishu, report_schedule, schedule_service
+from .. import audit, feishu, report_schedule, schedule_service, secretbox
 from ..config import get_settings
 from ..db import SessionLocal
-from ..models import WinccPoint, WinccReport
+from ..models import WinccBot, WinccPoint, WinccReport, WinccSource
 from ..shifts import NIGHT
 from . import ai
 from .store import Summary, expected, history, periods
@@ -202,24 +206,115 @@ def run_due(now=None):
                 log.error("WinCC 定时报表生成失败")
 
 
-def notify(events, lang):
-    with SessionLocal() as db:
-        config = feishu.config(db)
-        if not config[0]:
-            return
-        names = {
-            p.id: getattr(p, "name_" + lang) or p.alias or p.item_id
-            for p in db.scalars(
-                select(WinccPoint).where(WinccPoint.id.in_([e["point_id"] for e in events if e.get("point_id")]))
-            )
-        }
-        texts = []
-        for e in events:
-            value = str(e["value"]) if "value" in e else ""
-            texts.append(
-                f"{e['source']} {names.get(e.get('point_id'), '')} {LABELS[e['kind']][LANGS.index(lang)]} {value}"
-            )
+def bot_config(row):
+    url = secretbox.decrypt(row.url_enc)
+    secret = secretbox.decrypt(row.secret_enc) if row.secret_enc else None
+    if not url or (row.secret_enc and not secret):
+        return None
+    return url, secret
+
+
+# 每个机器人只占一个工作线程，队列满时丢最早的待发批次，事件仍可在网页查到。
+ALARM_POOL = ThreadPoolExecutor(max_workers=11, thread_name_prefix="wincc-alarms")
+_queues = {}
+_lock = threading.Lock()
+
+
+def _deliver(key):
+    while True:
+        with _lock:
+            if not _queues[key]:
+                del _queues[key]
+                return
+            config, lines = _queues[key].popleft()
         try:
-            _post(config, "MICA · WinCC", texts)
-        except feishu.FeishuError:
-            log.warning("WinCC 报警发送失败，请检查飞书配置和网络")
+            _post(config, "MICA · WinCC", lines)
+        except Exception:
+            log.warning("WinCC 报警发送失败，机器人 %s", key)
+
+
+def _enqueue(key, config, lines):
+    with _lock:
+        if key not in _queues:
+            _queues[key] = deque(maxlen=60)
+            ALARM_POOL.submit(_deliver, key)
+        queue = _queues[key]
+        if len(queue) == queue.maxlen:
+            log.warning("WinCC 报警队列已满，机器人 %s", key)
+        queue.append((config, lines))
+
+
+def _matches(bot, event):
+    if event["kind"] == "disk":
+        return "disk" in bot.kinds
+    group = "offline" if event["kind"] in ("online", "offline") else "limit"
+    return group in bot.kinds and (not bot.sources or event["source"] in bot.sources)
+
+
+def _alarm_line(e, lang, points, sources):
+    i = LANGS.index(lang)
+    kind = e["kind"]
+    if kind == "disk":
+        return "MICA · " + LABELS[kind][i]
+    source = sources.get(e["source"]) or e["source"]
+    if kind in ("online", "offline"):
+        status = {
+            "online": ("已恢复连接", "Veza je ponovo uspostavljena", "Connection restored"),
+            "offline": ("连接中断", "Veza je prekinuta", "Connection lost"),
+        }
+        return f"{source} · {status[kind][i]}"
+    p = points.get(e.get("point_id"))
+    name = (getattr(p, "name_" + lang) or p.alias or p.item_id) if p else ""
+    title = f"{source} · {name}" if name else source
+    if "value" not in e:
+        return f"{title} · {LABELS[kind][i]}"
+
+    def fmt(value):
+        with localcontext() as ctx:
+            ctx.rounding = ROUND_HALF_UP
+            text = f"{Decimal(str(value)):.{p.decimals if p else 2}f}"
+        if lang == "sr":
+            text = text.replace(".", ",")
+        unit = p.unit.strip() if p else ""
+        return text + (unit if unit in ("", "%") else " " + unit)
+
+    value = fmt(e["value"])
+    if kind == "normal":
+        return (
+            f"{title}：{value}，已恢复正常",
+            f"{title}: {value}, ponovo u granicama",
+            f"{title}: {value}, back within limits",
+        )[i]
+    limit, seconds = fmt(e["limit"]), e["duration_s"]
+    condition = {
+        "lo": ("低于低限", "ispod donje granice", "below low limit"),
+        "hi": ("高于高限", "iznad gornje granice", "above high limit"),
+    }[kind][i]
+    if lang == "zh":
+        return f"{title}：{value}，{condition} {limit}，已持续 {seconds} 秒"
+    if lang == "sr":
+        return f"{title}: {value}, {condition} {limit}, traje {seconds} s"
+    return f"{title}: {value}, {condition} {limit} for {seconds} s"
+
+
+def notify(events, cfg):
+    jobs = []
+    with SessionLocal() as db:
+        targets = []
+        if cfg["alarm_feishu"]:
+            config = feishu.config(db)
+            if config[0]:
+                targets.append((0, config, cfg["alarm_lang"], events))
+        for bot in db.scalars(select(WinccBot).where(WinccBot.enabled)):
+            selected = [e for e in events if _matches(bot, e)]
+            if selected and (config := bot_config(bot)):
+                targets.append((bot.id, config, bot.lang, selected))
+        if not targets:
+            return
+        sources = dict(db.execute(select(WinccSource.code, WinccSource.name)).all())
+        ids = {e["point_id"] for e in events if e.get("point_id")}
+        points = {p.id: p for p in db.scalars(select(WinccPoint).where(WinccPoint.id.in_(ids)))}
+        for key, config, lang, selected in targets:
+            jobs.append((key, config, [_alarm_line(e, lang, points, sources) for e in selected]))
+    for job in jobs:
+        _enqueue(*job)

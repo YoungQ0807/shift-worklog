@@ -6,12 +6,12 @@ namespace MicaCollector;
 
 public sealed class UdpOutput(string ip, int port) : IDisposable
 {
-    readonly IPEndPoint destination = new(IPAddress.Parse(ip), port);
+    readonly IPEndPoint destination = new(Source.Destination(ip), port);
     Socket? socket;
 
     public void Send(byte[] packet)
     {
-        socket ??= new Socket(destination.AddressFamily, SocketType.Dgram, ProtocolType.Udp) { SendTimeout = 500 };
+        socket ??= new Socket(destination.AddressFamily, SocketType.Dgram, ProtocolType.Udp) { SendTimeout = 500, EnableBroadcast = false };
         socket.SendTo(packet, destination);
     }
     public void Dispose() => socket?.Dispose();
@@ -105,6 +105,9 @@ public sealed class Delivery
     // 界面补发使用独立会话和独立限速器，每包至少间隔 25 毫秒。
     public async Task<int> ReplayAsync(IEnumerable<Packet> packets, CancellationToken token)
     {
+        // 只用命名对象的生存期互斥，await 后可能换线程，不取得线程所有权。
+        using var guard = new Mutex(false, @$"Global\MicaCollector.Replay.{source.Code}", out bool created);
+        if (!created) throw new InvalidOperationException($"来源 {source.Code} 正在补发，请等待完成");
         int count = 0;
         foreach (var p in packets)
         {

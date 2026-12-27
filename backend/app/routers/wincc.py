@@ -22,6 +22,7 @@ from ..db import begin_sqlite_write, get_db
 from ..models import (
     AppSetting,
     User,
+    WinccBot,
     WinccEvent,
     WinccPoint,
     WinccReport,
@@ -60,12 +61,16 @@ def _get(db, model, ident, lock=False):
         begin_sqlite_write(db)
     obj = db.get(model, ident, with_for_update=lock)
     if obj is None:
+        if model is WinccScreen:
+            raise HTTPException(404, "wincc screen not found")
+        if model is WinccSource:
+            raise HTTPException(404, "wincc source not found")
         raise HTTPException(404)
     return obj
 
 
 def _sources(db):
-    return db.scalars(select(WinccSource).order_by(WinccSource.code)).all()
+    return db.scalars(select(WinccSource).where(~WinccSource.deleted).order_by(WinccSource.code)).all()
 
 
 @router.get("/meta")
@@ -80,9 +85,20 @@ def meta(db: DB, w: View):
     )
 
 
+def _retired(db):
+    return set(db.scalars(select(WinccSource.code).where(WinccSource.deleted)))
+
+
+def _point(row, retired):
+    return {c.name: getattr(row, c.name) for c in WinccPoint.__table__.columns} | dict(
+        source_deleted=row.source in retired
+    )
+
+
 @router.get("/points")
 def points(db: DB, w: View):
-    return db.scalars(select(WinccPoint).order_by(WinccPoint.id)).all()
+    retired = _retired(db)
+    return [_point(p, retired) for p in db.scalars(select(WinccPoint).order_by(WinccPoint.id))]
 
 
 class Names(BaseModel):
@@ -100,6 +116,15 @@ class PointPatch(Names):
     hi: FiniteFloat | None = None
     alarm: bool = False
     active: bool = True
+    lo_delay: int = 5
+    hi_delay: int = 5
+
+    @field_validator("lo_delay", "hi_delay", mode="before")
+    @classmethod
+    def delay(cls, v):
+        if type(v) is not int or not 0 <= v <= 3600:
+            raise HTTPException(422, "invalid wincc alarm delay")
+        return v
 
 
 def _names(fields, row=None):
@@ -121,24 +146,31 @@ def put_points(body: list[PointPatch], db: DB, uid: Edit):
             select(WinccPoint).where(WinccPoint.id.in_([x.id for x in body])).order_by(WinccPoint.id).with_for_update()
         )
     }
+    retired = _retired(db)
     for patch in body:
         row = rows.get(patch.id)
         if not row:
             raise HTTPException(404)
+        if row.source in retired:
+            raise HTTPException(409, "wincc point source is retired")
         changes = _names(patch.model_dump(exclude_unset=True, exclude={"id"}), row)
         audit.log_changes(db, row, changes, user_id=uid, entity="wincc_point", entity_id=row.id)
-        if row.lo is not None and row.hi is not None and row.lo > row.hi:
-            raise HTTPException(422)
+        if changes.keys() & {"lo", "hi", "alarm"}:
+            if row.lo is not None and row.hi is not None and row.lo >= row.hi:
+                raise HTTPException(422, "wincc low limit must be below high limit")
+            if row.alarm and row.lo is None and row.hi is None:
+                raise HTTPException(422, "wincc alarm requires a limit")
     db.commit()
-    return [rows[p.id] for p in body]
+    return [_point(rows[p.id], retired) for p in body]
 
 
 @router.get("/live")
 def live(db: DB, w: View):
     now, sources, values = millis(), [], {}
+    alarms = {}
     data = store.history().live()
     for s in _sources(db):
-        item = data.get(s.code, {}) if s.enabled else {}
+        item = data.get(s.code, {}) if s.enabled and s.key_enc else {}
         sources.append(
             dict(
                 code=s.code,
@@ -154,7 +186,8 @@ def live(db: DB, w: View):
             )
         )
         values.update(item.get("values", {}))
-    return dict(now=now, sources=sources, values=values)
+        alarms.update({k: v for k, v in item.get("alarms", {}).items() if v in ("lo", "hi")})
+    return dict(now=now, sources=sources, values=values, alarms=alarms)
 
 
 def _range(db, points, start, end, limit, step=None):
@@ -247,6 +280,7 @@ Num = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 class Shape(BaseModel):
     """画面里的一台设备 / 一条管线。数值会拼进网页的 SVG，必须真的是数字；页面读取时按白名单再过一遍"""
 
+    el: str | None = None
     type: str | None = Field(None, max_length=40, pattern=r"^\w+$")
     x: Num | None = None
     y: Num | None = None
@@ -269,6 +303,16 @@ class Drawing(BaseModel):
 class Screen(Names):
     sort: int = 0
     data: dict
+    html: str = ""
+
+    @field_validator("html", mode="before")
+    @classmethod
+    def check_html(cls, value):
+        if not isinstance(value, str) or chr(0) in value:
+            raise HTTPException(422, "invalid wincc screen html")
+        if len(value.encode()) > 3 * 1024**2:
+            raise HTTPException(413, "wincc screen html exceeds 3 MB")
+        return value
 
     @field_validator("data")
     @classmethod
@@ -289,7 +333,26 @@ class Update(Screen):
 
 @router.get("/screens")
 def screens(db: DB, w: View):
-    return db.scalars(select(WinccScreen).order_by(WinccScreen.sort, WinccScreen.id)).all()
+    query = select(WinccScreen, WinccScreen.html.is_not(None)).order_by(WinccScreen.sort, WinccScreen.id)
+    return [_screen(row, present) for row, present in db.execute(query)]
+
+
+def _screen(row, present):
+    return {k: getattr(row, k) for k in ("id", "version", "sort", "name_zh", "name_sr", "name_en", "data")} | dict(
+        has_html=present
+    )
+
+
+def _html_info(old, new):
+    return dict(html_changed=old != new, html_bytes=len((new or "").encode()))
+
+
+@router.get("/screens/{id}/html")
+def screen_html(id: int, db: DB, w: View):
+    row = db.execute(select(WinccScreen.version, WinccScreen.html).where(WinccScreen.id == id)).first()
+    if not row:
+        raise HTTPException(404, "wincc screen not found")
+    return dict(id=id, version=row.version, html=row.html or "")
 
 
 def _screen_counts(before, after):
@@ -321,6 +384,7 @@ def _screen_counts(before, after):
 @router.post("/screens")
 def create_screen(body: Screen, db: DB, uid: Edit):
     data = _names(body.model_dump())
+    data["html"] = body.html or None
     row = WinccScreen(**data)
     db.add(row)
     db.flush()
@@ -331,10 +395,10 @@ def create_screen(body: Screen, db: DB, uid: Edit):
         entity="wincc_screen",
         entity_id=row.id,
         new={k: v for k, v in data.items() if k.startswith("name_")},
-        extra=_screen_counts({}, row.data),
+        extra=_screen_counts({}, row.data) | _html_info(None, row.html),
     )
     db.commit()
-    return row
+    return _screen(row, bool(row.html))
 
 
 @router.put("/screens/{id}")
@@ -344,6 +408,11 @@ def update_screen(id: int, body: Update, db: DB, uid: Edit):
         raise HTTPException(409, "wincc screen was changed by someone else")
     data = _names(body.model_dump(exclude={"base_version"}, exclude_unset=True), row)
     layout = data.pop("data")
+    info = {}
+    if "html" in data:
+        html = data.pop("html") or None
+        info = _html_info(row.html, html)
+        row.html = html
     row.sort = data.pop("sort", row.sort)
     changed = {k: v for k, v in data.items() if getattr(row, k) != v}
     audit.log(
@@ -354,14 +423,14 @@ def update_screen(id: int, body: Update, db: DB, uid: Edit):
         entity_id=id,
         old={k: getattr(row, k) for k in changed},
         new=changed,
-        extra=_screen_counts(row.data, layout),
+        extra=_screen_counts(row.data, layout) | info,
     )
     for k, v in changed.items():
         setattr(row, k, v)
     row.data = layout
     row.version += 1
     db.commit()
-    return row
+    return _screen(row, bool(row.html))
 
 
 @router.delete("/screens/{id}")
@@ -373,7 +442,8 @@ def delete_screen(id: int, db: DB, uid: Edit):
         action="delete",
         entity="wincc_screen",
         entity_id=id,
-        old=Screen.model_validate(row, from_attributes=True).model_dump(),
+        old=_screen(row, bool(row.html)),
+        extra=_html_info(row.html, None),
     )
     db.delete(row)
     db.commit()
@@ -515,6 +585,7 @@ class Settings(BaseModel):
     alarm_feishu: bool = False
     alarm_lang: Language = "zh"
     sources: list[Source]
+    restore_codes: list[str] = []
 
 
 @router.get("/settings")
@@ -523,6 +594,10 @@ def settings(db: DB, admin: Admin):
     return store.settings(db) | dict(
         rev=rev,
         usage=store.history().usage(),
+        retired_sources=[
+            dict(code=s.code, name=s.name)
+            for s in db.scalars(select(WinccSource).where(WinccSource.deleted).order_by(WinccSource.code))
+        ],
         sources=[
             dict(
                 code=s.code,
@@ -539,18 +614,29 @@ def settings(db: DB, admin: Admin):
 @router.put("/settings")
 def put_settings(body: Settings, db: DB, admin: Admin):
     if len({s.code for s in body.sources}) != len(body.sources):
-        raise HTTPException(422)
+        raise HTTPException(422, "duplicate wincc source code")
     if _revision(db, "wincc_settings_rev", lock=True) != body.rev:
         raise HTTPException(409, "wincc settings were changed by someone else")
     db.merge(AppSetting(key="wincc_settings_rev", value=body.rev + 1))
     old = store.settings(db)
-    new = body.model_dump(exclude={"sources", "rev"})
+    new = body.model_dump(exclude={"sources", "rev", "restore_codes"})
     db.merge(AppSetting(key="wincc", value=new))
     audit.log(db, user_id=admin.id, action="update", entity="wincc_settings", entity_id=0, old=old, new=new)
     remaining = {s.code: s for s in db.scalars(select(WinccSource).with_for_update())}
+    restore = set(body.restore_codes)
+    retired = {c for c, r in remaining.items() if r.deleted}
+    requested = {s.code for s in body.sources}
+    if len(restore) != len(body.restore_codes) or not restore <= retired & requested:
+        raise HTTPException(422, "invalid wincc source restore")
+    if (retired & requested) - restore:
+        raise HTTPException(409, "wincc source code is retired")
     for src in body.sources:
         row = remaining.pop(src.code, None)
         if row:
+            if row.deleted:
+                row.key_enc = None
+                row.deleted = False
+                audit.log(db, user_id=admin.id, action="restore", entity="wincc_source", entity_id=row.code)
             audit.log_changes(
                 db, row, src.model_dump(exclude={"code"}), user_id=admin.id, entity="wincc_source", entity_id=src.code
             )
@@ -560,6 +646,8 @@ def put_settings(body: Settings, db: DB, admin: Admin):
                 db, user_id=admin.id, action="create", entity="wincc_source", entity_id=src.code, new=src.model_dump()
             )
     for row in remaining.values():
+        if row.deleted:
+            continue
         audit.log(
             db,
             user_id=admin.id,
@@ -568,7 +656,7 @@ def put_settings(body: Settings, db: DB, admin: Admin):
             entity_id=row.code,
             old=Source.model_validate(row, from_attributes=True).model_dump(),
         )
-        db.delete(row)
+        row.deleted, row.enabled, row.key_enc = True, False, None
     db.commit()
     return settings(db, admin)
 
@@ -576,9 +664,130 @@ def put_settings(body: Settings, db: DB, admin: Admin):
 @router.post("/sources/{code}/key")
 def key(code: str, db: DB, admin: Admin, response: Response):
     row = _get(db, WinccSource, code, True)
+    if row.deleted:
+        raise HTTPException(404, "wincc source not found")
     value = base64.b64encode(secrets.token_bytes(32)).decode()
     row.key_enc = secretbox.encrypt(value)
     audit.log(db, user_id=admin.id, action="rotate", entity="wincc_source", entity_id=code)
     db.commit()
     response.headers["Cache-Control"] = "no-store"
     return {"key": value}
+
+
+class Bot(BaseModel):
+    id: int | None = None
+    name: str
+    enabled: bool = False
+    lang: Language = "zh"
+    sources: list[str] = []
+    kinds: list[str]
+    url: str | None = None
+    secret: str | None = None
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value):
+        if not 1 <= len(value.strip()) <= 80 or chr(0) in value:
+            raise ValueError("name")
+        return value.strip()
+
+
+class Bots(BaseModel):
+    rev: int
+    items: list[Bot]
+
+
+def _bot(row):
+    url = secretbox.decrypt(row.url_enc)
+    return dict(
+        id=row.id,
+        name=row.name,
+        enabled=row.enabled,
+        lang=row.lang,
+        sources=row.sources,
+        kinds=row.kinds,
+        url_hint="…" + url[-4:] if url else None,
+        has_secret=bool(row.secret_enc),
+    )
+
+
+@router.get("/bots")
+def bots(db: DB, admin: Admin):
+    rev = _revision(db, "wincc_bots_rev")
+    return dict(rev=rev, items=[_bot(r) for r in db.scalars(select(WinccBot).order_by(WinccBot.id))])
+
+
+@router.put("/bots")
+def put_bots(body: Bots, db: DB, admin: Admin):
+    if len(body.items) > 10:
+        raise HTTPException(422, "too many wincc bots")
+    if _revision(db, "wincc_bots_rev", lock=True) != body.rev:
+        raise HTTPException(409, "wincc bots were changed by someone else")
+    db.merge(AppSetting(key="wincc_bots_rev", value=body.rev + 1))
+    remaining = {r.id: r for r in db.scalars(select(WinccBot).with_for_update())}
+    sources = set(db.scalars(select(WinccSource.code)))
+    for item in body.items:
+        if len(set(item.sources)) != len(item.sources) or not set(item.sources) <= sources:
+            raise HTTPException(422, "invalid wincc bot sources")
+        if (
+            not item.kinds
+            or len(set(item.kinds)) != len(item.kinds)
+            or not set(item.kinds) <= {"limit", "offline", "disk"}
+        ):
+            raise HTTPException(422, "invalid wincc bot kinds")
+        fields = item.model_dump(exclude={"id", "url", "secret"})
+        if item.id is None:
+            row = WinccBot(**fields)
+            db.add(row)
+        else:
+            row = remaining.pop(item.id, None)
+            if row is None:
+                raise HTTPException(404, "wincc bot not found")
+            audit.log_changes(db, row, fields, user_id=admin.id, entity="wincc_bot", entity_id=row.id)
+        if item.url is not None or item.id is None:
+            try:
+                row.url_enc = secretbox.encrypt(feishu.validate_url(item.url or ""))
+            except ValueError:
+                raise HTTPException(422, "invalid feishu webhook") from None
+        if item.secret is not None:
+            row.secret_enc = secretbox.encrypt(item.secret.strip()) if item.secret.strip() else None
+        db.flush()
+        if item.id is None or item.url is not None or item.secret is not None:
+            audit.log(
+                db,
+                user_id=admin.id,
+                entity="wincc_bot",
+                entity_id=row.id,
+                action="create" if item.id is None else "update",
+                new=fields if item.id is None else None,
+                extra=dict(url_changed=item.url is not None, secret_changed=item.secret is not None),
+            )
+    for row in remaining.values():
+        audit.log(db, user_id=admin.id, entity="wincc_bot", entity_id=row.id, action="delete", old=dict(name=row.name))
+        db.delete(row)
+    db.commit()
+    return bots(db, admin)
+
+
+@router.post("/bots/{id}/test")
+def test_bot(id: int, db: DB, admin: Admin):
+    row = db.get(WinccBot, id)
+    if row is None:
+        raise HTTPException(404, "wincc bot not found")
+    config = reports.bot_config(row)
+    lang = row.lang
+    uid = admin.id
+    db.commit()
+    ok = False
+    try:
+        if config:
+            message = {"zh": "报警发送测试", "sr": "Proba slanja alarma", "en": "Alarm delivery test"}[lang]
+            feishu.post_message(*config, "MICA · WinCC", [[dict(tag="text", text=message)]])
+            ok = True
+    except feishu.FeishuError:
+        pass
+    audit.log(db, user_id=uid, entity="wincc_bot", entity_id=id, action="test", new=dict(ok=ok))
+    db.commit()
+    if not ok:
+        raise HTTPException(502, "feishu: delivery failed")
+    return {"ok": True}

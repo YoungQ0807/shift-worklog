@@ -115,7 +115,7 @@ frontend/public/topology-app/  网络拓扑图（ips.js = IP 地址表和它的 
   template.txt、cad/、empty.json、shell.json  空的 xlsx / CAD 模板、空台账、「下载 HTML」的外壳（都不含真实数据）
 collector/                    WinCC 采集程序（C# .NET 10，win-x64）：Core（协议、重发、存档、OPC UA）、App（OPC DA、界面、服务）、Tests（Linux 能跑）、WindowsTests（只在 CI 的 Windows 上跑）
 backend/app/wincc/            WinCC 接收和存储：protocol（V4 加密编解码）、receiver（独立进程 run_wincc.py）、store（wincc 结构，不走 Alembic）、reports；tools/wincc_sim.py 模拟采集机
-frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、chart（曲线）、pages（列表、报表、设置）、i18n
+frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、backdrop（导入的 HTML / 图片底图：清洗、隔离、绑定）、chart（曲线）、pages（列表、报表、设置）、i18n
 frontend/public/camera-app/  监控视频拓扑图：原生 JS 静态程序，由 views/CameraTopology.vue 用 iframe 嵌入（地址 /camera-topology）
   host.js                 和系统的连接（/api/camera-topology、照片、语言、冲突提示、历史、导入 JSON 或单机版 HTML）
   app.js、app.css         图、编辑、移动、搜索、Excel、CAD（由单机版拆出，之后直接改这里）

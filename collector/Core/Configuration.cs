@@ -1,4 +1,7 @@
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -38,6 +41,35 @@ public sealed record Source
             throw new ArgumentException("None 不加密、不验证身份，只允许匿名连接，不能填写用户名或密码");
     }
 
+    // /31 和 /32 没有子网广播地址。不能单靠最后一段是否为 255 来判断。
+    internal static bool IsBroadcast(IPAddress target, IPAddress local, int prefix)
+    {
+        if (prefix is <= 0 or >= 31) return false;
+        uint host = uint.MaxValue >> prefix;
+        return BinaryPrimitives.ReadUInt32BigEndian(target.GetAddressBytes()) ==
+            (BinaryPrimitives.ReadUInt32BigEndian(local.GetAddressBytes()) | host);
+    }
+
+    internal static IPAddress Destination(string target)
+    {
+        if (!IPAddress.TryParse(target, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork ||
+            ip.ToString() != target || ip.GetAddressBytes()[0] is 0 or >= 224)
+            throw new ArgumentException("请填写 MICA 服务器的 IPv4 单播地址，不能使用 0.0.0.0、广播、组播或 IPv6 地址");
+        try
+        {
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+                foreach (var local in adapter.GetIPProperties().UnicastAddresses)
+                    if (local.Address.AddressFamily == AddressFamily.InterNetwork &&
+                        IsBroadcast(ip, local.Address, local.PrefixLength))
+                        throw new ArgumentException("目标 IP 是本机所在子网的广播地址，请填写 MICA 服务器的 IPv4 单播地址");
+        }
+        catch (NetworkInformationException ex)
+        {
+            throw new InvalidOperationException("无法读取本机网卡，不能核对目标 IP 是否为广播地址，请检查网络配置", ex);
+        }
+        return ip;
+    }
+
     public void Validate()
     {
         if (Code is < 'A' or > 'Z' || Protocol is not ("da" or "ua") || PeriodSeconds is not (1 or 2 or 5 or 10))
@@ -53,8 +85,8 @@ public sealed record Source
         if (!Enabled) return;
         if (string.IsNullOrWhiteSpace(Address) || Tags.Length == 0)
             throw new ArgumentException("启用来源前请填写地址和点表");
-        if (!IPAddress.TryParse(Target, out _) || Port is < 1 or > 65535)
-            throw new ArgumentException("目标 IP 或端口无效");
+        Destination(Target);
+        if (Port is < 1 or > 65535) throw new ArgumentException("目标端口必须在 1 到 65535 之间");
         if (!Convert.TryFromBase64String(Key, new byte[32], out int n) || n != 32)
             throw new ArgumentException("密钥必须是 32 字节的 Base64 文本");
         if (Protocol == "ua" && SecurityMode != "None" && TrustedSha256.Length != 64)

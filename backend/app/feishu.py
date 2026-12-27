@@ -99,12 +99,13 @@ def post_message(url: str, secret: str | None, title: str, lines: list[list[dict
     try:
         with translation_service.client_factory() as client:
             r = client.post(url, json=body, timeout=TIMEOUT)
-    except httpx.HTTPError as e:
-        raise FeishuError(f"network: {e}") from e
+    except (httpx.HTTPError, httpx.InvalidURL) as e:
+        raise FeishuError(f"network: {type(e).__name__}") from None
     try:
         j = r.json()
     except ValueError:
         j = {}
-    code = j.get("code", j.get("StatusCode"))
-    if r.status_code != 200 or code not in (0, None):
-        raise FeishuError(f"feishu {r.status_code} code={code}: {str(j.get('msg') or r.text)[:150]}")
+    code = j.get("code", j.get("StatusCode")) if isinstance(j, dict) else None
+    if r.status_code != 200 or type(code) is not int or code != 0:
+        msg = j.get("msg") if isinstance(j, dict) else None
+        raise FeishuError(f"feishu {r.status_code} code={code}: {str(msg or r.text)[:150]}")

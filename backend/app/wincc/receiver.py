@@ -25,7 +25,6 @@ from .store import DAY, expected, history, minute_of, settings
 
 log = logging.getLogger("wincc")
 FIREWALL_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wincc-firewall")
-POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wincc-alarms")
 # 报表可能要等 AI 几分钟，不能和报警排同一个队
 REPORT_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wincc-reports")
 
@@ -62,7 +61,7 @@ class Receiver:
         self.candidates = {}
         self.changes = self.store.period_history()
         self.low = False
-        self.reload(initial=True)
+        self.reload()
         # 重启后恢复滚动窗口和去重位图，不加载全部历史值。
         with self.store.engine.connect() as c:
             for start, end in self._windows(now or millis()):
@@ -90,11 +89,11 @@ class Receiver:
                 windows.append((start, start + 3660))
         return windows
 
-    def reload(self, initial=False):
+    def reload(self):
         with SessionLocal() as db:
             self.cfg = settings(db)
             sources = {}
-            for s in db.scalars(select(WinccSource).where(WinccSource.enabled)):
+            for s in db.scalars(select(WinccSource).where(WinccSource.enabled, ~WinccSource.deleted)):
                 key = secretbox.decrypt(s.key_enc) if s.key_enc else None
                 if key and s.allowed_ip:
                     ip, raw_key = str(IPv4Address(s.allowed_ip)), base64.b64decode(key)
@@ -106,22 +105,44 @@ class Receiver:
             if sources != self.sources:
                 self.waiting.clear()
                 self.parts.clear()
+            # 同 IP 的两路也可能只删除一路，不能依赖套接字重绑来清理。
+            replaced = {src for src in self.sources.keys() & sources.keys() if self.sources[src] != sources[src]}
+            removed = (self.live.keys() - sources.keys()) | replaced
+            if removed:
+                if self.pending:
+                    self.flush(millis(), force=True)
+                self.store.remove_live(removed)
+                for code in removed:
+                    self.live.pop(code)
+                    self.counts.pop(code, None)
+                for code in replaced:
+                    self.live[code] = {"values": {}}
+                # 删除前已确认、还没到下一次 tick 的事件保留在历史中，不再通知。
+                finished = [WinccEvent(**e) for e in self.events if e["source"] in removed]
+                if finished:
+                    db.add_all(finished)
+                    db.commit()
+                    self.events = [e for e in self.events if e["source"] not in removed]
             self.sources = sources
             previous_limits = self.limits
-            if not sources and not initial:
-                return
             self.owners = {}
             self.limits = {}
-            for pid, src, alarm, lo, hi in db.execute(
-                select(WinccPoint.id, WinccPoint.source, WinccPoint.alarm, WinccPoint.lo, WinccPoint.hi).where(
-                    WinccPoint.active
-                )
+            for pid, src, alarm, lo, hi, low_s, high_s in db.execute(
+                select(
+                    WinccPoint.id,
+                    WinccPoint.source,
+                    WinccPoint.alarm,
+                    WinccPoint.lo,
+                    WinccPoint.hi,
+                    WinccPoint.lo_delay,
+                    WinccPoint.hi_delay,
+                ).where(WinccPoint.active, WinccPoint.source.in_(sources))
             ):
                 self.owners[pid] = src
                 if alarm:
-                    self.limits[pid] = lo, hi
+                    self.limits[pid] = lo, hi, low_s, high_s
             for pid in list(self.candidates):
-                if self.limits.get(pid) != previous_limits.get(pid) or self.owners.get(pid) not in sources:
+                if self.limits.get(pid) != previous_limits.get(pid) or self.owners.get(pid) in removed:
                     del self.candidates[pid]
             # 停用的点仍可查询历史，但不再刷新实时值或报警。
             for item in self.live.values():
@@ -132,6 +153,18 @@ class Receiver:
                             for k, v in item[field].items()
                             if int(k) in (self.owners if field == "values" else self.limits)
                         }
+                for key, direction in list(item.get("alarms", {}).items()):
+                    pid = int(key)
+                    limits = self.limits[pid]
+                    if direction == "normal":
+                        del item["alarms"][key]
+                    elif previous_limits.get(pid, ())[:2] != limits[:2]:
+                        value = item["values"].get(key, [None])[0]
+                        limit = limits[1] if direction == "hi" else limits[0]
+                        if limit is None or (
+                            value is not None and (value <= limit if direction == "hi" else value >= limit)
+                        ):
+                            del item["alarms"][key]
             if not self.tables:
                 for table in db.scalars(select(WinccPointTable)):
                     self.tables[table.source, table.version] = {int(k): v for k, v in table.mapping.items()}
@@ -208,7 +241,7 @@ class Receiver:
         for received, packet in old:
             if now - received <= 60000:
                 if (packet.source, packet.version) == key:
-                    self._data(packet, received)
+                    self._data(packet, received, buffered_ms=now - received)
                 else:
                     self.waiting.append((received, packet))
         return True
@@ -245,6 +278,10 @@ class Receiver:
             period = hb.get("period_ms", live.get("period_ms", 1000))
             if type(period) is not int or period not in (1000, 2000, 5000, 10000):
                 period = live.get("period_ms", 1000)
+            if live.get("period_ms", 1000) != period:
+                for pid in list(self.candidates):
+                    if self.owners.get(pid) == src:
+                        del self.candidates[pid]
             if not self.changes[src] or live.get("period_ms") != period:
                 self.store.save_period(src, p.sent_ms // 1000, period // 1000)
                 self.changes = self.store.period_history()
@@ -263,10 +300,10 @@ class Receiver:
             live["clock_offset"] = p.sent_ms - now
             if p.session == live.get("beat_session"):
                 live["session_at"] = now
-        live["last_at"] = now
+            live["last_at"] = now
         return True
 
-    def _data(self, p, now):
+    def _data(self, p, now, buffered_ms=0):
         days = self.cfg["sec_days"]
         live = self.live[p.source]
         if p.sample_ms > now + 300000:
@@ -316,7 +353,7 @@ class Receiver:
                 due = (t + 70) * 1000 - offset if p.sent_ms >= p.sample_ms else (t + 70) * 1000
                 batch = self.pending[t, p.source] = (min(due, now + 70000), {})
             batch[1].setdefault(pid, {})[pos] = value
-            if previous and previous[2] // 1000 >= sec:
+            if p.flags or (previous and previous[2] // 1000 >= sec):
                 continue
             values[ident] = [value, quality, p.sample_ms]
             if p.sample_ms > live.get("sample", -1):
@@ -324,15 +361,16 @@ class Receiver:
                 if "sample_at" not in live or now - live["sample_at"] >= 3600000:
                     live["window_start"] = sec
                 live.update(sample=p.sample_ms, sample_at=now)
-            if pid in self.limits and live["sample"] - p.sample_ms <= 5000 and not p.flags & 2:
+            # 比较同一台采集机的时间，不能用服务器时钟判断采样是否过期。
+            window = max(5000, 3 * live.get("period_ms", 1000))
+            if pid in self.limits and max(live["sample"], p.sent_ms) - p.sample_ms + buffered_ms <= window:
                 self._alarm(live, p.source, pid, value, p.sample_ms)
         return True
 
     def _alarm(self, live, src, pid, value, at):
         if value is None:
-            self.candidates.pop(pid, None)
             return
-        lo, hi = self.limits[pid]
+        lo, hi, low_s, high_s = self.limits[pid]
         alarms = live.setdefault("alarms", {})
         ident = str(pid)
         previous = alarms.get(ident, "normal")
@@ -346,18 +384,32 @@ class Receiver:
         if event == previous:
             self.candidates.pop(pid, None)
             return
+        duration = None
         if event != "normal":
-            # 以连续好样本确认持续超限。断档、坏值或方向改变均重新计时。
+            # 短暂丢包、坏质量不打断计时，只有越限好样本才能确认。
+            # 直接跳到另一侧越限时，旧报警留到新方向确认，中途回到界限内才会发恢复。
             candidate, first, last = self.candidates.get(pid, (event, at, at))
-            if candidate != event or at - last > live.get("period_ms", 1000):
+            if candidate != event or at - last > max(5000, 3 * live.get("period_ms", 1000)):
                 first = at
             self.candidates[pid] = event, first, at
-            if at - first < 5000:
+            duration = (at - first) // 1000
+            if duration < (high_s if event == "hi" else low_s):
                 return
         self.candidates.pop(pid, None)
-        alarms[ident] = event
+        if event == "normal":
+            alarms.pop(ident, None)
+        else:
+            alarms[ident] = event
         self.events.append(
-            dict(kind=event, source=src, point_id=pid, value=value, limit={"hi": hi, "lo": lo}.get(event), at=at)
+            dict(
+                kind=event,
+                source=src,
+                point_id=pid,
+                value=value,
+                limit={"hi": hi, "lo": lo}.get(event),
+                at=at,
+                duration_s=duration,
+            )
         )
 
     def flush(self, now, force=False):
@@ -418,9 +470,15 @@ class Receiver:
             with SessionLocal() as db:
                 db.add_all(WinccEvent(**event) for event in self.events)
                 db.commit()
-            if self.cfg["alarm_feishu"]:
-                POOL.submit(reports.notify, self.events, self.cfg["alarm_lang"])
-            self.events = []
+            events, self.events = self.events, []
+            self._notify(events)
+
+    def _notify(self, events):
+        # 事件已落库，读取机器人配置或排队失败都不能打断接收；异常原文可能含凭据。
+        try:
+            reports.notify(events, self.cfg)
+        except Exception as exc:
+            log.warning("WinCC 报警通知失败（%s）", type(exc).__name__)
 
     def cleanup(self, now):
         with SessionLocal() as db:
@@ -431,8 +489,7 @@ class Receiver:
         low, removed = self.store.cleanup(now // 1000, self.cfg)
         if low and not self.low:
             log.warning("WinCC 数据盘剩余空间低于 15 GB")
-            if self.cfg["alarm_feishu"]:
-                POOL.submit(reports.notify, [dict(kind="disk", source="MICA")], self.cfg["alarm_lang"])
+            self._notify([dict(kind="disk", source="MICA")])
         if removed or low != self.low:
             with SessionLocal() as db:
                 audit.log(
