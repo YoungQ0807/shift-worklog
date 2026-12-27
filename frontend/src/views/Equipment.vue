@@ -51,12 +51,15 @@ const loading = ref(false)
 const q = ref('')
 const showInactive = ref(false)
 
+let loadId = 0 // 只认最新一次请求：先发的后返回时丢弃
 async function load() {
+  const current = ++loadId
   loading.value = true
   try {
-    list.value = (await api.get('/equipment', { params: { q: q.value || undefined, include_inactive: showInactive.value } })).data
+    const { data } = await api.get('/equipment', { params: { q: q.value || undefined, include_inactive: showInactive.value } })
+    if (current === loadId) list.value = data
   } finally {
-    loading.value = false
+    if (current === loadId) loading.value = false
   }
 }
 onMounted(load)

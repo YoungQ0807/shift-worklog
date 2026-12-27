@@ -26,7 +26,10 @@ const loading = ref(false)
 async function loadUsers() {
   users.value = (await api.get('/audit/users')).data
 }
+let loadId = 0 // 只认最新一次请求：先发的后返回时丢弃
 async function load(append = false) {
+  if (append && loading.value) return // 正在换筛选或已在加载更多：不能把新一页接到旧列表后面
+  const current = ++loadId
   loading.value = true
   try {
     const params = { lang: locale.value, limit: PAGE, offset: append ? rows.value.length : 0 }
@@ -35,10 +38,11 @@ async function load(append = false) {
     if (filters.entity) params.entity = filters.entity
     if (filters.dates) [params.date_from, params.date_to] = filters.dates
     const { data } = await api.get('/audit', { params })
+    if (current !== loadId) return
     rows.value = append ? [...rows.value, ...data.items] : data.items
     total.value = data.total
   } finally {
-    loading.value = false
+    if (current === loadId) loading.value = false
   }
 }
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
