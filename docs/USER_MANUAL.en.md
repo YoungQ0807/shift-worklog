@@ -601,8 +601,9 @@ Menu "WinCC monitoring". The collector sends WinCC data to this server in one di
 - **Top right** shows the state of each source and how much data arrived in the last hour. When it says "Offline" or "Data not updating", the equipment fades and values show "—". Old values are never shown as current.
 - **Process diagram**: green is running (and moves), grey is stopped, blinking red is a fault, faded means no data. Zoom with the wheel or two fingers, drag to move. Click a machine for its values, then "Show trend". "Full screen" suits a large display.
 - **Download HTML**: saves the diagram and the current values as one file that opens without a network. It contains real tags, so do not publish it.
-- **List**: search tags and names. "Problems only" keeps bad, outdated and out-of-limit points. Tick up to 8 points, then "Show trends".
+- **List**: search tags and names. "Problems only" keeps bad, outdated and out-of-limit points. Tick up to 8 points, then "Show trends". For points you do not need, tick them and click "Disable selected" (edit permission): they are no longer shown, recorded or alarmed, and their history is kept. Find them under "Disabled points" and click "Restore selected" to bring them back.
 - **Trends**: each point has its own lane on a shared time axis. Hover to read a moment. Where data did not arrive the line breaks; it is not zero. The last minute or so appears with a short delay. "Export CSV" opens in Excel.
+- **Trend groups**: choose points and a time span, click "Save as group" and name it. Later just pick the group; after changing the points click "Update group". Groups and your last selection belong to your account, so they are there on any computer, and others do not see them.
 - **Alarms**: connection lost and restored, and points outside their limits, with how many seconds it lasted.
 
 **Drawing a diagram** (edit permission, on a computer): click "Edit diagram", pick a symbol on the left and drag it into place. On the right, enter its name and choose points for "Running signal", "Fault signal", "Level" and "Value shown". "Draw pipe": click to add a point, double-click to finish. Then "Save"; "Undo" takes back a mistake. The first time you can choose "Start from the sample".
@@ -620,6 +621,8 @@ Menu "WinCC monitoring". The collector sends WinCC data to this server in one di
 2. Click "Generate key" and enter it in the program on the collector. The key is shown only once.
 3. Install the collector program (64-bit, OPC DA and OPC UA, starts with Windows). See `collector/README.md`.
 4. When the top right says "Online", fill in names, units and limits for the points in "List".
+
+**When no data arrives**: "Settings" shows the reason under each source, for example a wrong key, an old collector version, or no packets from that IP. Follow the hint.
 
 **Deleting a source**: in "Settings" click "Delete" on its row, then "Save". Earlier data and names are kept. To use it again choose "Add source → Restore" and generate a new key. The collector keeps sending after this, so turn the source off there too.
 

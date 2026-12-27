@@ -1352,6 +1352,17 @@ class WinccScreen(Base):
     data: Mapped[dict] = mapped_column(JSON)
 
 
+class WinccTrendGroup(Base):
+    __tablename__ = "wincc_trend_groups"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60), server_default="")  # 空名保留给上次查看的曲线
+    point_ids: Mapped[list] = mapped_column(JSON, server_default="[]")
+    span: Mapped[int] = mapped_column(server_default="3600")
+
+
 class WinccReport(Base):
     __tablename__ = "wincc_reports"
 
