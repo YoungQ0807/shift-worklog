@@ -638,6 +638,8 @@ Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo
 
 Ako je izabrana pogrešna datoteka (knjiga šifara, izvoz iz WinCC-a, datoteka sa šiframa), u tom redu piše šta je i šta treba uraditi.
 
+**Automatski prevod natpisa**: kad uvezete, nacrtate ili sačuvate šemu, sistem u pozadini prevodi njen naziv i natpise na druga dva jezika. Prevod se vidi za nekoliko minuta, ništa ne treba da kliknete. Pogrešan prevod ispravite u „Upravljanje šemama → Prevod natpisa” dugmetom „Izmeni”; menja se na svim šemama sa istim natpisom i automatski prevod ga više ne menja. Za stavke „Neuspelo” kliknite „Ponovi neuspele” ili upišite prevod. Ako pri izmeni šeme sami upišete više jezika, prikazuje se ono što ste upisali. Natpisi unutar uvezenog HTML-a ili slike se ne prevode.
+
 **Provera na terenu** (uz pravo izmene, radi i na telefonu): kliknite „Provera na terenu”. Uz svaki uređaj sa signalom rada, kvara ili nivoa stoji oznaka: ? nije provereno, ✓ slaže se, ✗ ne slaže se, ! signal je menjan posle provere. „Sledeći” vodi od uređaja do uređaja. Ako je stanje isto kao u pogonu kliknite „Slaže se”, inače „Ne slaže se” i upišite napomenu. Bez podataka „Slaže se” nije dostupno. „Preuzmi zapisnik provere” daje tabelu za onoga ko ispravlja šemu.
 
 **Upravljanje šemama**: redosled, naziv, izvoz jedne šeme i brisanje (prvo se preuzima kopija). „Rezervna kopija svih” čuva sve u jednoj datoteci, koja se vraća preko „Uvezi datoteke šema”. Ovde su i „Nova šema” i „Uvezi HTML / sliku”.
@@ -744,6 +746,8 @@ Otvorite „Upravljanje" → „Nalozi i prava" → „Nalozi". Ovde su svi nalo
 
 ### 11.5 Rečnik
 Rečnik sadrži stručne izraze kao što su kuglični mlin, flotaciona mašina i transportna traka na sva tri jezika. Za prevod se koriste izrazi iz rečnika. Unose možete da dodate, izmenite ili obrišete. Koristite „Uvezi CSV" ili „Izvezi CSV" da ih kolege iz Srbije provere. Za zadatke čiji prevod nije uspeo upotrebite „Ponovi neuspešne".
+
+**Tabela prevoda** (druga kartica na istoj stranici): prevodi natpisa na šemama, naziva opreme i izraza sa crteža. Isti tekst se prevodi samo jednom. Pogrešan prevod ispravite dugmetom „Izmeni”; automatski prevod ga više ne menja. Šeme se odmah menjaju; već sačuvane nazive menjate kod same opreme, a crteži koriste novi prevod tek posle ponovnog prevođenja.
 
 ### 11.6 Evidencija izmena
 Ovde se beleži svaka izmena, prijava, predaja i izvoz u obliku „ko je uradio šta i na kom zapisu: staro → novo". Pretražujte po nalogu, vrsti ili datumu. Zapisi se ne mogu menjati ni brisati.

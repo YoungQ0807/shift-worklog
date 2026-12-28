@@ -638,6 +638,8 @@ Menu "WinCC monitoring". The collector sends WinCC data to this server in one di
 
 If you chose the wrong file (password book, raw WinCC export, a file that still contains codes), its row says what it is and what to do.
 
+**Automatic translation of text on diagrams**: after you import, draw or save a diagram, the system translates its name and labels into the other two languages in the background. They appear within a few minutes, with nothing to click. To fix a wrong translation, open "Manage diagrams → Label translations" and click "Edit"; it changes on every diagram with the same text and is never overwritten. For "Failed" items click "Retry failed" or type the translation. If you type several languages yourself while editing, yours are shown. Text inside an imported HTML page or image is not translated.
+
 **Field check** (edit permission, also on a phone): click "Field check". Each device with a running, fault or level signal gets a mark: ? not checked, ✓ correct, ✗ wrong, ! the signal changed after the check. "Next" takes you from device to device. If the diagram matches the plant click "Correct", otherwise "Wrong" and add a note. "Correct" is not available while there is no data. "Download check record" gives a table for whoever corrects the diagram.
 
 **Manage diagrams**: order, rename, export one, delete (a backup is downloaded first). "Back up all" saves everything in one file that "Import diagram files" can restore. "New diagram" and "Import HTML / image" are here too.
@@ -744,6 +746,8 @@ Open "Admin" → "Accounts & permissions" → "Accounts". This page lists all si
 
 ### 11.5 Glossary
 The glossary lists technical terms such as ball mill, flotation machine and conveyor in all three languages. Translations use the terms in this list. You can add, edit or delete entries, and use "Import CSV" / "Export CSV" so Serbian colleagues can check them. Use "Retry failed" for tasks whose translations failed.
+
+**Translation table** (the second tab on the same page): translations of diagram text, equipment names and drawing phrases. The same text is translated only once. Click "Edit" to fix a wrong translation; it is never overwritten. Diagrams change at once; change saved names on the equipment itself, and drawings use the new translation only after they are translated again.
 
 ### 11.6 Audit log
 Every change, sign-in, handover and export is recorded here as "who did what to which item: old → new". Filter by account, type or date. Records cannot be edited or deleted.

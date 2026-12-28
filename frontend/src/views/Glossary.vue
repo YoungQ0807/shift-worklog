@@ -1,13 +1,14 @@
 <script setup>
 // 术语表维护（管理员）+ 翻译服务状态
 import RowActions from '../components/RowActions.vue'
+import TranslationTable from '../components/TranslationTable.vue'
 import { useActionsWidth } from '../rowActions'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ElAlert, ElButton, ElDialog, ElForm, ElFormItem,
   ElInput, ElMessage, ElTable, ElTableColumn,
-  ElTag,
+  ElTabPane, ElTabs, ElTag,
 } from 'element-plus'
 import api from '../api'
 import { confirmBox } from '../confirm'
@@ -16,6 +17,7 @@ const { t } = useI18n()
 const actW = useActionsWidth(() => [t('common.edit'), t('common.delete')])
 const rows = ref([])
 const q = ref('')
+const tab = ref('terms') // terms 术语表 / memo 译文表
 const status = ref(null)
 
 async function load() {
@@ -79,6 +81,12 @@ async function retryFailed() {
 
 <template>
   <div class="page">
+    <el-tabs v-model="tab">
+      <el-tab-pane name="terms" :label="t('glossary.title')" />
+      <el-tab-pane name="memo" :label="t('memo.title')" />
+    </el-tabs>
+    <TranslationTable v-if="tab === 'memo'" />
+    <template v-else>
     <div class="toolbar">
       <h1 class="page-title" style="margin: 0; flex: 1">{{ t('glossary.title') }} ({{ rows.length }})</h1>
       <el-input v-model="q" :placeholder="t('glossary.search')" clearable style="width: 180px" />
@@ -110,6 +118,7 @@ async function retryFailed() {
         </template>
       </el-table-column>
     </el-table>
+    </template>
 
     <el-dialog v-model="dialog" data-enter="save" :title="editing ? t('common.edit') : t('common.add')" width="min(460px, 94vw)">
       <el-form label-width="auto">

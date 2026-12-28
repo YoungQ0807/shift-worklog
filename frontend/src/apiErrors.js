@@ -589,6 +589,8 @@ const RULES = [
   [/^wincc low limit must be below high limit/, 'wincc_lohi'],
   [/^wincc alarm requires a limit/, 'wincc_nolimit'],
   [/^wincc screen not found/, 'wincc_screen'],
+  [/^wincc text not found/, 'wincc_changed'],
+  [/^translation not found/, 'wincc_changed'],
   [/^invalid wincc part/, 'wincc_part'],
   [/^wincc part not found/, 'wincc_part_gone'],
   [/^wincc part was changed/, 'wincc_part_changed'],

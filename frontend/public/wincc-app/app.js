@@ -20,7 +20,7 @@ const APP = (() => {
   const locale = () => LOC[A.lang], code = () => CODES[A.lang];
 
   /** 服务器的错误文字 → 三语。没列出的 409 一律当「别人刚改过」 */
-  const ERRORS = [[/^wincc screen was changed/, 'conflict'], [/^wincc part is in use/, 'pInUse'], [/^wincc part (was changed|not found)/, 'changed'], [/^too many wincc parts/, 'pMany'], [/^invalid wincc part/, 'pInvalid'], [/^feishu is not configured/, 'noFeishu'], [/^feishu: delivery failed/, 'x_feishu'], [/^invalid feishu webhook/, 'x_webhook'], [/^too many wincc bots/, 'x_bots'], [/^wincc (bot|screen|source) not found|^invalid wincc (bot|source)|^duplicate wincc source/, 'changed'], [/^wincc source code is retired/, 'x_retired'], [/^wincc point source is retired/, 'x_retired'], [/^duplicate wincc trend group/, 'x_groupDup'], [/^too many wincc trend groups/, 'x_groupMany'], [/^wincc (trend group|point) not found/, 'changed'], [/^invalid wincc alarm delay/, 'x_delay'], [/^wincc low limit must be below/, 'x_lohi'], [/^wincc alarm requires a limit/, 'x_nolimit'], [/^wincc screen html exceeds/, 'bgBig'], [/^invalid wincc screen html/, 'bgRead']];
+  const ERRORS = [[/^wincc screen was changed/, 'conflict'], [/^wincc part is in use/, 'pInUse'], [/^wincc part (was changed|not found)/, 'changed'], [/^too many wincc parts/, 'pMany'], [/^invalid wincc part/, 'pInvalid'], [/^feishu is not configured/, 'noFeishu'], [/^feishu: delivery failed/, 'x_feishu'], [/^invalid feishu webhook/, 'x_webhook'], [/^too many wincc bots/, 'x_bots'], [/^wincc (bot|screen|source|text) not found|^invalid wincc (bot|source)|^duplicate wincc source/, 'changed'], [/^wincc source code is retired/, 'x_retired'], [/^wincc point source is retired/, 'x_retired'], [/^duplicate wincc trend group/, 'x_groupDup'], [/^too many wincc trend groups/, 'x_groupMany'], [/^wincc (trend group|point) not found/, 'changed'], [/^invalid wincc alarm delay/, 'x_delay'], [/^wincc low limit must be below/, 'x_lohi'], [/^wincc alarm requires a limit/, 'x_nolimit'], [/^wincc screen html exceeds/, 'bgBig'], [/^invalid wincc screen html/, 'bgRead']];
   /** 登录的是谁（令牌里的账号）。别的标签页换了账号，这里就整页重来，不把前一个人选的点存到后一个人名下 */
   const who = () => { const k = localStorageGet('token') || ''; try { return String(JSON.parse(atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub); } catch { return k; } };
   let me = null;
@@ -40,7 +40,7 @@ const APP = (() => {
   let toastT; function toast(s, ms = 2500) { const e = $('#toast'); e.textContent = s; e.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('show'), ms); }
 
   // ---- 显示用 ----
-  const name = o => o ? (o['name_' + code()] || o.name_zh || o.name_en || o.name_sr || o.alias || o.item_id || o.name || '') : '';
+  const name = o => o ? ((o.data && A.texts ? A.texts.pick(o, 'name_') : '') /* 画面名称也自动翻译 */ || o['name_' + code()] || o.name_zh || o.name_en || o.name_sr || o.alias || o.item_id || o.name || '') : '';
   const pname = p => { const n = name(p); return n === p.item_id ? n : `${n}（${p.item_id}）`; };
   /** 选点用：带来源代号，两台 WinCC 位号相同也分得清 */
   const pkey = p => `${pname(p)} · ${p.source}`;
@@ -118,7 +118,7 @@ const APP = (() => {
   A.nav = 0;
   async function go(tab, arg) {
     if (A.leave && !await A.leave()) return;
-    A.cleanup?.(); A.cleanup = A.leave = A.onLive = A.onPoints = null; A.tab = tab; drawTabs(); const nav = ++A.nav, here = () => nav === A.nav && !A.denied, v = $('#view'); v.className = ''; v.replaceChildren();
+    A.cleanup?.(); A.cleanup = A.leave = A.onLive = A.onPoints = A.onTexts = null; A.tab = tab; drawTabs(); const nav = ++A.nav, here = () => nav === A.nav && !A.denied, v = $('#view'); v.className = ''; v.replaceChildren();
     // here()：等服务器回答时用户已经切走了，旧页面就不能再画
     try { await A.pages[tab](v, arg, here); } catch (e) { if (!here()) return; v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => go(tab, arg) }, t('retry'))))); }
   }
