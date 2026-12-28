@@ -254,7 +254,7 @@ const MASK = (() => {
       for (const n of ['label_zh', 'label_sr', 'label_en']) if (n in it) it[n] = label(it[n]); const who = it.pts ? `管线 ${++pipe}` : it.label_zh || it.label_sr || it.label_en || '（没写名称）';
       if (!isObj(it.bind)) { it.bind = {}; continue; }
       for (const [k, zh] of [['run', '运行'], ['fault', '故障'], ['value', '数值'], ['level', '液位']]) if (it.bind[k] != null) { const s = shown.get(it.bind[k]); if (!s) { say(`${who} 的${zh}信号对不上，没有绑定`); delete it.bind[k]; } else rows.push([who, zh + (Number.isInteger(it.bind[k + 'Bit']) ? `（第 ${it.bind[k + 'Bit']} 位）` : '') + ((k === 'run' && it.bind.inv) || (k === 'fault' && it.bind.invF) ? '（反向）' : ''), s.name, s.state, s.code]); }
-      for (const k of ['on', 'min', 'max', 'mul', 'div']) if (typeof it.bind[k] === 'string') { const v = Number(real.get(it.bind[k])); if (/^K\d{4,}$/.test(it.bind[k]) && real.has(it.bind[k]) && Number.isFinite(v)) it.bind[k] = v; else { say(`${who} 的阈值代号 ${it.bind[k].slice(0, 20)} 不在密码本里`); delete it.bind[k]; } }
+      for (const k of ['on', 'min', 'max', 'mul', 'div']) if (typeof it.bind[k] === 'string') { const v = Number(real.get(it.bind[k])); if (/^K\d{4,}$/.test(it.bind[k]) && real.has(it.bind[k]) && Number.isFinite(v)) it.bind[k] = v; else { say(`${who} 的阈值代号 ${it.bind[k].slice(0, 20)} 不在密码本里`); delete it.bind[k]; if (k === 'mul' || k === 'div') delete it.bind.value; /* 不知道乘多少，宁可不显示 */ } }
       if ('div' in it.bind) { const v = (it.bind.mul ?? 1) / it.bind.div; delete it.bind.div; if (Number.isFinite(v)) it.bind.mul = +v.toPrecision(12); else { delete it.bind.mul; delete it.bind.value; say(`${who} 的换算系数不对，没有绑定`); } }
     }
     const used = new Set(rows.map(x => x[4])), unused = [...real].filter(([c]) => c[0] === 'V' && !used.has(c)).map(x => x[1]);
