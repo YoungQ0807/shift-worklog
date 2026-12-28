@@ -1399,6 +1399,23 @@ class WinccScreen(Base):
     data: Mapped[dict] = mapped_column(JSON)
 
 
+class WinccText(Base):
+    """画面名称和图形标签共用的译文，不写回画面。"""
+
+    __tablename__ = "wincc_texts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), unique=True)  # sha256(原文)
+    text: Mapped[str] = mapped_column(Text)
+    zh: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    sr: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    en: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    status: Mapped[str] = mapped_column(String(8), default="pending", server_default="pending", index=True)
+    manual: Mapped[bool] = mapped_column(default=False, server_default=false())
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class WinccScreenCheck(Base):
     __tablename__ = "wincc_screen_checks"
     __table_args__ = (CheckConstraint("result IN ('ok', 'bad')", name="result"),)

@@ -16,7 +16,8 @@ from sqlalchemy.orm import Session
 from . import audit, equipment_parts, task_equipment, translator
 from .config import get_settings
 from .db import SessionLocal, begin_sqlite_write
-from .models import CameraText, Equipment, EquipmentDoc, EquipmentPart, ExperienceCard, Feedback, GlossaryTerm, Project, SparePart, Task, TaskEquipment, utcnow
+from .models import CameraText, Equipment, EquipmentDoc, EquipmentPart, ExperienceCard, Feedback, GlossaryTerm, Project, SparePart, Task, TaskEquipment, WinccText, utcnow
+from .wincc import texts as wincc_texts
 
 log = logging.getLogger("translation")
 
@@ -656,6 +657,77 @@ def translate_camera_text(text_id: int) -> str:
             _camera_queued.discard(text_id)
 
 
+# ---------------- WinCC 画面文字 ----------------
+_wincc_queued = False
+
+
+def enqueue_wincc_texts(after: int = 0) -> None:
+    global _wincc_queued
+    if not _threads or not translator.is_configured():
+        return
+    with _lock:
+        if _wincc_queued:
+            return
+        _wincc_queued = True
+    _queue.put(("wincc", after))
+
+
+def translate_wincc_texts(after: int = 0) -> None:
+    """每次只处理一批，下一批排到队尾。本轮没答好的留给定时重试。"""
+    global _wincc_queued
+    pending = (WinccText.status == "pending", ~WinccText.manual)
+    try:
+        if not translator.is_configured():
+            return
+        with SessionLocal() as db:
+            batch, size = {}, 0
+            query = select(WinccText.id, WinccText.text).where(*pending, WinccText.id > after)
+            for ident, text in db.execute(query.order_by(WinccText.id).limit(40)):
+                if batch and size + len(text) > 2500:
+                    break
+                batch[ident] = text
+                size += len(text)
+            if not batch:
+                return
+            glossary = load_glossary(db)
+
+        # 原文字段必须原样保留，过长的标签不可能合格，也不能把整张画面的长文本发给模型。
+        jobs = {k: v for k, v in batch.items() if len(v) <= 200}
+        answers = {}
+        try:
+            if jobs:
+                with client_factory() as client:
+                    result = translator.translate_phrases(list(jobs.values()), glossary, client=client)
+                answers = dict(zip(jobs, result))
+        except translator.BadAnswer:
+            pass  # 整批没有可用答案，每条计一次失败
+        except translator.TranslationError as e:
+            log.warning("translate wincc texts failed: %s", e)
+            return  # 接口不通，整批等定时重试
+
+        with SessionLocal.begin() as db:
+            begin_sqlite_write(db)
+            query = select(WinccText).where(*pending, WinccText.id.in_(batch)).with_for_update()
+            for row in db.scalars(query):
+                answer = answers.get(row.id)
+                if wincc_texts.valid(row.text, answer):
+                    row.zh, row.sr, row.en = answer["zh"], answer["sr"], answer["en"]
+                    row.status = "done"
+                    audit.log(db, user_id=None, action="translate", entity="wincc_text", entity_id=row.id, new=answer)
+                else:
+                    row.attempts += 1
+                    if row.attempts >= get_settings().translate_max_attempts:
+                        row.status = "failed"
+    finally:
+        with _lock:
+            _wincc_queued = False
+
+    last = max(batch)
+    with SessionLocal() as db:
+        if db.scalar(select(WinccText.id).where(*pending, WinccText.id > last).limit(1)):
+            enqueue_wincc_texts(last)
+
+
 # ---------------- 意见反馈（内容、回复）----------------
 _feedback_queued: set[int] = set()
 
@@ -780,7 +852,7 @@ def _work() -> None:
     handlers = {
         "experience": translate_experience, "doc": translate_doc, "equipment": translate_equipment,
         "part": translate_part, "spare": translate_spare, "log": translate_log, "project": translate_project,
-        "camera": translate_camera_text, "feedback": translate_feedback,
+        "camera": translate_camera_text, "feedback": translate_feedback, "wincc": translate_wincc_texts,
     }
     while True:
         tid = _queue.get()
@@ -871,6 +943,8 @@ def retry_pending() -> int:
     drawing_translate.kick()  # 到时间的图纸（上传几分钟后自动翻译）、上次没翻完的
     drawing_translate.kick(texts=True)
     with SessionLocal() as db:
+        if db.scalar(select(WinccText.id).where(WinccText.status == "pending").limit(1)):
+            enqueue_wincc_texts()
         camera_ids = db.scalars(select(CameraText.id).where(CameraText.translation_status == "pending").order_by(CameraText.id).limit(50)).all()
     for cid in camera_ids:
         enqueue_camera_text(cid)
@@ -912,6 +986,7 @@ def start_scheduler() -> None:
     from apscheduler.schedulers.background import BackgroundScheduler
 
     _scheduler = BackgroundScheduler(timezone="UTC")
+    _scheduler.add_job(wincc_texts.backfill, "date", id="wincc_texts", misfire_grace_time=None)
     _scheduler.add_job(retry_pending, "interval", seconds=get_settings().translate_retry_seconds,
                        id="translate_retry", max_instances=1, coalesce=True, next_run_time=utcnow())
     from . import experience, fault_snapshots
