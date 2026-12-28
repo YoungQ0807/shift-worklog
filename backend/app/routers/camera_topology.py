@@ -175,13 +175,14 @@ def _texts(db: Session, nodes: list[dict], given: dict[str, TextIn]) -> list[int
                                             translation_attempts=0)
             db.add(row)
     out = []
-    for source, (lang, known) in camera_topology.missing_texts(nodes).items():
+    for source, (lang, known, shared) in camera_topology.missing_texts(nodes).items():
         row = have.get(source)
         if row is None:
             row = CameraText(source=source, source_lang=lang, translation_status="pending", translation_attempts=0,
                              **{f"text_{l}": v or None for l, v in known.items()})
             db.add(row)
         if row.translation_status == "pending":
+            row.shared = shared
             out.append(row)
     db.flush()
     return [r.id for r in out]
@@ -207,6 +208,7 @@ def version_data(version: int, _: permissions.Who = Depends(viewer), db: Session
 def translate(body: TranslateIn, _: permissions.Who = Depends(editor)):
     """修改窗口里填了一种语言，当场给出另外两种（用系统的术语表和翻译接口），人确认后才保存。"""
     try:
+        # 编辑框试译只传文字，无法区分短标签和备注。
         r = translation_service.translate_text(body.text)
     except translator.TranslationError:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "translation is not available")

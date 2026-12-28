@@ -80,7 +80,8 @@ def test_each_device_has_its_own_result(client, admin_h, leader_h):
 def test_device_history_and_audit(client, admin_h, leader_h):
     a, b, c = (eq(client, admin_h, f"HIST-{x}", f"泵{x}") for x in "ABC")
     motor = part(client, admin_h, a, {"zh": "电机", "sr": "Motor"})["id"]
-    seal = part(client, admin_h, c, {"en": "Seal"})["id"]
+    # 名称要独有：别的测试翻过同样的文字，译文表里就有译文，会直接带出来
+    seal = part(client, admin_h, c, {"en": "Seal HIST"})["id"]
     t = create(client, leader_h, [{"equipment_id": a, "part_id": motor}, {"equipment_id": b}])
     url = f"/api/tasks/{t['id']}"
     r = client.patch(url, headers=leader_h, json={"devices": [{"equipment_id": c, "part_id": seal}]})
@@ -97,17 +98,17 @@ def test_device_history_and_audit(client, admin_h, leader_h):
     assert rows["equipment_id"]["equipment_codes"] == {str(a): "HIST-A", str(c): "HIST-C"}
     assert rows["equipment_ids"]["part_names"] == rows["equipment_id"]["part_names"] == {}
     assert rows[None]["equipment_codes"] == rows[None]["part_names"] == {}
-    assert rows["devices"]["part_names"] == {str(motor): "电机", str(seal): "Seal"}
+    assert rows["devices"]["part_names"] == {str(motor): "电机", str(seal): "Seal HIST"}
     params = {"entity": "task", "entity_id": t["id"], "lang": "sr"}
     page = client.get("/api/audit", headers=admin_h, params=params).json()
     assert page["equipment_codes"] == codes
-    assert page["part_names"] == history(lang="sr")["devices"]["part_names"] == {str(motor): "Motor", str(seal): "Seal"}
+    assert page["part_names"] == history(lang="sr")["devices"]["part_names"] == {str(motor): "Motor", str(seal): "Seal HIST"}
     assert client.get(f"{url}/history?lang=de", headers=leader_h).status_code == 422
 
     # 部件删掉后，旧记录还在，只返回查得到的名称
     assert client.delete(f"/api/equipment/{a}/parts/{motor}", headers=admin_h).status_code == 204
     page = client.get("/api/audit", headers=admin_h, params=params).json()
-    assert page["part_names"] == history()["devices"]["part_names"] == {str(seal): "Seal"}
+    assert page["part_names"] == history()["devices"]["part_names"] == {str(seal): "Seal HIST"}
 
 
 def test_legacy_device_audit(client, admin_h, leader_h):

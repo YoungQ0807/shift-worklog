@@ -554,6 +554,24 @@ class AppSetting(Base):
     value: Mapped[dict | list | int | str | None] = mapped_column(JSON)
 
 
+class Translation(Base):
+    """全系统共用的单行短译文。partial 只供复用，画面用到才排队。"""
+
+    __tablename__ = "translations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), unique=True)  # sha256(原文)
+    text: Mapped[str] = mapped_column(Text)
+    zh: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    sr: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    en: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    status: Mapped[str] = mapped_column(String(8), default="pending", server_default="pending", index=True)
+    manual: Mapped[bool] = mapped_column(default=False, server_default=false())
+    wincc: Mapped[bool] = mapped_column(default=False, server_default=false(), index=True)
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 class GlossaryTerm(Base):
     """术语表：翻译时拼进系统提示词。"""
 
@@ -921,6 +939,7 @@ class DrawingText(Base):
     status: Mapped[str] = mapped_column(String(8), default="pending", server_default="pending", index=True)  # pending / ok / skip 已有译文 / failed
     full: Mapped[str] = mapped_column(Text, default="", server_default="")
     short: Mapped[str] = mapped_column(Text, default="", server_default="")
+    redo: Mapped[bool] = mapped_column(default=False, server_default=false())  # 重翻时只复用术语和人工译文
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -1019,6 +1038,7 @@ class CameraText(Base):
     __tablename__ = "camera_texts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    shared: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # 只有明确是短标签的才共用
     source: Mapped[str] = mapped_column(String(500), unique=True)
     source_lang: Mapped[str] = mapped_column(String(5))
     text_zh: Mapped[str | None] = mapped_column(Text)

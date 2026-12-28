@@ -165,11 +165,24 @@ def test_missing_texts_skip_cameras_and_keep_manual(topo):
         assert {t.source for t in db.scalars(select(CameraText))} == set(todo)
 
 
+def test_note_takes_priority_over_identical_label():
+    nodes = [{"location": {"values": ["值班室", "", ""]}}, {"note": {"values": ["值班室", "", ""]}}]
+    for order in (nodes, nodes[::-1]):
+        _, _, shared = ct.missing_texts(order)["值班室"]
+        assert not shared
+
+
 def test_worker_fills_only_empty_languages(client, admin_h, topo, monkeypatch):
     nodes = copy.deepcopy(NODES)
     nodes.append({"id": "D03", "parent": None, "code": "D03", "ip": "", "name": "丁区柜", "en": "Manual name", "sr": ""})
     _save(client, admin_h, 1, nodes)
-    monkeypatch.setattr(translation_service, "translate_text", lambda s: translator.Translation("zh", s, "sr " + s, "en " + s))
+    calls = {}
+
+    def translate(s, *, shared=False):
+        calls[s] = shared
+        return translator.Translation("zh", s, "sr " + s, "en " + s)
+
+    monkeypatch.setattr(translation_service, "translate_text", translate)
     with SessionLocal() as db:
         ids = {t.source: t.id for t in db.scalars(select(CameraText))}
     for i in ids.values():
@@ -179,6 +192,7 @@ def test_worker_fills_only_empty_languages(client, admin_h, topo, monkeypatch):
     assert got["nodes"] == nodes and got["version"] == 2  # 译文不进图的数据，不会和正在改的人冲突
     r = client.post(f"{URL}/translate", headers=admin_h, json={"text": "柜"})
     assert r.json() == {"source_lang": "zh", "zh": "柜", "sr": "sr 柜", "en": "en 柜"}
+    assert calls == {"乙区交换机": True, "丙区": True, "丁区柜": True, "钥匙在值班室": False, "柜": False}
 
 
 def test_translate_without_key_says_so(client, admin_h):
@@ -186,7 +200,7 @@ def test_translate_without_key_says_so(client, admin_h):
 
 
 def test_export_then_import_into_empty_system(client, admin_h, topo, monkeypatch):
-    monkeypatch.setattr(translation_service, "translate_text", lambda s: translator.Translation("zh", s, "sr " + s, "en " + s))
+    monkeypatch.setattr(translation_service, "translate_text", lambda s, *, shared=False: translator.Translation("zh", s, "sr " + s, "en " + s))
     with SessionLocal() as db:
         ids = db.scalars(select(CameraText.id)).all()
     for i in ids:

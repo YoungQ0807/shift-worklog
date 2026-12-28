@@ -38,8 +38,9 @@ from ..models import (
     WinccTrendGroup,
 )
 from ..security import get_current_user, require_admin
-from ..wincc import ai, parts, reports, screens as drawings, store
+from ..wincc import ai, parts, reports, screens as drawings, store, texts
 from ..wincc.receiver import millis, source_version, state
+from . import translation
 
 router = APIRouter(prefix="/api/wincc", tags=["wincc"])
 DB = Annotated[Session, Depends(get_db)]
@@ -135,18 +136,27 @@ class PointPatch(Names):
         return v
 
 
-def _names(fields, row=None):
+def _fill_point_names(fields, saved):
     if any(k.startswith("name_") for k in fields):
         names = translation_service.fill_names(
-            {k: fields.get("name_" + k, getattr(row, "name_" + k, "")) for k in ("zh", "sr", "en")}
+            {k: fields.get("name_" + k, saved["name_" + k]) for k in ("zh", "sr", "en")}
         )
         names["sr"] = translator.to_latin(names["sr"])
         fields.update({"name_" + k: v for k, v in names.items()})
-    return fields
 
 
 @router.put("/points")
 def put_points(body: list[PointPatch], db: DB, uid: Edit):
+    # 翻译会单独写共用表，不能占着测点的写锁等模型。
+    changesets = [p.model_dump(exclude_unset=True, exclude={"id"}) for p in body]
+    named = [p.id for p in body if p.model_fields_set.intersection(Names.model_fields)]
+    if named:
+        saved = {r.id: {k: getattr(r, k) for k in Names.model_fields}
+                 for r in db.scalars(select(WinccPoint).where(WinccPoint.id.in_(named)))}
+        db.rollback()
+        for patch, fields in zip(body, changesets):
+            if patch.id in saved:
+                _fill_point_names(fields, saved[patch.id])
     begin_sqlite_write(db)
     rows = {
         p.id: p
@@ -155,13 +165,15 @@ def put_points(body: list[PointPatch], db: DB, uid: Edit):
         )
     }
     retired = _retired(db)
-    for patch in body:
+    for patch, changes in zip(body, changesets):
         row = rows.get(patch.id)
         if not row:
             raise HTTPException(404)
         if row.source in retired:
             raise HTTPException(409, "wincc point source is retired")
-        changes = _names(patch.model_dump(exclude_unset=True, exclude={"id"}), row)
+        for key in changes.keys() - patch.model_fields_set:
+            if getattr(row, key) != saved[patch.id][key]:
+                del changes[key]  # 等翻译期间有人填过了
         audit.log_changes(db, row, changes, user_id=uid, entity="wincc_point", entity_id=row.id)
         if changes.keys() & {"lo", "hi", "alarm"}:
             if row.lo is not None and row.hi is not None and row.lo >= row.hi:
@@ -490,6 +502,13 @@ class Screen(Names):
     data: dict
     html: str = ""
 
+    @field_validator("name_zh", "name_sr", "name_en")
+    @classmethod
+    def screen_name(cls, value, info):
+        if "\0" in value:
+            raise ValueError("name")
+        return translator.to_latin(value.strip()) if info.field_name == "name_sr" else value.strip()
+
     @field_validator("html", mode="before")
     @classmethod
     def check_html(cls, value):
@@ -657,6 +676,21 @@ def import_parts(body: dict, db: DB, user_id: Edit):
     return {"results": results}
 
 
+@router.get("/texts")
+def list_texts(db: DB, w: View):
+    return translation.list_rows(db, wincc=True)
+
+
+@router.put("/texts/{id}")
+def edit_text(id: int, body: translation.TextEdit, db: DB, uid: Edit):
+    return translation.edit_row(db, id, body, uid, wincc=True)
+
+
+@router.post("/texts/retry")
+def retry_texts(db: DB, uid: Edit):
+    return translation.retry_rows(db, uid, wincc=True)
+
+
 @router.get("/screens")
 def screens(db: DB, w: View):
     query = select(WinccScreen, WinccScreen.html.is_not(None)).order_by(WinccScreen.sort, WinccScreen.id)
@@ -715,9 +749,15 @@ def _screen_counts(before, after):
     return counts
 
 
+def _save_screens(db, rows):
+    texts.register(db, rows)
+    db.commit()
+    translation_service.enqueue_translations()
+
+
 @router.post("/screens")
 def create_screen(body: Screen, db: DB, uid: Edit):
-    data = _names(body.model_dump())
+    data = body.model_dump()
     data["html"] = body.html or None
     row = WinccScreen(**data)
     db.add(row)
@@ -731,7 +771,7 @@ def create_screen(body: Screen, db: DB, uid: Edit):
         new={k: v for k, v in data.items() if k.startswith("name_")},
         extra=_screen_counts({}, row.data) | _html_info(None, row.html),
     )
-    db.commit()
+    _save_screens(db, [row])
     return _screen(row, bool(row.html))
 
 
@@ -749,7 +789,7 @@ class ImportScreen(Screen):
     @model_validator(mode="after")
     def named(self):
         names = (self.name_zh, self.name_sr, self.name_en)
-        if not any(name.strip() for name in names) or any(chr(0) in name for name in names):
+        if not any(names):
             raise ValueError("name")
         return self
 
@@ -791,9 +831,8 @@ def import_screens(body: ScreenImport, db: DB, uid: Edit):
             raise HTTPException(422)
         results.append(counts)
 
-    # 名称补译可能耗时，不能占着画面写锁等翻译。预览不调翻译。
+    saved = []
     if not body.dry_run:
-        translated = [_names(dict(name_zh=i.name_zh, name_sr=i.name_sr, name_en=i.name_en)) for i in body.items]
         _lock_screens(db)
     ids = [i.target_id for i in body.items if i.target_id is not None]
     targets = {}
@@ -802,7 +841,7 @@ def import_screens(body: ScreenImport, db: DB, uid: Edit):
         if len(targets) != len(ids):
             raise HTTPException(404, "wincc screen not found")
     last = db.scalar(select(func.max(WinccScreen.sort))) or 0
-    for n, (item, counts) in enumerate(zip(body.items, results)):
+    for item, counts in zip(body.items, results):
         row = targets.get(item.target_id)
         if row is not None:
             _check_version(row, item.base_version)
@@ -814,16 +853,18 @@ def import_screens(body: ScreenImport, db: DB, uid: Edit):
             else:
                 row.version += 1
                 drawings.prune_checks(db, row.id, item.data)
-            for key, value in translated[n].items():
+            names = item.model_dump(include={"name_zh", "name_sr", "name_en"})
+            for key, value in names.items():
                 setattr(row, key, value)
             row.data = item.data
             row.html = item.html or None
             db.flush()
             audit.log(db, user_id=uid, action="import", entity="wincc_screen", entity_id=row.id,
-                      new=translated[n], extra=counts | {"waiting": len(counts["waiting"]), "html_bytes": len((item.html or "").encode())})
+                      new=names, extra=counts | {"waiting": len(counts["waiting"]), "html_bytes": len((item.html or "").encode())})
+            saved.append(row)
         counts.update(id=row.id if row else None, version=row.version if row else None)
     if not body.dry_run:
-        db.commit()
+        _save_screens(db, saved)
     return {"results": results}
 
 
@@ -904,7 +945,7 @@ def set_screen_check(id: int, body: ScreenCheck, db: DB, uid: Edit):
 def update_screen(id: int, body: Update, db: DB, uid: Edit):
     row = _get(db, WinccScreen, id, True)
     _check_version(row, body.base_version)
-    data = _names(body.model_dump(exclude={"base_version"}, exclude_unset=True), row)
+    data = body.model_dump(exclude={"base_version"}, exclude_unset=True)
     layout = data.pop("data")
     info = {}
     if "html" in data:
@@ -928,7 +969,7 @@ def update_screen(id: int, body: Update, db: DB, uid: Edit):
     drawings.prune_checks(db, id, layout)
     row.data = layout
     row.version += 1
-    db.commit()
+    _save_screens(db, [row])
     return _screen(row, bool(row.html))
 
 

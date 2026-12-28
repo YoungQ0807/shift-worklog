@@ -99,18 +99,18 @@ const DRAW = (() => {
   const can = (type, what) => of(type)[3].split(' ').includes(what);
   const shape = (type, w, h) => of(type)[2](w, h);
 
-  /** 一台设备的静态部分。label = 当前语言的名称 */
-  function item(it, label) {
+  /** 一台设备的静态部分。label = 当前语言的名称，k = 名称的字缩到几成（译文太长时） */
+  function item(it, label, k = 1) {
     const { w, h } = it, m = it.flip ? ` translate(${w} 0) scale(-1 1)` : '';
     const size = it.size || (it.type === 'text' ? 18 : 13);
-    const cap = it.type === 'text' ? `<text class="cap free" x="0" y="${h / 2}" dominant-baseline="central" style="font-size:${size}px">${esc(label)}</text>`
-      : it.type === 'frame' ? `<text class="cap frameCap" x="12" y="22" style="font-size:${size + 1}px">${esc(label)}</text>`
+    const cap = it.type === 'text' ? `<text class="cap free" x="0" y="${h / 2}" dominant-baseline="central" style="font-size:${(size) * k}px">${esc(label)}</text>`
+      : it.type === 'frame' ? `<text class="cap frameCap" x="12" y="22" style="font-size:${(size + 1) * k}px">${esc(label)}</text>`
       : it.type === 'html' ? `<text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.max(10, Math.min(18, h * .6))}px"></text>`
-      : it.type === 'value' ? `<text class="cap" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size - 1}px">${esc(label)}</text><text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.min(18, h * .55)}px"></text>`
+      : it.type === 'value' ? `<text class="cap" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${(size - 1) * k}px">${esc(label)}</text><text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.min(18, h * .55)}px"></text>`
       // 仪表装在管道上，文字让开管道：变送器写在上面，竖管上的流量计写在右边
-      : it.type === 'transmitter' ? `<text class="cap" x="${w / 2}" y="${-size - 7}" text-anchor="middle" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size}px"></text>`
-      : it.type === 'flowmeter' && Math.abs(it.rot || 0) % 180 === 90 ? `<text class="cap" x="${w / 2 + h / 2 + 6}" y="${h / 2 - 4}" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2 + h / 2 + 6}" y="${h / 2 + size + 1}" style="font-size:${size}px"></text>`
-      : `<text class="cap" x="${w / 2}" y="${h + size + 3}" text-anchor="middle" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${h + 2 * size + 6}" text-anchor="middle" style="font-size:${size}px"></text>`;
+      : it.type === 'transmitter' ? `<text class="cap" x="${w / 2}" y="${-size - 7}" text-anchor="middle" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size}px"></text>`
+      : it.type === 'flowmeter' && Math.abs(it.rot || 0) % 180 === 90 ? `<text class="cap" x="${w / 2 + h / 2 + 6}" y="${h / 2 - 4}" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2 + h / 2 + 6}" y="${h / 2 + size + 1}" style="font-size:${size}px"></text>`
+      : `<text class="cap" x="${w / 2}" y="${h + size + 3}" text-anchor="middle" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${h + 2 * size + 6}" text-anchor="middle" style="font-size:${size}px"></text>`;
     return `<g class="shape" ${COLOR.test(it.liquid || '') ? `style="--liq:${it.liquid}"` : ''} transform="rotate(${it.rot || 0} ${w / 2} ${h / 2})${m}">${shape(it.type, w, h)}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
   }
   /** 刷新动态部分。st = {state, level:0~1|null, text, flag} */

@@ -67,6 +67,20 @@ def test_migrations_match_models(engine):
         assert migrate.schema_diff(c) == []
 
 
+def test_0083_old_camera_texts_are_private_by_default(engine):
+    cfg = migrate.alembic_config()
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0082")
+        conn.execute(text(
+            "INSERT INTO camera_texts (source, source_lang, translation_status, translation_attempts, updated_at) "
+            "VALUES ('张师傅已检查', 'zh', 'pending', 1, CURRENT_TIMESTAMP)"))
+        command.upgrade(cfg, "0083")
+        assert conn.scalar(text("SELECT count(*) FROM camera_texts WHERE NOT shared")) == 1
+        command.downgrade(cfg, "0082")
+        assert conn.execute(text("SELECT source, translation_attempts FROM camera_texts")).one() == ("张师傅已检查", 1)
+
+
 def test_0031_preserves_annual_records_links_and_whole_day_times(engine, monkeypatch):
     """旧年度记录归并月度但不删行，跨夏令时的整日期间按工厂时区回填。"""
     import json

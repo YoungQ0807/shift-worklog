@@ -3,8 +3,6 @@
    画面本身在 screen.js（A.flow）。文件只在浏览器里读，确认导入时才发给服务器。 */
 (() => {
   const A = APP, { h, t } = A, M = A.manage = {}, SIG = ['run', 'fault', 'value', 'level'], MAX = 30;
-  /** 没写的语言先用写了的那个，不送去翻译 */
-  const fill = n => { for (const c of ['zh', 'sr', 'en']) n['name_' + c] ||= n['name_' + A.code()] || n.name_zh || n.name_en || n.name_sr; return n; };
   const names = s => ({ name_zh: s.name_zh || '', name_sr: s.name_sr || '', name_en: s.name_en || '' });
   const wide = d => { d.classList.add('wide'); return d; };
 
@@ -44,7 +42,7 @@
     for (const r of rows) if (r.s) { const x = same(r.s); if (x) taken.add(x.id); r.to = x ? x.id : 'new'; }
     wizard(rows);
   }
-  const body = (r, dry) => { const x = A.flow.all().find(s => s.id === r.to); return { ...fill(names(r.s)), data: r.s.data, html: dry ? null : r.s.html || null, tags: r.s.tags, target_id: x?.id ?? null, base_version: x?.version ?? null }; };
+  const body = (r, dry) => { const x = A.flow.all().find(s => s.id === r.to); return { ...names(r.s), data: r.s.data, html: dry ? null : r.s.html || null, tags: r.s.tags, target_id: x?.id ?? null, base_version: x?.version ?? null }; };
   const send = (rows, dry) => A.call('/screens/import', { method: 'POST', slow: true, body: { dry_run: dry, items: rows.map(r => body(r, dry)) } }).then(x => x.results);
 
   function wizard(rows) {
@@ -57,7 +55,7 @@
     };
     const target = r => { const taken = new Set(good.filter(x => x !== r && !x.done).map(x => x.to)); return h('select', { 'aria-label': t('imTo'), onchange: e => { r.to = /^\d+$/.test(e.target.value) ? +e.target.value : e.target.value; draw(); } }, [['new', t('imNew')], ...A.flow.all().filter(s => !taken.has(s.id)).map(s => [s.id, t('imOver', { x: A.name(s) })]), ['skip', t('imSkip')]].map(([k, l]) => h('option', { value: k, selected: k === r.to }, l))); };
     function draw() {
-      table.replaceChildren(...rows.map(r => h('tr', { class: r.to === 'skip' || r.done ? 'off' : '' }, h('td', {}, r.s ? h('input', { value: A.name(r.s), maxLength: 80, 'aria-label': t('name'), onchange: e => { const v = e.target.value.trim(), old = A.name(r.s); if (!v) { e.target.value = old; return; } for (const c of ['zh', 'sr', 'en']) if (!r.s['name_' + c] || r.s['name_' + c] === old || c === A.code()) r.s['name_' + c] = v; } }) : null, h('small', { class: 'muted' }, r.file)), h('td', { class: 'num' }, r.s ? r.s.data.items.length : '—'), h('td', {}, state(r)), h('td', {}, !r.s ? '—' : r.done ? t('imIn') : target(r))))); sum();
+      table.replaceChildren(...rows.map(r => h('tr', { class: r.to === 'skip' || r.done ? 'off' : '' }, h('td', {}, r.s ? h('input', { value: A.name(r.s), maxLength: 80, 'aria-label': t('name'), onchange: e => { const v = e.target.value.trim(), old = A.name(r.s); if (!v) { e.target.value = old; return; } for (const c of ['zh', 'sr', 'en']) if (c === A.code()) r.s['name_' + c] = v; else if (r.s['name_' + c] === old) r.s['name_' + c] = ''; /* 留空，服务器会翻译 */ } }) : null, h('small', { class: 'muted' }, r.file)), h('td', { class: 'num' }, r.s ? r.s.data.items.length : '—'), h('td', {}, state(r)), h('td', {}, !r.s ? '—' : r.done ? t('imIn') : target(r))))); sum();
     }
     const box = h('div', {}, h('p', { class: 'muted' }, t('imIntro')), h('div', { class: 'scroll imTable' }, h('table', {}, h('thead', {}, h('tr', {}, ['name', 'imDevs', 'imSig', 'imTo'].map((k, i) => h('th', { class: i === 1 ? 'num' : '' }, t(k))))), table)), foot);
     d = wide(A.dialog(t('importData'), box, [[t('cancel'), '', null], [t('imGo'), 'primary', go]])); draw();
@@ -68,7 +66,7 @@
     /** 没收到回答的那批，先看库里是不是已经有了，免得再点一次建出两份 */
     async function settle(rows) {
       await A.flow.load(); const mine = new Set(finished.map(r => r.info.id)), extra = A.flow.all().filter(s => !before.has(s.id) && !mine.has(s.id));
-      for (const r of rows) if (r.to === 'new') { const n = fill(names(r.s)), k = extra.findIndex(s => ['zh', 'sr', 'en'].every(c => s['name_' + c] === n['name_' + c]) && s.data.items.length === r.s.data.items.length); if (k >= 0) finish(r, { ...r.info, id: extra.splice(k, 1)[0].id }); }
+      for (const r of rows) if (r.to === 'new') { const n = names(r.s), k = extra.findIndex(s => ['zh', 'sr', 'en'].every(c => s['name_' + c] === n['name_' + c]) && s.data.items.length === r.s.data.items.length); if (k >= 0) finish(r, { ...r.info, id: extra.splice(k, 1)[0].id }); }
       unsure = false;
     }
     async function go() {
@@ -100,13 +98,13 @@
   // ---- 管理画面 ----
   M.open = async () => {
     await A.flow.load(); let checks = await A.flow.loadChecks(), busy = false; const bodyEl = h('tbody');
-    const d = wide(A.dialog(t('manage'), h('div', {}, h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: () => { d.close(); M.pick(); } }, t('importData')), h('button', { onclick: () => { d.close(); A.flow.blank(); } }, t('newScreen')), h('button', { title: t('bgHint'), onclick: () => { d.close(); A.flow.importBack().catch(A.fail); } }, t('bgImport')), h('button', { onclick: () => { d.close(); A.parts.open(() => { if (A.tab === 'flow') A.go('flow'); }).catch(A.fail); } }, t('parts')), h('button', { title: t('bkTip'), onclick: run(() => backup(A.flow.all())) }, t('bkAll')), h('button', { onclick: run(A.flow.saveHtml) }, t('saveHtml')), h('button', { onclick: run(M.checksCsv) }, t('ckCsv'))),
+    const d = wide(A.dialog(t('manage'), h('div', {}, h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: () => { d.close(); M.pick(); } }, t('importData')), h('button', { onclick: () => { d.close(); A.flow.blank(); } }, t('newScreen')), h('button', { title: t('bgHint'), onclick: () => { d.close(); A.flow.importBack().catch(A.fail); } }, t('bgImport')), h('button', { onclick: () => { d.close(); A.parts.open(() => { if (A.tab === 'flow') A.go('flow'); }).catch(A.fail); } }, t('parts')), h('button', { onclick: run(A.texts.open) }, t('texts')), h('button', { title: t('bkTip'), onclick: run(() => backup(A.flow.all())) }, t('bkAll')), h('button', { onclick: run(A.flow.saveHtml) }, t('saveHtml')), h('button', { onclick: run(M.checksCsv) }, t('ckCsv'))),
       h('div', { class: 'scroll imTable' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('order')), h('th', {}, t('name')), h('th', { class: 'num' }, t('imDevs')), h('th', {}, t('waiting')), h('th', {}, t('ck')), h('th', {}))), bodyEl))), [[t('close'), '', null]]));
     d.addEventListener('close', () => { if (A.tab === 'flow') A.go('flow', { keep: true }); });
     function run(fn) { return () => Promise.resolve(fn()).catch(A.fail); }
     async function act(fn) { if (busy) return; busy = true; try { await fn(); } catch (e) { A.fail(e); } finally { busy = false; } try { await A.flow.load(); checks = await A.flow.loadChecks(); } catch (e) { A.fail(e); } if (d.isConnected) draw(); }
     const move = (i, k) => act(async () => { const ids = A.flow.all().map(s => s.id); [ids[i], ids[i + k]] = [ids[i + k], ids[i]]; await A.call('/screens/order', { method: 'PUT', body: { ids } }); });
-    const rename = s => { const n = names(s), f = h('div', { class: 'form' }, [['zh', 'nZh'], ['sr', 'nSr'], ['en', 'nEn']].map(([c, k]) => [h('label', { htmlFor: 'r' + c }, t(k)), h('input', { id: 'r' + c, maxLength: 80, value: n['name_' + c], oninput: e => { n['name_' + c] = e.target.value.trim(); } })]).flat()); A.dialog(t('rename'), f, [[t('cancel'), '', null], [t('save'), 'primary', async () => { if (!n.name_zh && !n.name_sr && !n.name_en) { A.toast(t('needName')); return false; } await A.call('/screens/' + s.id, { method: 'PUT', slow: true, body: { base_version: s.version, ...fill(n), data: s.data } }); act(() => {}); }]]); };
+    const rename = s => { const n = names(s), f = h('div', { class: 'form' }, [['zh', 'nZh'], ['sr', 'nSr'], ['en', 'nEn']].map(([c, k]) => [h('label', { htmlFor: 'r' + c }, t(k)), h('input', { id: 'r' + c, maxLength: 80, value: n['name_' + c], oninput: e => { n['name_' + c] = e.target.value.trim(); } })]).flat()); A.dialog(t('rename'), f, [[t('cancel'), '', null], [t('save'), 'primary', async () => { if (!n.name_zh && !n.name_sr && !n.name_en) { A.toast(t('needName')); return false; } await A.call('/screens/' + s.id, { method: 'PUT', slow: true, body: { base_version: s.version, ...n, data: s.data } }); act(() => {}); }]]); };
     const drop = async s => { if (await A.ask(t('delScreen', { x: A.name(s) }), t('del'), true)) act(async () => { await backup([s]); await A.call('/screens/' + s.id, { method: 'DELETE' }); }); };
     function draw() {
       const all = A.flow.all();
@@ -130,7 +128,7 @@
   // ---- 找设备 ----
   const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
   M.find = () => {
-    const all = A.flow.all().flatMap(s => A.flow.parts(s).filter(it => A.flow.label(it) || A.flow.sigs(it).length).map(it => ({ s, it, name: A.flow.label(it), key: fold([it.label_zh, it.label_sr, it.label_en, A.flow.kindOf(it), ...A.flow.sigs(it).flatMap(([, id, , w]) => w || [A.byId.get(id).item_id, A.name(A.byId.get(id))])].filter(Boolean).join(' ')) })));
+    const all = A.flow.all().flatMap(s => A.flow.parts(s).filter(it => A.flow.label(it) || A.flow.sigs(it).length).map(it => ({ s, it, name: A.flow.label(it), key: fold([it.label_zh, it.label_sr, it.label_en, ...A.texts.words(it, 'label_'), A.flow.kindOf(it), ...A.flow.sigs(it).flatMap(([, id, , w]) => w || [A.byId.get(id).item_id, A.name(A.byId.get(id))])].filter(Boolean).join(' ')) })));
     const out = h('ul', { class: 'found-list' }), more = h('p', { class: 'muted imSum' }), box = h('input', { type: 'search', placeholder: t('findHint'), 'aria-label': t('find'), oninput: draw, onkeydown: e => { if (e.key === 'Enter') out.querySelector('button')?.click(); else if (e.key === 'ArrowDown') { e.preventDefault(); out.querySelector('button')?.focus(); } } });
     const only = h('select', { 'aria-label': t('state'), onchange: draw }, [['', 'all'], ['fault', 's_fault'], ['na', 's_na'], ['run', 's_run'], ['stop', 's_stop'], ['wait', 'waiting']].map(([k, l]) => h('option', { value: k }, t(l))));
     const d = A.dialog(t('find'), h('div', {}, h('div', { class: 'row findBar' }, box, only), out, more), [[t('close'), '', null]]);

@@ -28,7 +28,7 @@ from pathlib import Path
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import knowledge, translation_service, translator
+from . import knowledge, translation_service, translations, translator
 from .db import SessionLocal
 from .drawing_pdf import CJK, WORD, has_words
 from .models import DrawingText, DrawingTranslation, EquipmentDoc, utcnow
@@ -81,10 +81,10 @@ def request(lang: str, items, *, redo: bool = False) -> list[int]:
             for t, n in batch:
                 row = have.get((t, n))
                 if row is None:
-                    have[t, n] = DrawingText(lang=lang, key=key_of(t, n), text=t, near=n)
+                    have[t, n] = DrawingText(lang=lang, key=key_of(t, n), text=t, near=n, redo=redo)
                     db.add(have[t, n])
                 elif redo or row.status == "failed":
-                    row.status, row.attempts = "pending", 0
+                    row.status, row.attempts, row.redo = "pending", 0, redo
             db.commit()
             waiting.extend(r.id for r in have.values() if r.status == "pending")
     return waiting
@@ -109,20 +109,23 @@ def _points(source: str, target: str) -> str:
     return target
 
 
-def _store(row: DrawingText, answer: dict | None) -> None:
+def _store(row: DrawingText, answer: dict | None) -> bool:
+    """只有这次通过校验的新译文才可存回共用表。"""
     row.attempts += 1
     if answer:
         answer = answer | {k: _points(row.text, answer[k]) for k in ("full", "short")}
     if answer and answer["skip"] and (row.near or has_words(row.text)):
         row.status, row.full, row.short = "skip", "", ""
-        return
+        return False
     full = answer["full"] if answer else ""
     if full and not CJK.search(full) and same_codes(row.text, full):
         short = answer["short"]
         row.status, row.full = "ok", full
         row.short = short if not CJK.search(short) and same_codes(row.text, short) else full
-    elif row.attempts >= TRIES:
+        return True
+    if row.attempts >= TRIES:
         row.status = "ok" if row.full else "failed"  # 重新翻译没成功的用以前的译文；没有的图上保留原文
+    return False
 
 
 _round = threading.Lock()
@@ -138,14 +141,27 @@ def translate_round(lang: str, ids: list[int] | None = None) -> int:
         if not rows:
             return 0
         glossary = translation_service.load_glossary(db)
-        batches: list[list[DrawingText]] = [[]]
+        cached = {}
+        for redo in (False, True):
+            texts = [r.text for r in rows if not r.near and r.redo == redo]
+            cached.update(translations.lookup(db, texts, manual_only=redo, glossary=glossary))
+        hits = 0
+        batches: list[list[DrawingText]] = []
         for row in rows:
+            if not row.near and (full := cached.get(row.text, {}).get(lang)):
+                _store(row, dict(full=full, short=full, skip=False))
+                hits += 1
+                continue
+            if not batches:
+                batches.append([])
             if batches[-1] and (len(batches[-1]) >= BATCH or sum(len(r.text) for r in batches[-1]) + len(row.text) > BATCH_CHARS):
                 batches.append([])
             batches[-1].append(row)
         batches = batches[:PARALLEL]
         jobs = [[(r.text, r.near) for r in b] for b in batches]
-        db.rollback()  # 等模型回答时不占着数据库
+        db.commit()  # 先保存命中的译文，等模型回答时不占着数据库
+        if not jobs:
+            return hits
 
         def call(job):
             with translation_service.client_factory() as client:
@@ -154,6 +170,7 @@ def translate_round(lang: str, ids: list[int] | None = None) -> int:
         with ThreadPoolExecutor(PARALLEL) as pool:
             futures = [pool.submit(call, job) for job in jobs]
         errors = 0
+        fresh = {}
         for batch, future in zip(batches, futures):
             try:
                 answers = future.result()
@@ -164,11 +181,14 @@ def translate_round(lang: str, ids: list[int] | None = None) -> int:
                 errors += 1
                 continue
             for row, answer in zip(batch, answers):
-                _store(row, answer)
+                if _store(row, answer) and not row.near:
+                    fresh[row.text] = row.full
+        for text in sorted(fresh, key=translations.key_of):
+            translations.remember(db, text, {"zh": text, lang: fresh[text]})
         db.commit()
         if errors == len(batches):
             raise Unavailable
-        return sum(map(len, batches))
+        return hits + sum(map(len, batches))
 
 
 # ---------------- 查重：有没有现成的外文版 ----------------

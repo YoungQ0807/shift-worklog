@@ -13,10 +13,12 @@ import httpx
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from . import audit, equipment_parts, task_equipment, translator
+from . import audit, equipment_parts, task_equipment, translations, translator
 from .config import get_settings
 from .db import SessionLocal, begin_sqlite_write
-from .models import CameraText, Equipment, EquipmentDoc, EquipmentPart, ExperienceCard, Feedback, GlossaryTerm, Project, SparePart, Task, TaskEquipment, utcnow
+from .drawing_pdf import CJK
+from .models import CameraText, Equipment, EquipmentDoc, EquipmentPart, ExperienceCard, Feedback, GlossaryTerm, Project, SparePart, Task, TaskEquipment, Translation, utcnow
+from .wincc import texts as screen_texts
 
 log = logging.getLogger("translation")
 
@@ -235,14 +237,27 @@ _threads: list[threading.Thread] = []
 
 
 # ---------------- 名称（班组、角色、系统名称……）----------------
-def translate_text(text: str) -> translator.Translation:
-    """当场翻译一小段文字（名称之类）。没配翻译或失败抛 TranslationError。"""
-    if not translator.is_configured():
-        raise translator.TranslationError("translation not configured")
+def translate_text(text: str, *, shared: bool = False) -> translator.Translation:
+    """只有名称、短标签显式共用译文。整段录入和临时试译不查不存。"""
+    shared = shared and translations.eligible(text)
+    text = text.strip()
     with SessionLocal() as db:
         glossary = load_glossary(db)
+        if shared:
+            hit = translations.lookup(db, [text], glossary=glossary).get(text)
+            if hit and all(hit.values()):
+                original = translator.to_latin(text)
+                src = next((k for k in LANGS if hit[k].casefold() == original.casefold()),
+                           "zh" if CJK.search(text) else "en")
+                return translator.Translation(source_lang=src, **(hit | {src: original if src == "sr" else text}))
+    if not translator.is_configured():
+        raise translator.TranslationError("translation not configured")
     with client_factory() as client:
-        return translator.translate(text, glossary, client=client)
+        result = translator.translate(text, glossary, client=client)
+    if shared:
+        with SessionLocal.begin() as db:
+            translations.remember(db, text, {k: result.get(k) for k in LANGS})
+    return result
 
 
 def fit(text: str, n: int) -> str:
@@ -263,7 +278,7 @@ def fill_names(names: dict[str, str]) -> dict[str, str]:
         return names
     src = names[filled[0]]
     try:
-        tr = translate_text(src)
+        tr = translate_text(src, shared=True)
     except translator.TranslationError as e:
         log.info("name translation skipped: %s", e)
         tr = None
@@ -285,15 +300,11 @@ def translate_project(project_id: int) -> str:
             p.translation_status = "done"
             db.commit()
             return "done"
-        if not translator.is_configured():
-            return p.translation_status
-        glossary = load_glossary(db)
-        db.rollback()
     try:
-        with client_factory() as client:
-            r = translator.translate(src, glossary, client=client)
+        r = translate_text(src, shared=True)
     except translator.TranslationError as e:
-        log.warning("translate project %s failed: %s", project_id, e)
+        if translator.is_configured():
+            log.warning("translate project %s failed: %s", project_id, e)
         return "pending"
     with SessionLocal() as db:
         p = db.get(Project, project_id)
@@ -329,6 +340,13 @@ def equipment_missing(e, fields=EQUIPMENT_FIELDS) -> list[str]:
     return out
 
 
+def _translate_equipment_field(field: str, text: str) -> translator.Translation:
+    # 设备、部件、备件只共用短标签。备注即使很短也可能含人名。
+    if field in ("name", "area"):
+        return translate_text(text, shared=True)
+    return translate_text(text)
+
+
 def translate_equipment(equipment_id: int, *, part: bool = False) -> str:
     """把设备名称 / 区域 / 备注空着的语言翻译补上（填了的不动，人工改过的也不会被覆盖）。"""
     model = EquipmentPart if part else Equipment
@@ -349,16 +367,11 @@ def translate_equipment(equipment_id: int, *, part: bool = False) -> str:
                 e.translation_status = "done"
                 db.commit()
             return "done"
-        if not translator.is_configured():
-            return "pending" if part else e.translation_status
-        glossary = load_glossary(db)
-    results = {}
     try:
-        with client_factory() as client:
-            for f, (_l, text) in todo.items():
-                results[f] = translator.translate(text, glossary, client=client)
+        results = {f: _translate_equipment_field(f, text) for f, (_, text) in todo.items()}
     except translator.TranslationError as err:
-        log.warning("translate equipment %s failed: %s", equipment_id, err)
+        if translator.is_configured():
+            log.warning("translate equipment %s failed: %s", equipment_id, err)
         return "pending"
     with SessionLocal() as db:
         e = db.get(model, equipment_id, with_for_update=True)
@@ -452,7 +465,7 @@ def translate_doc(doc_id: int) -> None:
                 EquipmentDoc.id != doc_id, *(func.trim(col) != "" for col in cols)).limit(1)).first()
         values = dict(zip(missing, cached)) if cached else {}
         if not values:
-            tr = translate_text(title)
+            tr = translate_text(title, shared=True)
             values = {lang: getattr(tr, lang) for lang in missing}
         with SessionLocal() as db:
             doc = db.get(EquipmentDoc, doc_id)
@@ -548,8 +561,6 @@ def translate_spare(spare_id: int) -> str:
 
 
 def _translate_spare(spare_id: int) -> str:
-    if not translator.is_configured():
-        return "pending"
     with SessionLocal() as db:
         part = db.get(SparePart, spare_id)
         if part is None:
@@ -562,13 +573,8 @@ def _translate_spare(spare_id: int) -> str:
             todo[field] = (src_lang, values[src_lang])
         if not todo:
             return "done"
-        glossary = load_glossary(db)
-        # No database transaction remains open while calling an external API.
-    results = {}
     try:
-        with client_factory() as client:
-            for field, (_, text) in todo.items():
-                results[field] = translator.translate(text, glossary, client=client)
+        results = {field: _translate_equipment_field(field, text) for field, (_, text) in todo.items()}
     except translator.TranslationError as error:
         log.warning("translate spare %s failed: %s", spare_id, error)
         return "pending"
@@ -626,10 +632,10 @@ def translate_camera_text(text_id: int) -> str:
             x = db.get(CameraText, text_id)
             if x is None or x.translation_status != "pending":
                 return "missing" if x is None else x.translation_status
-            source = x.source
+            source, shared = x.source, x.shared
         result = error = None
         try:
-            result = translate_text(source)
+            result = translate_text(source, shared=True) if shared else translate_text(source)
         except translator.TranslationError as e:
             error = e
             log.warning("translate camera text %s failed: %s", text_id, e)
@@ -654,6 +660,81 @@ def translate_camera_text(text_id: int) -> str:
     finally:
         with _lock:
             _camera_queued.discard(text_id)
+
+
+# ---------------- 共用短译文 ----------------
+_translations_queued = False
+
+
+def enqueue_translations(after: int = 0) -> None:
+    global _translations_queued
+    if not _threads:
+        return
+    with _lock:
+        if _translations_queued:
+            return
+        _translations_queued = True
+    _queue.put(("translations", after))
+
+
+def translate_translations(after: int = 0) -> None:
+    """每次只处理一批，下一批排到队尾。本轮没答好的留给定时重试。"""
+    global _translations_queued
+    pending = (Translation.status == "pending", ~Translation.manual)
+    try:
+        with SessionLocal() as db:
+            batch, size = {}, 0
+            query = select(Translation.id, Translation.text).where(*pending, Translation.id > after)
+            for ident, text in db.execute(query.order_by(Translation.id).limit(40)):
+                if batch and size + len(text) > 2500:
+                    break
+                batch[ident] = text
+                size += len(text)
+            if not batch:
+                return
+            glossary = load_glossary(db)
+            known = translations.lookup(db, batch.values(), glossary=glossary)
+
+        answers = {t: v for t, v in known.items() if all(v.values())}
+        jobs = [t for t in batch.values() if t not in answers]
+        unavailable = False
+        if jobs and translator.is_configured():
+            try:
+                with client_factory() as client:
+                    result = translator.translate_phrases(jobs, glossary, known=known, client=client)
+                answers.update(zip(jobs, result))
+            except translator.BadAnswer:
+                answers.update(dict.fromkeys(jobs))  # 整批没有可用答案，每条计一次失败
+            except translator.TranslationError as e:
+                unavailable = True
+                log.warning("translate phrases failed: %s", e)  # 接口不通仍可写入命中的术语
+
+        with SessionLocal.begin() as db:
+            begin_sqlite_write(db)
+            query = select(Translation).where(*pending, Translation.id.in_(batch)).with_for_update()
+            for row in db.scalars(query.order_by(Translation.key)):
+                if row.text not in answers:
+                    continue
+                new = answers[row.text] or {}
+                answer = {k: getattr(row, k) or new.get(k) for k in LANGS}
+                if translations.valid(row.text, answer):
+                    row.zh, row.sr, row.en = answer["zh"], answer["sr"], answer["en"]
+                    row.status = "done"
+                    audit.log(db, user_id=None, action="translate", entity="translation", entity_id=row.id, new=answer)
+                else:
+                    row.attempts += 1
+                    if row.attempts >= get_settings().translate_max_attempts:
+                        row.status = "failed"
+    finally:
+        with _lock:
+            _translations_queued = False
+
+    if unavailable:
+        return
+    last = max(batch)
+    with SessionLocal() as db:
+        if db.scalar(select(Translation.id).where(*pending, Translation.id > last).limit(1)):
+            enqueue_translations(last)
 
 
 # ---------------- 意见反馈（内容、回复）----------------
@@ -780,7 +861,7 @@ def _work() -> None:
     handlers = {
         "experience": translate_experience, "doc": translate_doc, "equipment": translate_equipment,
         "part": translate_part, "spare": translate_spare, "log": translate_log, "project": translate_project,
-        "camera": translate_camera_text, "feedback": translate_feedback,
+        "camera": translate_camera_text, "feedback": translate_feedback, "translations": translate_translations,
     }
     while True:
         tid = _queue.get()
@@ -871,6 +952,8 @@ def retry_pending() -> int:
     drawing_translate.kick()  # 到时间的图纸（上传几分钟后自动翻译）、上次没翻完的
     drawing_translate.kick(texts=True)
     with SessionLocal() as db:
+        if db.scalar(select(Translation.id).where(Translation.status == "pending").limit(1)):
+            enqueue_translations()
         camera_ids = db.scalars(select(CameraText.id).where(CameraText.translation_status == "pending").order_by(CameraText.id).limit(50)).all()
     for cid in camera_ids:
         enqueue_camera_text(cid)
@@ -912,6 +995,7 @@ def start_scheduler() -> None:
     from apscheduler.schedulers.background import BackgroundScheduler
 
     _scheduler = BackgroundScheduler(timezone="UTC")
+    _scheduler.add_job(screen_texts.backfill, "date", id="register_wincc_screens", misfire_grace_time=None)
     _scheduler.add_job(retry_pending, "interval", seconds=get_settings().translate_retry_seconds,
                        id="translate_retry", max_instances=1, coalesce=True, next_run_time=utcnow())
     from . import experience, fault_snapshots

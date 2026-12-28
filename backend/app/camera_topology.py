@@ -101,28 +101,29 @@ def diff(old: list[dict] | None, new: list[dict]) -> tuple[list[dict], dict]:
     return out, {k: v for k, v in count.items() if v}
 
 
-def missing_texts(nodes: list[dict]) -> dict[str, tuple[str, dict]]:
-    """{原文: (原文语言, {zh, sr, en} 已经填了的)}：设备、分组、区域、位置、备注里缺译文的（存库字段）。
+def missing_texts(nodes: list[dict]) -> dict[str, tuple[str, dict, bool]]:
+    """{原文: (原文语言, {zh, sr, en} 已经填了的, 能否共用)}：设备、分组、区域、位置、备注里缺译文的（存库字段）。
 
     摄像头名称不翻：用表格里的完整原名，各种语言都一样显示（用户 2026-12-21）。
     """
-    out: dict[str, tuple[str, dict]] = {}
+    out: dict[str, tuple[str, dict, bool]] = {}
 
-    def add(zh, sr, en):
+    def add(zh, sr, en, *, shared):
         have = {"zh": (zh or "").strip(), "sr": (sr or "").strip(), "en": (en or "").strip()}
         lang = next((l for l in ("zh", "en", "sr") if have[l]), None)
         if lang is None or all(have.values()) or len(have[lang]) > 500:
             return
-        known = out.get(have[lang], (lang, {}))[1]
-        out[have[lang]] = (lang, {l: have[l] or known.get(l, "") for l in have})
+        # 拓扑图按原文去重，同一段同时用作标签和备注时按备注处理。
+        _, known, allowed = out.get(have[lang], (lang, {}, True))
+        out[have[lang]] = (lang, {l: have[l] or known.get(l, "") for l in have}, shared and allowed)
 
     for n in nodes:
         if not n.get("ip") or n.get("code"):
-            add(n.get("name_zh"), n.get("name_sr"), n.get("name_en"))
+            add(n.get("name_zh"), n.get("name_sr"), n.get("name_en"), shared=True)
         if n.get("area_zh"):
-            add(n["area_zh"], n.get("area_sr"), n.get("area_en"))
+            add(n["area_zh"], n.get("area_sr"), n.get("area_en"), shared=True)
         for k in ("location", "note"):
             v = (n.get(k) or {}).get("values") or []
             if len(v) == 3:
-                add(v[0], v[2], v[1])
+                add(v[0], v[2], v[1], shared=k == "location")
     return {s: x for s, x in out.items() if not all(x[1].values())}
