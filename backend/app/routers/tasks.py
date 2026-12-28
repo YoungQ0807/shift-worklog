@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 from .. import audit, departments, permissions, planning_service, project_service, roster
 from .. import task_equipment, task_service, translation_service, work_periods
 from ..departments import get_dept
+from ..experience import reopen
 from ..task_plan_service import PlanSlot, plan_slot
 from ..config import get_settings
 from ..db import get_db
@@ -495,6 +496,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
         start_at=start_at, end_at=end_at,
         confirmed_by=user.id if body.status == "done" else None,
         confirmed_at=now if body.status == "done" else None,
+        experience_at=now if body.status == "done" else None,
         created_by=user.id, updated_by=user.id, recorded_at=recorded, created_at=now, updated_at=now,
         translation_status="pending", chain_started_at=planned or recorded, handover_count=0, kind=body.kind,
         visible_from=planned - timedelta(minutes=body.lead_minutes) if planned is not None else None,
@@ -837,7 +839,10 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
             changes["start_at"] = changes.get("end_at", task.end_at)
         changes["confirmed_by"] = user.id
         changes["confirmed_at"] = now
+        task.experience_at = server_now
     if task.status == "done":  # 重新打开：清除完成信息
+        task.experience_at = None
+        reopen(db, task.id, server_now)
         changes |= {"end_at": None, "confirmed_by": None, "confirmed_at": None}
     if new == "not_started":
         changes.update(start_at=None, end_at=None)

@@ -30,6 +30,7 @@ GROUPS = {
         "task.handover": ("none", "team", "dept", "all"),  # 移交
         "task.discard": ("none", "team", "dept", "all"),  # 废弃
         "task.edit_done": ("none", "team", "dept", "all"),  # 改已完成的任务（含重新打开）
+        "experience.confirm": ("none", "team", "dept", "all"),  # 确认维修经验卡
         "photo.upload": ("none", "self", "team", "dept", "all"),  # 传照片
         "photo.delete": ("none", "self", "team", "dept", "all"),  # 删照片（self = 只删自己传的）
         "translation.correct": ("none", "team", "dept", "all"),  # 校对译文
@@ -113,6 +114,7 @@ LEADER_PERMS = {
     "spare.view": "dept", "spare.request": "team", "spare.manage": "none", "spare.receive": "none", "spare.issue": "none", "spare.adjust": "none", "spare.import": "none", "spare.export": "none",
     "task.view": "dept", "task.create": "team", "task.edit": "team", "task.status": "team",
     "task.handover": "team", "task.discard": "team", "task.edit_done": "none",
+    "experience.confirm": "team",
     "photo.upload": "team", "photo.delete": "team", "translation.correct": "team",
     "attendance.edit": "team", "overtime.edit": "team", "schedule.team_shift": "team", "schedule.why": "dept",
     "inspection.manage": "team", "export": "team", "worker.avatar": "team", "worker.pin": "team",

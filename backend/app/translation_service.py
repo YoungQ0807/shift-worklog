@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from . import audit, equipment_parts, task_equipment, translator
 from .config import get_settings
-from .db import SessionLocal
-from .models import CameraText, Equipment, EquipmentDoc, EquipmentPart, Feedback, GlossaryTerm, Project, SparePart, Task, TaskEquipment, utcnow
+from .db import SessionLocal, begin_sqlite_write
+from .models import CameraText, Equipment, EquipmentDoc, EquipmentPart, ExperienceCard, Feedback, GlossaryTerm, Project, SparePart, Task, TaskEquipment, utcnow
 
 log = logging.getLogger("translation")
 
@@ -726,14 +726,69 @@ def translate_feedback(feedback_id: int) -> str:
         return x.translation_status
 
 
+_experience_queued: set[int] = set()
+
+
+def enqueue_experience(ident: int) -> None:
+    if not translator.is_configured():
+        return
+    with _lock:
+        if ident in _experience_queued:
+            return
+        _experience_queued.add(ident)
+    if _threads:
+        _queue.put(("experience", ident))
+    else:
+        translate_experience(ident)
+
+
+def translate_experience(ident: int) -> None:
+    """只补空着的两种译文。调用期间用户可能再次修改，写回前按栏目核对原文。"""
+    try:
+        with SessionLocal() as db:
+            card = db.get(ExperienceCard, ident)
+            if not card:
+                return
+            jobs = [(k, lang, card.fields[k][lang]) for k, lang in card.pending.items()]
+        for key, lang, original in jobs:
+            try:
+                result = translate_text(original)
+            except translator.TranslationError:
+                continue
+            with SessionLocal.begin() as db:
+                begin_sqlite_write(db)
+                card = db.get(ExperienceCard, ident, with_for_update=True)
+                if not card or card.pending.get(key) != lang or card.fields[key][lang] != original:
+                    continue
+                values = dict(card.fields[key])
+                for target in LANGS:
+                    if not values[target]:
+                        s = result.get(target)
+                        values[target] = fit(translator.to_latin(s) if target == "sr" else s, 2000)
+                if all(values.values()):
+                    card.fields = card.fields | {key: values}
+                    card.pending = {k: v for k, v in card.pending.items() if k != key}
+                    if not card.pending:
+                        card.translation_status = "done"
+                    card.updated_at = utcnow()
+    finally:
+        with _lock:
+            _experience_queued.discard(ident)
+
+
 def _work() -> None:
+    handlers = {
+        "experience": translate_experience, "doc": translate_doc, "equipment": translate_equipment,
+        "part": translate_part, "spare": translate_spare, "log": translate_log, "project": translate_project,
+        "camera": translate_camera_text, "feedback": translate_feedback,
+    }
     while True:
         tid = _queue.get()
         if tid is None:
             return
         if isinstance(tid, tuple):  # ("project", id) / ("equipment", id) / ("log", id)
             try:
-                {"doc": translate_doc, "equipment": translate_equipment, "part": translate_part, "spare": translate_spare, "log": translate_log, "project": translate_project, "camera": translate_camera_text, "feedback": translate_feedback}[tid[0]](tid[1])
+                handlers[tid[0]](tid[1])
             except Exception:  # noqa: BLE001
                 log.exception("translate %s %s crashed", *tid)
             continue
@@ -782,8 +837,12 @@ def retry_pending() -> int:
     if not translator.is_configured():
         return 0
     with SessionLocal() as db:
+        cards = db.scalars(select(ExperienceCard.id).where(ExperienceCard.translation_status == "pending")
+                           .order_by(ExperienceCard.updated_at).limit(50)).all()
         ids = db.scalars(select(Task.id).where(Task.translation_status == "pending")
                          .order_by(Task.updated_at).limit(200)).all()
+    for ident in cards:
+        enqueue_experience(ident)
     for tid in ids:
         enqueue(tid)
     with SessionLocal() as db:
@@ -855,7 +914,10 @@ def start_scheduler() -> None:
     _scheduler = BackgroundScheduler(timezone="UTC")
     _scheduler.add_job(retry_pending, "interval", seconds=get_settings().translate_retry_seconds,
                        id="translate_retry", max_instances=1, coalesce=True, next_run_time=utcnow())
-    from . import fault_snapshots
+    from . import experience, fault_snapshots
+
+    _scheduler.add_job(experience.schedule, "interval", seconds=60, id="experience",
+                       max_instances=1, coalesce=True, next_run_time=utcnow())
 
     _scheduler.add_job(fault_snapshots.run_due, "interval", seconds=60, id="fault_snapshots",
                        max_instances=1, coalesce=True, next_run_time=utcnow())
