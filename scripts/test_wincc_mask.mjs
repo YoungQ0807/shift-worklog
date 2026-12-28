@@ -73,6 +73,11 @@ assert.ok(!MASK.sameShape(base, look(i => i >= 40, stripe))); assert.ok(!MASK.sa
 const ib = MASK.newBook('gggggggg11'); ib.icons.set('G0001', 'valve'); assert.equal(MASK.newBook('gggggggg11', plain(ib.json())).icons.get('G0001'), 'valve'); assert.equal(MASK.newBook('gggggggg11', { icons: [['G0001', '<b>']] }).icons.size, 0);
 MASK.text(gm.masked, new Map([[gm.pics[0].code, { icon: 'pump', color: '红', same: 'G0002' }]])); assert.throws(() => MASK.text(gm.masked, new Map([[gm.pics[0].code, { color: '机密' }]])));
 
+// 图形类型：系统的 draw.js、这个工具、给 AI 的指令三处一致（漏了的，系统导入时会悄悄丢掉）
+const DRAW = vm.runInNewContext(read('../frontend/public/wincc-app/draw.js') + ';DRAW', {}), prompt = read('./wincc-ai-prompt.md');
+assert.deepEqual([...MASK.ICONS.map(i => i[0]).filter(k => k && !['pipe', 'background', 'other'].includes(k)), 'value', 'text', 'frame'].sort(), [...DRAW.TYPES].sort());
+for (const k of DRAW.TYPES) { const [w, h] = DRAW.size(k); if (k !== 'frame') assert.ok(new RegExp(`${k} [^(]+\\(${w}×${h}\\)`).test(prompt), `指令里的 ${k} 应是 ${w}×${h}`); }
+
 // 两个工具的词表要一致；不许联网
 const chk = read('./wincc-json-check.html'), list = (h, k) => new RegExp(`const ${k} = words\\(([^)]*)\\)`).exec(h)[1]; for (const k of ['TYPES', 'PROPS', 'KINDS']) assert.equal(list(html, k), list(chk, k));
 assert.match(html, /default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'/); assert.ok(!/https?:\/\//.test(html));
