@@ -652,6 +652,8 @@ Ako je izabrana pogrešna datoteka (knjiga šifara, izvoz iz WinCC-a, datoteka s
 
 **Izveštaji u Feishu**: „Izveštaji → Novi izveštaj”, izaberite svaku smenu / dnevno / nedeljno / mesečno, vreme, jezik i tačke. „Pregled” prikazuje poslednji period, „Pošalji sada” šalje odmah. Feishu bot jednom podešava administrator.
 
+Pregled i Feishu prikazuju procenat primljenih uzoraka i procenat važećih uzoraka za svaku tačku. Oba se računaju u odnosu na očekivani broj uzoraka. Uzorci lošeg kvaliteta računaju se samo kao primljeni. Važeće nule ulaze u statistiku. Ako je procenat važećih uzoraka ispod privremenog praga od 80% ili nema očekivanih uzoraka, prikazuje se „Nedovoljno podataka, procena je odložena”. Nedostatak uzoraka ne znači kvar opreme. Ostale tačke se procenjuju kao i obično.
+
 **Prvo podešavanje (administrator)**:
 1. „Podešavanja → Dodaj izvor”, unesite naziv i IP kolektora, označite „Uključeno” i kliknite „Sačuvaj”.
 2. Kliknite „Napravi ključ” i unesite ga u program na kolektoru. Ključ se prikazuje samo jednom.

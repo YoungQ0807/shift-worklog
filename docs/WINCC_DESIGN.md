@@ -110,9 +110,9 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 | `GET /screens/{id}/html` | 底图正文 `{id, version, html}`，没有底图时 `html` 为空 |
 | `GET /events?limit=200` | `[{id, kind:"offline"|"online"|"hi"|"lo"|"normal", source, point_id, value, limit, at, duration_s}]`，`duration_s` = 报警前持续了几秒 |
 | `GET /reports`、`PUT /reports` | 报表 `[{id, name, kind:"shift"|"daily"|"weekly"|"monthly", time:"HH:MM", lang, point_ids, feishu, enabled, ai}]`，外面包一层 `{rev, items}`，整份替换；`rev` 不是最新 → 409 `wincc reports were changed by someone else` |
-| `GET /reports/{id}/preview` | 最近一期 `{title, start, end, rows:[{point_id, name, unit, kind, avg, min, max, last, run_hours, starts, completeness}]}` |
+| `GET /reports/{id}/preview` | 最近一期 `{title, start, end, rows:[{point_id, name, unit, kind, avg, min, max, last, run_hours, starts, completeness, arrival_rate, valid_rate, expected_count, received_count, valid_count, bad_count, missing_count, quality_status, analysis_allowed}]}` |
 | `POST /reports/{id}/send` | 立即发飞书 → `{ok:true}`；没设机器人 → 400 `feishu is not configured` |
-| `POST /reports/{id}/ai` | 试写 AI 总结，返回 `{summary, items:[…], sent}`（`sent` = 实际发给模型的内容）。要 `wincc.edit`，最长等 4 分钟；报表的 `ai` = 发飞书时附上 |
+| `POST /reports/{id}/ai` | 试写 AI 总结，返回 `{summary, items:[…], sent, skipped}`（`sent` = 实际发给模型的内容，全部跳过时为 null，skipped 为本期跳过数）。要 `wincc.edit`，最长等 4 分钟；报表的 `ai` = 发飞书时附上 |
 | `GET /settings`、`PUT /settings`（管理员） | `{rev, port, sec_days, minute_days, hour_days, alarm_feishu, alarm_lang, sources:[{code, name, allowed_ip, enabled, has_key}], retired_sources:[{code, name}], usage:{sec_bytes, minute_bytes, hour_bytes, disk_free}}`；PUT 带 `rev`，不是最新 → 409 `wincc settings were changed by someone else`。`sources` 里没有的来源 = 删除（隐藏、作废密钥）；恢复要写进 `sources` 并列在 `restore_codes`，否则 409 `wincc source code is retired` |
 | `GET /bots`、`PUT /bots`（管理员） | 额外的报警机器人 `{rev, items:[{id, name, enabled, lang, sources, kinds, url_hint, has_secret}]}`，整份替换；写入用 `url` / `secret`（不带 = 不改，`secret:""` = 去掉），`kinds` = `limit` / `offline` / `disk`，`sources` 空 = 全部 |
 | `POST /bots/{id}/test`（管理员） | 发一条测试 → `{ok:true}`，失败 502 `feishu: delivery failed` |
@@ -128,6 +128,16 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 - `wincc_screen_checks` 以画面和图形编号为联合主键。摘要包含上述四路信号、位索引、判断值、反向、系数和上下限。按来源和位号识别同一信号，自动接上、移动、改名不影响核对。保存和覆盖清除消失图形的记录，删画面级联删除。
 
 报表按班次口径：夜班归属下班那天（23:00～07:00），见 `RULES.md`「排班」；`shift` 报表在每班结束后发。飞书用现有的群机器人（`feishu.py`）。
+
+| 中文 | Srpski | English |
+|---|---|---|
+| 到达率 = 实收 / 应收 | Procenat primljenih uzoraka = primljeni / očekivani | Sample arrival rate = received / expected |
+| 有效数据率 = 有效 / 应收 | Procenat važećih uzoraka = važeći / očekivani | Valid data rate = valid / expected |
+| 缺测 / 质量异常 | Nedostaju uzorci / Loš kvalitet podataka | Missing samples / Bad data quality |
+| 数据不足，暂不判断 | Nedovoljno podataka, procena je odložena | Insufficient data, assessment deferred |
+| AI 总结因数据不足跳过的测点数 | Broj tačaka preskočenih u AI rezimeu zbog nedovoljno podataka | Points skipped in the AI summary due to insufficient data |
+
+报表两率范围 0～1，无应收样本时均为 null。旧 completeness 保留到达率语义，无应收时为 0。quality_status 为 ok、missing、bad、mixed（两者都有）或 none（无应收）。analysis_allowed 只在应收大于零且有效率至少 80%（暂定）时为真。低于阈值的本期点不外发，上期不足省略 before。全部跳过时不调模型。实时 /live 口径不变。
 
 ### 4.1 流程图部件库（用户 2026-12-28，迁移 0081）
 

@@ -1,6 +1,15 @@
 'use strict';
 /* 三语文案：[中, 塞（拉丁）, 英] */
 const TXT = {
+  arrivalRate: ['到达率', 'Procenat primljenih uzoraka', 'Sample arrival rate'],
+  validRate: ['有效数据率', 'Procenat važećih uzoraka', 'Valid data rate'],
+  reportQuality: ['数据状态', 'Status podataka', 'Data status'],
+  reportQ_ok: ['正常', 'U redu', 'OK'],
+  reportQ_missing: ['缺测', 'Nedostaju uzorci', 'Missing samples'],
+  reportQ_bad: ['质量异常', 'Loš kvalitet podataka', 'Bad data quality'],
+  reportQ_none: ['无应收样本', 'Nema očekivanih uzoraka', 'No expected samples'],
+  insufficient: ['数据不足，暂不判断', 'Nedovoljno podataka, procena je odložena', 'Insufficient data, assessment deferred'],
+  aiSkipped: ['AI 总结因数据不足跳过 {x} 个测点', 'AI rezime — broj preskočenih tačaka zbog nedovoljno podataka: {x}', 'AI summary — points skipped due to insufficient data: {x}'],
   title: ['WinCC 监控', 'WinCC nadzor', 'WinCC monitoring'],
   flow: ['工艺流程图', 'Šema procesa', 'Process diagram'], list: ['列表', 'Lista', 'List'], trend: ['曲线', 'Trendovi', 'Trends'], events: ['报警记录', 'Alarmi', 'Alarms'], reports: ['报表', 'Izveštaji', 'Reports'], settings: ['设置', 'Podešavanja', 'Settings'],
   st_online: ['在线', 'Na vezi', 'Online'], st_stale: ['数据没更新', 'Podaci ne stižu', 'Data not updating'], st_opc_error: ['采集出错', 'Greška OPC veze', 'OPC error'], st_offline: ['断线', 'Prekid veze', 'Offline'], st_never: ['还没收到数据', 'Još nema podataka', 'No data yet'],

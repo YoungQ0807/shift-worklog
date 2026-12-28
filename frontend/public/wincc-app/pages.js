@@ -157,10 +157,24 @@
         h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => preview(r).catch(A.fail) }, t('preview')), edit && [h('button', { disabled: !A.meta.feishu_ready, onclick: async () => { if (await A.ask(t('sendAsk', { x: r.name }), t('sendNow'))) try { await A.call(`/reports/${r.id}/send`, { method: 'POST', signal: AbortSignal.timeout(r.ai ? 520000 : 60000) }); A.toast(t('sent')); } catch (e) { A.fail(e); } } }, t('sendNow')), h('button', { onclick: () => form(r) }, t('editR')), h('button', { class: 'danger', onclick: async () => { if (await A.ask(t('delReport', { x: r.name }), t('del'), true)) put(list.filter(x => x !== r)).catch(A.fail); } }, t('del'))])))].filter(Boolean));
     async function preview(r) {
       const d = await A.call(`/reports/${r.id}/preview`, { slow: true }), pt = x => A.byId.get(x.point_id) || { kind: x.kind, unit: x.unit };
-      const box = h('div', {}, h('p', { class: 'muted', style: 'margin-bottom:8px' }, `${A.time(d.start)} – ${A.time(d.end)}`), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('name'), t('avg'), t('min'), t('max'), t('last'), t('runH'), t('starts'), t('recv')].map((x, i) => h('th', { class: i ? 'num' : '' }, x)))), h('tbody', {}, d.rows.map(x => h('tr', {}, h('td', {}, x.name), x.kind === 'bool' ? [h('td'), h('td'), h('td')] : [x.avg, x.min, x.max].map(n => h('td', { class: 'num' }, A.fmt(n, pt(x)))), h('td', { class: 'num' }, A.fmt(x.last, pt(x))), h('td', { class: 'num' }, x.kind === 'bool' && x.run_hours != null ? x.run_hours.toLocaleString(A.locale(), { maximumFractionDigits: 1 }) : ''), h('td', { class: 'num' }, x.kind === 'bool' ? x.starts ?? '' : ''), h('td', { class: 'num' }, A.pct(x.completeness))))))));
+      const columns = ['name', 'arrivalRate', 'validRate', 'reportQuality', 'avg', 'min', 'max', 'last', 'runH', 'starts'];
+      const num = value => h('td', { class: 'num' }, value);
+      const rows = d.rows.map(x => {
+        const reason = x.quality_status === 'mixed' ? [t('reportQ_missing'), t('reportQ_bad')].join(' · ') : t('reportQ_' + x.quality_status);
+        const status = x.analysis_allowed ? reason : t('insufficient') + ' · ' + reason;
+        const sw = x.kind === 'bool';
+        return h('tr', {}, h('td', {}, x.name), num(A.pct(x.arrival_rate)), num(A.pct(x.valid_rate)),
+          h('td', { style: 'white-space:normal;min-width:12em' }, h('span', { class: x.analysis_allowed ? '' : 'pill warn', style: 'white-space:normal;display:inline' }, status)),
+          [x.avg, x.min, x.max].map(n => num(sw ? '' : A.fmt(n, pt(x)))), num(A.fmt(x.last, pt(x))),
+          num(sw ? x.run_hours?.toLocaleString(A.locale(), { maximumFractionDigits: 1 }) ?? '—' : ''),
+          num(sw ? x.starts ?? '—' : ''));
+      });
+      const box = h('div', {}, h('p', { class: 'muted', style: 'margin-bottom:8px' }, `${A.time(d.start)} – ${A.time(d.end)}`),
+        h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, columns.map(k =>
+          h('th', { style: 'white-space:normal' }, t(k))))), h('tbody', {}, rows))));
       const out = h('div', { class: 'aiOut' }), go = h('button', { disabled: !A.meta.ai_ready, onclick: async () => {
         go.disabled = true; out.replaceChildren(h('p', { class: 'muted' }, t('aiBusy')));
-        try { const a = await A.call(`/reports/${r.id}/ai`, { method: 'POST', signal: AbortSignal.timeout(260000) }); out.replaceChildren(h('b', {}, t('aiTitle')), a.summary && h('p', {}, a.summary), h('ul', {}, a.items.map(x => h('li', {}, x))), h('details', {}, h('summary', {}, t('aiSent')), h('pre', {}, JSON.stringify(a.sent, null, 1)))); }
+        try { const a = await A.call(`/reports/${r.id}/ai`, { method: 'POST', signal: AbortSignal.timeout(260000) }); out.replaceChildren(h('b', {}, t('aiTitle')), h('p', {}, t('aiSkipped', { x: a.skipped })), a.summary && h('p', {}, a.summary), h('ul', {}, a.items.map(x => h('li', {}, x))), a.sent && h('details', {}, h('summary', {}, t('aiSent')), h('pre', {}, JSON.stringify(a.sent, null, 1)))); }
         catch { out.replaceChildren(h('p', { class: 'err' }, t('aiFail'))); } finally { go.disabled = false; }
       } }, t('aiTry'));
       if (edit) box.append(h('div', { class: 'row', style: 'margin-top:12px' }, go, h('span', { class: 'muted' }, t(A.meta.ai_ready ? 'aiHint' : 'noAi'))), out);
