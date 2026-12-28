@@ -4,6 +4,7 @@ import json
 import uuid
 from datetime import date, timedelta
 
+from app import audit
 from app.db import SessionLocal
 from app.routers.export import build_workbook
 
@@ -74,6 +75,60 @@ def test_each_device_has_its_own_result(client, admin_h, leader_h):
     page = client.get("/api/audit", headers=admin_h, params={"entity": "task", "entity_id": str(tid), "lang": "sr"}).json()
     assert page["equipment_codes"] == {str(a): "DEV-A", str(b): "DEV-B", str(c): "DEV-C"}
     assert page["part_names"] == {str(seal): "机封", str(motor): "电机"}
+
+
+def test_device_history_and_audit(client, admin_h, leader_h):
+    a, b, c = (eq(client, admin_h, f"HIST-{x}", f"泵{x}") for x in "ABC")
+    motor = part(client, admin_h, a, {"zh": "电机", "sr": "Motor"})["id"]
+    seal = part(client, admin_h, c, {"en": "Seal"})["id"]
+    t = create(client, leader_h, [{"equipment_id": a, "part_id": motor}, {"equipment_id": b}])
+    url = f"/api/tasks/{t['id']}"
+    r = client.patch(url, headers=leader_h, json={"devices": [{"equipment_id": c, "part_id": seal}]})
+    assert r.status_code == 200, r.text
+
+    def history(**params):
+        rows = client.get(f"{url}/history", headers=leader_h, params=params).json()
+        return {h["field"]: h for h in rows}
+
+    # 换掉两台：设备列表含全部三台，单值只记新旧第一台
+    codes = {str(a): "HIST-A", str(b): "HIST-B", str(c): "HIST-C"}
+    rows = history()
+    assert rows["devices"]["equipment_codes"] == rows["equipment_ids"]["equipment_codes"] == codes
+    assert rows["equipment_id"]["equipment_codes"] == {str(a): "HIST-A", str(c): "HIST-C"}
+    assert rows["equipment_ids"]["part_names"] == rows["equipment_id"]["part_names"] == {}
+    assert rows[None]["equipment_codes"] == rows[None]["part_names"] == {}
+    assert rows["devices"]["part_names"] == {str(motor): "电机", str(seal): "Seal"}
+    params = {"entity": "task", "entity_id": t["id"], "lang": "sr"}
+    page = client.get("/api/audit", headers=admin_h, params=params).json()
+    assert page["equipment_codes"] == codes
+    assert page["part_names"] == history(lang="sr")["devices"]["part_names"] == {str(motor): "Motor", str(seal): "Seal"}
+    assert client.get(f"{url}/history?lang=de", headers=leader_h).status_code == 422
+
+    # 部件删掉后，旧记录还在，只返回查得到的名称
+    assert client.delete(f"/api/equipment/{a}/parts/{motor}", headers=admin_h).status_code == 204
+    page = client.get("/api/audit", headers=admin_h, params=params).json()
+    assert page["part_names"] == history()["devices"]["part_names"] == {str(seal): "Seal"}
+
+
+def test_legacy_device_audit(client, admin_h, leader_h):
+    a, b, c = (eq(client, admin_h, f"OLD-{x}", f"泵{x}") for x in "ABC")
+    tid = create(client, leader_h, [])["id"]
+    with SessionLocal() as db:
+        for field, old, new in [
+            ("devices", "{", [None, {"equipment_id": [], "part_id": {}}, {"equipment_id": a}]),
+            ("equipment_ids", "null", [b, {}, True, 10**30]),
+            ("equipment_id", str(c), "bad"),
+        ]:
+            for entity in ("project", "task"):
+                audit.log(db, user_id=None, action="update", entity=entity, entity_id=tid,
+                          field=field, old=old, new=new)
+        db.commit()
+    rows = client.get(f"/api/tasks/{tid}/history", headers=leader_h).json()
+    assert [r["equipment_codes"] for r in rows[-3:]] == [{str(a): "OLD-A"}, {str(b): "OLD-B"}, {str(c): "OLD-C"}]
+    params = {"entity": "project", "entity_id": tid, "limit": 3}
+    page = client.get("/api/audit", headers=admin_h, params=params).json()
+    assert page["equipment_codes"] == {str(a): "OLD-A", str(b): "OLD-B", str(c): "OLD-C"}
+    assert page["part_names"] == {}
 
 
 def test_detail_endpoint_and_handover(client, admin_h, leader_h):

@@ -152,8 +152,11 @@ async function segmentSaved(data) {
 const hm = (iso) => (iso ? fmtFull(iso).slice(5) : '')
 const periodText = (ps) => ps.map((p) => `${hm(p.start_at)}–${p.end_at ? hm(p.end_at).slice(-5) : t('seg.toEnd')}`).join(', ')
 
+let historySeq = 0 // 跳到别的任务、切换语言后，先发的请求晚回来不能盖掉新的
 async function loadHistory() {
-  history.value = (await api.get(`/tasks/${currentId.value}/history`, { params: { lang: locale.value } })).data
+  const seq = ++historySeq
+  const { data } = await api.get(`/tasks/${currentId.value}/history`, { params: { lang: locale.value } })
+  if (seq === historySeq) history.value = data
 }
 watch(() => [visible.value, props.taskId], ([v]) => {
   if (v) goTo(props.taskId)
@@ -164,6 +167,7 @@ function goTo(id) {
   pollCount = 0
   task.value = null
   parts.value = null
+  historySeq++
   history.value = []
   showHistory.value = false
   load()
@@ -452,7 +456,7 @@ function histText(h) {
   if (h.action === 'create') return ''
   if (['handover', 'continue'].includes(h.action) && h.field === 'to_team') return `→ ${teamLabel(h.new_value)}`
   if (h.action === 'discard') return parse(h.new_value)
-  if (h.action === 'translate') {
+  if (h.action === 'translate' && h.field !== 'devices') { // devices = 自动判断的部件 / 故障类别，按下面的新旧值显示
     const v = parse(h.new_value) || {}
     return `${fieldLabel(h.field + '_' + locale.value)}: ${fmtVal('', v[h.field + '_' + locale.value])}`
   }

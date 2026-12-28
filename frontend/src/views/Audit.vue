@@ -28,7 +28,9 @@ const loading = ref(false)
 async function loadUsers() {
   users.value = (await api.get('/audit/users')).data
 }
+let loadSeq = 0 // 换了筛选或语言后，先发的请求（含「加载更多」）晚回来就不要了
 async function load(append = false) {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const params = { lang: locale.value, limit: PAGE, offset: append ? rows.value.length : 0 }
@@ -37,12 +39,13 @@ async function load(append = false) {
     if (filters.entity) params.entity = filters.entity
     if (filters.dates) [params.date_from, params.date_to] = filters.dates
     const { data } = await api.get('/audit', { params })
+    if (seq !== loadSeq) return
     const old = append ? names.value : {}
     names.value = { equipment_codes: { ...old.equipment_codes, ...data.equipment_codes }, part_names: { ...old.part_names, ...data.part_names } }
     rows.value = append ? [...rows.value, ...data.items] : data.items
     total.value = data.total
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
@@ -139,7 +142,7 @@ function details(e) {
     if (c.action === 'status' && c.field !== 'status') continue
     if (c.action === 'discard' && !/^discard_reason_/.test(c.field || '')) continue
     if (['handover', 'continue'].includes(c.action) && c.field === 'status') continue
-    if (c.action === 'translate') continue
+    if (c.action === 'translate' && c.field !== 'devices') continue // devices = 自动判断的部件 / 故障类别
     if (c.action === 'create' || c.action === 'auto_create' || c.action === 'receive') continue
     if ((c.action === 'attach' || c.action === 'detach') && (c.new_value || c.old_value)) {
       out.push(c.new_value || c.old_value)

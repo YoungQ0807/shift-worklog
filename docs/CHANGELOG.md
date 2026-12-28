@@ -1103,7 +1103,9 @@
   - 没有验证：真实 WinCC 数据、推测的时刻准不准（先在 5 台设备上试两周）、正式服务器上的用时。
   - 负担：每分钟一次小查询；10 个点每份约 1.5 MB，每次故障写约 2 份，一年 200 次约 0.6 GB，备份盘同样多；200 个点的极端情况每份约 87 MB、截取约 11 秒。第一次关联测点后会补做以前的故障，每分钟最多 3 份。不调用 AI，不外发数据。
 
-- 2026-12-28 **操作记录：设备检查结果显示成文字**（以前是「devices: [object Object] → [object Object]」）。现在写「设备: 编号（检查结果 · 部件 · 故障类别）」，没填的不写。
-  - 留痕里只有设备和部件的 id（`task_equipment.snapshot`），格式不改：`GET /api/audit` 随每一页带回用到的 `equipment_codes`、`part_names`，旧记录也能看；显示的是台账里现在的编号和名称，查不到的写「#id」。
-  - 文件：`routers/audit_log.py`、`Audit.vue`、`i18n.js`（`log.field.devices`）、`test_task_devices.py`。没有迁移。
-  - 负担：几乎不增加，这一页有这类记录时多两次按主键的小查询。
+- 2026-12-28 **操作记录、任务的修改记录：设备显示成文字**（以前是「devices: [object Object] → [object Object]」，增减设备只有数字 id）。检查结果写「设备: 编号（检查结果 · 部件 · 故障类别）」，没填的不写；增减设备写编号；系统自动判断的部件 / 故障类别也显示。
+  - 留痕里只有设备和部件的 id（`devices` / `equipment_ids` / `equipment_id`），格式不改：`GET /api/audit` 随每一页、`GET /api/tasks/{id}/history`（加了 `lang`）随每条带回 `equipment_codes`、`part_names`，旧记录也能看；显示的是台账里现在的编号和名称，查不到的写「#id」。
+  - 文件：`audit.py`（`DeviceNames`，两个接口共用）、`routers/audit_log.py`、`routers/tasks.py`、`schemas.py`；`deviceText.js`（两个页面共用）、`Audit.vue`、`TaskDetail.vue`、`i18n.js`；`test_task_devices.py`。没有迁移。
+  - 后端 GPT（Codex）写、Claude 审；前端 Claude 写、Codex 审。审查改掉的：跳到别的任务或切换语言、筛选后，先发的请求晚回来会盖掉新的；自动判断的那种记录（`action=translate`）没走新的显示。
+  - 没有改：离线时换了界面语言，没在那种语言下看过的修改记录打不开。
+  - 负担：几乎不增加，有这类记录时每次多两次按主键的小查询。
