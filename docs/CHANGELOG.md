@@ -1112,6 +1112,11 @@
   - 没有验证：现场真实日志的起草质量，先看班长改得多不多。
   - 负担：每分钟一次小查询；每张卡 1 次分析模型调用，按一年 500 次故障约每天 1～2 次。任务内容和日志（去掉人名）会发给 DeepSeek，和现在的翻译一样。
 
+- 2026-12-27 **修：设备页、操作记录页快速改搜索词 / 筛选时，旧结果盖掉新结果**。
+  - `Equipment.vue`、`Audit.vue` 的 `load()` 加请求序号（和 `EquipmentDocs.vue` 的 `search()` 同一写法）：返回时不是最新一次就丢弃，loading 也只由最新一次关掉。没有迁移。
+  - 坑：操作记录的「加载更多」也占序号，如果在换筛选的途中触发（遮罩挡得住鼠标，挡不住键盘），会把新筛选的第一页丢掉、第二页接到旧列表后面，所以正在加载时不响应「加载更多」。
+  - 负担：不增加服务器负担。
+
 - 2026-12-28 **操作记录、任务的修改记录：设备显示成文字**（以前是「devices: [object Object] → [object Object]」，增减设备只有数字 id）。检查结果写「设备: 编号（检查结果 · 部件 · 故障类别）」，没填的不写；增减设备写编号；系统自动判断的部件 / 故障类别也显示。
   - 留痕里只有设备和部件的 id（`devices` / `equipment_ids` / `equipment_id`），格式不改：`GET /api/audit` 随每一页、`GET /api/tasks/{id}/history`（加了 `lang`）随每条带回 `equipment_codes`、`part_names`，旧记录也能看；显示的是台账里现在的编号和名称，查不到的写「#id」。
   - 文件：`audit.py`（`DeviceNames`，两个接口共用）、`routers/audit_log.py`、`routers/tasks.py`、`schemas.py`；`deviceText.js`（两个页面共用）、`Audit.vue`、`TaskDetail.vue`、`i18n.js`；`test_task_devices.py`。没有迁移。

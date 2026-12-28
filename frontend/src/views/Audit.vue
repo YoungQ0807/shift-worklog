@@ -28,10 +28,10 @@ const loading = ref(false)
 async function loadUsers() {
   users.value = (await api.get('/audit/users')).data
 }
-let loadSeq = 0 // 换了筛选或语言后，先发的请求（含「加载更多」）晚回来就不要了
+let loadId = 0 // 只认最新一次请求：先发的后返回时丢弃
 async function load(append = false) {
-  if (append && loading.value) return // 正在换筛选或语言：等新的第一页
-  const seq = ++loadSeq
+  if (append && loading.value) return // 正在换筛选或已在加载更多：不能把新一页接到旧列表后面
+  const current = ++loadId
   loading.value = true
   try {
     const params = { lang: locale.value, limit: PAGE, offset: append ? rows.value.length : 0 }
@@ -40,13 +40,13 @@ async function load(append = false) {
     if (filters.entity) params.entity = filters.entity
     if (filters.dates) [params.date_from, params.date_to] = filters.dates
     const { data } = await api.get('/audit', { params })
-    if (seq !== loadSeq) return
+    if (current !== loadId) return
     const old = append ? names.value : {}
     names.value = { equipment_codes: { ...old.equipment_codes, ...data.equipment_codes }, part_names: { ...old.part_names, ...data.part_names } }
     rows.value = append ? [...rows.value, ...data.items] : data.items
     total.value = data.total
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (current === loadId) loading.value = false
   }
 }
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
