@@ -324,6 +324,15 @@
     function sync() { if (cand && bound(cand)) { data.items.push(cand); cand = null; } const o = get(); if (o?.type === 'html' && o !== cand && !bound(o)) { data.items = data.items.filter(i => i !== o); cand = o; } }
     const round = n => Math.round(n / SNAP) * SNAP;
     /** 每改一处调一次：记进撤回、重画 */
+    /** 改了画面宽高：全部内容整体挪到中间（一次撤销就退回）。有底图的画面不挪，元素是对着底图摆的 */
+    function resize(k, x) {
+      data[k] = x;
+      const b = html || !(data.items.length || data.pipes.length) ? null : c.root.getBBox(), dx = b ? Math.round(data.w / 2 - b.x - b.width / 2) : 0, dy = b ? Math.round(data.h / 2 - b.y - b.height / 2) : 0;
+      for (const i of data.items) { i.x += dx; i.y += dy; }
+      for (const p of data.pipes) p.pts = p.pts.map(q => [q[0] + dx, q[1] + dy]);
+      if (pipe) for (const q of pipe) { q[0] += dx; q[1] += dy; } // 正在画、还没画完的管线一起挪
+      changed(); c.fit();
+    }
     function changed(redraw = true) { sync(); const n = snap(); if (n === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = n; dirty = true; if (redraw) paint(); buttons(); }
     function jump(from, to) { if (!from.length) return; to.push(last); last = from.pop(); const o = JSON.parse(last); for (const k of Object.keys(data)) delete data[k]; Object.assign(data, o.data); Object.assign(names, o.names); dirty = true; cand = null; if (!get()) sel = null; impSeq++; if (backs[o.bg] !== html) { html = backs[o.bg]; showBack(); } paint(); props(); buttons(); }
     const showBack = () => c.setBack(stage, html).then(() => { paint(); props(); });
@@ -387,7 +396,7 @@
     function props() {
       const o = get(); if (o) o.bind ||= {};
       const f = (...x) => h('div', { class: 'form' }, x.flat(Infinity));
-      if (!o) { side.replaceChildren(h('p', { class: 'muted' }, t('pickOne')), h('h3', {}, t('screenProps')), f(field('nZh', text(names, 'name_zh')), field('nSr', text(names, 'name_sr')), field('nEn', text(names, 'name_en')), field('width', num(data, 'w', 1500, { min: 300, max: 6000 })), field('height', num(data, 'h', 800, { min: 200, max: 6000 }))),
+      if (!o) { side.replaceChildren(h('p', { class: 'muted' }, t('pickOne')), h('h3', {}, t('screenProps')), f(field('nZh', text(names, 'name_zh')), field('nSr', text(names, 'name_sr')), field('nEn', text(names, 'name_en')), field('width', A.number(data.w, x => resize('w', x), { min: 300, max: 6000, required: true })), field('height', A.number(data.h, x => resize('h', x), { min: 200, max: 6000, required: true }))),
         h('h3', {}, t('bg')), h('p', { class: 'muted' }, t(html ? 'bgPick' : 'bgHint')), h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => importBack().catch(A.fail) }, t(html ? 'bgChange' : 'bgImport')), html && h('button', { class: 'danger', onclick: dropBack }, t('bgDrop'))),
         h('h3', {}, ' '), h('div', { class: 'row' }, h('button', { onclick: exportFile }, t('exportData')), h('button', { onclick: importFile }, t('importData')), h('button', { class: 'danger', onclick: delScreen }, t('del')))); return; }
       const tools = h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { onclick: dup }, t('copy')), h('button', { onclick: () => order(true) }, t('front')), h('button', { onclick: () => order(false) }, t('back')), h('button', { class: 'danger', onclick: remove }, t('del')));
