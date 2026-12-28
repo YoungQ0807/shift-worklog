@@ -8,6 +8,7 @@ import api from '../api'
 import { MENU_NAMES, defaultMenuName } from '../branding'
 import { localName, personName } from '../i18n'
 import { fmtFull } from '../format'
+import { DEVICE_FIELDS, deviceText } from '../deviceText'
 import { shortEntry } from '../cycle'
 import { useAuth } from '../stores/auth'
 import TaskDetail from '../components/TaskDetail.vue'
@@ -21,6 +22,7 @@ const users = ref([])
 const filters = reactive({ user: 'all', entity: '', dates: null })
 const rows = ref([])
 const total = ref(0)
+const names = ref({}) // 记录里的设备 / 部件只有 id，编号和名称由服务器随这一页带回
 const loading = ref(false)
 
 async function loadUsers() {
@@ -39,6 +41,8 @@ async function load(append = false) {
     if (filters.dates) [params.date_from, params.date_to] = filters.dates
     const { data } = await api.get('/audit', { params })
     if (current !== loadId) return
+    const old = append ? names.value : {}
+    names.value = { equipment_codes: { ...old.equipment_codes, ...data.equipment_codes }, part_names: { ...old.part_names, ...data.part_names } }
     rows.value = append ? [...rows.value, ...data.items] : data.items
     total.value = data.total
   } finally {
@@ -72,12 +76,14 @@ function parse(v) {
 function fieldLabel(f, entity) {
   const m = /^(content|leftover|discard_reason)_(zh|sr|en)$/.exec(f)
   if (m) return `${t('tr.fields.' + m[1])} (${m[2]})`
+  if (DEVICE_FIELDS.includes(f)) return t('log.field.devices')
   if (f?.startsWith('perm:')) return t('rp.perms.' + f.slice(5).replace('.', '_')) // 角色权限的某一项
   if (['card_status', 'phenomenon', 'cause', 'action', 'result'].includes(f) && entity === 'experience_card') return t(f === 'card_status' ? 'rcard.status' : 'rcard.' + f)
   return te(`log.field.${f}`) ? t(`log.field.${f}`) : te(`topo.cf.${f}`) ? t(`topo.cf.${f}`) : f
 }
 function fmtVal(f, v) {
   v = parse(v)
+  if (DEVICE_FIELDS.includes(f)) return deviceText(v, names.value, t)
   if (v == null || v === '') return '∅'
   if (f?.startsWith('perm:') && te(`rp.scopes.${v}`)) return t(`rp.scopes.${v}`)
   if (f === 'pattern' && Array.isArray(v)) return v.map((k) => shortEntry(k, t)).join(' ')
@@ -141,7 +147,7 @@ function details(e) {
     if (c.action === 'status' && c.field !== 'status') continue
     if (c.action === 'discard' && !/^discard_reason_/.test(c.field || '')) continue
     if (['handover', 'continue'].includes(c.action) && c.field === 'status') continue
-    if (c.action === 'translate') continue
+    if (c.action === 'translate' && c.field !== 'devices') continue // devices = 自动判断的部件 / 故障类别
     if (c.action === 'create' || c.action === 'auto_create' || c.action === 'receive') continue
     if ((c.action === 'attach' || c.action === 'detach') && (c.new_value || c.old_value)) {
       out.push(c.new_value || c.old_value)

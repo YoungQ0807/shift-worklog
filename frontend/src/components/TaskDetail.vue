@@ -35,6 +35,7 @@ import FaultSnapshots from './FaultSnapshots.vue'
 import RepairCards from './RepairCards.vue'
 import TranslationEditor from './TranslationEditor.vue'
 import { confirmBox } from '../confirm'
+import { DEVICE_FIELDS, deviceText } from '../deviceText'
 
 const props = defineProps({ taskId: { type: Number, default: null } })
 const visible = defineModel({ type: Boolean })
@@ -152,8 +153,11 @@ async function segmentSaved(data) {
 const hm = (iso) => (iso ? fmtFull(iso).slice(5) : '')
 const periodText = (ps) => ps.map((p) => `${hm(p.start_at)}–${p.end_at ? hm(p.end_at).slice(-5) : t('seg.toEnd')}`).join(', ')
 
+let historySeq = 0 // 跳到别的任务、切换语言后，先发的请求晚回来不能盖掉新的
 async function loadHistory() {
-  history.value = (await api.get(`/tasks/${currentId.value}/history`)).data
+  const seq = ++historySeq, id = currentId.value
+  const { data } = await api.get(`/tasks/${id}/history`, { params: { lang: locale.value } })
+  if (seq === historySeq && id === currentId.value) history.value = data
 }
 watch(() => [visible.value, props.taskId], ([v]) => {
   if (v) goTo(props.taskId)
@@ -164,12 +168,13 @@ function goTo(id) {
   pollCount = 0
   task.value = null
   parts.value = null
+  historySeq++
   history.value = []
   showHistory.value = false
   load()
 }
 onNetworkRecovery(() => visible.value && load())
-watch(showHistory, (v) => v && loadHistory())
+watch([showHistory, locale], ([v]) => v && loadHistory()) // 部件名按界面语言返回
 
 const leftover = computed(() => task.value && localText(task.value.leftover, task.value.leftover_source_lang))
 
@@ -426,12 +431,13 @@ function parse(v) {
 function fieldLabel(f) {
   const m = /^(content|leftover|discard_reason)_(zh|sr|en)$/.exec(f)
   if (m) return `${t('tr.fields.' + m[1])} (${m[2]})`
-  if (f === 'equipment_ids') return t('eq.one')
+  if (DEVICE_FIELDS.includes(f)) return t('eq.one')
   if (f === 'kind') return t('task.kind') // 审计字段表里的 kind 是巡查的「周期」，任务这里是任务类型
   return te(`log.field.${f}`) ? t(`log.field.${f}`) : f
 }
-function fmtVal(f, v) {
+function fmtVal(f, v, h) {
   v = parse(v)
+  if (DEVICE_FIELDS.includes(f)) return deviceText(v, h, t)
   if (f === 'work_plan') return workPlanText(v, t)
   if (v == null || v === '') return '∅'
   if (Array.isArray(v)) return v.join('、') || '∅'
@@ -451,7 +457,7 @@ function histText(h) {
   if (h.action === 'create') return ''
   if (['handover', 'continue'].includes(h.action) && h.field === 'to_team') return `→ ${teamLabel(h.new_value)}`
   if (h.action === 'discard') return parse(h.new_value)
-  if (h.action === 'translate') {
+  if (h.action === 'translate' && h.field !== 'devices') { // devices = 自动判断的部件 / 故障类别，按下面的新旧值显示
     const v = parse(h.new_value) || {}
     return `${fieldLabel(h.field + '_' + locale.value)}: ${fmtVal('', v[h.field + '_' + locale.value])}`
   }
@@ -463,7 +469,7 @@ function histText(h) {
     return `${teamLabel(v.from_team_id)} → ${teamLabel(v.to_team_id)}${v.note ? ' · ' + v.note : ''}`
   }
   if (h.field === 'status') return `${t('status.' + h.old_value)} → ${t('status.' + h.new_value)}`
-  return `${fieldLabel(h.field)}: ${fmtVal(h.field, h.old_value)} → ${fmtVal(h.field, h.new_value)}`
+  return `${fieldLabel(h.field)}: ${fmtVal(h.field, h.old_value, h)} → ${fmtVal(h.field, h.new_value, h)}`
 }
 </script>
 

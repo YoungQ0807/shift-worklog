@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..audit import DeviceNames
 from ..config import get_settings
 from ..db import get_db
 from ..models import AiReport, AuditLog, Feedback, GlossaryTerm, InspectionTemplate, Project, Role, Overtime, Task, Team, User, Worker
@@ -25,6 +26,9 @@ class AuditItem(AuditOut):
 class AuditPage(BaseModel):
     items: list[AuditItem]
     total: int
+    # 这一页用到的设备编号、部件名称
+    equipment_codes: dict[int, str] = {}
+    part_names: dict[int, str] = {}
 
 
 class AuditUser(BaseModel):
@@ -119,7 +123,8 @@ def list_audit(
     rows = list(db.scalars(q.order_by(AuditLog.id.desc()).limit(limit).offset(offset)))
     names = dict(db.execute(select(User.id, User.full_name)).all())
     labels = _labels(db, rows, lang)
-    return AuditPage(total=total, items=[
+    devices = DeviceNames(db, rows, lang)
+    return AuditPage(total=total, equipment_codes=devices.codes, part_names=devices.parts, items=[
         AuditItem(**AuditOut.model_validate(r).model_dump(), user_name=names.get(r.user_id), label=labels.get(r.id),
                   via_ai=bool((r.extra or {}).get("ai_question")))
         for r in rows])
