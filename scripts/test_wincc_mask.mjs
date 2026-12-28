@@ -63,8 +63,8 @@ const b4 = plain(MASK.restore(ai, plain(b3.json()), 'A')); assert.equal(b4.scree
 
 // 猜设备类型：按文件名、对象名、旁边的文字；互相矛盾就不猜
 const im = (name, pic, x, more = {}) => box('HMIGraphicObject', x, 0, 50, 50, { ObjectName: name, PictureName: pic, ...more }), tx = (Text, x) => box('HMIStaticText', x, 55, 50, 20, { Text });
-const gm = MASK.mask([{ name: 'p', data: { picture: {}, objects: [im('a1', 'x1.png', 0), tx('1#渣浆泵', 0), im('a2', 'x1.png', 300), tx('2#渣浆泵', 300), im('b', 'VALVE_red.bmp', 600), im('c', 'pump_motor.png', 900), im('d', 'x9.png', 1200)] } }], MASK.newBook('gggggggg11'));
-assert.deepEqual(plain(MASK.guess(gm.masked, gm.pics.map(p => [p.code]))).map((v, i) => gm.pics[i].name + ':' + v).sort(), ['VALVE_red.bmp:valve', 'pump_motor.png:', 'x1.png:pump', 'x9.png:']);
+const gm = MASK.mask([{ name: 'p', data: { picture: {}, objects: [im('a1', 'x1.png', 0), tx('1#渣浆泵', 0), im('a2', 'x1.png', 300), tx('2#渣浆泵', 300), im('b', 'VALVE_red.bmp', 600), im('c', 'pump_motor.png', 900), im('d', 'x9.png', 1200), im('e', 'FlowMeter1.png', 1500)] } }], MASK.newBook('gggggggg11'));
+assert.deepEqual(plain(MASK.guess(gm.masked, gm.pics.map(p => [p.code]))).map((v, i) => gm.pics[i].name + ':' + v).sort(), ['FlowMeter1.png:flowmeter', 'VALVE_red.bmp:valve', 'pump_motor.png:', 'x1.png:pump', 'x9.png:']);
 // 同一形状：整体变色、局部变色算一种；形状不同、比例不同不算
 const look = (f, l, ratio = 1) => ({ ratio, fg: Array.from({ length: 100 }, (_, i) => f(i)), lum: Array.from({ length: 100 }, (_, i) => l(i)) }), half = i => i < 60, stripe = i => i % 10 * 20;
 const base = look(half, stripe); assert.ok(MASK.sameShape(base, look(half, i => stripe(i) * .4 + 50))); assert.ok(MASK.sameShape(base, look(half, i => i < 20 ? 255 - stripe(i) : stripe(i))));

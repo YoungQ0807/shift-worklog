@@ -51,6 +51,9 @@ const DRAW = (() => {
     compressor: [140, 80, (w, h) => R(0, h * .5, w * .7, h * .38, 'body', h * .18) + motor(w * .66, h * .16, w * .3, h * .34) + R(w * .12, h * .1, w * .34, h * .42, 'body', 5) + C(w * .29, h * .3, h * .17, 'dark') + spin(w * .29, h * .3, blades(h * .15, 5)) + legs(w, h * .86, h * .14, [.12, .58]), 'run'],
     filterpress: [220, 90, (w, h) => R(0, h * .1, w * .09, h * .74, 'body', 3) + R(w * .91, h * .1, w * .09, h * .74, 'body', 3) + R(w * .09, h * .2, w * .82, h * .06, 'steel') + `<g class="press">` + Array.from({ length: 13 }, (_, i) => R(w * (.1 + i * .058), h * .16, w * .045, h * .6, i % 2 ? 'plate alt' : 'plate', 2)).join('') + `</g>` + R(w * .855, h * .4, w * .06, h * .12, 'steel') + legs(w, h * .84, h * .16, [.05, .95]), 'run'],
     valve: [50, 50, (w, h) => P(`M0 ${h * .36}L${w} ${h * .9}V${h * .36}L0 ${h * .9}Z`, 'body indicator') + R(w * .47, h * .16, w * .06, h * .48, 'steel') + R(w * .22, h * .04, w * .56, h * .14, 'motor', 3), 'run'],
+    // 仪表：没有运行状态，读数写在旁边。流量计装在竖管上时转 90 度
+    flowmeter: [70, 56, (w, h) => R(w * .12, h * .46, w * .76, h * .44, 'body') + R(0, h * .38, w * .13, h * .6, 'steel', 2) + R(w * .87, h * .38, w * .13, h * .6, 'steel', 2) + R(w * .44, h * .28, w * .12, h * .2, 'steel') + R(w * .28, h * .02, w * .44, h * .28, 'instr', 4) + R(w * .37, h * .08, w * .26, h * .15, 'dark', 1) + P(`M${w * .3} ${h * .68}h${w * .36}m${-w * .1} ${-h * .09}l${w * .1} ${h * .09}l${-w * .1} ${h * .09}`, 'mark'), ''],
+    transmitter: [44, 70, (w, h) => { const r = Math.min(w * .42, h * .27); return R(w * .43, h * .5, w * .14, h * .24, 'steel') + P(`M${w * .3} ${h * .72}h${w * .4}l${w * .06} ${h * .06}l${-w * .06} ${h * .06}h${-w * .4}l${-w * .06} ${-h * .06}z`, 'steel') + R(w * .42, h * .84, w * .16, h * .16, 'steel') + C(w / 2, h * .29, r, 'instr') + C(w / 2, h * .29, r * .72, 'dial') + R(w / 2 - r * .46, h * .29 - r * .28, r * .92, r * .5, 'dark', 1); }, ''],
     lamp: [30, 30, (w, h) => C(w / 2, h / 2, Math.min(w, h) * .46, 'steel') + C(w / 2, h / 2, Math.min(w, h) * .36, 'indicator bulb'), 'run'],
     value: [110, 34, (w, h) => R(0, 0, w, h, 'readout', 5), ''],
     text: [140, 30, () => '', ''],
@@ -79,6 +82,9 @@ const DRAW = (() => {
       : it.type === 'frame' ? `<text class="cap frameCap" x="12" y="22" style="font-size:${size + 1}px">${esc(label)}</text>`
       : it.type === 'html' ? `<text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.max(10, Math.min(18, h * .6))}px"></text>`
       : it.type === 'value' ? `<text class="cap" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size - 1}px">${esc(label)}</text><text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.min(18, h * .55)}px"></text>`
+      // 仪表装在管道上，文字让开管道：变送器写在上面，竖管上的流量计写在右边
+      : it.type === 'transmitter' ? `<text class="cap" x="${w / 2}" y="${-size - 7}" text-anchor="middle" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size}px"></text>`
+      : it.type === 'flowmeter' && Math.abs(it.rot || 0) % 180 === 90 ? `<text class="cap" x="${w / 2 + h / 2 + 6}" y="${h / 2 - 4}" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2 + h / 2 + 6}" y="${h / 2 + size + 1}" style="font-size:${size}px"></text>`
       : `<text class="cap" x="${w / 2}" y="${h + size + 3}" text-anchor="middle" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${h + 2 * size + 6}" text-anchor="middle" style="font-size:${size}px"></text>`;
     return `<g class="shape" transform="rotate(${it.rot || 0} ${w / 2} ${h / 2})${m}">${shape(it.type, w, h)}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
   }

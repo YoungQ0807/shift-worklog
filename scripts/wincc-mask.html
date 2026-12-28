@@ -76,10 +76,11 @@ const MASK = (() => {
     ['浮选', /浮选|flot/], ['搅拌', /搅拌|mixer|agitat|mešal|mesal/], ['浓密机', /浓密|浓缩|thicken|zgu[sš]/], ['槽罐', /储罐|水箱|罐|tank|rezervoar/], ['料仓', /料仓|矿仓|bunker|silo/, /^bin$/], ['风机', /风机|blower|ventilator/, /^fan$/], ['空压机', /空压|compress|kompres/], ['压滤机', /压滤|filter/], ['阀', /阀|valve|ventil(?!ator)|zatvara/],
     ['运行', /运行|running|radi$/, /^(run|rad|on|rn)$/], ['停止', /停止|stop/], ['故障', /故障|fault|kvar|failure/, /^(flt|err|error|trip|fail)$/], ['报警', /报警|alarm/], ['启动', /启动|start/], ['手动', /手动|manual|ručn|rucn/, /^man$/], ['自动', /自动|autom/, /^auto$/], ['远程', /远程|remote/], ['就绪', /就绪|ready|spreman/], ['打开', /打开|开到位|otvor/, /^(open|opened)$/], ['关闭', /关闭|关到位|zatvoren/, /^(close|closed)$/],
     ['液位', /液位|料位|level|nivo/, /^(lvl|lt|lit)$/], ['电流', /电流|current|struj/, /^(amp|cur)$/], ['电压', /电压|voltage|napon/], ['功率', /功率|power|snaga/], ['压力', /压力|press(?!a)|pritis/, /^(pt|pit)$/], ['流量', /流量|flow|protok/, /^(ft|fit)$/], ['温度', /温度|temper/, /^(temp|tt|tit)$/], ['浓度', /浓度|密度|densit|gustin/, /^(dt|dit)$/], ['速度', /速度|转速|speed|brzin/], ['频率', /频率|frequen|frekven/, /^(freq|hz)$/], ['开度', /开度|position|pozicij/], ['重量', /重量|weight|mass|masa/], ['pH', /ph值/, /^ph$/], ['给定', /设定|给定|setpoint/, /^(sp|set)$/],
+    ['流量计', /流量计|flow[ _-]?meter|protokomer|mera[cč] protoka/], ['变送器', /变送器|transmit/],
     ['水', /回水|清水|补加水/, /^(water|voda)$/], ['空气', /空气/, /^(air|vazduh)$/], ['矿浆', /矿浆|slurry|pulpa/], ['药剂', /药剂|reagen/], ['精矿', /精矿|concentrat|koncentrat/], ['尾矿', /尾矿|tailing|jalov/], ['给矿', /给矿|给料|feed/],
   ];
   const UNITS = words('% A mA V kV kW kWh Hz kPa MPa bar Pa mbar °C ℃ m mm cm l L l/s l/min m3 m³ m3/h m³/h t t/h kg kg/h g/l rpm r/min pH m/s');
-  const ICONS = [['', '（不选）'], ['pump', '泵'], ['motor', '电机'], ['ballmill', '球磨机'], ['sagmill', '半自磨机'], ['crusher', '破碎机'], ['vscreen', '振动筛'], ['conveyor', '皮带'], ['cyclone', '旋流器'], ['flotation', '浮选槽'], ['flotbox', '方形浮选槽'], ['flottank', '圆形浮选机'], ['mixer', '搅拌槽'], ['thickener', '浓密机'], ['tank', '储罐'], ['sump', '泵池'], ['bin', '料仓'], ['fan', '风机'], ['compressor', '空压机'], ['filterpress', '压滤机'], ['valve', '阀门'], ['lamp', '指示灯'], ['pipe', '管道'], ['background', '背景或装饰'], ['other', '其他设备']];
+  const ICONS = [['', '（不选）'], ['pump', '泵'], ['motor', '电机'], ['ballmill', '球磨机'], ['sagmill', '半自磨机'], ['crusher', '破碎机'], ['vscreen', '振动筛'], ['conveyor', '皮带'], ['cyclone', '旋流器'], ['flotation', '浮选槽'], ['flotbox', '方形浮选槽'], ['flottank', '圆形浮选机'], ['mixer', '搅拌槽'], ['thickener', '浓密机'], ['tank', '储罐'], ['sump', '泵池'], ['bin', '料仓'], ['fan', '风机'], ['compressor', '空压机'], ['filterpress', '压滤机'], ['valve', '阀门'], ['flowmeter', '流量计'], ['transmitter', '变送器'], ['lamp', '指示灯'], ['pipe', '管道'], ['background', '背景或装饰'], ['other', '其他设备']];
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v), arr = v => Array.isArray(v) ? v : [], str = v => typeof v === 'string' ? v.trim() : '';
   const num = v => typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : undefined;
   const isImg = s => /\.(bmp|png|jpe?g|gif|tiff?|ico|emf|wmf|svg|dib|webp)$/i.test(s), path = s => str(s).replace(/\//g, '\\').toLowerCase(), leaf = s => path(s).split('\\').pop();
@@ -169,7 +170,7 @@ const MASK = (() => {
       walk(o.children, ...[[dx, dy], [x, y], [0, 0]].sort((a, b) => inside(...b) - inside(...a))[0], o.id);
     } })(objects, 0, 0); return list;
   }
-  const WORD_ICON = { 泵: 'pump', 泵池: 'sump', 电机: 'motor', 磨机: 'ballmill', 破碎机: 'crusher', 筛: 'vscreen', 皮带: 'conveyor', 旋流器: 'cyclone', 浮选: 'flotation', 搅拌: 'mixer', 浓密机: 'thickener', 槽罐: 'tank', 料仓: 'bin', 风机: 'fan', 空压机: 'compressor', 压滤机: 'filterpress', 阀: 'valve' };
+  const WORD_ICON = { 泵: 'pump', 泵池: 'sump', 电机: 'motor', 磨机: 'ballmill', 破碎机: 'crusher', 筛: 'vscreen', 皮带: 'conveyor', 旋流器: 'cyclone', 浮选: 'flotation', 搅拌: 'mixer', 浓密机: 'thickener', 槽罐: 'tank', 料仓: 'bin', 风机: 'fan', 空压机: 'compressor', 压滤机: 'filterpress', 阀: 'valve', 流量计: 'flowmeter', 变送器: 'transmitter' };
   /** 按图片文件名、对象名称、旁边的文字猜设备类型。groups：[[代号…]]，同一形状的一起投票。意见不一致就不猜 */
   function guess(masked, groups) {
     const of = new Map(groups.flatMap((g, i) => g.map(k => [k, i]))), votes = groups.map(() => new Map());
