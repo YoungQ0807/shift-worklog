@@ -327,7 +327,10 @@
     /** 改了画面宽高：全部内容整体挪到中间（一次撤销就退回）。有底图的画面不挪，元素是对着底图摆的 */
     function resize(k, x) {
       data[k] = x;
-      const b = html || !(data.items.length || data.pipes.length) ? null : c.root.getBBox(), dx = b ? Math.round(data.w / 2 - b.x - b.width / 2) : 0, dy = b ? Math.round(data.h / 2 - b.y - b.height / 2) : 0;
+      // 只按看得见的东西居中：点选用的透明框不算，否则一个空白文字之类看不见的元素会把整张图顶偏
+      const unseen = [...c.root.querySelectorAll('.hit, .htmlLiq')]; unseen.forEach(e => e.setAttribute('display', 'none'));
+      const seen = c.root.getBBox(); unseen.forEach(e => e.removeAttribute('display'));
+      const b = html || !(seen.width || seen.height) ? null : seen, dx = b ? Math.round(data.w / 2 - b.x - b.width / 2) : 0, dy = b ? Math.round(data.h / 2 - b.y - b.height / 2) : 0;
       for (const i of data.items) { i.x += dx; i.y += dy; }
       for (const p of data.pipes) p.pts = p.pts.map(q => [q[0] + dx, q[1] + dy]);
       if (pipe) for (const q of pipe) { q[0] += dx; q[1] += dy; } // 正在画、还没画完的管线一起挪
