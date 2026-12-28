@@ -3,8 +3,6 @@
    画面本身在 screen.js（A.flow）。文件只在浏览器里读，确认导入时才发给服务器。 */
 (() => {
   const A = APP, { h, t } = A, M = A.manage = {}, SIG = ['run', 'fault', 'value', 'level'], MAX = 30;
-  /** 没写的语言先用写了的那个，不送去翻译 */
-  const fill = n => { for (const c of ['zh', 'sr', 'en']) n['name_' + c] ||= n['name_' + A.code()] || n.name_zh || n.name_en || n.name_sr; return n; };
   const names = s => ({ name_zh: s.name_zh || '', name_sr: s.name_sr || '', name_en: s.name_en || '' });
   const wide = d => { d.classList.add('wide'); return d; };
 
@@ -44,7 +42,7 @@
     for (const r of rows) if (r.s) { const x = same(r.s); if (x) taken.add(x.id); r.to = x ? x.id : 'new'; }
     wizard(rows);
   }
-  const body = (r, dry) => { const x = A.flow.all().find(s => s.id === r.to); return { ...fill(names(r.s)), data: r.s.data, html: dry ? null : r.s.html || null, tags: r.s.tags, target_id: x?.id ?? null, base_version: x?.version ?? null }; };
+  const body = (r, dry) => { const x = A.flow.all().find(s => s.id === r.to); return { ...names(r.s), data: r.s.data, html: dry ? null : r.s.html || null, tags: r.s.tags, target_id: x?.id ?? null, base_version: x?.version ?? null }; };
   const send = (rows, dry) => A.call('/screens/import', { method: 'POST', slow: true, body: { dry_run: dry, items: rows.map(r => body(r, dry)) } }).then(x => x.results);
 
   function wizard(rows) {
@@ -68,7 +66,7 @@
     /** 没收到回答的那批，先看库里是不是已经有了，免得再点一次建出两份 */
     async function settle(rows) {
       await A.flow.load(); const mine = new Set(finished.map(r => r.info.id)), extra = A.flow.all().filter(s => !before.has(s.id) && !mine.has(s.id));
-      for (const r of rows) if (r.to === 'new') { const n = fill(names(r.s)), k = extra.findIndex(s => ['zh', 'sr', 'en'].every(c => s['name_' + c] === n['name_' + c]) && s.data.items.length === r.s.data.items.length); if (k >= 0) finish(r, { ...r.info, id: extra.splice(k, 1)[0].id }); }
+      for (const r of rows) if (r.to === 'new') { const n = names(r.s), k = extra.findIndex(s => ['zh', 'sr', 'en'].every(c => s['name_' + c] === n['name_' + c]) && s.data.items.length === r.s.data.items.length); if (k >= 0) finish(r, { ...r.info, id: extra.splice(k, 1)[0].id }); }
       unsure = false;
     }
     async function go() {
@@ -106,7 +104,7 @@
     function run(fn) { return () => Promise.resolve(fn()).catch(A.fail); }
     async function act(fn) { if (busy) return; busy = true; try { await fn(); } catch (e) { A.fail(e); } finally { busy = false; } try { await A.flow.load(); checks = await A.flow.loadChecks(); } catch (e) { A.fail(e); } if (d.isConnected) draw(); }
     const move = (i, k) => act(async () => { const ids = A.flow.all().map(s => s.id); [ids[i], ids[i + k]] = [ids[i + k], ids[i]]; await A.call('/screens/order', { method: 'PUT', body: { ids } }); });
-    const rename = s => { const n = names(s), f = h('div', { class: 'form' }, [['zh', 'nZh'], ['sr', 'nSr'], ['en', 'nEn']].map(([c, k]) => [h('label', { htmlFor: 'r' + c }, t(k)), h('input', { id: 'r' + c, maxLength: 80, value: n['name_' + c], oninput: e => { n['name_' + c] = e.target.value.trim(); } })]).flat()); A.dialog(t('rename'), f, [[t('cancel'), '', null], [t('save'), 'primary', async () => { if (!n.name_zh && !n.name_sr && !n.name_en) { A.toast(t('needName')); return false; } await A.call('/screens/' + s.id, { method: 'PUT', slow: true, body: { base_version: s.version, ...fill(n), data: s.data } }); act(() => {}); }]]); };
+    const rename = s => { const n = names(s), f = h('div', { class: 'form' }, [['zh', 'nZh'], ['sr', 'nSr'], ['en', 'nEn']].map(([c, k]) => [h('label', { htmlFor: 'r' + c }, t(k)), h('input', { id: 'r' + c, maxLength: 80, value: n['name_' + c], oninput: e => { n['name_' + c] = e.target.value.trim(); } })]).flat()); A.dialog(t('rename'), f, [[t('cancel'), '', null], [t('save'), 'primary', async () => { if (!n.name_zh && !n.name_sr && !n.name_en) { A.toast(t('needName')); return false; } await A.call('/screens/' + s.id, { method: 'PUT', slow: true, body: { base_version: s.version, ...n, data: s.data } }); act(() => {}); }]]); };
     const drop = async s => { if (await A.ask(t('delScreen', { x: A.name(s) }), t('del'), true)) act(async () => { await backup([s]); await A.call('/screens/' + s.id, { method: 'DELETE' }); }); };
     function draw() {
       const all = A.flow.all();

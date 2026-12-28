@@ -13,12 +13,12 @@
   let checking = false, checks = new Map(); // 现场核对：画面/设备 → 结果
   try { cur = +localStorage.getItem(KEEP) || null; } catch { /* 浏览器不让存 */ }
   const label = it => A.texts.pick(it, 'label_');
-  /** 译文比原文长：字缩小一点，最小到七成，少压到旁边的东西 */
+  /** 译文比原文长：名称的字缩小到几成（最小七成），少压到旁边的东西。读数的字不变 */
   const wide = s => [...s].reduce((n, c) => n + (c > '\u2e80' ? 1 : .56), 0);
-  function fit(it, s) {
-    const own = A.texts.source(it, 'label_', A.code()); if (own == null || own === s || it.type === 'frame') return it;
-    const size = it.size || (it.type === 'text' ? 18 : 13), room = Math.max(it.w, wide(own) * size) * (it.type === 'text' ? 1 : 1.25), need = wide(s) * size;
-    return need > room ? { ...it, size: Math.max(8, Math.round(size * Math.max(.7, room / need) * 10) / 10) } : it;
+  function shrink(it, s) {
+    const own = A.texts.source(it, 'label_', A.code()); if (own == null || own === s) return 1;
+    const size = it.size || (it.type === 'text' ? 18 : 13), room = it.type === 'frame' ? it.w - 24 : Math.max(it.w, wide(own) * size) * (it.type === 'text' ? 1 : 1.25);
+    return Math.min(1, Math.max(.7, room / (wide(s) * size)));
   }
   const newId = () => Math.random().toString(36).slice(2, 9);
 
@@ -110,7 +110,7 @@
   function askName(s) {
     return new Promise(res => {
       let ok = false; const f = h('div', { class: 'form' }, ['zh', 'sr', 'en'].map((c, i) => [h('label', { htmlFor: 'n' + c }, t(['nZh', 'nSr', 'nEn'][i])), h('input', { id: 'n' + c, maxLength: 80, value: s['name_' + c] || '', oninput: e => { s['name_' + c] = e.target.value.trim(); } })]).flat());
-      A.dialog(t('newScreen'), f, [[t('cancel'), '', null], [t('ok'), 'primary', () => { if (!s.name_zh && !s.name_sr && !s.name_en) { A.toast(t('needName')); return false; } for (const c of ['zh', 'sr', 'en']) s['name_' + c] ||= s['name_' + A.code()] || s.name_zh || s.name_en || s.name_sr; ok = true; }]]).addEventListener('close', () => res(ok));
+      A.dialog(t('newScreen'), f, [[t('cancel'), '', null], [t('ok'), 'primary', () => { if (!s.name_zh && !s.name_sr && !s.name_en) { A.toast(t('needName')); return false; } ok = true; /* 没写的语言留空，服务器会翻译 */ }]]).addEventListener('close', () => res(ok));
     });
   }
 
@@ -150,7 +150,7 @@
       for (const it of data.items.filter(i => i.type === 'frame')) one(it);
       for (const p of data.pipes) add(p, `pipeG ${MEDIA.includes(p.medium) ? p.medium : 'slurry'}`, DRAW.pipe(p) + `<path class="pipeHit" d="${DRAW.pipePath(p.pts)}"/>`).style.setProperty('--t', p.thick || 8);
       for (const it of data.items.filter(i => i.type !== 'frame')) one(it);
-      function one(it) { const g = add(it, 'it', `<rect class="hit" width="${it.w}" height="${it.h}" ${it.type === 'frame' ? 'style="pointer-events:none"' : ''}/>` + DRAW.item(fit(it, label(it)), label(it))); g.setAttribute('transform', `translate(${it.x} ${it.y})`); g.classList.add('t-' + it.type); }
+      function one(it) { const g = add(it, 'it', `<rect class="hit" width="${it.w}" height="${it.h}" ${it.type === 'frame' ? 'style="pointer-events:none"' : ''}/>` + DRAW.item(it, label(it), shrink(it, label(it)))); g.setAttribute('transform', `translate(${it.x} ${it.y})`); g.classList.add('t-' + it.type); }
       c.refresh();
     };
     c.refresh = () => { for (const it of data.items) { const st = stateOf(it); if (it.type === 'html' && c.back?.apply(it, st)) st.text = ''; DRAW.apply(c.els.get(it.id), st); } for (const p of data.pipes) { const s = stateOf(p).state, g = c.els.get(p.id); for (const k of ['run', 'stop', 'na', 'free']) g.classList.toggle(k, s === k); } };
@@ -347,8 +347,9 @@
     const unwait = (o, k) => { if (o.wait) { delete o.wait[k]; if (!Object.keys(o.wait).length) delete o.wait; } };
     const bind = (o, k, l) => [field(l, A.picker(o.bind[k], id => { if (id !== o.bind[k] && !(id != null && o.wait?.[k])) /* 给等着的信号选点：第几位、系数是文件里写好的，留着 */ for (const x of { run: ['on', 'inv', 'runBit'], fault: ['invF', 'faultBit'], value: ['mul'], level: ['min', 'max'] }[k] || []) delete o.bind[x]; if (id == null) delete o.bind[k]; else { o.bind[k] = id; unwait(o, k); } /* 换了点，原来的界限不能留着 */ changed(); props(); }, { label: t(l) })),
       o.wait?.[k] && h('div', { class: 'waitNote' }, t('waitNote', { x: o.wait[k].join(':') }), h('button', { onclick: () => { unwait(o, k); changed(); props(); } }, t('waitDrop')))];
-    /** 没自己写译文的语言，写明现在自动显示成什么 */
-    const autoNote = o => { const a = [['nZh', 'zh'], ['nSr', 'sr'], ['nEn', 'en']].map(([k, c]) => [k, A.texts.source(o, 'label_', c), A.texts.pick(o, 'label_', c)]).filter(([, own, now]) => own != null && now !== own); return a.length > 0 && h('p', { class: 'muted' }, t('txAuto'), a.flatMap(([k, , now]) => [h('br'), `${t(k)}: ${now}`])); };
+    /** 没自己写译文的语言，写明现在自动显示成什么。译文来了只换这一段，不动正在填的框 */
+    let note = null;
+    const autoNote = o => { const a = [['nZh', 'zh'], ['nSr', 'sr'], ['nEn', 'en']].map(([k, c]) => [k, A.texts.source(o, 'label_', c), A.texts.pick(o, 'label_', c)]).filter(([, own, now]) => own != null && now !== own); return note = h('p', { class: 'muted' }, a.length > 0 && t('txAuto'), a.flatMap(([k, , now]) => [h('br'), `${t(k)}: ${now}`])); };
     function props() {
       const o = get(); if (o) o.bind ||= {};
       const f = (...x) => h('div', { class: 'form' }, x.flat(Infinity));
@@ -407,7 +408,7 @@
     addEventListener('keydown', keys); addEventListener('beforeunload', unload);
     A.cleanup = () => { removeEventListener('keydown', keys); removeEventListener('beforeunload', unload); A.isDirty = A.relang = A.onTexts = null; };
     const leave = async () => { if (dirty && !await A.ask(t('leaveEdit'), t('discard'), true)) return false; dirty = false; return true; };
-    A.leave = leave; A.isDirty = () => dirty; A.onLive = () => { if (!drag) c.refresh(); }; A.onTexts = () => { if (!drag) paint(); }; A.relang = () => { fillPalette(); paint(); props(); }; // 换语言不能丢掉没保存的修改
+    A.leave = leave; A.isDirty = () => dirty; A.onLive = () => { if (!drag) c.refresh(); }; A.onTexts = () => { if (!drag) paint(); const o = get(); if (o && note?.isConnected) note.replaceWith(autoNote(o)); }; A.relang = () => { fillPalette(); paint(); props(); }; // 换语言不能丢掉没保存的修改
     paint(); props(); buttons(); if (html) await showBack();
   }
 })();

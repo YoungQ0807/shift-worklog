@@ -340,6 +340,13 @@ def equipment_missing(e, fields=EQUIPMENT_FIELDS) -> list[str]:
     return out
 
 
+def _translate_equipment_field(field: str, text: str) -> translator.Translation:
+    # 设备、部件、备件只共用短标签。备注即使很短也可能含人名。
+    if field in ("name", "area"):
+        return translate_text(text, shared=True)
+    return translate_text(text)
+
+
 def translate_equipment(equipment_id: int, *, part: bool = False) -> str:
     """把设备名称 / 区域 / 备注空着的语言翻译补上（填了的不动，人工改过的也不会被覆盖）。"""
     model = EquipmentPart if part else Equipment
@@ -361,7 +368,7 @@ def translate_equipment(equipment_id: int, *, part: bool = False) -> str:
                 db.commit()
             return "done"
     try:
-        results = {f: translate_text(text, shared=True) for f, (_, text) in todo.items()}
+        results = {f: _translate_equipment_field(f, text) for f, (_, text) in todo.items()}
     except translator.TranslationError as err:
         if translator.is_configured():
             log.warning("translate equipment %s failed: %s", equipment_id, err)
@@ -567,7 +574,7 @@ def _translate_spare(spare_id: int) -> str:
         if not todo:
             return "done"
     try:
-        results = {field: translate_text(text, shared=True) for field, (_, text) in todo.items()}
+        results = {field: _translate_equipment_field(field, text) for field, (_, text) in todo.items()}
     except translator.TranslationError as error:
         log.warning("translate spare %s failed: %s", spare_id, error)
         return "pending"
@@ -625,10 +632,10 @@ def translate_camera_text(text_id: int) -> str:
             x = db.get(CameraText, text_id)
             if x is None or x.translation_status != "pending":
                 return "missing" if x is None else x.translation_status
-            source = x.source
+            source, shared = x.source, x.shared
         result = error = None
         try:
-            result = translate_text(source, shared=True)
+            result = translate_text(source, shared=True) if shared else translate_text(source)
         except translator.TranslationError as e:
             error = e
             log.warning("translate camera text %s failed: %s", text_id, e)

@@ -1038,6 +1038,7 @@ class CameraText(Base):
     __tablename__ = "camera_texts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    shared: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # 只有明确是短标签的才共用
     source: Mapped[str] = mapped_column(String(500), unique=True)
     source_lang: Mapped[str] = mapped_column(String(5))
     text_zh: Mapped[str | None] = mapped_column(Text)

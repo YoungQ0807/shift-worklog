@@ -53,12 +53,25 @@ def _insert(db, table):
     return insert(table)
 
 
+def _valid_value(text: str, lang: str, value: object) -> bool:
+    from .drawing_translate import same_codes  # drawing_translate 也用翻译队列
+
+    if not isinstance(value, str) or not value.strip() or len(value) > 200 or "\0" in value:
+        return False
+    return (lang == "zh" or not CJK.search(value)) and same_codes(text, value)
+
+
 def remember(db, text, values):
     if not eligible(text):
         return
-    data = {lang: (values.get(lang) or "").strip() for lang in LANGS}
-    data["sr"] = to_latin(data["sr"])
-    data = {k: v if len(v) <= 200 and "\0" not in v else "" for k, v in data.items()}
+    data = {}
+    for lang in LANGS:
+        value = values.get(lang)
+        if isinstance(value, str):
+            value = value.strip()
+            if lang == "sr":
+                value = to_latin(value)
+        data[lang] = value if _valid_value(text, lang, value) else ""
     if not any(data.values()):
         return
     # 用冲突发生时的值判断是否还缺译，避免并发的两种图纸译文互相覆盖。
@@ -111,12 +124,4 @@ def sync_terms(db, terms, user_id):
 
 
 def valid(text: str, answer: dict) -> bool:
-    from .drawing_translate import same_codes  # drawing_translate 也用翻译队列
-
-    for lang in LANGS:
-        value = answer.get(lang)
-        if not isinstance(value, str) or not value.strip() or len(value) > 200 or "\0" in value:
-            return False
-        if (lang != "zh" and CJK.search(value)) or not same_codes(text, value):
-            return False
-    return True
+    return all(_valid_value(text, lang, answer.get(lang)) for lang in LANGS)

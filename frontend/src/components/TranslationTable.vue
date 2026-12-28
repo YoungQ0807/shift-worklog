@@ -12,13 +12,13 @@ import api from '../api'
 
 const { t } = useI18n()
 const actW = useActionsWidth(() => [t('common.edit')])
-const SIZE = 50, LANGS = ['zh', 'sr', 'en'], STATES = ['', 'auto', 'manual', 'pending', 'failed']
-const rows = ref([]), total = ref(0), failed = ref(0), pending = ref(0), page = ref(1), q = ref(''), state = ref('')
+const SIZE = 50, LANGS = ['zh', 'sr', 'en'], STATES = ['all', 'auto', 'manual', 'pending', 'failed']
+const rows = ref([]), total = ref(0), failed = ref(0), pending = ref(0), page = ref(1), q = ref(''), state = ref('all')
 
 let seq = 0
 async function load() {
   const my = ++seq
-  const { data } = await api.get('/translations', { params: { q: q.value.trim(), state: state.value, page: page.value, size: SIZE } })
+  const { data } = await api.get('/translations', { params: { q: q.value.trim(), state: state.value === 'all' ? '' : state.value, page: page.value, size: SIZE } })
   if (my !== seq) return // 打字快时，后发的请求算数
   rows.value = data.items; total.value = data.total; failed.value = data.failed; pending.value = data.pending
 }
@@ -36,7 +36,7 @@ const TAG = { manual: 'success', failed: 'danger', pending: 'warning', auto: 'in
 const editing = ref(null), dialog = ref(false), form = reactive({})
 function openEdit(r) {
   editing.value = r
-  for (const l of LANGS) form[l] = r[l] || r.text
+  for (const l of LANGS) form[l] = r[l]
   dialog.value = true
 }
 async function save() {
@@ -59,7 +59,7 @@ async function retry() {
     <div class="toolbar">
       <el-input v-model="q" :placeholder="t('memo.search')" clearable style="width: 220px" />
       <el-select v-model="state" :aria-label="t('memo.state')" style="width: 170px">
-        <el-option v-for="s in STATES" :key="s" :value="s" :label="t('memo.' + (s || 'all'))" />
+        <el-option v-for="s in STATES" :key="s" :value="s" :label="t('memo.' + s)" />
       </el-select>
       <el-button :disabled="!failed" @click="retry">{{ t('memo.retry') }}{{ failed ? ` (${failed})` : '' }}</el-button>
       <span class="tr-hint">{{ t('memo.sum', { n: total, p: pending }) }}</span>
@@ -81,7 +81,7 @@ async function retry() {
     <el-dialog v-model="dialog" data-enter="save" :title="t('memo.edit')" width="min(520px, 94vw)">
       <p class="tr-hint">{{ t('memo.text') }}: {{ editing?.text }}</p>
       <el-form label-width="auto">
-        <el-form-item v-for="l in LANGS" :key="l" :label="t('glossary.' + l)"><el-input v-model="form[l]" maxlength="200" /></el-form-item>
+        <el-form-item v-for="l in LANGS" :key="l" :label="t('glossary.' + l)"><el-input v-model="form[l]" maxlength="200" :placeholder="editing?.text" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">{{ t('common.cancel') }}</el-button>

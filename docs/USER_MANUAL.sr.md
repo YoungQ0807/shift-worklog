@@ -747,7 +747,7 @@ Otvorite „Upravljanje" → „Nalozi i prava" → „Nalozi". Ovde su svi nalo
 ### 11.5 Rečnik
 Rečnik sadrži stručne izraze kao što su kuglični mlin, flotaciona mašina i transportna traka na sva tri jezika. Za prevod se koriste izrazi iz rečnika. Unose možete da dodate, izmenite ili obrišete. Koristite „Uvezi CSV" ili „Izvezi CSV" da ih kolege iz Srbije provere. Za zadatke čiji prevod nije uspeo upotrebite „Ponovi neuspešne".
 
-**Tabela prevoda** (druga kartica na istoj stranici): prevodi natpisa na šemama, naziva opreme i izraza sa crteža. Isti tekst se prevodi samo jednom. Pogrešan prevod ispravite dugmetom „Izmeni”; automatski prevod ga više ne menja. Šeme se odmah menjaju; već sačuvane nazive menjate kod same opreme, a crteži koriste novi prevod tek posle ponovnog prevođenja.
+**Tabela prevoda** (druga kartica na istoj stranici): prevodi natpisa na šemama, naziva opreme i izraza sa crteža. Isti tekst se prevodi samo jednom. Pogrešan prevod ispravite dugmetom „Izmeni”; automatski prevod ga više ne menja. Šeme se menjaju pri sledećem otvaranju; već sačuvane nazive menjate kod same opreme, a crteži koriste novi prevod tek posle ponovnog prevođenja.
 
 ### 11.6 Evidencija izmena
 Ovde se beleži svaka izmena, prijava, predaja i izvoz u obliku „ko je uradio šta i na kom zapisu: staro → novo". Pretražujte po nalogu, vrsti ili datumu. Zapisi se ne mogu menjati ni brisati.

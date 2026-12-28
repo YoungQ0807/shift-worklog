@@ -747,7 +747,7 @@ Open "Admin" → "Accounts & permissions" → "Accounts". This page lists all si
 ### 11.5 Glossary
 The glossary lists technical terms such as ball mill, flotation machine and conveyor in all three languages. Translations use the terms in this list. You can add, edit or delete entries, and use "Import CSV" / "Export CSV" so Serbian colleagues can check them. Use "Retry failed" for tasks whose translations failed.
 
-**Translation table** (the second tab on the same page): translations of diagram text, equipment names and drawing phrases. The same text is translated only once. Click "Edit" to fix a wrong translation; it is never overwritten. Diagrams change at once; change saved names on the equipment itself, and drawings use the new translation only after they are translated again.
+**Translation table** (the second tab on the same page): translations of diagram text, equipment names and drawing phrases. The same text is translated only once. Click "Edit" to fix a wrong translation; it is never overwritten. Diagrams change the next time they are opened; change saved names on the equipment itself, and drawings use the new translation only after they are translated again.
 
 ### 11.6 Audit log
 Every change, sign-in, handover and export is recorded here as "who did what to which item: old → new". Filter by account, type or date. Records cannot be edited or deleted.

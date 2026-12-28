@@ -12,7 +12,7 @@ from sqlalchemy import delete, inspect, select, text
 
 from app import drawing_translate as drawing, migrate, translation_service as service, translations, translator
 from app.db import SessionLocal, make_engine
-from app.models import DrawingText, GlossaryTerm, Translation, WinccPoint, WinccScreen
+from app.models import Department, DrawingText, Equipment, GlossaryTerm, SparePart, Translation, User, WinccPoint, WinccScreen
 from app.wincc import texts
 from .test_translation import fake, new_task  # noqa: F401
 
@@ -72,21 +72,40 @@ def test_equipment_reuse_and_store(clean, client, admin_h, fake):
     with SessionLocal.begin() as db:
         translations.remember(db, TERM["zh"], TERM)
 
-    def create(name):
+    def create(name, lang="zh"):
         response = client.post("/api/equipment", headers=admin_h, json={
-            "code": uuid.uuid4().hex[:10], "name": {"zh": name}, "lang": "zh"})
+            "code": uuid.uuid4().hex[:10], "name": {lang: name}, "lang": lang})
         assert response.status_code == 201
         return client.get(f'/api/equipment/{response.json()["id"]}', headers=admin_h).json()["name"]
 
     assert create(TERM["zh"]) == TERM and not fake.calls
-    assert create("补水罐")["en"] == "[en]补水罐"
-    assert row_of("补水罐").status == "done"
-    assert create("补水罐")["sr"] == "[sr]补水罐" and len(fake.calls) == 1
+    assert create("Makeup tank", "en")["zh"] == "[zh]Makeup tank"
+    assert row_of("Makeup tank").status == "done"
+    assert create("Makeup tank", "en")["sr"] == "[sr]Makeup tank" and len(fake.calls) == 1
     with SessionLocal.begin() as db:
         point = WinccPoint(source="B", item_id="TEST_NAME", kind="number")
         db.add(point)
     res = client.put("/api/wincc/points", headers=admin_h, json=[dict(id=point.id, name_zh="测试测点")])
-    assert res.json()[0]["name_en"] == row_of("测试测点").en == "[en]测试测点"
+    assert res.json()[0]["name_en"] == "[en]测试测点"
+    assert translations.values(row_of("测试测点")) == dict(zh="测试测点", sr="", en="")
+
+
+@pytest.mark.parametrize("note", [TERM["zh"], "张师傅已检查"])
+def test_notes_bypass_shared_translations(clean, fake, note):
+    with SessionLocal.begin() as db:
+        translations.remember(db, TERM["zh"], TERM)
+        uid = db.scalar(select(User.id).filter_by(username="admin"))
+        fields = dict(code=uuid.uuid4().hex, source_lang="zh", name_zh=TERM["zh"], note_zh=note,
+                      created_by=uid, updated_by=uid)
+        equipment = Equipment(**fields, area_zh="测试区域")
+        spare = SparePart(**fields, department_id=db.scalar(select(Department.id).limit(1)))
+        db.add_all([equipment, spare])
+
+    assert service.translate_equipment(equipment.id) == service.translate_spare(spare.id) == "done"
+    with SessionLocal() as db:
+        for row in (db.get(Equipment, equipment.id), db.get(SparePart, spare.id)):
+            assert row.name_en == TERM["en"] and row.note_en == "[en]" + note
+        assert set(db.scalars(select(Translation.text))) == {TERM["zh"], "测试区域"}
 
 
 def test_task_person_preview_and_limits(clean, client, admin_h, leader_h, fake):
@@ -102,6 +121,25 @@ def test_task_person_preview_and_limits(clean, client, admin_h, leader_h, fake):
         service.translate_text(value, shared=True)
     with SessionLocal() as db:
         assert db.scalars(select(Translation.text)).all() == [TERM["zh"]]
+
+
+@pytest.mark.parametrize("lang, bad", [
+    ("sr", "泵 P-4"), ("en", "Pump 泵 P-4"), ("en", "Pump Z-4"),
+    ("sr", "Pumpa P-4 2"), ("zh", "泵 P-5"), ("en", 4),
+])
+def test_remember_filters_each_language(clean, lang, bad):
+    good = dict(zh="泵 P-4", sr="Pumpa P-4", en="Pump P-4")
+    source = good["zh"]
+    answer = good | {lang: bad}
+    assert not translations.valid(source, answer)
+    with SessionLocal.begin() as db:
+        translations.remember(db, source, answer)
+    row = row_of(source)
+    assert row.status == "partial" and translations.values(row) == good | {lang: ""}
+    with SessionLocal.begin() as db:
+        translations.remember(db, source, {lang: good[lang]})
+    row = row_of(source)
+    assert row.status == "done" and translations.values(row) == good
 
 
 def test_concurrent_remember(clean):
@@ -130,6 +168,9 @@ def test_partial_to_pending_and_fill_only_missing(clean, monkeypatch):
     calls = []
 
     def answer(messages, parse, **kwargs):
+        prompt = messages[0]["content"]
+        assert "sentence case" in prompt and "Slurry pump" in prompt and "Muljna pumpa" in prompt
+        assert "abbreviations" in prompt and "PLC" in prompt
         calls.extend(json.loads(messages[-1]["content"])["items"])
         return parse(json.dumps({"items": [dict(id=0, source_lang="zh", sr="Допуна")]}))
 
@@ -152,7 +193,11 @@ def test_drawings_lookup_store_and_redo(clean, monkeypatch, client, admin_h):
     with SessionLocal.begin() as db:
         translations.remember(db, "试图甲", dict(zh="试图甲", en="Old"))
         translations.remember(db, "试图乙", dict(zh="试图乙", sr="Proba"))
-        translations.remember(db, "试图 7", dict(en="Wrong 8"))
+        translations.remember(db, "试图 7", dict(zh="试图 7"))
+    # 人工编辑允许改编号，图纸复用时仍要自行校验。
+    edit = dict(zh="试图 7", sr="试图 7", en="Wrong 8")
+    assert client.put(f'{URL}/{row_of("试图 7").id}', headers=admin_h, json=edit).is_success
+    assert translations.values(row_of("试图 7")) == edit
     items = [("试图甲", ""), ("试图乙", ""), ("试图甲", "near"), ("试图 7", "")]
     ids = drawing.request("en", items)
     assert drawing.translate_round("en", ids) == 4
