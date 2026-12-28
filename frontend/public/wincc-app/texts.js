@@ -24,6 +24,7 @@
     if (A.offline) { take({ ready: false, pending: 0, items: A.offline.texts || [] }); return; }
     const my = ++seq; clearTimeout(timer); let got = null; try { got = await A.call('/texts'); } catch { /* 期限内再试 */ }
     if (my !== seq || A.denied) return; // 只认最后一次请求
+    if (!got) at = 0; // 没取到：切走再回来时马上再取
     const fresh = got && JSON.stringify(got.items) !== JSON.stringify(info.items);
     if (got) { if (got.pending < info.pending) since = Date.now(); at = Date.now(); take(got); }
     if ((!got || (got.ready && got.pending)) && Date.now() - since < STOP) timer = setTimeout(() => { if (here()) X.load(); }, WAIT);

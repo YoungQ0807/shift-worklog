@@ -261,7 +261,7 @@
     A.download(`WinCC_${A.stamp()}.html`, page, 'text/html');
   }
 
-  const fileName = s => `${(s.name_en || s.name_zh || 'screen').replace(/[\\/:*?"<>|]/g, '_')}.wincc.json`;
+  const fileName = s => `${(s.name_en || s.name_zh || s.name_sr || 'screen').replace(/[\\/:*?"<>|]/g, '_')}.wincc.json`;
   /** 画面 → 文件：点编号换成 [来源, 位号]，别的服务器上也对得上；没接上的信号一起带走 */
   function toFile({ name_zh, name_sr, name_en, data, html }) {
     const d = structuredClone(data), tags = {}, ids = new Map(); let n = 0;
@@ -342,13 +342,13 @@
 
     // 属性面板
     const field = (k, el) => [h('label', {}, t(k), el)], num = (o, k, def, opt = {}) => A.number(o[k] ?? def, x => { if (x == null) delete o[k]; else o[k] = x; changed(); }, { required: ['w', 'h'].includes(k), ...opt });
-    const text = (o, k) => h('input', { value: o[k] || '', maxLength: 80, onchange: e => { o[k] = e.target.value.trim(); changed(); } });
+    const text = (o, k) => h('input', { value: o[k] || '', maxLength: 80, onchange: e => { o[k] = e.target.value.trim(); changed(); renote(); } });
     const check = (o, k, l) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!o[k], onchange: e => { if (e.target.checked) o[k] = true; else delete o[k]; changed(); } }), t(l));
     const unwait = (o, k) => { if (o.wait) { delete o.wait[k]; if (!Object.keys(o.wait).length) delete o.wait; } };
     const bind = (o, k, l) => [field(l, A.picker(o.bind[k], id => { if (id !== o.bind[k] && !(id != null && o.wait?.[k])) /* 给等着的信号选点：第几位、系数是文件里写好的，留着 */ for (const x of { run: ['on', 'inv', 'runBit'], fault: ['invF', 'faultBit'], value: ['mul'], level: ['min', 'max'] }[k] || []) delete o.bind[x]; if (id == null) delete o.bind[k]; else { o.bind[k] = id; unwait(o, k); } /* 换了点，原来的界限不能留着 */ changed(); props(); }, { label: t(l) })),
       o.wait?.[k] && h('div', { class: 'waitNote' }, t('waitNote', { x: o.wait[k].join(':') }), h('button', { onclick: () => { unwait(o, k); changed(); props(); } }, t('waitDrop')))];
     /** 没自己写译文的语言，写明现在自动显示成什么。译文来了只换这一段，不动正在填的框 */
-    let note = null;
+    let note = null; const renote = () => { const o = get(); if (o && note?.isConnected) note.replaceWith(autoNote(o)); };
     const autoNote = o => { const a = [['nZh', 'zh'], ['nSr', 'sr'], ['nEn', 'en']].map(([k, c]) => [k, A.texts.source(o, 'label_', c), A.texts.pick(o, 'label_', c)]).filter(([, own, now]) => own != null && now !== own); return note = h('p', { class: 'muted' }, a.length > 0 && t('txAuto'), a.flatMap(([k, , now]) => [h('br'), `${t(k)}: ${now}`])); };
     function props() {
       const o = get(); if (o) o.bind ||= {};
@@ -408,7 +408,7 @@
     addEventListener('keydown', keys); addEventListener('beforeunload', unload);
     A.cleanup = () => { removeEventListener('keydown', keys); removeEventListener('beforeunload', unload); A.isDirty = A.relang = A.onTexts = null; };
     const leave = async () => { if (dirty && !await A.ask(t('leaveEdit'), t('discard'), true)) return false; dirty = false; return true; };
-    A.leave = leave; A.isDirty = () => dirty; A.onLive = () => { if (!drag) c.refresh(); }; A.onTexts = () => { if (!drag) paint(); const o = get(); if (o && note?.isConnected) note.replaceWith(autoNote(o)); }; A.relang = () => { fillPalette(); paint(); props(); }; // 换语言不能丢掉没保存的修改
+    A.leave = leave; A.isDirty = () => dirty; A.onLive = () => { if (!drag) c.refresh(); }; A.onTexts = () => { if (!drag) paint(); renote(); }; A.relang = () => { fillPalette(); paint(); props(); }; // 换语言不能丢掉没保存的修改
     paint(); props(); buttons(); if (html) await showBack();
   }
 })();
