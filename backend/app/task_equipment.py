@@ -147,3 +147,22 @@ def matches(ids: list[int]):
 
 def links():
     return select(Row.task_id, Row.equipment_id).subquery()
+
+
+def linked_faults(db: Session, tasks: list[Task]) -> list[Row]:
+    """仅取这批末段中已经关联测点的设备，故障判断与设备统计共用。"""
+    from .models import EquipmentPoint
+
+    kinds = {t.id: t.kind for t in tasks if t.status not in ("discarded", "handed_over")}
+    linked = select(EquipmentPoint.point_id).where(EquipmentPoint.equipment_id == Row.equipment_id).exists()
+    query = select(Row).where(Row.task_id.in_(kinds), linked).order_by(Row.task_id.desc(), Row.position)
+    return [r for r in db.scalars(query) if is_fault(kinds[r.task_id], r)] if kinds else []
+
+
+def completed_faults():
+    """经验卡首页计数、相关推荐与起草共用的末段故障条件，对应 is_fault。"""
+    return (select(Row.task_id, Row.equipment_id, Row.equipment_part_id, Task.team_id, Task.end_at)
+            .join(Task, Task.id == Row.task_id)
+            .where(Task.status == "done", or_(Row.result.in_(PROBLEM),
+                   (Task.kind == "fault") & (Row.result.is_(None) | (Row.result != "normal"))))
+            .subquery())

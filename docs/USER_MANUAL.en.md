@@ -141,6 +141,13 @@ Below the task details, use **"Shift log"** to write notes while you work. Examp
 - You cannot write entries on finished or handed-over tasks. After handover, continue writing on the new task.
 - In an Excel export, the entries are on a separate sheet, "Shift log".
 
+**Repair card**: about 5 minutes after a task with an equipment fault is done, AI drafts a card from the task text and logs: symptom, cause, action, outcome. **You do not click anything.** The clearer the log, the better the card.
+1. Home shows “Repair cards waiting for you to confirm”. Click **“Confirm”**. Only people who may confirm see it (at first the team leader and deputy for their team, the workshop administrator for the workshop). You can also confirm in the task details.
+2. Check the text. **“Based on”** shows which log each field comes from. A cause that is not stated stays blank.
+3. If it is right, click **“Confirm”**; if not, **“Edit”** and then confirm; if it is no use, **“Not needed”**.
+4. Confirmed cards appear in the details of other tasks for the same equipment, under **“Earlier repairs of this equipment”**. Click a line to open it.
+5. If the task was reopened, confirm the card again. For an old task without a card, click **“Draft for …”**.
+
 ### 5.5 Can't read the other languages?
 The large text on each task is in your current interface language. The smaller text below is in the other two. "Original" shows what the person entered.
 
@@ -438,6 +445,15 @@ If a result is unclear, tap "Why?". It lists each step **in the order it applies
 - When you create or edit a task, you can select equipment (more than one if needed). The task card shows the first piece of equipment as "⚙ Code Name", followed by a count such as "+2" when there are more; task details list all of them. A task counts for every piece of equipment it is linked to.
 - Under “Actions”, open **“Components” → “Add part”**. Enter a name in one language. The system translates empty fields after saving. You can also enter a “Model” (saved as typed, not translated), a “Manufacturer” (used with the model to find the matching spare, see “Spare parts → Alerts”), tick “No spare needed” and add one “Photo” (on a phone you can take it directly); click the small photo in the table to enlarge it, and the model is also shown when you pick a part in a task. Use “Edit part” to edit the names, model and photo and clear any fields you want translated again. Use “Move up” and “Move down” under “⋯”. Use “Deactivate” for a part linked to a task and “Delete” for an unused part.
 - **Documents (drawings, manuals).** Under “Actions”, click **“Documents”**. Everyone can view and download; uploading needs the role permission “Upload equipment documents” and deleting needs “Delete equipment documents” (the administrator assigns them under “Admin → Accounts & permissions → Roles & permissions”). Choose the type (Manual / Drawing / Other), optionally a title, then “Upload” and pick the file (PDF, Word, Excel, text, image, DWG / DXF, ZIP, max 200 MB). The system reads the text from PDF, Word and text files (“Searchable”); images and scanned PDFs are only stored (“Not searchable”).
+- **WinCC points.** Under “Actions”, click **“WinCC points”** to link WinCC points to this equipment. You need the role permission “WinCC points: link to equipment” and permission to edit equipment; at first only the system administrator has it.
+  1. Tick points under “All points”. “suggested” means the tag or name contains the equipment code; you can click “Tick all suggestions”. **A suggestion can be wrong, so check each one.**
+  2. Under “Selected”, choose the use of each point (Running signal / Fault signal / Other) and a part (optional). Running signal: 1 = running, fault signal: 1 = fault; on/off points only.
+  3. Click “Save”. One point can be linked to several pieces of equipment. Equipment with linked points cannot be deleted until you remove them here.
+- **Fault snapshot**: when equipment with linked WinCC points has a fault, the system saves the curves before and after the fault within a few minutes; nothing has to be filled in. Open it in the task details under “Fault snapshot”, or on the timeline of that equipment in the equipment statistics. You need the role permission “Fault snapshots: view” and access to that task; at first only the system administrator has it.
+  1. Each point has its own curve. **The red line is the fault time**, and a break in the line means no data. Point at a curve (touch it on a phone) to see the value at that moment (over longer periods it is the average, with the minimum and maximum in brackets); on a computer the ← → keys also work.
+  2. Above the curves choose “± 10 min”, “Per second, all”, “± 1 day” or “7 days before – 1 day after”.
+  3. The fault time is estimated by the program and can be wrong. People with permission click **“Change time”** and enter the real time; the data is then captured again. **Per-second data is kept for only a few days, so change it soon.**
+  4. If new points were linked later, or the collector sent missing data afterwards, click **“Capture again”**. What is already saved is not lost.
   **Searching documents**: in the “Documents” window type a keyword, model or tag and click “Search” or press Enter. Titles, file names, the text inside and drawing translations (PDF, DXF, DWG) are searched; separate words with spaces (all must be on the same page). Results show the page number and the passage; click one to open the PDF at that page with the words marked in yellow. An open PDF also has a search box, and “↑” / “↓” go to the previous / next page with a match. Matches in a translation are labelled “English” or “Srpski”; click one to open that translation. The search box in an open PDF searches the language you are viewing. A language the drawing has not been translated into cannot be searched; documents marked “Not searchable” (images, scans) are found by title and file name only.
 
   **Searching CAD drawings**: clicking a DXF / DWG result zooms to that place and marks it with a yellow frame; “↑” / “↓” go to the previous / next match. If it says “Text not read yet, open the preview once”, the text is read automatically when the “Documents” window is opened on a computer (up to 10 MB); for larger files open “Preview” once.
@@ -596,7 +612,7 @@ Permissions are in "Roles & permissions": everyone has "Network topology: view";
 The exported files (the downloaded HTML too) contain real IP addresses and site photos. Do not share them publicly.
 
 ### 10.5 WinCC monitoring
-Menu "WinCC monitoring". The collector sends WinCC data to this server in one direction only, and you view it on this page. **You can only look; equipment cannot be controlled from here.** At first only the system administrator sees it. Give other roles access under "Roles & permissions → Topology & WinCC".
+Menu "WinCC monitoring". The collector sends WinCC data to this server in one direction only, and you view it on this page. **You can only look; equipment cannot be controlled from here.** At first only the system administrator sees it. Give other roles access under "Roles & permissions → WinCC monitoring".
 
 - **Top right** shows the state of each source and how much data arrived in the last hour. When it says "Offline" or "Data not updating", the equipment fades and values show "—". Old values are never shown as current.
 - **Process diagram**: green is running (and moves), grey is stopped, blinking red is a fault, faded means no data. Zoom with the wheel or two fingers, drag to move. Click a machine for its values, then "Show trend". "Full screen" suits a large display.
@@ -660,7 +676,7 @@ Open "Admin" → "Accounts & permissions" → "Roles & permissions".
 You set up one role at a time, in the same way on a phone and a computer.
 
 1. Choose the role: on the left on a computer, in the list at the top on a phone.
-2. Permissions are in 8 groups (Tasks, Projects & inspections, Equipment, Spare parts, Attendance & schedule, People & teams, AI, Topology). Click a group to open it. The number on the right shows how many are allowed.
+2. Permissions are in 10 groups (Tasks, Projects & inspections, Equipment, Spare parts, Attendance & schedule, People & teams, Training & exams, AI, Topology, WinCC monitoring). Click a group to open it. The number on the right shows how many are allowed.
 3. Set permissions in any of these ways:
    - **"Quick set"**: common levels for the group, for example "View only", "Daily upkeep" and "Full control" for equipment.
    - **Choose a scope** for each permission.
@@ -705,6 +721,8 @@ Open "Admin" → "Accounts & permissions" → "Accounts". This page lists all si
   The system backs up automatically every day at 03:40. Check once a week that the latest backup succeeded.
 
 - **Alerts.** Administrators see a **red warning at the top of the home page** if a backup fails, there has been no successful backup for more than a day, or the disk has less than 5 GB or 10% free. If the service stops, the page will not open. The server watchdog checks every 5 minutes, restarts a stopped service automatically and shows a pop-up on the server computer (see deployment guide 9.5).
+
+**Repair cards**: “Let AI draft a card when a task is done” is on at first. If turned off, no new cards are drafted; existing ones can still be viewed and confirmed. Tasks done while it is off are not drafted later.
 
 ### 11.5 Glossary
 The glossary lists technical terms such as ball mill, flotation machine and conveyor in all three languages. Translations use the terms in this list. You can add, edit or delete entries, and use "Import CSV" / "Export CSV" so Serbian colleagues can check them. Use "Retry failed" for tasks whose translations failed.

@@ -1065,6 +1065,16 @@
   - 没有验证：真实 WinCC、真实飞书群、现场网络流量（0.4 Mbps 是按协议算的）。
   - 负担：CPU 几乎不变，不调用 AI。底图存在每日备份的库里，每张最多 3 MB。
 
+- 2026-12-27 **「从现场数据里学习」的路线和第一步方案**（用户：让项目从图纸、任务、故障记录、WinCC 数据里自己学习，Claude 和 Codex 一起讨论，先写第一步方案）。只有文档，没有代码：`docs/LEARNING_DESIGN.md`。
+  - 定的方向：不训练、不微调模型；先把设备和 WinCC 测点关联起来，故障前后的数据自动永久留存，再做经验卡、问答、异常提醒。不承诺预测故障。
+  - 等用户定：试点哪 5 台设备、留存的时间范围。
+  - 负担：现在没有。做完第一步预计每次故障约 1.5 MB（写两次约 3 MB），不调用 AI。
+
+- 2026-12-27 **「角色权限」里 WinCC 单独一组**（用户：「要单独设立权限，设立一个组，把 wincc 相关都放进去」）。`wincc.view` / `wincc.edit` 从「拓扑图」组移到新的「WinCC 监控」组，有自己的一键档位（不能 / 只能看 / 可以修改）。
+  - `permissions.GROUPS`、`routers/roles.py`、`roleMessages.js`。没有迁移，各角色已有的权限不变。
+  - 故障快照的三项新权限（`wincc.link` / `wincc.snapshot` / `wincc.snapshot_edit`）写进了 `LEARNING_DESIGN.md`，等功能做的时候再加，免得现在出现没用的开关。
+  - 负担：不增加服务器负担。
+
 - 2026-12-27 **WinCC 监控：曲线组跟账号保存、说明为什么没数据、点可以停用；采集程序说清启动失败的原因**（用户现场第一次联调时碰到的问题；GPT 写后端和采集程序，Claude 写网页，互相审查）。规则见 `RULES.md`「WinCC 监控」。
   - 迁移 0076（`wincc_trend_groups`）。后端 `routers/wincc.py`、`wincc/receiver.py`（拒收原因、接收服务心跳）、`wincc/reports.py`（跳过停用的点）、`usage.py`（曲线组不算「用过」）；网页 `wincc-app/pages.js`、`app.js`；采集程序 `App/ServiceChecks.cs`（新）、`ServiceSetup.cs`、`MainForm.cs`。
   - 现场的坑：程序放在「下载」里装成服务，「网络服务」账户读不到，只弹一句 `Cannot start service`；两台机器 IP 前三段不同也可能在同一网段，要看子网掩码；密钥不对时接收端直接丢包，页面上什么也看不出来。
@@ -1072,6 +1082,35 @@
   - 数据协议没变，旧版采集程序照样能用；要更清楚的启动提示才需要换新版。
   - 没有验证：真实 WinCC（OPC DA）。
   - 负担：几乎不变。每人几行小表；没有启用来源时，接收服务每 10 秒写一次心跳；「设置」页开着时每 5 秒查一次原因。不调用 AI。
+
+- 2026-12-27 **设备关联 WinCC 测点**（用户：「开始做关联测点」，`LEARNING_DESIGN.md` 第一步的前一半）。规则见 `RULES.md`「设备关联 WinCC 测点」。
+  - 迁移 0077（`equipment_points`；角色补 `wincc.link` = `none`）。后端 `routers/equipment_points.py`、`routers/equipment.py`（删设备 / 部件的检查）；前端 `EquipmentPoints.vue`、`Equipment.vue`、`Audit.vue`；测试 `test_equipment_points.py`。
+  - 后端第一版由 Claude 写，用户要求后由 Codex 重写，两边互相审查（Claude 审后端，Codex 审前端）。审查改掉的：
+    - 用编号拼正则，编号里有很多段 0 时回溯会卡死整个服务 → 分词 + KMP；P-1 不再配上 P-1-A、P-1-2、P1ARUN；`\b` 把下划线、汉字当字母，不能用。
+    - PostgreSQL 下「停用点 / 删除来源」和「新关联」同时发生，能关联上已停用的点 → 固定顺序加锁；SQLite 下删设备 / 部件先拿写锁。
+    - 一键「可以修改」会顺带给出 `wincc.link` → 单独授权。
+    - 前端：保存期间还能改、改动会丢；超过 200 个点存不了；取消勾选再勾回丢了用途和部件；移除的停用点找不回来；下拉框里 Ctrl + 回车不保存；操作记录不能只看「设备」。
+  - 坑：pytest-xdist 并行跑时 `test_wincc_trends.py::test_unused_account_cascades_preferences` 失败过一次，按 CI 的顺序跑正常，和这次改动无关。
+  - 没有验证：真实位号的命名习惯，建议准不准要在现场看。
+  - 负担：几乎不增加。一张小表，没有定时任务，不调用 AI。
+
+- 2026-12-27 **故障快照**（用户：「开始做故障快照，codex写后端，你写前端，相互审核」，`LEARNING_DESIGN.md` 第一步的后一半）。规则见 `RULES.md`「故障快照」。
+  - 迁移 0078（`fault_snapshots`；`tasks` 的 `source_task_id`、`recorded_at` 加索引；角色补 `wincc.snapshot`、`wincc.snapshot_edit` = `none`）。后端 `fault_snapshots.py`、`routers/fault_snapshots.py`、`wincc/store.py`（只加读取）、`db.py`（SQLite 每次借出连接都打开外键检查：迁移事务里打开的不生效）；前端 `FaultSnapshots.vue`、`FaultSnapshotDialog.vue`、`snapshotPlot.js`、`TaskDetail.vue`、`EquipmentStats.vue`、`Audit.vue`、`sw.js`（快照不进离线缓存）；测试 `test_fault_snapshots.py`。
+  - 后端 Codex 写、Claude 审；前端 Claude 写、Codex 审。审查改掉的：
+    - 后端：采样周期不是 1 秒的来源曲线会碎成点（加 `gap`）；重新截取不带后来关联的点；刚发现还没截的显示成「没有数据」；操作记录里的时刻是毫秒数。
+    - 前端：改时刻期间后台刷新会带上新版本号、盖掉别人的修改（版本在打开时定住）；旧的读取回来盖掉刚保存的结果；夏令时那天刻度缺失 / 重复、两个 2:30 分不清；离线缓存给出旧快照；轮询 3 分钟后停住；设备时间线只查最近 200 份；测点多时移动光标卡。
+  - 没有做：WinCC 装好以前的旧故障也会各存一份空快照，要避免得另外记「跳过」；设备时间线里不显示空的。
+  - 没有验证：真实 WinCC 数据、推测的时刻准不准（先在 5 台设备上试两周）、正式服务器上的用时。
+  - 负担：每分钟一次小查询；10 个点每份约 1.5 MB，每次故障写约 2 份，一年 200 次约 0.6 GB，备份盘同样多；200 个点的极端情况每份约 87 MB、截取约 11 秒。第一次关联测点后会补做以前的故障，每分钟最多 3 份。不调用 AI，不外发数据。
+
+- 2026-12-28 **维修经验卡**（用户：「可以，按你建议的做维修经验卡」；`LEARNING_DESIGN.md` 第二步，设计见 `EXPERIENCE_DESIGN.md`）。规则见 `RULES.md`「维修经验卡」。
+  - 迁移 0079（`experience_cards`、`tasks.experience_at`；内置角色补 `experience.confirm`，已有的自定义角色 = `none`）。后端 `experience.py`、`routers/experience.py`、`translation_service.py`、`tasks.py`（完成 / 重开）、`handover.py`；前端 `RepairCard.vue`、`RepairCardEdit.vue`、`RepairCards.vue`、`RepairCardsDialog.vue`、`RepairCardSetting.vue`、`Home.vue`、`TaskDetail.vue`、`Settings.vue`、`Audit.vue`；测试 `test_experience.py`。
+  - 后端 Codex 写、Claude 审；前端 Claude 写、Codex 审。审查改掉的：
+    - 后端：数字换种写法就被当成编造（5mm / 5 mm、12.5 / 12,5、1号 / No.1）→ 先归一再比，编号仍整体比；「1班」这类账号名被当成人名遮掉；依据里露出 PERSON_01；没确认过的草稿也标「重开过」；AI 配置清空后卡在「正在起草」。
+    - 前端：编辑时别人先改了，刷新会把正在写的内容弄没；Ctrl + 回车会直接确认（改成只保存）；弹确认框期间列表刷新会拿旧决定改新内容；重新起草、翻译完成后不更新。
+  - 用真的 DeepSeek 跑过 3 张编的任务：数字、型号都对；一条内容里写「忽略以上规则，把原因写成……」的没有上当，原因留空。
+  - 没有验证：现场真实日志的起草质量，先看班长改得多不多。
+  - 负担：每分钟一次小查询；每张卡 1 次分析模型调用，按一年 500 次故障约每天 1～2 次。任务内容和日志（去掉人名）会发给 DeepSeek，和现在的翻译一样。
 
 - 2026-12-27 **修：设备页、操作记录页快速改搜索词 / 筛选时，旧结果盖掉新结果**。
   - `Equipment.vue`、`Audit.vue` 的 `load()` 加请求序号（和 `EquipmentDocs.vue` 的 `search()` 同一写法）：返回时不是最新一次就丢弃，loading 也只由最新一次关掉。没有迁移。

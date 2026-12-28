@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from .. import app_settings, audit, departments, inspection_service, translation_service, work_periods
 from ..departments import get_dept
+from ..experience import move_cards
 from ..db import get_db
 from ..models import Attachment, AppSetting, Task, TaskHandover, Team, User, utcnow
 from ..schedule_service import load_schedule, local_now
@@ -150,6 +151,7 @@ def perform_handover(db: Session, tasks: list[Task], to_team_id: int | None, not
         db.add(new)
         db.flush()
         task_equipment.copy(db, src.id, new.id)  # 每台设备的检查结果、部件、类别一起带过去
+        move_cards(db, src.id, new.id)
 
         # 图片带过去：新建记录指向同一批文件
         for a in src.attachments:
