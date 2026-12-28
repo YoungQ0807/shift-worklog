@@ -922,13 +922,16 @@ def continue_task(task_id: int, body: TaskContinue, db: Session = Depends(get_db
 
 
 @router.get("/tasks/{task_id}/history", response_model=list[HistoryOut])
-def task_history(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def task_history(task_id: int, lang: str = Query(default="zh", pattern="^(zh|sr|en)$"),
+                 db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     task = task_service.get_task_or_404(db, task_id)
     task_service.require_detail(db, task, permissions.who(db, user), utcnow())
     names = task_service.names(db)
     rows = db.scalars(select(AuditLog).where(AuditLog.entity == "task", AuditLog.entity_id == str(task_id))
                       .order_by(AuditLog.id)).all()
-    return [HistoryOut(**AuditOut.model_validate(r).model_dump(), user_name=names.get(r.user_id))
+    devices = audit.DeviceNames(db, rows, lang)
+    return [HistoryOut(**AuditOut.model_validate(r).model_dump(), user_name=names.get(r.user_id),
+                       **devices.for_row(r))
             for r in rows]
 
 
