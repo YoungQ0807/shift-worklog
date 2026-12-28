@@ -33,10 +33,14 @@ button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-vis
   <div class="row"><input type="text" id="find" placeholder="输入厂名、位号试搜" aria-label="搜索脱敏内容"><span id="found" role="status"></span></div>
   <textarea id="out" readonly aria-label="脱敏内容" style="margin-top:8px"></textarea>
   <div class="row"><button class="main" id="saveMask" disabled>保存脱敏文件</button><span class="muted">先保存密码本才能点</span></div><p class="line" id="maskDone" role="status"></p></section>
+<section class="secret"><h3>或者：不脱敏，直接给 AI 用</h3>
+  <p>文件里是<b>真实的画面名、设备名、变量名和脚本</b>，发出去就收不回来。只去掉了图片和用不到的内容。一次只选一张画面，AI 才不容易漏。</p>
+  <div class="row"><button id="saveReal" disabled>保存不脱敏的文件</button><span class="muted">先保存密码本才能点，收到回答后检查要用它</span></div><p class="line" id="realDone" role="status"></p></section>
 
 <h2>B. 还原：收到画好的画面以后</h2>
 <section><h3>5. 选密码本和画好的画面</h3>
   <p class="muted">采集程序导出的点表 CSV 可以不选。选了会逐个核对变量在不在点表里，写法不同的也能对上。</p>
+  <textarea id="paste" style="height:110px;margin-top:8px" aria-label="粘贴 AI 的回答" placeholder="AI 的回答也可以直接粘贴到这里，不用存成文件"></textarea>
   <div class="row"><button id="bBook">选密码本</button><button id="bScreen">选画好的画面</button><button id="bCsv">选点表 CSV（可不选）</button>
   <label>来源 <select id="src"></select></label></div>
   <input type="file" id="book" accept=".json" hidden><input type="file" id="screen" accept=".json" hidden><input type="file" id="csv" accept=".csv" hidden>
@@ -90,7 +94,7 @@ const MASK = (() => {
   }
 
   /** files：[{name, data}]；ext：导出目录里另外的图片 Map(小写文件名 → data 网址，重名 = null) → {pages, vars, images, pics} */
-  function mask(files, book, ext = new Map()) {
+  function mask(files, book, ext = new Map(), keepScript = false) {
     const out = { wincc_masked: 1, book: book.id, pages: [], vars: {}, images: {} }, pics = new Map(), stems = new Map(), used = new Set();
     let bad = 0; const code = (c, k, s) => book.code(c, k, s), limit = v => v === 0 || v === 1 ? v : code('K', String(v), v);
     const variable = name => { const k = code('V', name); used.add(name); out.vars[k] ||= { uses: 0, words: hints(name) }; out.vars[k].uses++; return k; };
@@ -106,7 +110,7 @@ const MASK = (() => {
         const vars = []; let okay = true, last = 0, s = ''; const plain = p => { const q = p.replace(/\d+(?:\.\d+)?/g, n => ` ${limit(Number(n))} `); if (!/^[\s()<>=!&|+\-*/]*$/.test(p.replace(/\d+(?:\.\d+)?/g, ''))) okay = false; return q; };
         for (const m of src.matchAll(/'([^'\r\n]{1,255})'/g)) { s += plain(src.slice(last, m.index)); last = m.index + m[0].length; const v = variable(m[1].trim()); vars.push(v); s += v; } s += plain(src.slice(last));
         if (vars.length && okay) return { expr: s.replace(/\s+/g, ' ').trim() };
-        const more = new Set(); for (const m of src.matchAll(/(?:\bTags?\s*\(\s*|\b[GS]etTag\w*\s*\(\s*)"([^"\r\n]{1,255})"/g)) more.add(variable(m[1].trim())); return { script: true, ...(more.size ? { scriptVars: [...more] } : {}) };
+        const more = new Set(); for (const m of src.matchAll(/(?:\bTags?\s*\(\s*|\b[GS]etTag\w*\s*\(\s*)"([^"\r\n]{1,255})"/g)) more.add(variable(m[1].trim())); return { script: true, ...(keepScript ? { source: src.trim().slice(0, 3000) } : {}), ...(more.size ? { scriptVars: [...more] } : {}) };
       };
       const value = (v, prop) => typeof v === 'string' ? (isImg(v) ? image(v) : v.trim() ? code('T', v.trim()) : undefined) : typeof v === 'boolean' ? v : num(v) === undefined ? undefined : /Color/.test(prop) || prop === 'Visible' ? v : limit(v);
       const dyn = y => {
@@ -150,34 +154,68 @@ const MASK = (() => {
     return `{"wincc_masked":1,"book":${row(m.book)},\n"vars":{\n${rows(m.vars)}},\n"images":{\n${rows(m.images)}},\n"pages":[\n${m.pages.map(p => { const { objects, ...rest } = p; return `${row(rest).slice(0, -1)},"objects":[\n${objects.map(row).join(',\n')}]}`; }).join(',\n')}]}\n`;
   }
 
+  /** 不脱敏的版本：真实名称照写、变量仍带代号（AI 只抄代号，不会抄错长名字）；组合拆开，坐标都换成画面上的绝对位置。masked 要用 keepScript 生成 */
+  function plain(masked, book, icons = new Map()) {
+    const real = c => book.t[c[0]].show.get(c), val = v => typeof v !== 'string' ? v : /^[KT]\d{4,}$/.test(v) ? real(v) : v, out = { wincc_real: 1, book: book.id + '_real', vars: {}, images: {}, pages: [] };
+    for (const [k, v] of Object.entries(masked.vars)) out.vars[k] = { name: real(k), ...(v.words.length ? { words: v.words } : {}), ...(v.device ? { device: v.device } : {}) };
+    for (const [k, v] of Object.entries(masked.images)) { const i = icons.get(k) || {}; out.images[k] = { name: leaf(real(k)), uses: v.uses, ...(i.icon ? { icon: i.icon } : {}), ...(i.w && i.h ? { w: i.w, h: i.h } : {}) }; }
+    const dyn = d => ({ ...d, ...(d.expr ? { expr: d.expr.replace(/K\d{4,}/g, k => real(k)) } : {}), ...(d.binary ? { binary: { yes: val(d.binary.yes), no: val(d.binary.no) } } : {}), ...(d.else !== undefined ? { else: val(d.else) } : {}), ...Object.fromEntries(['ranges', 'bits'].filter(k => d[k]).map(k => [k, d[k].map(i => ({ ...i, from: val(i.from), to: val(i.to), value: val(i.value) }))])) });
+    for (const p of masked.pages) {
+      const list = [], round = v => Math.round(v * 10) / 10;
+      const walk = (objs, dx, dy, group) => { for (const o of objs) {
+        const { children, layer, words, id, text, points, ends, dyn: ds, ...rest } = o, x = (o.x || 0) + dx, y = (o.y || 0) + dy;
+        list.push({ id, name: real(id) || undefined, ...rest, x: round(x), y: round(y), text: text && real(text), min: val(o.min), max: val(o.max), points: points?.map(q => [round(q[0] + dx), round(q[1] + dy)]), ends: ends?.map((v, i) => round(v + (i % 2 ? dy : dx))), group, dyn: ds?.map(dyn) });
+        if (children) { // 导出宏没写组合里的坐标是绝对还是相对：哪种让更多成员落在组合框里就用哪种
+          const inside = (ax, ay) => children.filter(c => { const cx = (c.x || 0) + ax + (c.w || 0) / 2, cy = (c.y || 0) + ay + (c.h || 0) / 2; return cx >= x - 1 && cx <= x + (o.w || 0) + 1 && cy >= y - 1 && cy <= y + (o.h || 0) + 1; }).length;
+          const best = [[dx, dy], [x, y], [0, 0]].sort((a, b) => inside(...b) - inside(...a))[0]; walk(children, ...best, id);
+        }
+      } };
+      walk(p.objects, 0, 0); out.pages.push({ id: p.id, name: real(p.id), w: p.w, h: p.h, objects: list });
+    }
+    const row = o => JSON.stringify(o), rows = o => Object.entries(o).map(([k, v]) => `"${k}":${row(v)}`).join(',\n');
+    return `{"wincc_real":1,"book":${row(out.book)},\n"vars":{\n${rows(out.vars)}},\n"images":{\n${rows(out.images)}},\n"pages":[\n${out.pages.map(p => { const { objects, ...rest } = p; return `${row(rest).slice(0, -1)},"objects":[\n${objects.map(row).join(',\n')}]}`; }).join(',\n')}]}\n`;
+  }
+  /** AI 的回答：可能带 ```json 和说明文字，取第一个 { 到最后一个 } */
+  function answer(s) { const a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b < a) throw Error('没有找到画面内容'); try { return JSON.parse(s.slice(a, b + 1)); } catch { throw Error('内容不完整或格式不对，多半是回答被截断了，请让 AI 继续或重新生成'); } }
+
   /** 点表 CSV：第一列位号；导出时加的防公式单引号去掉 */
   function csvItems(s) { const out = []; for (const l of s.replace(/^\uFEFF/, '').split(/\r?\n/)) { const m = /^(?:"((?:[^"]|"")*)"|([^,]*))/.exec(l); let v = (m[1] != null ? m[1].replace(/""/g, '"') : m[2]).trim(); if (/^'[=+\-@\t\r]/.test(v)) v = v.slice(1); if (v && !(out.length === 0 && /^itemid$/i.test(v))) out.push(v); } return out; }
 
   /** 画好的画面 + 密码本 → 能导入系统的画面文件。对不上的一律列出来，不猜 */
   function restore(screen, bookData, source, items = null) {
     if (!isObj(bookData) || bookData.wincc_book !== 1) throw Error('密码本不对'); if (!isObj(screen) || screen.wincc_screen !== 1 || !isObj(screen.data) || !Array.isArray(screen.data.items) || !Array.isArray(screen.data.pipes)) throw Error('这不是画面文件');
-    if (screen.book !== bookData.id) throw Error('画面和密码本不是一套的'); if (!/^[A-Z]$/.test(source)) throw Error('来源不对');
+    const open = screen.book === bookData.id + '_real'; // 不脱敏的：名称本来就是真的，不能再当代号替换
+    if (!open && screen.book !== bookData.id) throw Error('画面和密码本不是一套的'); if (!/^[A-Z]$/.test(source)) throw Error('来源不对');
     const real = new Map(); for (const [c, n] of Object.entries(KEYS)) for (const r of arr(bookData[n])) if (Array.isArray(r) && CODE.test(r[0]) && r[0][0] === c) real.set(r[0], r[2] ?? r[1]);
     const o = JSON.parse(JSON.stringify(screen)), problems = [], rows = [], say = s => { if (!problems.includes(s)) problems.push(s); };
-    const label = s => typeof s === 'string' ? s.replace(/\b[OTP]\d{4,}\b/g, k => { if (real.has(k)) return String(real.get(k)).replace(/\s*[\r\n]+\s*/g, ' '); say(`代号 ${k} 不在密码本里（文字）`); return k; }).slice(0, 80) : s;
-    const tags = {}, shown = new Map();
-    for (const [k, v] of Object.entries(isObj(o.tags) ? o.tags : {})) {
+    const label = s => typeof s === 'string' && !open ? s.replace(/\b[OTP]\d{4,}\b/g, k => { if (real.has(k)) return String(real.get(k)).replace(/\s*[\r\n]+\s*/g, ' '); say(`代号 ${k} 不在密码本里（文字）`); return k; }).slice(0, 80) : typeof s === 'string' ? s.slice(0, 80) : '';
+    const tags = {}, shown = new Map(), raw = { ...(isObj(o.tags) ? o.tags : {}) }, everyone = [...o.data.items, ...o.data.pipes].filter(isObj), okTypes = new Set([...ICONS.map(i => i[0]).filter(k => k && !['pipe', 'background', 'other'].includes(k)), 'value', 'text', 'frame']);
+    // 画面里直接写变量代号（"run":"V0001"）也行，换成编号
+    let next = Math.max(0, ...Object.keys(raw).map(Number).filter(Number.isInteger)); const byCode = new Map();
+    for (const it of everyone) if (isObj(it.bind)) for (const k of ['run', 'fault', 'value', 'level']) { const c = it.bind[k]; if (typeof c === 'string') { if (!byCode.has(c)) { byCode.set(c, ++next); raw[next] = c; } it.bind[k] = byCode.get(c); } }
+    // 系统导入时会悄悄丢掉不认识的图形、把不是数字的坐标改成默认值，所以先在这里查
+    const n4 = v => typeof v === 'number' && Number.isFinite(v), nm = i => label(i.label_zh || i.label_sr || i.label_en || '') || String(i.id ?? '（没写名称）').slice(0, 40), ids = new Set();
+    o.data.items = o.data.items.filter(i => { if (!isObj(i) || !okTypes.has(i.type)) { say(`${isObj(i) ? nm(i) : '一个图形'}：没有「${isObj(i) ? String(i.type).slice(0, 30) : ''}」这种图形，已去掉`); return false; } if (!['x', 'y', 'w', 'h'].every(k => n4(i[k]))) { say(`${nm(i)}：位置或大小不是数字，已去掉`); return false; } if (n4(o.data.w) && n4(o.data.h) && (i.x < -5 || i.y < -5 || i.x + i.w > o.data.w + 5 || i.y + i.h > o.data.h + 5)) say(`${nm(i)}：超出了画布`); if (i.id != null && ids.has(i.id)) say(`${nm(i)}：编号重复`); ids.add(i.id); return true; });
+    o.data.pipes = o.data.pipes.filter(q => { if (isObj(q) && Array.isArray(q.pts) && q.pts.length > 1 && q.pts.every(a => Array.isArray(a) && a.length === 2 && a.every(n4))) return true; say('有一条管线的坐标不对，已去掉'); return false; });
+    if (!n4(o.data.w) || !n4(o.data.h)) say('画布大小没写，会用 1500 × 800');
+    for (const [k, v] of Object.entries(raw)) {
       const c = Array.isArray(v) ? v[1] : v; if (!/^\d{1,9}$/.test(k) || !/^V\d{4,}$/.test(c) || !real.has(c)) { say(`变量代号 ${typeof c === 'string' ? c.slice(0, 20) : '（空）'} 不在密码本里，没有绑定`); continue; }
       const name = real.get(c); let item = name, state = '没有核对';
       if (items) { const hit = items.includes(name) ? [name] : items.filter(i => i.endsWith(name) && /[|=:]$/.test(i.slice(0, -name.length))); if (hit.length === 1) { item = hit[0]; state = '有'; } else { state = hit.length ? '有几个相似的，分不清' : '没有'; say(`${name}：点表里${hit.length ? '有几个相似的，分不清' : '没有，导入后不会绑定'}`); } }
-      tags[k] = [source, item]; shown.set(+k, { name: item, state });
+      tags[k] = [source, item]; shown.set(+k, { name: item, state, code: c });
     }
     for (const n of ['name_zh', 'name_sr', 'name_en']) o[n] = label(o[n] ?? '');
     const all = [...o.data.items, ...o.data.pipes].filter(isObj); let pipe = 0;
     for (const it of all) {
       for (const n of ['label_zh', 'label_sr', 'label_en']) if (n in it) it[n] = label(it[n]); const who = it.pts ? `管线 ${++pipe}` : it.label_zh || it.label_sr || it.label_en || '（没写名称）';
       if (!isObj(it.bind)) { it.bind = {}; continue; }
-      for (const [k, zh] of [['run', '运行'], ['fault', '故障'], ['value', '数值'], ['level', '液位']]) if (it.bind[k] != null) { const s = shown.get(it.bind[k]); if (!s) { say(`${who} 的${zh}信号对不上，没有绑定`); delete it.bind[k]; } else rows.push([who, zh + ((k === 'run' && it.bind.inv) || (k === 'fault' && it.bind.invF) ? '（反向）' : ''), s.name, s.state]); }
+      for (const [k, zh] of [['run', '运行'], ['fault', '故障'], ['value', '数值'], ['level', '液位']]) if (it.bind[k] != null) { const s = shown.get(it.bind[k]); if (!s) { say(`${who} 的${zh}信号对不上，没有绑定`); delete it.bind[k]; } else rows.push([who, zh + ((k === 'run' && it.bind.inv) || (k === 'fault' && it.bind.invF) ? '（反向）' : ''), s.name, s.state, s.code]); }
       for (const k of ['on', 'min', 'max']) if (typeof it.bind[k] === 'string') { const v = Number(real.get(it.bind[k])); if (/^K\d{4,}$/.test(it.bind[k]) && real.has(it.bind[k]) && Number.isFinite(v)) it.bind[k] = v; else { say(`${who} 的阈值代号 ${it.bind[k].slice(0, 20)} 不在密码本里`); delete it.bind[k]; } }
     }
-    return { screen: { wincc_screen: 1, name_zh: o.name_zh, name_sr: o.name_sr, name_en: o.name_en, data: o.data, tags }, problems, rows };
+    const used = new Set(rows.map(x => x[4])), unused = [...real].filter(([c]) => c[0] === 'V' && !used.has(c)).map(x => x[1]);
+    return { unused, screen: { wincc_screen: 1, name_zh: o.name_zh, name_sr: o.name_sr, name_en: o.name_en, data: o.data, tags }, problems, rows: rows.map(x => x.slice(0, 4)) };
   }
-  return { newBook, mask, text, safe, restore, csvItems, ICONS, leaf };
+  return { newBook, mask, text, plain, answer, safe, restore, csvItems, ICONS, leaf };
 })();
 </script>
 <script>
@@ -186,13 +224,13 @@ const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e
 const readJson = async f => JSON.parse((await f.text()).replace(/^\uFEFF/, ''));
 const save = (name, s, type = 'application/json') => { const a = el('a', { href: URL.createObjectURL(new Blob([s], { type: type + ';charset=utf-8' })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const note = (id, s, ok) => { $(id).textContent = s; $(id).className = 'line ' + (ok ? 'ok' : 'bad'); };
-let old = null, book = null, got = null, icons = new Map(), seq = 0;
+let old = null, book = null, got = null, src = [], srcExt = null, icons = new Map(), seq = 0;
 for (const [b, i, fn] of [['bOld', 'old', loadOld], ['bFiles', 'files', loadJson], ['bDir', 'dir', loadJson], ['bBook', 'book', f => loadR('book', f)], ['bScreen', 'screen', f => loadR('screen', f)], ['bCsv', 'csv', f => loadR('csv', f)]]) { $(b).onclick = () => $(i).click(); $(i).onchange = async e => { const list = [...e.target.files]; e.target.value = ''; if (list.length) await fn(list); }; }
 const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(x => x.toString(36).padStart(2, '0')).join('');
 
 // ---- 脱敏 ----
 async function loadOld([f]) { try { const d = await readJson(f); if (d.wincc_book !== 1 || !/^[a-z0-9]{8,40}$/.test(d.id)) throw 0; old = d; clearA(); note('state', '已读入以前的密码本，再选 JSON 文件', true); } catch { note('state', '这不是密码本文件', false); } }
-function clearA() { got = book = null; icons = new Map(); $('pics').replaceChildren(); $('out').value = $('found').textContent = $('bookDone').textContent = $('maskDone').textContent = ''; $('saveBook').disabled = $('saveMask').disabled = true; }
+function clearA() { got = book = null; $('saveReal').disabled = true; $('realDone').textContent = ''; icons = new Map(); $('pics').replaceChildren(); $('out').value = $('found').textContent = $('bookDone').textContent = $('maskDone').textContent = ''; $('saveBook').disabled = $('saveMask').disabled = true; }
 async function loadJson(all) {
   const my = ++seq; clearA(); const json = all.filter(f => /\.json$/i.test(f.name) && !/^wincc-(book|masked)/i.test(f.name)), files = [], ext = new Map(); let bad = 0; if (!json.length) { note('state', '没有找到 JSON 文件', false); return; }
   note('state', '正在处理…', true);
@@ -200,7 +238,7 @@ async function loadJson(all) {
   for (const f of json) { try { files.push({ name: f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name, data: await readJson(f) }); } catch { bad++; } }
   if (my !== seq) return;
   try {
-    book = MASK.newBook(old?.id || newId(), old); got = MASK.mask(files, book, ext); const n = got.masked.pages.length; bad += got.bad;
+    src = files; srcExt = ext; book = MASK.newBook(old?.id || newId(), old); got = MASK.mask(files, book, ext); const n = got.masked.pages.length; bad += got.bad;
     if (!n) { got = null; note('state', '没有读到 WinCC 画面，请确认是导出宏生成的 JSON', false); return; }
     draw(); show(); $('saveBook').disabled = false; note('state', `读到 ${n} 张画面，${Object.keys(got.masked.vars).length} 个变量，${got.pics.length} 种图片${bad ? `；${bad} 个文件读不出来或不是画面` : ''}`, !bad);
   } catch { clearA(); note('state', '处理时出错了，没有生成脱敏文件', false); }
@@ -216,18 +254,25 @@ let timer; const later = () => { clearTimeout(timer); timer = setTimeout(show, 1
 function show() { if (!got) return; try { $('out').value = MASK.text(got.masked, icons); } catch { $('out').value = ''; $('saveMask').disabled = true; got = null; note('state', '安全检查没有通过，没有生成脱敏文件，请告诉开发者', false); } search(); }
 function search() { const q = $('find').value.trim().toLowerCase(); if (!q || !got) { $('found').textContent = ''; return; } const n = $('out').value.toLowerCase().split(q).length - 1; $('found').textContent = n ? `找到 ${n} 处` : '没有找到'; $('found').className = n ? 'bad' : 'ok'; }
 $('find').oninput = search;
-$('saveBook').onclick = () => { save('wincc-book-PRIVATE.json', JSON.stringify(book.json(), null, 1)); $('saveMask').disabled = false; note('bookDone', '已保存到下载目录：wincc-book-PRIVATE.json。请备份，不要发出去', true); };
+$('saveBook').onclick = () => { save('wincc-book-PRIVATE.json', JSON.stringify(book.json(), null, 1)); $('saveMask').disabled = $('saveReal').disabled = false; note('bookDone', '已保存到下载目录：wincc-book-PRIVATE.json。请备份，不要发出去', true); };
 $('saveMask').onclick = () => { save('wincc-masked.json', $('out').value); note('maskDone', '已保存到下载目录：wincc-masked.json。发出去的只有这一个文件', true); };
+
+$('saveReal').onclick = () => {
+  if (!confirm('这个文件没有脱敏，里面是真实名称和变量。确定要保存吗？')) return;
+  const s = MASK.plain(MASK.mask(src, book, srcExt, true).masked, book, icons), n = got.masked.pages.length; save('wincc-REAL-NAMES.json', s);
+  note('realDone', `已保存：wincc-REAL-NAMES.json，约 ${Math.ceil(s.length / 1000)} 千字${n > 1 ? `。里面有 ${n} 张画面，建议分开一张一张来` : s.length > 200000 ? '。内容偏多，AI 可能会漏，收到后要仔细看检查结果' : ''}`, n === 1);
+};
 
 // ---- 还原 ----
 const R = {}; let result = null; $('src').append(...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(c => el('option', { value: c, textContent: c }))); $('src').onchange = () => run();
-async function loadR(k, [f]) { try { R[k] = k === 'csv' ? MASK.csvItems(await f.text()) : await readJson(f); R[k + 'Name'] = f.name; } catch { delete R[k]; note('rState', `${f.name} 读不出来`, false); return; } run(); }
+async function loadR(k, [f]) { try { R[k] = k === 'csv' ? MASK.csvItems(await f.text()) : k === 'screen' ? MASK.answer(await f.text()) : await readJson(f); R[k + 'Name'] = f.name; if (k === 'screen') $('paste').value = ''; } catch { delete R[k]; note('rState', `${f.name} 读不出来`, false); return; } run(); }
+$('paste').oninput = () => { const s = $('paste').value; delete R.screen; delete R.screenName; if (s.trim()) try { R.screen = MASK.answer(s); R.screenName = '粘贴的回答'; } catch (e) { run(); note('rState', e.message, false); return; } run(); };
 function run() {
   result = null; $('saveScreen').disabled = $('saveTable').disabled = true; $('rows').replaceChildren(); $('problems').replaceChildren(); $('rDone').textContent = '';
   if (!R.book || !R.screen) { note('rState', `已选：${['book', 'screen', 'csv'].filter(k => R[k]).map(k => R[k + 'Name']).join('、') || '无'}。还要选${!R.book ? '密码本' : '画好的画面'}`, true); return; }
   try {
     result = MASK.restore(R.screen, R.book, $('src').value, R.csv || null); $('rows').replaceChildren(...result.rows.map(r => el('tr', {}, ...r.map(c => el('td', { textContent: c }))))); $('problems').replaceChildren(...result.problems.map(p => el('li', { textContent: p })));
-    $('saveScreen').disabled = $('saveTable').disabled = false; note('rState', `还原好了，绑定 ${result.rows.length} 处${result.problems.length ? `，有 ${result.problems.length} 个问题要看` : '，没有问题'}`, !result.problems.length);
+    $('saveScreen').disabled = $('saveTable').disabled = false; note('rState', `还原好了，绑定 ${result.rows.length} 处${result.problems.length ? `，有 ${result.problems.length} 个问题要看` : '，没有发现问题'}${result.unused.length ? `；密码本里还有 ${result.unused.length} 个变量没用到` : ''}`, !result.problems.length);
   } catch (e) { note('rState', e.message, false); }
 }
 $('saveScreen').onclick = () => { save('screen-restored.wincc.json', JSON.stringify(result.screen)); note('rDone', '已保存。在系统的「编辑画面」里点「导入画面文件」。这个文件有真实变量名，不要发出去', true); };

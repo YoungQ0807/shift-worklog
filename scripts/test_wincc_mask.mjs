@@ -53,6 +53,14 @@ assert.deepEqual(back.rows[1].slice(1), ['故障（反向）', 'ns=1;s=t|' + flt
 assert.throws(() => MASK.restore({ ...drawn, book: 'other' }, plain(book.json()), 'A'), /不是一套/);
 assert.deepEqual(plain(MASK.csvItems('\uFEFFItemID,Alias,Unit\r\n"A ""b"", c",x,\r\n"\'=x",,\r\nplain,1,2\r\n')), ['A "b", c', '=x', 'plain']);
 
+// 不脱敏的版本：名称是真的，变量仍用代号；组合拆开成绝对坐标；AI 的回答逐项检查
+const gp = { picture: { PictureWidth: 500, PictureHeight: 400 }, objects: [box('HMIGroup', 100, 100, 50, 50, { children: [box('HMICircle', 5, 5, 10, 10)] }), box('HMIGroup', 200, 200, 50, 50, { children: [box('HMICircle', 210, 210, 10, 10, { Text: 'P1001', dynamics: [{ Name: 'BackColor', kind: 'HMIDynamicDialog', data: { SourceCode: "'M.RUN' > 42" } }, { Name: 'Left', kind: 'HMIScriptInfo', data: { SourceCode: 'x = 1' } }] })] })] };
+const b3 = MASK.newBook('zzzzzzzz11'), real3 = JSON.parse(MASK.plain(MASK.mask([{ name: 'p', data: gp }], b3, new Map(), true).masked, b3)), ob = real3.pages[0].objects;
+assert.deepEqual([ob[1].x, ob[1].y, ob[3].x, ob[3].y], [105, 105, 210, 210]); assert.equal(ob[3].text, 'P1001'); assert.equal(ob[3].dyn[0].expr, 'V0001 > 42'); assert.equal(ob[3].dyn[1].source, 'x = 1'); assert.equal(real3.vars.V0001.name, 'M.RUN');
+assert.ok(!MASK.text(MASK.mask([{ name: 'p', data: gp }], MASK.newBook('zzzzzzzz11')).masked).includes('x = 1'));
+const ai = MASK.answer('好的：\n```json\n' + JSON.stringify({ wincc_screen: 1, book: 'zzzzzzzz11_real', name_zh: 'a', data: { w: 500, h: 400, items: [it('a', 'P1001', { run: 'V0001' }), { ...it('b', '怪', {}), type: 'robot' }, { ...it('c', '坏', {}), x: '5' }, { ...it('d', '外', { run: 'V7777' }), x: 9999 }], pipes: [{ pts: [[0, 0]] }] } }) + '\n```\n完成');
+const b4 = plain(MASK.restore(ai, plain(b3.json()), 'A')); assert.equal(b4.screen.data.items[0].label_zh, 'P1001'); assert.deepEqual(b4.screen.tags, { 1: ['A', 'M.RUN'] }); assert.equal(b4.screen.data.items[0].bind.run, 1); assert.equal(b4.screen.data.items.length, 2); assert.equal(b4.screen.data.pipes.length, 0); assert.equal(b4.problems.length, 6, b4.problems.join('\n')); assert.throws(() => MASK.answer('{"a":'), /不完整|没有找到/);
+
 // 两个工具的词表要一致；不许联网
 const chk = read('./wincc-json-check.html'), list = (h, k) => new RegExp(`const ${k} = words\\(([^)]*)\\)`).exec(h)[1]; for (const k of ['TYPES', 'PROPS', 'KINDS']) assert.equal(list(html, k), list(chk, k));
 assert.match(html, /default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'/); assert.ok(!/https?:\/\//.test(html));
