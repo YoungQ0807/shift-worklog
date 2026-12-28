@@ -1,0 +1,60 @@
+// 脱敏 / 还原工具的测试：node scripts/test_wincc_mask.mjs
+// 最要紧的两条：真实文字不能进脱敏文件；还原后变量一个都不能错。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8'), html = read('./wincc-mask.html');
+const MASK = vm.runInNewContext(/<script id="core">([\s\S]*?)<\/script>/.exec(html)[1] + ';MASK', {});
+const plain = v => JSON.parse(JSON.stringify(v));
+let n = 0; const secrets = [], S = (tag = '', tail = '') => { const s = `Zq${tag}机密${++n}`; secrets.push(s); return s + tail; };
+const box = (Type, Left, Top, Width, Height, more = {}) => ({ order: 1, ObjectName: S('Obj'), Type, Left, Top, Width, Height, Layer: 0, Visible: true, points: [], dynamics: [], ...more });
+const dev = S('M1'), run = dev + '.RUN', flt = dev + '.FLT', lvl = S('lvl', '_LEVEL'), quoted = S('q'), tagv = S('scr'), pump = S('p', '_pump.png'), redPump = S('r', '.png'), img = 'data:image/png;base64,iVBORw0KGgoAAAA' + 'QQ==';
+const page = { schema: 'pdl-static-1', exportVersion: 5, picture: { Name: S('Page'), PictureWidth: 1920, PictureHeight: 1080, BackColor: 255 }, [S('top')]: S(), objects: [
+  box('GraphicObject', 10, 20, 64, 48, { ObjectName: S('n', '_Pumpa'), PictureName: pump, dynamics: [
+    { index: 1, Name: 'PictureName', DisplayName: S('dis'), kind: 'HMIDynamicDialog', data: { SourceCode: `'${run}'`, ResultType: 1, AnalogResultInfos: { ElseCase: S('e'), items: [{ RangeTo: 0, Value: pump }, { RangeTo: 77.5, Value: redPump, VarName: flt }] }, Trigger: { Name: S('tr'), VarName: run, CycleType: 3 }, VariableTriggers: { items: [{ VarName: flt }] }, [S('k')]: S() } },
+    { index: 2, Name: 'BackColor', kind: 'HMIDynamicDialog', data: { SourceCode: `'${quoted}' > 42 && !('${flt}')`, BinaryResultInfo: { PositiveValue: 65280, NegativeValue: 255 } } },
+    { index: 3, Name: S('prop'), kind: S('kind'), data: { SourceCode: `Dim ${S('vb')}\nx = HMIRuntime.Tags("${tagv}").Read ' ${S('cm')}` } }, { index: 4, Name: 'Visible', error: S('er') }] }),
+  box('HMIIOField', 100, 100, 80, 20, { OutputValue: 5678.9, ProcessValue: S(), OutputFormat: '999.99', TagName: lvl, TagPrefix: S('px'), MinimumValue: 0, MaximumValue: 4321 }),
+  box('HMIStaticText', 0, 0, 90, 20, { Text: S('t', '渣浆泵\n第二行'), FontName: S('f') }), box('HMIStaticText', 0, 0, 90, 20, { Text: 'kPa' }), box('HMIPictureWindow', 0, 0, 9, 9, { PictureName: S('w', '.pdl') }),
+  box('HMIPolyLine', 0, 0, 9, 9, { points: [[1, 2], [3.14159, 4], [S(), 2]] }), box('HMIGroup', 5, 5, 9, 9, { children: [box(S('ty'), 5, 5, 1, 1, { exportError: S('x') })] }), box('constructor', S(), 1, 1, 1), null, S(),
+], images: { [pump]: { path: S(), data: img }, [redPump]: { error: S() }, [S()]: { data: S() } }, diagnostics: S('dg') };
+
+const book = MASK.newBook('abcdefgh12'), r = MASK.mask([{ name: S('file', '.json'), data: page }, { name: 'x', data: { a: S() } }], book);
+const G = r.pics.find(p => p.name === pump).code, text = MASK.text(r.masked, new Map([[G, { icon: 'pump', w: 64, h: 48 }]])), m = JSON.parse(text);
+for (const s of secrets) assert.ok(!text.toLowerCase().includes(s.toLowerCase()), '脱敏文件泄露了：' + s);
+assert.ok(!/Zq|机密|77\.5|4321|5678|\b42\b|data:image/i.test(text)); assert.equal(r.bad, 1);
+
+const real = Object.fromEntries(book.json().vars.map(x => [x[0], x[1]])), V = Object.fromEntries(Object.entries(real).map(([k, v]) => [v, k])), o = m.pages[0].objects;
+assert.deepEqual(Object.values(real).sort(), [run, flt, lvl, quoted, tagv].sort()); // 每个变量都收到了，没有重复
+assert.equal(o[0].type, 'HMIGraphicObject'); assert.deepEqual(o[0].words, ['泵']); assert.equal(o[0].image, G); assert.equal(m.images[G].icon, 'pump');
+assert.equal(o[0].dyn[0].expr, V[run]); assert.equal(o[0].dyn[0].ranges[1].var, V[flt]); assert.match(o[0].dyn[0].ranges[1].to, /^K\d{4}$/); assert.match(o[0].dyn[0].ranges[1].value, /^G\d{4}$/); assert.equal(o[0].dyn[0].ranges[0].to, 0);
+assert.match(o[0].dyn[1].expr, new RegExp(`^${V[quoted]} > K\\d{4} && !\\(${V[flt]}\\)$`)); assert.deepEqual(o[0].dyn[1].binary, { yes: 65280, no: 255 });
+assert.deepEqual(o[0].dyn[2], { prop: '其他', kind: '其他', script: true, scriptVars: [V[tagv]] }); assert.equal(o[0].dyn[3].unreadable, true);
+assert.deepEqual(m.vars[V[run]].words, ['运行']); assert.deepEqual(m.vars[V[flt]].words, ['故障']); assert.deepEqual(m.vars[V[lvl]].words, ['液位']); assert.equal(m.vars[V[run]].device, m.vars[V[flt]].device); assert.ok(m.vars[V[run]].device);
+assert.equal(o[1].dec, 2); assert.equal(o[1].var, V[lvl]); assert.equal(o[1].min, 0); assert.match(o[1].max, /^K/); assert.deepEqual(o[3].words, ['kPa']); assert.equal(o[4].image, '子画面'); assert.deepEqual(o[5].points, [[1, 2], [3.1, 4]]); assert.equal(o[6].children[0].type, '其他');
+// 安全检查自己也要管用
+for (const bad of [{ text: '泵 1' }, { [S()]: 1 }, { expr: 'V0001 > abc' }, { words: ['x'] }, { expr: '42' }]) assert.throws(() => MASK.safe(bad, 'abcdefgh12'));
+
+// 用以前的密码本再做一次，代号不变，新的接着编
+const again = MASK.newBook('abcdefgh12', plain(book.json())), page2 = plain(page); page2.objects.unshift(box('HMIIOField', 1, 1, 1, 1, { TagName: S('new') }));
+const r2 = MASK.mask([{ name: secrets.find(s => s.startsWith('Zqfile')) + '.json', data: page2 }], again), V2 = Object.fromEntries(again.json().vars.map(x => [x[1], x[0]]));
+for (const k of Object.keys(V)) assert.equal(V2[k], V[k]); assert.equal(r2.masked.pages[0].objects[1].id, o[0].id); assert.equal(r2.masked.pages[0].objects[1].image, G);
+
+// 还原
+const it = (id, label, bind) => ({ id, type: 'pump', x: 0, y: 0, w: 90, h: 70, label_zh: label, label_sr: label, label_en: label, bind }), K = o[1].max;
+const drawn = { wincc_screen: 1, book: 'abcdefgh12', name_zh: m.pages[0].id, name_sr: 'x', name_en: '', tags: { 1: V[run], 2: V[flt], 3: V[lvl], 4: 'V9999', 5: ['A', V[tagv]] },
+  data: { w: 100, h: 100, items: [it('a', o[2].text, { run: 1, fault: 2, invF: true }), it('b', '泵 T9999', { level: 3, min: 0, max: K }), it('c', '', { run: 4 }), it('d', 'd', { value: 5, on: 'K9999' })], pipes: [{ id: 'p', pts: [[0, 0], [1, 1]], bind: { run: 1 } }] } };
+const back = plain(MASK.restore(drawn, plain(book.json()), 'B', [run, 'ns=1;s=t|' + flt, 'x' + lvl, 'a:' + tagv, 'b:' + tagv]));
+assert.deepEqual(back.screen.tags, { 1: ['B', run], 2: ['B', 'ns=1;s=t|' + flt], 3: ['B', lvl], 5: ['B', tagv] });
+assert.match(back.screen.data.items[0].label_zh, /渣浆泵 第二行$/); assert.deepEqual(back.screen.data.items[1].bind, { level: 3, min: 0, max: 4321 }); assert.deepEqual(back.screen.data.items[2].bind, {}); assert.deepEqual(back.screen.data.items[3].bind, { value: 5 });
+assert.equal(back.problems.length, 6, back.problems.join('\n')); // V9999、T9999、K9999、c 的运行、点表里没有的、分不清的
+assert.deepEqual(back.rows[1].slice(1), ['故障（反向）', 'ns=1;s=t|' + flt, '有']); assert.equal(back.rows.length, 5); assert.ok(!('book' in back.screen));
+assert.throws(() => MASK.restore({ ...drawn, book: 'other' }, plain(book.json()), 'A'), /不是一套/);
+assert.deepEqual(plain(MASK.csvItems('\uFEFFItemID,Alias,Unit\r\n"A ""b"", c",x,\r\n"\'=x",,\r\nplain,1,2\r\n')), ['A "b", c', '=x', 'plain']);
+
+// 两个工具的词表要一致；不许联网
+const chk = read('./wincc-json-check.html'), list = (h, k) => new RegExp(`const ${k} = words\\(([^)]*)\\)`).exec(h)[1]; for (const k of ['TYPES', 'PROPS', 'KINDS']) assert.equal(list(html, k), list(chk, k));
+assert.match(html, /default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'/); assert.ok(!/https?:\/\//.test(html));
+console.log('脱敏和还原工具：全部通过');
+if (process.argv[2]) { fs.writeFileSync(process.argv[2], JSON.stringify(page)); console.log(text); }

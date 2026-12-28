@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 不许联网；img-src data: 只为在本机显示 JSON 里内嵌的图片 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>WinCC 画面脱敏和还原</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1040px;padding:20px;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:#1f2d38;background:#f3f6f8}
+h1{font-size:21px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 0}h3{font-size:15px;margin:0 0 4px}section{background:#fff;border:1px solid #d8e0e6;border-radius:10px;padding:14px 16px;margin-top:12px}
+p{margin:4px 0}.muted{color:#5a6b78}.ok{color:#15713a}.bad{color:#a4262c}.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center}
+button,select,input[type=text]{font:inherit;padding:8px 14px;border:1px solid #b9c6cf;border-radius:7px;background:#fff}button{cursor:pointer}button.main{background:#1c5fa8;border-color:#1c5fa8;color:#fff}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #8dbcf0}
+.line{min-height:26px;margin-top:6px}textarea{width:100%;height:300px;font:13px/1.5 Consolas,ui-monospace,monospace;padding:10px;border:1px solid #c5d0d8;border-radius:7px;white-space:pre;resize:vertical}
+.secret{border-color:#d98a8a;background:#fff7f7}#pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;max-height:460px;overflow:auto;margin-top:8px}
+.pic{border:1px solid #d8e0e6;border-radius:8px;padding:8px;background:#fff}.pic div{height:90px;display:flex;align-items:center;justify-content:center;background:#e9eef2;border-radius:5px;overflow:hidden}.pic img{max-width:100%;max-height:90px}.pic small{display:block;overflow-wrap:anywhere;height:40px;overflow:hidden;color:#5a6b78}.pic select{width:100%;padding:5px}
+.wrap{overflow:auto;max-height:420px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e1e7eb;padding:5px 8px;text-align:left;overflow-wrap:anywhere}ul{margin:4px 0;padding-left:22px}
+</style></head><body>
+<h1>WinCC 画面脱敏和还原</h1>
+<p class="muted">全部在本机完成。这个网页不能联网，文件不会上传，断网时照样能用。</p>
+
+<h2>A. 脱敏：发出去之前</h2>
+<section><h3>1. 选 WinCC 导出的 JSON</h3>
+  <p class="muted">可以选多个。以前脱敏过、想让代号保持不变的，先选上次的密码本。</p>
+  <div class="row"><button id="bOld">选以前的密码本（可不选）</button><button class="main" id="bFiles">选 JSON 文件</button><button id="bDir">选导出目录</button></div>
+  <input type="file" id="old" accept=".json" hidden><input type="file" id="files" accept=".json" multiple hidden><input type="file" id="dir" webkitdirectory multiple hidden>
+  <p class="line" id="state" role="status">还没有选文件</p></section>
+<section><h3>2. 告诉它每种图片是什么设备</h3>
+  <p class="muted">图片只在本机显示，不会写进脱敏文件，写进去的只有你选的设备类型。不确定的可以不选。</p><div id="pics"></div></section>
+<section class="secret"><h3>3. 保存密码本（不要发给任何人）</h3>
+  <p>里面是代号和真实名称的对照，还原时要用。请放在安全的地方并备份。</p>
+  <div class="row"><button id="saveBook" disabled>保存密码本</button></div><p class="line" id="bookDone" role="status"></p></section>
+<section><h3>4. 看一遍，再保存脱敏文件</h3>
+  <p>下面是<b>要发出去的全部内容</b>。可以搜一下厂名、位号，确认没有。</p>
+  <div class="row"><input type="text" id="find" placeholder="输入厂名、位号试搜" aria-label="搜索脱敏内容"><span id="found" role="status"></span></div>
+  <textarea id="out" readonly aria-label="脱敏内容" style="margin-top:8px"></textarea>
+  <div class="row"><button class="main" id="saveMask" disabled>保存脱敏文件</button><span class="muted">先保存密码本才能点</span></div><p class="line" id="maskDone" role="status"></p></section>
+
+<h2>B. 还原：收到画好的画面以后</h2>
+<section><h3>5. 选密码本和画好的画面</h3>
+  <p class="muted">采集程序导出的点表 CSV 可以不选。选了会逐个核对变量在不在点表里，写法不同的也能对上。</p>
+  <div class="row"><button id="bBook">选密码本</button><button id="bScreen">选画好的画面</button><button id="bCsv">选点表 CSV（可不选）</button>
+  <label>来源 <select id="src"></select></label></div>
+  <input type="file" id="book" accept=".json" hidden><input type="file" id="screen" accept=".json" hidden><input type="file" id="csv" accept=".csv" hidden>
+  <p class="line" id="rState" role="status">还没有选文件</p>
+  <ul id="problems" class="bad"></ul>
+  <div class="row"><button class="main" id="saveScreen" disabled>保存还原后的画面</button><button id="saveTable" disabled>保存核对表</button></div><p class="line" id="rDone" role="status"></p>
+  <div class="wrap"><table><thead><tr><th>设备</th><th>用途</th><th>真实变量</th><th>点表里</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<script id="core">
+'use strict';
+/* ===== 脱敏 / 还原 =====
+   规则：脱敏结果里的文字只能是代号、本文件写死的词、或只含代号和运算符的表达式。safe() 在输出前逐个检查，不符合就不给输出。
+   代号：P 画面、O 对象、T 文字、V 变量、D 同一设备的变量（名称前半段相同）、G 图片、K 阈值。密码本 = 代号 → 真实内容。 */
+const MASK = (() => {
+  const words = s => new Set(s.trim().split(/\s+/));
+  const TYPES = words(`HMILine HMIPolygon HMIPolyLine HMIEllipse HMICircle HMIEllipseSegment HMIPieSegment HMIEllipticalArc HMICircularArc HMIRectangle HMIRoundRectangle HMIStaticText HMIConnector
+    HMITubePolyline HMITubeTeeObject HMITubeDoubleTeeObject HMITubeArcObject HMIIOField HMIBarGraph HMI3DBarGraph HMIGraphicObject HMIGraphicView HMIStatusDisplay HMIAdvancedStateDisplay HMITextList HMIGroupDisplay HMIAdvancedAnalogDisplay HMIPictureWindow HMIApplicationWindow
+    HMIButton HMICheckBox HMIOptionGroup HMIRoundButton HMISlider HMISliderObject HMIListBox HMIComboBox HMIMultiLineEdit HMIActiveXControl HMIOLEObject HMIOLEControl HMIDotNetControl HMIWPFControl HMISVGObject HMIFaceplateObject HMICustomizedObject HMIGroup HMIWindowsClock`);
+  const PROPS = words(`Left Top Width Height Layer Visible Operation Enabled BackColor BackColor2 BackColor3 BackStyle ForeColor FillColor FillStyle FillStyle2 Filling FillingIndex FillBackgroundColor BorderColor BorderBackColor BorderWidth BorderStyle BorderEndStyle LineColor LineWidth
+    BorderColorTop BorderColorBottom BorderFlashColorOn BorderFlashColorOff BackFlashColorOn BackFlashColorOff ForeFlashColorOn ForeFlashColorOff FlashBorderColor FlashBackColor FlashForeColor FlashRateBorderColor FlashRateBackColor FlashRateForeColor Flash FlashPicture FlashRate FlashRateFlashPic
+    Text Caption FontName FontSize FontBold FontItalic FontUnderline Orientation AlignmentLeft AlignmentTop ToolTipText OutputValue InputValue ProcessValue Process OutputFormat DataFormat PictureName BasePicture BasePicUseTransColor BasePicTransColor FlashPicUseTransColor FlashPicTransColor PicUseTransColor PicTransColor PicReferenced
+    PicUp PicDown PicDeactivated PictureUp PictureDown PictureDeactivated Index ActualPointLeft ActualPointTop PointCount RotationAngle RotationLeft RotationTop ReferenceRotationLeft ReferenceRotationTop StartAngle EndAngle Radius RadiusWidth RadiusHeight RoundCornerWidth RoundCornerHeight CornerRadius
+    Max Min MaximumValue MinimumValue LimitMax LimitMin AlarmHigh AlarmLow WarningHigh WarningLow ToleranceHigh ToleranceLow LimitHigh4 LimitHigh5 LimitLow4 LimitLow5 ColorAlarmHigh ColorAlarmLow ColorWarningHigh ColorWarningLow ColorToleranceHigh ColorToleranceLow ColorLimitHigh4 ColorLimitHigh5 ColorLimitLow4 ColorLimitLow5
+    BarColor BarBackColor BarBackFlashColorOn BarBackFlashColorOff ZeroPointValue Hysteresis TagPrefix TagName ScreenItems Zoom OffsetLeft OffsetTop CaptionText Pressed Toggle BackColorTop BackColorBottom Transparency UseGlobalAlpha LTColor LTColor2 GlobalShadow GlobalColorScheme
+    AssumeOnExit AssumeOnFull ClearOnError ClearOnNew HiddenInput EditAtOnce CursorControl AssignmentsSelBits BitNumber ItemBorderColor LockStatus LockText LockBackColor LockTextColor MessageClass UserValue1 UserValue2 UserValue3 UserValue4 CollectValue SignificantMask EventQuitMask Process1 Process2 Process3`);
+  const KINDS = words('HMIVariableTrigger HMIDynamicDialog HMIScriptInfo HMITrigger HMIDirectConnection HMIVariableStateValue HMITag Nothing');
+  // [写进结果的词, 出现在单词里就算, 整个单词才算]
+  const HINTS = [
+    ['泵', /泵(?!池)|pump(?!ni)|пумп/, /^p$/], ['泵池', /泵池|sump|pumpni sanduk/], ['电机', /电机|motor/], ['磨机', /磨机|球磨|mill(?!i)|mlin/], ['破碎机', /破碎|crush|drobil/], ['筛', /振动筛|筛分|vscreen|sito/], ['皮带', /皮带|输送|convey|belt|transporter|traka/], ['旋流器', /旋流|cyclon|ciklon/],
+    ['浮选', /浮选|flot/], ['搅拌', /搅拌|mixer|agitat|mešal|mesal/], ['浓密机', /浓密|浓缩|thicken|zgu[sš]/], ['槽罐', /储罐|水箱|罐|tank|rezervoar/], ['料仓', /料仓|矿仓|bunker|silo/, /^bin$/], ['风机', /风机|blower|ventilator/, /^fan$/], ['空压机', /空压|compress|kompres/], ['压滤机', /压滤|filter/], ['阀', /阀|valve|ventil(?!ator)|zatvara/],
+    ['运行', /运行|running|radi$/, /^(run|rad|on|rn)$/], ['停止', /停止|stop/], ['故障', /故障|fault|kvar|failure/, /^(flt|err|error|trip|fail)$/], ['报警', /报警|alarm/], ['启动', /启动|start/], ['手动', /手动|manual|ručn|rucn/, /^man$/], ['自动', /自动|autom/, /^auto$/], ['远程', /远程|remote/], ['就绪', /就绪|ready|spreman/], ['打开', /打开|开到位|otvor/, /^(open|opened)$/], ['关闭', /关闭|关到位|zatvoren/, /^(close|closed)$/],
+    ['液位', /液位|料位|level|nivo/, /^(lvl|lt|lit)$/], ['电流', /电流|current|struj/, /^(amp|cur)$/], ['电压', /电压|voltage|napon/], ['功率', /功率|power|snaga/], ['压力', /压力|press(?!a)|pritis/, /^(pt|pit)$/], ['流量', /流量|flow|protok/, /^(ft|fit)$/], ['温度', /温度|temper/, /^(temp|tt|tit)$/], ['浓度', /浓度|密度|densit|gustin/, /^(dt|dit)$/], ['速度', /速度|转速|speed|brzin/], ['频率', /频率|frequen|frekven/, /^(freq|hz)$/], ['开度', /开度|position|pozicij/], ['重量', /重量|weight|mass|masa/], ['pH', /ph值/, /^ph$/], ['给定', /设定|给定|setpoint/, /^(sp|set)$/],
+    ['水', /回水|清水|补加水/, /^(water|voda)$/], ['空气', /空气/, /^(air|vazduh)$/], ['矿浆', /矿浆|slurry|pulpa/], ['药剂', /药剂|reagen/], ['精矿', /精矿|concentrat|koncentrat/], ['尾矿', /尾矿|tailing|jalov/], ['给矿', /给矿|给料|feed/],
+  ];
+  const UNITS = words('% A mA V kV kW kWh Hz kPa MPa bar Pa mbar °C ℃ m mm cm l L l/s l/min m3 m³ m3/h m³/h t t/h kg kg/h g/l rpm r/min pH m/s');
+  const ICONS = [['', '（不选）'], ['pump', '泵'], ['motor', '电机'], ['ballmill', '球磨机'], ['sagmill', '半自磨机'], ['crusher', '破碎机'], ['vscreen', '振动筛'], ['conveyor', '皮带'], ['cyclone', '旋流器'], ['flotation', '浮选槽'], ['mixer', '搅拌槽'], ['thickener', '浓密机'], ['tank', '储罐'], ['sump', '泵池'], ['bin', '料仓'], ['fan', '风机'], ['compressor', '空压机'], ['filterpress', '压滤机'], ['valve', '阀门'], ['lamp', '指示灯'], ['pipe', '管道'], ['background', '背景或装饰'], ['other', '其他设备']];
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v), arr = v => Array.isArray(v) ? v : [], str = v => typeof v === 'string' ? v.trim() : '';
+  const num = v => typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : undefined;
+  const isImg = s => /\.(bmp|png|jpe?g|gif|tiff?|ico|emf|wmf|svg|dib|webp)$/i.test(s), path = s => str(s).replace(/\//g, '\\').toLowerCase(), leaf = s => path(s).split('\\').pop();
+  const norm = s => s.trim().toLowerCase().replace(/^i?hmi/, ''), maps = new Map([TYPES, PROPS, KINDS].map(set => [set, new Map([...set].map(w => [norm(w), w]))])), known = (set, v) => typeof v === 'string' && maps.get(set).get(norm(v)) || '其他';
+  function hints(s) { const t = s.replace(/([a-zа-яčćžšđ])([A-ZČĆŽŠĐ])/g, '$1 $2').toLowerCase(), tok = t.split(/[^\p{L}]+/u); return HINTS.filter(([, a, b]) => a.test(t) || (b && tok.some(x => b.test(x)))).map(x => x[0]); }
+  const hash = s => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a, 33) ^ c; b = Math.imul(b, 31) + c | 0; } return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}-${s.length}`; };
+  const KEYS = { P: 'pages', O: 'objects', T: 'texts', V: 'vars', D: 'devices', G: 'images', K: 'limits' }, CODE = /^[POTVDGK]\d{4,}$/;
+
+  /** 密码本：每类一张 真实内容 → 代号 的表。old = 以前的密码本，代号接着用 */
+  function newBook(id, old) {
+    const b = { id, t: {} };
+    for (const [c, name] of Object.entries(KEYS)) { const m = b.t[c] = { key: new Map(), show: new Map(), n: 0 }; for (const row of arr(old?.[name])) if (Array.isArray(row) && CODE.test(row[0]) && row[0][0] === c && typeof row[1] === 'string') { m.key.set(row[1], row[0]); m.show.set(row[0], row[2] ?? row[1]); m.n = Math.max(m.n, +row[0].slice(1)); } }
+    b.code = (c, key, show = key) => { const m = b.t[c]; let k = m.key.get(key); if (!k) { k = c + String(++m.n).padStart(4, '0'); m.key.set(key, k); m.show.set(k, show); } return k; };
+    b.json = () => ({ wincc_book: 1, id: b.id, note: '密码本：代号和真实名称的对照，不要发给任何人', ...Object.fromEntries(Object.entries(KEYS).map(([c, name]) => [name, [...b.t[c].key].map(([key, code]) => { const s = b.t[c].show.get(code); return s === key ? [code, key] : [code, key, s]; })])) });
+    return b;
+  }
+
+  /** files：[{name, data}]；ext：导出目录里另外的图片 Map(小写文件名 → data 网址，重名 = null) → {pages, vars, images, pics} */
+  function mask(files, book, ext = new Map()) {
+    const out = { wincc_masked: 1, book: book.id, pages: [], vars: {}, images: {} }, pics = new Map(), stems = new Map(), used = new Set();
+    let bad = 0; const code = (c, k, s) => book.code(c, k, s), limit = v => v === 0 || v === 1 ? v : code('K', String(v), v);
+    const variable = name => { const k = code('V', name); used.add(name); out.vars[k] ||= { uses: 0, words: hints(name) }; out.vars[k].uses++; return k; };
+    for (const f of files) {
+      const d = f.data; if (!isObj(d) || !isObj(d.picture) || !Array.isArray(d.objects)) { bad++; continue; }
+      const page = str(f.name), inner = new Map(Object.entries(isObj(d.images) ? d.images : {}).map(([k, v]) => [path(k), isObj(v) && /^data:image\//.test(v.data) ? v.data : null])), seen = new Map();
+      const image = ref => {
+        const data = inner.get(path(ref)) || ext.get(leaf(ref)) || null, k = code('G', data ? 'c:' + hash(data) : 'n:' + path(ref), str(ref));
+        if (!pics.has(k)) pics.set(k, { code: k, name: str(ref), data, uses: 0 }); pics.get(k).uses++; out.images[k] ||= { uses: 0, words: hints(leaf(ref)) }; out.images[k].uses++; return k;
+      };
+      /** 表达式：只由变量、数字、运算符组成的原样保留结构；其余（真正的脚本）只列出用到的变量 */
+      const expr = src => {
+        const vars = []; let okay = true, last = 0, s = ''; const plain = p => { const q = p.replace(/\d+(?:\.\d+)?/g, n => ` ${limit(Number(n))} `); if (!/^[\s()<>=!&|+\-*/]*$/.test(p.replace(/\d+(?:\.\d+)?/g, ''))) okay = false; return q; };
+        for (const m of src.matchAll(/'([^'\r\n]{1,255})'/g)) { s += plain(src.slice(last, m.index)); last = m.index + m[0].length; const v = variable(m[1].trim()); vars.push(v); s += v; } s += plain(src.slice(last));
+        if (vars.length && okay) return { expr: s.replace(/\s+/g, ' ').trim() };
+        const more = new Set(); for (const m of src.matchAll(/(?:\bTags?\s*\(\s*|\b[GS]etTag\w*\s*\(\s*)"([^"\r\n]{1,255})"/g)) more.add(variable(m[1].trim())); return { script: true, ...(more.size ? { scriptVars: [...more] } : {}) };
+      };
+      const value = (v, prop) => typeof v === 'string' ? (isImg(v) ? image(v) : v.trim() ? code('T', v.trim()) : undefined) : typeof v === 'boolean' ? v : num(v) === undefined ? undefined : /Color/.test(prop) || prop === 'Visible' ? v : limit(v);
+      const dyn = y => {
+        const prop = known(PROPS, y.Name), r = { prop, kind: known(KINDS, y.kind) }, x = isObj(y.data) ? y.data : null; if (!x) return { ...r, unreadable: true };
+        const v = str(x.VarName) || str(x.TagName) || str(x.VariableName); if (v) r.var = variable(v);
+        for (const k of ['SourceCode', 'Expression']) if (str(x[k])) Object.assign(r, expr(x[k]));
+        const bin = x.BinaryResultInfo; if (isObj(bin) && !bin.unreadable) r.binary = { yes: value(bin.PositiveValue, prop), no: value(bin.NegativeValue, prop) };
+        for (const [k, n] of [['AnalogResultInfos', 'ranges'], ['BitResultInfos', 'bits']]) if (isObj(x[k])) { const items = arr(x[k].items).filter(isObj).map(i => ({ from: num(i.RangeFrom) === undefined ? undefined : limit(i.RangeFrom), to: num(i.RangeTo) === undefined ? undefined : limit(i.RangeTo), bit: num(i.BitNumber) ?? num(i.BitIndex), value: value(i.Value, prop), ...(str(i.VarName) ? { var: variable(str(i.VarName)) } : {}) })); if (items.length) { r[n] = items; r.else = value(x[k].ElseCase, prop); } }
+        const trig = [x.Trigger, ...arr(x.VariableTriggers?.items)].filter(isObj).map(t => str(t.VarName)).filter(Boolean); if (trig.length) r.triggers = [...new Set(trig.map(variable))];
+        return r;
+      };
+      const visit = (list, parent, depth) => depth > 60 ? [] : arr(list).filter(isObj).map(o => {
+        const name = str(o.ObjectName), base = `${parent}/${name}`, c = (seen.get(base) || 0) + 1; seen.set(base, c); const key = c > 1 ? `${base}#${c}` : base;
+        const type = known(TYPES, o.Type), text = str(o.Text) || str(o.Caption), pic = str(o.PictureName), pts = arr(o.points).filter(q => Array.isArray(q) && num(q[0]) !== undefined && num(q[1]) !== undefined).map(q => [num(q[0]), num(q[1])]), y = arr(o.dynamics).filter(isObj).map(dyn);
+        const fmt = str(o.OutputFormat), fromTag = str(o.TagName), kids = visit(o.children, key, depth + 1), w = [...new Set([...hints(name), ...hints(text), ...(UNITS.has(text) ? [text] : [])])];
+        return { id: code('O', key, name), type, x: num(o.Left), y: num(o.Top), w: num(o.Width), h: num(o.Height), layer: num(o.Layer) || undefined, hidden: o.Visible === false || o.Visible === 0 || undefined, text: text ? code('T', text) : undefined, words: w.length ? w : undefined,
+          image: pic ? (isImg(pic) ? image(pic) : '子画面') : undefined, back: o.BackStyle === 0 ? undefined : num(o.BackColor), fore: num(o.ForeColor), line: num(o.BorderColor) ?? num(o.LineColor), lineW: num(o.BorderWidth) ?? num(o.LineWidth), font: num(o.FontSize), dec: /^[s0#9]*\.([0#9]+)$/i.test(fmt) ? fmt.split('.')[1].length : undefined,
+          ends: [o.StartX ?? o.X1, o.StartY ?? o.Y1, o.EndX ?? o.X2, o.EndY ?? o.Y2].every(q => num(q) !== undefined) ? [o.StartX ?? o.X1, o.StartY ?? o.Y1, o.EndX ?? o.X2, o.EndY ?? o.Y2].map(num) : undefined, min: num(o.MinimumValue) === undefined ? undefined : limit(o.MinimumValue), max: num(o.MaximumValue) === undefined ? undefined : limit(o.MaximumValue),
+          var: fromTag ? variable(fromTag) : undefined, prefix: str(o.TagPrefix) ? true : undefined, broken: o.exportError != null || o.unreadable ? true : undefined, points: pts.length ? pts : undefined, dyn: y.length ? y : undefined, children: kids.length ? kids : undefined };
+      });
+      const p = d.picture; out.pages.push({ id: code('P', page), w: num(p.PictureWidth) ?? num(p.Width), h: num(p.PictureHeight) ?? num(p.Height), back: num(p.BackColor) ?? num(p.BackgroundColor), objects: visit(d.objects, page, 1) });
+    }
+    // 名称前半段相同的变量多半是同一台设备（M01.RUN、M01.FLT），给同一个 D 代号，不给出名称
+    for (const v of used) { const s = /^(.+)[._\\/\-\s][^._\\/\-\s]+$/.exec(v)?.[1]; if (s) stems.set(s, [...(stems.get(s) || []), v]); }
+    for (const [s, list] of stems) if (list.length > 1) for (const v of list) out.vars[code('V', v)].device = code('D', s);
+    return { masked: JSON.parse(JSON.stringify(out)), pics: [...pics.values()].sort((a, b) => b.uses - a.uses), bad };
+  }
+
+  const FIXED = new Set([...TYPES, ...PROPS, ...KINDS, ...UNITS, ...HINTS.map(h => h[0]), ...ICONS.map(i => i[0]).filter(Boolean), '其他', '子画面']);
+  const NAMES = words('wincc_masked book pages vars images id w h back objects type x y layer hidden text words image fore line lineW font dec ends min max var prefix broken points dyn children prop kind unreadable expr script scriptVars binary yes no ranges bits from to bit value else triggers uses device icon');
+  /** 最后一道关：任何一个不该出现的文字都直接报错，不输出 */
+  function safe(v, bookId, key = '') {
+    if (typeof v === 'string') { if (key === 'book' ? v === bookId && /^[a-z0-9]{8,40}$/.test(v) : FIXED.has(v) || CODE.test(v) || (key === 'expr' && /^(?:[VK]\d{4,}|[01\s()<>=!&|+\-*/])*$/.test(v))) return; throw Error('unsafe value'); }
+    if (Array.isArray(v)) { for (const x of v) safe(x, bookId, key); return; }
+    if (isObj(v)) for (const [k, x] of Object.entries(v)) { if (!NAMES.has(k) && !CODE.test(k)) throw Error('unsafe key'); safe(x, bookId, k); }
+  }
+  /** icons：Map(图片代号 → {icon, w, h})，在本机看着图选的 */
+  function text(masked, icons = new Map()) {
+    const m = JSON.parse(JSON.stringify(masked)); for (const [k, i] of icons) if (m.images[k]) { if (i.icon) m.images[k].icon = i.icon; if (i.w && i.h) { m.images[k].w = i.w; m.images[k].h = i.h; } }
+    safe(m, m.book); const row = o => JSON.stringify(o), rows = o => Object.entries(o).map(([k, v]) => `"${k}":${row(v)}`).join(',\n');
+    return `{"wincc_masked":1,"book":${row(m.book)},\n"vars":{\n${rows(m.vars)}},\n"images":{\n${rows(m.images)}},\n"pages":[\n${m.pages.map(p => { const { objects, ...rest } = p; return `${row(rest).slice(0, -1)},"objects":[\n${objects.map(row).join(',\n')}]}`; }).join(',\n')}]}\n`;
+  }
+
+  /** 点表 CSV：第一列位号；导出时加的防公式单引号去掉 */
+  function csvItems(s) { const out = []; for (const l of s.replace(/^\uFEFF/, '').split(/\r?\n/)) { const m = /^(?:"((?:[^"]|"")*)"|([^,]*))/.exec(l); let v = (m[1] != null ? m[1].replace(/""/g, '"') : m[2]).trim(); if (/^'[=+\-@\t\r]/.test(v)) v = v.slice(1); if (v && !(out.length === 0 && /^itemid$/i.test(v))) out.push(v); } return out; }
+
+  /** 画好的画面 + 密码本 → 能导入系统的画面文件。对不上的一律列出来，不猜 */
+  function restore(screen, bookData, source, items = null) {
+    if (!isObj(bookData) || bookData.wincc_book !== 1) throw Error('密码本不对'); if (!isObj(screen) || screen.wincc_screen !== 1 || !isObj(screen.data) || !Array.isArray(screen.data.items) || !Array.isArray(screen.data.pipes)) throw Error('这不是画面文件');
+    if (screen.book !== bookData.id) throw Error('画面和密码本不是一套的'); if (!/^[A-Z]$/.test(source)) throw Error('来源不对');
+    const real = new Map(); for (const [c, n] of Object.entries(KEYS)) for (const r of arr(bookData[n])) if (Array.isArray(r) && CODE.test(r[0]) && r[0][0] === c) real.set(r[0], r[2] ?? r[1]);
+    const o = JSON.parse(JSON.stringify(screen)), problems = [], rows = [], say = s => { if (!problems.includes(s)) problems.push(s); };
+    const label = s => typeof s === 'string' ? s.replace(/\b[OTP]\d{4,}\b/g, k => { if (real.has(k)) return String(real.get(k)).replace(/\s*[\r\n]+\s*/g, ' '); say(`代号 ${k} 不在密码本里（文字）`); return k; }).slice(0, 80) : s;
+    const tags = {}, shown = new Map();
+    for (const [k, v] of Object.entries(isObj(o.tags) ? o.tags : {})) {
+      const c = Array.isArray(v) ? v[1] : v; if (!/^\d{1,9}$/.test(k) || !/^V\d{4,}$/.test(c) || !real.has(c)) { say(`变量代号 ${typeof c === 'string' ? c.slice(0, 20) : '（空）'} 不在密码本里，没有绑定`); continue; }
+      const name = real.get(c); let item = name, state = '没有核对';
+      if (items) { const hit = items.includes(name) ? [name] : items.filter(i => i.endsWith(name) && /[|=:]$/.test(i.slice(0, -name.length))); if (hit.length === 1) { item = hit[0]; state = '有'; } else { state = hit.length ? '有几个相似的，分不清' : '没有'; say(`${name}：点表里${hit.length ? '有几个相似的，分不清' : '没有，导入后不会绑定'}`); } }
+      tags[k] = [source, item]; shown.set(+k, { name: item, state });
+    }
+    for (const n of ['name_zh', 'name_sr', 'name_en']) o[n] = label(o[n] ?? '');
+    const all = [...o.data.items, ...o.data.pipes].filter(isObj); let pipe = 0;
+    for (const it of all) {
+      for (const n of ['label_zh', 'label_sr', 'label_en']) if (n in it) it[n] = label(it[n]); const who = it.pts ? `管线 ${++pipe}` : it.label_zh || it.label_sr || it.label_en || '（没写名称）';
+      if (!isObj(it.bind)) { it.bind = {}; continue; }
+      for (const [k, zh] of [['run', '运行'], ['fault', '故障'], ['value', '数值'], ['level', '液位']]) if (it.bind[k] != null) { const s = shown.get(it.bind[k]); if (!s) { say(`${who} 的${zh}信号对不上，没有绑定`); delete it.bind[k]; } else rows.push([who, zh + ((k === 'run' && it.bind.inv) || (k === 'fault' && it.bind.invF) ? '（反向）' : ''), s.name, s.state]); }
+      for (const k of ['on', 'min', 'max']) if (typeof it.bind[k] === 'string') { const v = Number(real.get(it.bind[k])); if (/^K\d{4,}$/.test(it.bind[k]) && real.has(it.bind[k]) && Number.isFinite(v)) it.bind[k] = v; else { say(`${who} 的阈值代号 ${it.bind[k].slice(0, 20)} 不在密码本里`); delete it.bind[k]; } }
+    }
+    return { screen: { wincc_screen: 1, name_zh: o.name_zh, name_sr: o.name_sr, name_en: o.name_en, data: o.data, tags }, problems, rows };
+  }
+  return { newBook, mask, text, safe, restore, csvItems, ICONS, leaf };
+})();
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
+const readJson = async f => JSON.parse((await f.text()).replace(/^\uFEFF/, ''));
+const save = (name, s, type = 'application/json') => { const a = el('a', { href: URL.createObjectURL(new Blob([s], { type: type + ';charset=utf-8' })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+const note = (id, s, ok) => { $(id).textContent = s; $(id).className = 'line ' + (ok ? 'ok' : 'bad'); };
+let old = null, book = null, got = null, icons = new Map(), seq = 0;
+for (const [b, i, fn] of [['bOld', 'old', loadOld], ['bFiles', 'files', loadJson], ['bDir', 'dir', loadJson], ['bBook', 'book', f => loadR('book', f)], ['bScreen', 'screen', f => loadR('screen', f)], ['bCsv', 'csv', f => loadR('csv', f)]]) { $(b).onclick = () => $(i).click(); $(i).onchange = async e => { const list = [...e.target.files]; e.target.value = ''; if (list.length) await fn(list); }; }
+const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(x => x.toString(36).padStart(2, '0')).join('');
+
+// ---- 脱敏 ----
+async function loadOld([f]) { try { const d = await readJson(f); if (d.wincc_book !== 1 || !/^[a-z0-9]{8,40}$/.test(d.id)) throw 0; old = d; clearA(); note('state', '已读入以前的密码本，再选 JSON 文件', true); } catch { note('state', '这不是密码本文件', false); } }
+function clearA() { got = book = null; icons = new Map(); $('pics').replaceChildren(); $('out').value = $('found').textContent = $('bookDone').textContent = $('maskDone').textContent = ''; $('saveBook').disabled = $('saveMask').disabled = true; }
+async function loadJson(all) {
+  const my = ++seq; clearA(); const json = all.filter(f => /\.json$/i.test(f.name) && !/^wincc-(book|masked)/i.test(f.name)), files = [], ext = new Map(); let bad = 0; if (!json.length) { note('state', '没有找到 JSON 文件', false); return; }
+  note('state', '正在处理…', true);
+  for (const f of all) if (/\.(bmp|png|jpe?g|gif|svg|webp|ico)$/i.test(f.name)) { const k = MASK.leaf(f.name); ext.set(k, ext.has(k) ? null : await new Promise(r => { const x = new FileReader(); x.onload = () => r(x.result); x.onerror = () => r(null); x.readAsDataURL(f); })); }
+  for (const f of json) { try { files.push({ name: f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name, data: await readJson(f) }); } catch { bad++; } }
+  if (my !== seq) return;
+  try {
+    book = MASK.newBook(old?.id || newId(), old); got = MASK.mask(files, book, ext); const n = got.masked.pages.length; bad += got.bad;
+    if (!n) { got = null; note('state', '没有读到 WinCC 画面，请确认是导出宏生成的 JSON', false); return; }
+    draw(); show(); $('saveBook').disabled = false; note('state', `读到 ${n} 张画面，${Object.keys(got.masked.vars).length} 个变量，${got.pics.length} 种图片${bad ? `；${bad} 个文件读不出来或不是画面` : ''}`, !bad);
+  } catch { clearA(); note('state', '处理时出错了，没有生成脱敏文件', false); }
+}
+function draw() {
+  $('pics').replaceChildren(...got.pics.map(p => {
+    const view = el('div'); if (p.data) { const img = el('img', { alt: '', src: p.data }); img.onload = () => { icons.set(p.code, { ...icons.get(p.code), w: img.naturalWidth, h: img.naturalHeight }); later(); }; img.onerror = () => { view.textContent = '浏览器显示不了'; }; view.append(img); } else view.textContent = '没有图片数据';
+    const sel = el('select', { ariaLabel: '设备类型 ' + p.code, onchange: () => { icons.set(p.code, { ...icons.get(p.code), icon: sel.value }); show(); } }, ...MASK.ICONS.map(([v, t]) => el('option', { value: v, textContent: t })));
+    return el('div', { className: 'pic' }, view, el('small', { textContent: `${p.code} · 用 ${p.uses} 次 · ${p.name}`, title: p.name }), sel);
+  }));
+}
+let timer; const later = () => { clearTimeout(timer); timer = setTimeout(show, 100); };
+function show() { if (!got) return; try { $('out').value = MASK.text(got.masked, icons); } catch { $('out').value = ''; $('saveMask').disabled = true; got = null; note('state', '安全检查没有通过，没有生成脱敏文件，请告诉开发者', false); } search(); }
+function search() { const q = $('find').value.trim().toLowerCase(); if (!q || !got) { $('found').textContent = ''; return; } const n = $('out').value.toLowerCase().split(q).length - 1; $('found').textContent = n ? `找到 ${n} 处` : '没有找到'; $('found').className = n ? 'bad' : 'ok'; }
+$('find').oninput = search;
+$('saveBook').onclick = () => { save('wincc-book-PRIVATE.json', JSON.stringify(book.json(), null, 1)); $('saveMask').disabled = false; note('bookDone', '已保存到下载目录：wincc-book-PRIVATE.json。请备份，不要发出去', true); };
+$('saveMask').onclick = () => { save('wincc-masked.json', $('out').value); note('maskDone', '已保存到下载目录：wincc-masked.json。发出去的只有这一个文件', true); };
+
+// ---- 还原 ----
+const R = {}; let result = null; $('src').append(...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(c => el('option', { value: c, textContent: c }))); $('src').onchange = () => run();
+async function loadR(k, [f]) { try { R[k] = k === 'csv' ? MASK.csvItems(await f.text()) : await readJson(f); R[k + 'Name'] = f.name; } catch { delete R[k]; note('rState', `${f.name} 读不出来`, false); return; } run(); }
+function run() {
+  result = null; $('saveScreen').disabled = $('saveTable').disabled = true; $('rows').replaceChildren(); $('problems').replaceChildren(); $('rDone').textContent = '';
+  if (!R.book || !R.screen) { note('rState', `已选：${['book', 'screen', 'csv'].filter(k => R[k]).map(k => R[k + 'Name']).join('、') || '无'}。还要选${!R.book ? '密码本' : '画好的画面'}`, true); return; }
+  try {
+    result = MASK.restore(R.screen, R.book, $('src').value, R.csv || null); $('rows').replaceChildren(...result.rows.map(r => el('tr', {}, ...r.map(c => el('td', { textContent: c }))))); $('problems').replaceChildren(...result.problems.map(p => el('li', { textContent: p })));
+    $('saveScreen').disabled = $('saveTable').disabled = false; note('rState', `还原好了，绑定 ${result.rows.length} 处${result.problems.length ? `，有 ${result.problems.length} 个问题要看` : '，没有问题'}`, !result.problems.length);
+  } catch (e) { note('rState', e.message, false); }
+}
+$('saveScreen').onclick = () => { save('screen-restored.wincc.json', JSON.stringify(result.screen)); note('rDone', '已保存。在系统的「编辑画面」里点「导入画面文件」。这个文件有真实变量名，不要发出去', true); };
+$('saveTable').onclick = () => { const q = s => { s = String(s); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; }; save('binding-check.csv', '\uFEFF' + [['设备', '用途', '真实变量', '点表里', '现场核对'], ...result.rows.map(r => [...r, ''])].map(r => r.map(q).join(',')).join('\r\n'), 'text/csv'); note('rDone', '核对表已保存，请和现场逐台核对运行、故障有没有接反', true); };
+</script></body></html>
