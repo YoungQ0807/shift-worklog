@@ -53,6 +53,12 @@ assert.deepEqual(back.rows[1].slice(1), ['故障（反向）', 'ns=1;s=t|' + flt
 assert.throws(() => MASK.restore({ ...drawn, book: 'other' }, plain(book.json()), 'A'), /不是一套/);
 assert.deepEqual(plain(MASK.csvItems('\uFEFFItemID,Alias,Unit\r\n"A ""b"", c",x,\r\n"\'=x",,\r\nplain,1,2\r\n')), ['A "b", c', '=x', 'plain']);
 
+// 状态字按位、数值换算
+const wb = MASK.newBook('bbbbbbbb11'), wm = plain(MASK.mask([{ name: 'p', data: { picture: {}, objects: [{ ...it('q'), Type: 'HMIGraphicObject', dynamics: [{ Name: 'Visible', kind: 'HMIDynamicDialog', data: { Expression: "'M.STS'", ResultType: 2, BitResultInfo: { BitNumber: 3, BitSetValue: true, BitNotSetValue: false } } }, { Name: 'OutputValue', kind: 'HMIDynamicDialog', data: { Expression: "'M.F' / 100", ResultType: 0 } }] }] } }], wb).masked), wd = wm.pages[0].objects[0].dyn;
+assert.deepEqual([wd[0].expr, wd[0].bit, wd[0].binary, wd[0].result], ['V0001', 3, { yes: true, no: false }, 2]); const wk = /K\d+/.exec(wd[1].expr)[0];
+const wr = plain(MASK.restore({ wincc_screen: 1, book: 'bbbbbbbb11', name_zh: 'a', data: { w: 9, h: 9, items: [it('a', 'a', { run: 'V0001', runBit: 3 }), it('b', 'b', { value: 'V0002', div: wk }), it('c', 'c', { value: 'V0002', div: 0 })], pipes: [] } }, plain(wb.json()), 'A'));
+assert.equal(wr.screen.data.items[0].bind.runBit, 3); assert.equal(wr.rows[0][1], '运行（第 3 位）'); assert.deepEqual(Object.entries(wr.screen.data.items[1].bind), [['value', 2], ['mul', .01]]); assert.deepEqual(wr.screen.data.items[2].bind, {});
+
 // 一个文件里多张画面
 assert.equal(MASK.screens(drawn).length, 1); assert.equal(MASK.screens({ wincc_screens: 1, screens: [drawn, drawn] }).length, 2); assert.equal(MASK.fileName('a/b:c.PDL', 0), '01-a_b_c.wincc.json'); assert.equal(MASK.fileName('', 11), '12-screen.wincc.json');
 

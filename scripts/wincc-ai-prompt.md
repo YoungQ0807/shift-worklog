@@ -39,6 +39,8 @@ pump 泵(90×70)、motor 电机(80×50)、ballmill 球磨机(200×110)、sagmill
 - `level` 同时写 `"min"` 和 `"max"`（量程），附件里没有量程就写 0 和 100。
 - 只有 ballmill、pump、motor、crusher、vscreen、conveyor、cyclone、flotation、flotbox、flottank、mixer、thickener、fan、compressor、filterpress、valve、lamp、sagmill 能绑 `run`；只有 flotation、flotbox、flottank、mixer、thickener、tank、sump、bin 能绑 `level`；frame、text 不绑。
 - 设备能绑 `run` 的才绑 `fault`。
+- 动态里有 `bit`（状态字的第几位）时，运行写 `{"run": "V0001", "runBit": 0}`，故障写 `{"fault": "V0001", "faultBit": 1}`，位号照抄 `bit`，**不要自己猜**。同一个变量没有 `bit`、又同时控制运行和故障两张图的，不要绑。
+- 数值的表达式是「变量乘或除一个常数」时，写 `{"value": "V0002", "mul": 0.1}` 或 `{"value": "V0002", "div": 10}`。
 - **看不准是运行还是故障的，不要绑**，宁可空着 `"bind": {}`。不能只凭红色、绿色判断。
 
 ## 怎么转换

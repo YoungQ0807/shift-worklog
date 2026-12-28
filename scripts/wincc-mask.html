@@ -125,6 +125,7 @@ const MASK = (() => {
         for (const k of ['SourceCode', 'Expression']) if (str(x[k])) Object.assign(r, expr(x[k]));
         const bin = x.BinaryResultInfo; if (isObj(bin) && !bin.unreadable) r.binary = { yes: value(bin.PositiveValue, prop), no: value(bin.NegativeValue, prop) };
         for (const [k, n] of [['AnalogResultInfos', 'ranges'], ['BitResultInfos', 'bits']]) if (isObj(x[k])) { const items = arr(x[k].items).filter(isObj).map(i => ({ from: num(i.RangeFrom) === undefined ? undefined : limit(i.RangeFrom), to: num(i.RangeTo) === undefined ? undefined : limit(i.RangeTo), bit: num(i.BitNumber) ?? num(i.BitIndex), value: value(i.Value, prop), ...(str(i.VarName) ? { var: variable(str(i.VarName)) } : {}) })); if (items.length) { r[n] = items; r.else = value(x[k].ElseCase, prop); } }
+        const b1 = x.BitResultInfo; if (!r.binary && isObj(b1) && Number.isInteger(b1.BitNumber)) { r.bit = b1.BitNumber; r.binary = { yes: value(b1.BitSetValue, prop), no: value(b1.BitNotSetValue, prop) }; } r.result = num(x.ResultType);
         const trig = [x.Trigger, ...arr(x.VariableTriggers?.items)].filter(isObj).map(t => str(t.VarName)).filter(Boolean); if (trig.length) r.triggers = [...new Set(trig.map(variable))];
         return r;
       };
@@ -147,7 +148,7 @@ const MASK = (() => {
 
   const COLORS = ['红', '绿', '黄', '蓝', '灰'];
   const FIXED = new Set([...TYPES, ...PROPS, ...KINDS, ...UNITS, ...HINTS.map(h => h[0]), ...ICONS.map(i => i[0]).filter(Boolean), ...COLORS, '其他', '子画面']);
-  const NAMES = words('wincc_masked book pages vars images id w h back objects type x y layer hidden text words image fore line lineW font dec ends min max var prefix broken points dyn children prop kind unreadable state expr script scriptVars binary yes no ranges bits from to bit value else triggers uses device icon color same');
+  const NAMES = words('wincc_masked book pages vars images id w h back objects type x y layer hidden text words image fore line lineW font dec ends min max var prefix broken points dyn children prop kind unreadable state result expr script scriptVars binary yes no ranges bits from to bit value else triggers uses device icon color same');
   /** 最后一道关：任何一个不该出现的文字都直接报错，不输出 */
   function safe(v, bookId, key = '') {
     if (typeof v === 'string') { if (key === 'book' ? v === bookId && /^[a-z0-9]{8,40}$/.test(v) : FIXED.has(v) || CODE.test(v) || (key === 'expr' && /^(?:[VK]\d{4,}|[01\s()<>=!&|+\-*/])*$/.test(v))) return; throw Error('unsafe value'); }
@@ -252,8 +253,9 @@ const MASK = (() => {
     for (const it of all) {
       for (const n of ['label_zh', 'label_sr', 'label_en']) if (n in it) it[n] = label(it[n]); const who = it.pts ? `管线 ${++pipe}` : it.label_zh || it.label_sr || it.label_en || '（没写名称）';
       if (!isObj(it.bind)) { it.bind = {}; continue; }
-      for (const [k, zh] of [['run', '运行'], ['fault', '故障'], ['value', '数值'], ['level', '液位']]) if (it.bind[k] != null) { const s = shown.get(it.bind[k]); if (!s) { say(`${who} 的${zh}信号对不上，没有绑定`); delete it.bind[k]; } else rows.push([who, zh + ((k === 'run' && it.bind.inv) || (k === 'fault' && it.bind.invF) ? '（反向）' : ''), s.name, s.state, s.code]); }
-      for (const k of ['on', 'min', 'max']) if (typeof it.bind[k] === 'string') { const v = Number(real.get(it.bind[k])); if (/^K\d{4,}$/.test(it.bind[k]) && real.has(it.bind[k]) && Number.isFinite(v)) it.bind[k] = v; else { say(`${who} 的阈值代号 ${it.bind[k].slice(0, 20)} 不在密码本里`); delete it.bind[k]; } }
+      for (const [k, zh] of [['run', '运行'], ['fault', '故障'], ['value', '数值'], ['level', '液位']]) if (it.bind[k] != null) { const s = shown.get(it.bind[k]); if (!s) { say(`${who} 的${zh}信号对不上，没有绑定`); delete it.bind[k]; } else rows.push([who, zh + (Number.isInteger(it.bind[k + 'Bit']) ? `（第 ${it.bind[k + 'Bit']} 位）` : '') + ((k === 'run' && it.bind.inv) || (k === 'fault' && it.bind.invF) ? '（反向）' : ''), s.name, s.state, s.code]); }
+      for (const k of ['on', 'min', 'max', 'mul', 'div']) if (typeof it.bind[k] === 'string') { const v = Number(real.get(it.bind[k])); if (/^K\d{4,}$/.test(it.bind[k]) && real.has(it.bind[k]) && Number.isFinite(v)) it.bind[k] = v; else { say(`${who} 的阈值代号 ${it.bind[k].slice(0, 20)} 不在密码本里`); delete it.bind[k]; } }
+      if ('div' in it.bind) { const v = (it.bind.mul ?? 1) / it.bind.div; delete it.bind.div; if (Number.isFinite(v)) it.bind.mul = +v.toPrecision(12); else { delete it.bind.mul; delete it.bind.value; say(`${who} 的换算系数不对，没有绑定`); } }
     }
     const used = new Set(rows.map(x => x[4])), unused = [...real].filter(([c]) => c[0] === 'V' && !used.has(c)).map(x => x[1]);
     return { unused, screen: { wincc_screen: 1, name_zh: o.name_zh, name_sr: o.name_sr, name_en: o.name_en, data: o.data, tags }, problems, rows: rows.map(x => x.slice(0, 4)) };
