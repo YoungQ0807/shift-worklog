@@ -91,12 +91,14 @@ GROUPS = {
         "wincc.view": ("none", "all"),  # WinCC 监控：看
         "wincc.edit": ("none", "all"),  # WinCC 监控：改点名、画面、报表
         "wincc.link": ("none", "all"),  # 给设备关联测点（还要能管那台设备）
+        "wincc.snapshot": ("none", "all"),  # 还要能看任务
+        "wincc.snapshot_edit": ("none", "all"),  # 还要能改任务
     },
 }
 PERMS = {key: scopes for group in GROUPS.values() for key, scopes in group.items()}
 
 # 拓扑图和 WinCC 全厂一份、和车间无关：有它不算「全厂范围的角色」，否则车间管理员管不了本车间的人
-NO_DEPT = {"wincc.view", "wincc.edit", "wincc.link", "topology.view", "topology.edit", "camera.view", "camera.edit"}
+NO_DEPT = {*GROUPS["wincc"], "topology.view", "topology.edit", "camera.view", "camera.edit"}
 
 
 def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
@@ -106,6 +108,7 @@ def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
 
 LEADER_PERMS = {
     "wincc.view": "none", "wincc.edit": "none", "wincc.link": "none",
+    "wincc.snapshot": "none", "wincc.snapshot_edit": "none",
     "exam.manage": "none", "exam.assign": "none", "exam.grade": "none", "exam.scores": "none",
     "spare.view": "dept", "spare.request": "team", "spare.manage": "none", "spare.receive": "none", "spare.issue": "none", "spare.adjust": "none", "spare.import": "none", "spare.export": "none",
     "task.view": "dept", "task.create": "team", "task.edit": "team", "task.status": "team",

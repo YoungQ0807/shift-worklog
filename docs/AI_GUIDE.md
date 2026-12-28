@@ -116,6 +116,9 @@ frontend/public/topology-app/  网络拓扑图（ips.js = IP 地址表和它的 
 collector/                    WinCC 采集程序（C# .NET 10，win-x64）：Core（协议、重发、存档、OPC UA）、App（OPC DA、界面、服务）、Tests（Linux 能跑）、WindowsTests（只在 CI 的 Windows 上跑）
 backend/app/equipment_point_match.py  按设备编号找测点（只给建议；分词 + KMP，不用正则拼编号，免得回溯卡死）
 backend/app/routers/equipment_points.py  设备关联 WinCC 测点（equipment_points，GET / PUT /api/equipment/{id}/wincc-points，整份替换、带 rev 防覆盖；加锁顺序 设备 → WinCC 设置版本 → 点 → 来源 → 部件，别改）
+backend/app/fault_snapshots.py  故障快照：每分钟 run_due（分页找故障、推测时刻、截取、合并、补全），单工作线程；读历史、写文件时不持有业务库写锁，提交时核对 rev + fault_at，过期结果丢弃；文件 = zip，每点每精度一块定长记录，写新文件再改指向，旧文件不删
+backend/app/routers/fault_snapshots.py  GET /api/fault-snapshots（task_id 或 equipment_id，可带 roots）、GET /{id}/data（抽稀，时间是服务器时钟的 UTC 毫秒，gap = 采样周期，两格相差超过它才算断开）、PUT /{id}（改时刻）、POST /{id}/recapture；rev 只有人操作才加
+frontend/src/snapshotPlot.js  快照曲线的坐标、分段、刻度（纯计算；夏令时那天的刻度也在这里处理）
 backend/app/wincc/            WinCC 接收和存储：protocol（V4 加密编解码）、receiver（独立进程 run_wincc.py）、store（wincc 结构，不走 Alembic）、reports；tools/wincc_sim.py 模拟采集机
 frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、backdrop（导入的 HTML / 图片底图：清洗、隔离、绑定）、chart（曲线）、pages（列表、报表、设置）、i18n
 frontend/public/camera-app/  监控视频拓扑图：原生 JS 静态程序，由 views/CameraTopology.vue 用 iframe 嵌入（地址 /camera-topology）

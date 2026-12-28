@@ -44,7 +44,7 @@ async function load(append = false) {
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
 onMounted(() => { loadUsers(); load() })
 
-const ENTITIES = ['task', 'equipment', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
+const ENTITIES = ['task', 'equipment', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'fault_snapshot', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
 
 // ---- 把同一次操作（同一人、同一对象、同一动作、2 秒内）的多条字段改动合成一句 ----
 const entries = computed(() => {
@@ -94,6 +94,7 @@ function fmtVal(f, v) {
   if (f === 'status' && te(`status.${v}`)) return t(`status.${v}`)
   if (f === 'status' && te(`att.st.${v}`)) return t(`att.st.${v}`)
   if (f === 'status' && te(`fb.status.${v}`)) return t(`fb.status.${v}`)
+  if (f === 'fault_source') return te(`snap.src.${v}`) ? t(`snap.src.${v}`) : String(v)
   if (f === 'role') return t(`users.${v}`)
   if (f === 'avatar') return '🖼'
   if (/(_at|^at_time)$/.test(f) || /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(String(v))) {

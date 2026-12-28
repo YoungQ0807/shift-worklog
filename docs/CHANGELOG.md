@@ -1093,3 +1093,12 @@
   - 坑：pytest-xdist 并行跑时 `test_wincc_trends.py::test_unused_account_cascades_preferences` 失败过一次，按 CI 的顺序跑正常，和这次改动无关。
   - 没有验证：真实位号的命名习惯，建议准不准要在现场看。
   - 负担：几乎不增加。一张小表，没有定时任务，不调用 AI。
+
+- 2026-12-27 **故障快照**（用户：「开始做故障快照，codex写后端，你写前端，相互审核」，`LEARNING_DESIGN.md` 第一步的后一半）。规则见 `RULES.md`「故障快照」。
+  - 迁移 0078（`fault_snapshots`；`tasks` 的 `source_task_id`、`recorded_at` 加索引；角色补 `wincc.snapshot`、`wincc.snapshot_edit` = `none`）。后端 `fault_snapshots.py`、`routers/fault_snapshots.py`、`wincc/store.py`（只加读取）、`db.py`（SQLite 每次借出连接都打开外键检查：迁移事务里打开的不生效）；前端 `FaultSnapshots.vue`、`FaultSnapshotDialog.vue`、`snapshotPlot.js`、`TaskDetail.vue`、`EquipmentStats.vue`、`Audit.vue`、`sw.js`（快照不进离线缓存）；测试 `test_fault_snapshots.py`。
+  - 后端 Codex 写、Claude 审；前端 Claude 写、Codex 审。审查改掉的：
+    - 后端：采样周期不是 1 秒的来源曲线会碎成点（加 `gap`）；重新截取不带后来关联的点；刚发现还没截的显示成「没有数据」；操作记录里的时刻是毫秒数。
+    - 前端：改时刻期间后台刷新会带上新版本号、盖掉别人的修改（版本在打开时定住）；旧的读取回来盖掉刚保存的结果；夏令时那天刻度缺失 / 重复、两个 2:30 分不清；离线缓存给出旧快照；轮询 3 分钟后停住；设备时间线只查最近 200 份；测点多时移动光标卡。
+  - 没有做：WinCC 装好以前的旧故障也会各存一份空快照，要避免得另外记「跳过」；设备时间线里不显示空的。
+  - 没有验证：真实 WinCC 数据、推测的时刻准不准（先在 5 台设备上试两周）、正式服务器上的用时。
+  - 负担：每分钟一次小查询；10 个点每份约 1.5 MB，每次故障写约 2 份，一年 200 次约 0.6 GB，备份盘同样多；200 个点的极端情况每份约 87 MB、截取约 11 秒。第一次关联测点后会补做以前的故障，每分钟最多 3 份。不调用 AI，不外发数据。
