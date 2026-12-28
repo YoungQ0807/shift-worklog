@@ -610,11 +610,12 @@ def _post(client: httpx.Client, cfg, body: dict) -> dict:
     url = cfg.base_url.rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
     last = None
+    timeout = 120 if llm_config.thinking_enabled(body) else CALL_TIMEOUT
     for attempt in range(2):
         if attempt:
             time.sleep(2)
         try:
-            r = client.post(url, json=body, headers=headers, timeout=CALL_TIMEOUT)
+            r = client.post(url, json=body, headers=headers, timeout=timeout)
         except httpx.HTTPError as e:
             last = f"network: {e}"
             continue
@@ -635,6 +636,7 @@ def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
     cfg = llm_config.current()
     if not cfg.configured:
         raise AssistantError("AI API not configured")
+    model, extra = cfg.use("assistant")
     messages = [{"role": "system", "content": _system(ctx)}]
     for m in history[-HISTORY_TURNS * 2:]:
         if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str):
@@ -644,8 +646,8 @@ def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
     with translation_service.client_factory() as client:
         for rnd in range(MAX_ROUNDS):
             last = rnd == MAX_ROUNDS - 1
-            body = {"model": cfg.translate_model, "messages": messages, "stream": False, "temperature": 0.2,
-                    "tools": TOOL_SPECS, "tool_choice": "none" if last else "auto", **cfg.extra_body}
+            body = {"model": model, "messages": messages, "stream": False, "temperature": 0.2,
+                    "tools": TOOL_SPECS, "tool_choice": "none" if last else "auto", **extra}
             j = _post(client, cfg, body)
             tokens += int((j.get("usage") or {}).get("total_tokens") or 0)
             try:
@@ -663,6 +665,8 @@ def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
                     answer = to_latin(answer)
                 return answer, tokens
             messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls[:4]})
+            if "reasoning_content" in msg:
+                messages[-1]["reasoning_content"] = msg["reasoning_content"]
             for c in calls[:4]:
                 f = c.get("function") or {}
                 messages.append({"role": "tool", "tool_call_id": c.get("id"),

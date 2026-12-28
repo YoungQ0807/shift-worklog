@@ -85,7 +85,7 @@
 
 ### 翻译与 AI
 - 图纸翻译：原文件不动、编号数字对不上的译文不用、已有外文版不重复翻（`drawing_translate.py`）；PDF 处理只在子进程里跑。
-- 调模型只在三处：翻译 `translator.py`、AI 分析 `analysis.call_model`、AI 问答 `assistant._post`（配置都从 `llm_config`）。翻译业务代码只调 `translation_service.enqueue*`（后台线程，不阻塞录入）。人工校对过的译文机器不覆盖。
+- 调模型只在三处：翻译 `translator.py`、AI 分析 `analysis.call_model`、AI 问答 `assistant._post`（配置都从 `llm_config`；每项功能的模型和思考开关集中在「系统设置 → AI 接口」，用 `LLMConfig.use(功能)` 取）。翻译业务代码只调 `translation_service.enqueue*`（后台线程，不阻塞录入）。人工校对过的译文机器不覆盖。
 - API Key 只在 `.env` 或加密存库，不进代码和仓库。
 - AI 工作量分析的数字全部由程序算；AI 问答只能调 `app/assistant.py` 里固定的查询、按提问人权限过滤，不直接碰数据库。
 - **AI 要改数据只能提出改动，提问的人确认后才保存**（`ai_changes.py`，用户 2026-12-22）；现在只有网络拓扑，以后的监控图用同一套。

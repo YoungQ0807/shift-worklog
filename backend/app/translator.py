@@ -144,30 +144,37 @@ def _devices(data: dict, classify: dict) -> dict:
 
 
 def translate(text: str, glossary: list[GlossaryEntry], *, client: httpx.Client | None = None,
-              cfg: "llm_config.LLMConfig | None" = None, classify: dict | None = None) -> Translation:
+              cfg: "llm_config.LLMConfig | None" = None, classify: dict | None = None,
+              timeout: float | None = None, retries: int | None = None) -> Translation:
     """翻译一段文字。超时 / 网络错误 / 5xx 会重试，最终失败抛 TranslationError。
 
-    cfg 不传时用当前生效的 AI 接口配置（系统设置 > .env）；温度、超时、重试次数固定来自 .env。
+    cfg 不传时用当前生效的 AI 接口配置（系统设置 > .env）；连接测试可单独指定超时和重试次数。
     """
     text = text.strip()
     return _ask(build_messages(text, glossary, classify), lambda content: parse_result(content, text, classify),
-                client=client, cfg=cfg)
+                client=client, cfg=cfg, timeout=timeout, retries=retries)
 
 
 def _ask(messages: list[dict], parse, *, client: httpx.Client | None = None,
-         cfg: "llm_config.LLMConfig | None" = None, timeout: float | None = None):
+         cfg: "llm_config.LLMConfig | None" = None, timeout: float | None = None,
+         retries: int | None = None, feature: str = "translate"):
     s = get_settings()
     cfg = cfg or llm_config.current()
     if not cfg.configured:
         raise TranslationError("AI API not configured")
-    timeout = timeout or s.translate_timeout
+    model, extra = cfg.use(feature)
+    if timeout is None:
+        timeout = s.translate_timeout
+        if llm_config.thinking_enabled(extra):
+            timeout = max(timeout, 120)
+    attempts = (s.translate_retries if retries is None else retries) + 1
     body = {
-        "model": cfg.translate_model,
+        "model": model,
         "messages": messages,
         "response_format": {"type": "json_object"},
         "temperature": s.translate_temperature,
         "stream": False,
-        **cfg.extra_body,
+        **extra,
     }
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
     url = cfg.base_url.rstrip("/") + "/chat/completions"
@@ -175,7 +182,7 @@ def _ask(messages: list[dict], parse, *, client: httpx.Client | None = None,
     client = client or httpx.Client(timeout=timeout)
     last: Exception | None = None
     try:
-        for attempt in range(s.translate_retries + 1):
+        for attempt in range(attempts):
             if attempt:
                 time.sleep(min(2 ** attempt, 8))
             try:
@@ -192,13 +199,15 @@ def _ask(messages: list[dict], parse, *, client: httpx.Client | None = None,
                 content = r.json()["choices"][0]["message"]["content"] or ""
             except (ValueError, KeyError, IndexError, TypeError) as e:
                 raise TranslationError(f"unexpected response: {r.text[:300]}") from e
+            if not isinstance(content, str):
+                raise TranslationError("unexpected response content")
             try:
                 return parse(content)
             except TranslationError as e:  # 内容不合格（如空内容），再试一次
                 last = e
                 continue
         kind = BadAnswer if isinstance(last, BadAnswer) else TranslationError
-        raise kind(f"failed after {s.translate_retries + 1} tries: {last}")
+        raise kind(f"failed after {attempts} tries: {last}")
     finally:
         if own:
             client.close()
@@ -247,7 +256,7 @@ def translate_labels(items: list[tuple[str, str]], lang: str, glossary: list[Glo
 
     return _ask([{"role": "system", "content": prompt},
                  {"role": "user", "content": json.dumps(request, ensure_ascii=False)}],
-                parse, client=client, timeout=120)
+                parse, client=client, timeout=120, feature="drawing")
 
 
 # ---------------- WinCC 画面文字 ----------------

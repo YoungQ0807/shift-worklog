@@ -278,15 +278,16 @@ def _suggest(filename, excerpt, allowed, current, instruction):
     payload = {"filename": filename, "document": "\n".join(lines), "catalog": devices,
                "current": current, "operator": instruction}
     message = json.dumps(payload, ensure_ascii=False)
+    model, extra = cfg.use("import")
     try:
         with translation_service.client_factory() as client:
             for attempt in range(2):
                 reminder = " The previous output was invalid. Follow the example exactly." if attempt else ""
                 reply = assistant._post(client, cfg, {
-                    "model": cfg.translate_model, "temperature": 0,
+                    "model": model, "temperature": 0,
                     "messages": [{"role": "system", "content": system + " " + schema + reminder},
                                  {"role": "user", "content": message}],
-                    "response_format": {"type": "json_object"}, **cfg.extra_body})
+                    "response_format": {"type": "json_object"}, **extra})
                 try:
                     return _parse_suggestion(reply, allowed, current, candidates, editing=bool(instruction))
                 except ClassificationError as exc:

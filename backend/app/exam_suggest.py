@@ -88,7 +88,7 @@ def parse(text, targets):
 
 
 def generate(messages, targets):
-    return analysis.call_model(messages, parse=lambda text: parse(text, targets), attempts=1)[0]
+    return analysis.call_model(messages, feature="exam_suggest", parse=lambda text: parse(text, targets), attempts=1)[0]
 
 
 def for_review(db, questions, generated=None):
