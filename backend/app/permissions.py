@@ -82,18 +82,21 @@ GROUPS = {
         "analysis": ("none", "dept", "all"),  # AI 工作量分析
     },
     "topology": {
-        "wincc.view": ("none", "all"),
-        "wincc.edit": ("none", "all"),
         "topology.view": ("none", "all"),  # 网络拓扑图：看（台账全厂一份，不分车间）
         "topology.edit": ("none", "all"),  # 网络拓扑图：修改、导入
         "camera.view": ("none", "all"),  # 监控视频拓扑图：看（全厂一份）
         "camera.edit": ("none", "all"),  # 监控视频拓扑图：修改、导入
     },
+    "wincc": {  # WinCC 相关的权限都放这一组（用户 2026-12-27）
+        "wincc.view": ("none", "all"),  # WinCC 监控：看
+        "wincc.edit": ("none", "all"),  # WinCC 监控：改点名、画面、报表
+        "wincc.link": ("none", "all"),  # 给设备关联测点（还要能管那台设备）
+    },
 }
 PERMS = {key: scopes for group in GROUPS.values() for key, scopes in group.items()}
 
 # 拓扑图和 WinCC 全厂一份、和车间无关：有它不算「全厂范围的角色」，否则车间管理员管不了本车间的人
-NO_DEPT = {"wincc.view", "wincc.edit", "topology.view", "topology.edit", "camera.view", "camera.edit"}
+NO_DEPT = {"wincc.view", "wincc.edit", "wincc.link", "topology.view", "topology.edit", "camera.view", "camera.edit"}
 
 
 def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
@@ -102,7 +105,7 @@ def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
 
 
 LEADER_PERMS = {
-    "wincc.view": "none", "wincc.edit": "none",
+    "wincc.view": "none", "wincc.edit": "none", "wincc.link": "none",
     "exam.manage": "none", "exam.assign": "none", "exam.grade": "none", "exam.scores": "none",
     "spare.view": "dept", "spare.request": "team", "spare.manage": "none", "spare.receive": "none", "spare.issue": "none", "spare.adjust": "none", "spare.import": "none", "spare.export": "none",
     "task.view": "dept", "task.create": "team", "task.edit": "team", "task.status": "team",

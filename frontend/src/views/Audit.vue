@@ -44,7 +44,7 @@ async function load(append = false) {
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
 onMounted(() => { loadUsers(); load() })
 
-const ENTITIES = ['task', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
+const ENTITIES = ['task', 'equipment', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
 
 // ---- 把同一次操作（同一人、同一对象、同一动作、2 秒内）的多条字段改动合成一句 ----
 const entries = computed(() => {
@@ -80,6 +80,9 @@ function fmtVal(f, v) {
     const team = v.team_id ? localName(auth.teamById(v.team_id)) : t('ws.noTeam')
     const how = v.pattern ? `${t('ws.personal')} ${v.pattern.map((k) => shortEntry(k, t)).join(' ')}` : t('ws.follow')
     return `${v.from <= '2000-01-01' ? t('ws.since') : v.from} · ${team} · ${how}`
+  }
+  if (f === 'wincc_points' && Array.isArray(v)) { // 设备关联的测点：位号（用途 · 部件）
+    return v.map((x) => `${x.point}（${[t('epts.' + x.role), x.part].filter(Boolean).join(' · ')}）`).join('、') || '∅'
   }
   if (Array.isArray(v)) return v.join('、') || '∅'
   if (typeof v === 'boolean') return v ? t('common.yes') : t('common.no')
