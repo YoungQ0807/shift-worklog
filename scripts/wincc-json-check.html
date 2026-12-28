@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 不许联网：connect-src、img-src 都是 none，表单也不能提交 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>WinCC JSON 结构体检</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:980px;padding:20px;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:#1f2d38;background:#f3f6f8}
+h1{font-size:21px;margin:0 0 4px}h2{font-size:16px;margin:0 0 6px}section{background:#fff;border:1px solid #d8e0e6;border-radius:10px;padding:14px 16px;margin-top:14px}
+p{margin:4px 0}.muted{color:#5a6b78}.ok{color:#15713a}.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+button{font:inherit;padding:8px 16px;border:1px solid #b9c6cf;border-radius:7px;background:#fff;cursor:pointer}button.main{background:#1c5fa8;border-color:#1c5fa8;color:#fff}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible{outline:3px solid #8dbcf0}
+#state{min-height:26px;margin-top:8px}textarea{width:100%;height:460px;font:13px/1.55 Consolas,ui-monospace,monospace;padding:10px;border:1px solid #c5d0d8;border-radius:7px;white-space:pre;resize:vertical}
+#local{border-color:#e2b04a;background:#fffaf0}#local ul{margin:4px 0;padding-left:22px;overflow-wrap:anywhere}
+</style></head><body>
+<h1>WinCC JSON 结构体检</h1>
+<p class="muted">在本机检查 WinCC 导出的画面 JSON，只统计结构。文件不上传，这个网页也不能联网（断网时照样能用）。</p>
+<section>
+  <h2>1. 选文件</h2>
+  <p>可以一次选多个 JSON，也可以选整个导出目录。</p>
+  <div class="row"><button class="main" id="bFiles">选 JSON 文件</button><button id="bDir">选导出目录</button></div>
+  <input type="file" id="files" accept=".json" multiple hidden><input type="file" id="dir" webkitdirectory multiple hidden>
+  <p id="state" role="status">还没有选文件</p>
+</section>
+<section>
+  <h2>2. 看一遍报告，再决定要不要发出去</h2>
+  <p>报告里只有数量、尺寸和固定的类型名。<b>没有</b>画面名、设备名、变量名、文字、图片、脚本和路径，画面只叫「画面 1、画面 2」。</p>
+  <div class="row"><button class="main" id="copy" disabled>复制报告</button><button id="save" disabled>保存成文本文件</button></div>
+  <p id="done" class="ok" role="status" style="min-height:26px"></p>
+  <textarea id="out" readonly aria-label="报告" placeholder="选好文件后，报告显示在这里"></textarea>
+</section>
+<section id="local">
+  <h2>只在本机显示（不在报告里）</h2>
+  <p class="muted">这里列的是工具不认识的类型名和属性名，可能含有现场的名称，所以没有写进报告，报告里只有它们的数量。确认不涉及隐私的，可以自己另外告诉开发者。</p>
+  <ul id="unknown"><li>（没有）</li></ul>
+</section>
+<script id="core">
+'use strict';
+/* ===== 体检：输入 JSON 对象，输出统计 =====
+   隐私规则：报告里的文字只能来自下面这些固定词表或本文件里写死的中文；来自文件的只允许是数字。
+   文件里的字符串（包括字段名、类型名）不在词表里的，一律只计数，另外放进 unknown，只在本机显示。 */
+const CHECK = (() => {
+  const words = s => new Set(s.trim().split(/\s+/));
+  const TYPES = words(`HMILine HMIPolygon HMIPolyLine HMIEllipse HMICircle HMIEllipseSegment HMIPieSegment HMIEllipticalArc HMICircularArc HMIRectangle HMIRoundRectangle HMIStaticText HMIConnector
+    HMITubePolyline HMITubeTeeObject HMITubeDoubleTeeObject HMITubeArcObject HMIIOField HMIBarGraph HMI3DBarGraph HMIGraphicObject HMIGraphicView HMIStatusDisplay HMIAdvancedStateDisplay HMITextList HMIGroupDisplay HMIAdvancedAnalogDisplay HMIPictureWindow HMIApplicationWindow
+    HMIButton HMICheckBox HMIOptionGroup HMIRoundButton HMISlider HMISliderObject HMIListBox HMIComboBox HMIMultiLineEdit HMIActiveXControl HMIOLEObject HMIOLEControl HMIDotNetControl HMIWPFControl HMISVGObject HMIFaceplateObject HMICustomizedObject HMIGroup HMIWindowsClock`);
+  const FIELDS = words(`order ObjectName Type Left Top Width Height Layer Visible BackColor BackStyle ForeColor BorderColor BorderWidth BorderStyle LineColor LineWidth Text Caption FontName FontSize
+    FontBold FontItalic FontColor OutputValue ProcessValue PictureName StartX StartY EndX EndY X1 Y1 X2 Y2 Radius CornerRadius HorizontalAlignment VerticalAlignment OutputFormat
+    TagName TagPrefix MinimumValue MaximumValue points dynamics children exportError unreadable`);
+  const TOPKEYS = words('schema exportVersion picture objects images diagnostics');
+  const PROPS = words(`Left Top Width Height Layer Visible Operation Enabled BackColor BackColor2 BackColor3 BackStyle ForeColor FillColor FillStyle FillStyle2 Filling FillingIndex FillBackgroundColor BorderColor BorderBackColor BorderWidth BorderStyle BorderEndStyle LineColor LineWidth
+    BorderColorTop BorderColorBottom BorderFlashColorOn BorderFlashColorOff BackFlashColorOn BackFlashColorOff ForeFlashColorOn ForeFlashColorOff FlashBorderColor FlashBackColor FlashForeColor FlashRateBorderColor FlashRateBackColor FlashRateForeColor Flash FlashPicture FlashRate FlashRateFlashPic
+    Text Caption FontName FontSize FontBold FontItalic FontUnderline Orientation AlignmentLeft AlignmentTop ToolTipText OutputValue InputValue ProcessValue Process OutputFormat DataFormat PictureName BasePicture BasePicUseTransColor BasePicTransColor FlashPicUseTransColor FlashPicTransColor PicUseTransColor PicTransColor PicReferenced
+    PicUp PicDown PicDeactivated PictureUp PictureDown PictureDeactivated Index ActualPointLeft ActualPointTop PointCount RotationAngle RotationLeft RotationTop ReferenceRotationLeft ReferenceRotationTop StartAngle EndAngle Radius RadiusWidth RadiusHeight RoundCornerWidth RoundCornerHeight CornerRadius
+    Max Min MaximumValue MinimumValue LimitMax LimitMin AlarmHigh AlarmLow WarningHigh WarningLow ToleranceHigh ToleranceLow LimitHigh4 LimitHigh5 LimitLow4 LimitLow5 ColorAlarmHigh ColorAlarmLow ColorWarningHigh ColorWarningLow ColorToleranceHigh ColorToleranceLow ColorLimitHigh4 ColorLimitHigh5 ColorLimitLow4 ColorLimitLow5
+    BarColor BarBackColor BarBackFlashColorOn BarBackFlashColorOff ZeroPointValue Hysteresis TagPrefix TagName ScreenItems Zoom OffsetLeft OffsetTop CaptionText Pressed Toggle BackColorTop BackColorBottom Transparency UseGlobalAlpha LTColor LTColor2 GlobalShadow GlobalColorScheme
+    AssumeOnExit AssumeOnFull ClearOnError ClearOnNew HiddenInput EditAtOnce CursorControl AssignmentsSelBits BitNumber ItemBorderColor LockStatus LockText LockBackColor LockTextColor MessageClass UserValue1 UserValue2 UserValue3 UserValue4 CollectValue SignificantMask EventQuitMask Process1 Process2 Process3`);
+  const KINDS = words('HMIVariableTrigger HMIDynamicDialog HMIScriptInfo HMITrigger HMIDirectConnection HMIVariableStateValue HMITag Nothing');
+  const IMGEXT = words('bmp png jpg jpeg gif tif tiff ico emf wmf svg dib webp');
+  const ERRORS = [['Missing or ambiguous file', '缺图或重名'], ['Unsupported file', '不支持的文件'], ['Empty file', '空文件'], ['Group members unavailable', '组合成员读不到'], ['Object unavailable', '对象读不到'], ['Group nesting limit', '组合嵌套太深'], ['Self reference', '组合引用自己'], ['Dynamic not exposed', '动态没有开放'], ['Property unavailable', '属性读不到']];
+  const LINES = words('HMILine HMIPolyLine HMITubePolyline HMIPolygon'), GROUPS = words('HMIGroup HMICustomizedObject HMIFaceplateObject');
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v), num = v => typeof v === 'number' && Number.isFinite(v) ? v : null, arr = v => Array.isArray(v) ? v : [];
+  const ext = s => { const m = /\.([a-z]{3,4})$/i.exec(s); return m && IMGEXT.has(m[1].toLowerCase()) ? m[1].toLowerCase() : null; };
+  const errName = s => ERRORS.find(e => typeof s === 'string' && s.startsWith(e[0]))?.[1] || '其他错误';
+  const bump = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n);
+  /** 大小写不同、少了 HMI 前缀（查看器也按两种写法认）的都算同一种，报告里写词表里的写法 */
+  const norm = s => s.trim().toLowerCase().replace(/^i?hmi/, ''), index = new Map([TYPES, PROPS, KINDS].map(set => [set, new Map([...set].map(w => [norm(w), w]))]));
+  const known = (set, v, what, u) => { if (typeof v !== 'string' || !v) return '（空）'; const w = index.get(set).get(norm(v)); if (w) return w; bump(u, what + '：' + v.slice(0, 120)); return '未列入词表的' + what; };
+
+  /** 图片：只看文件头，不解码。返回 {fmt, w, h, bytes} */
+  function image(data) {
+    const m = typeof data === 'string' && /^data:image\/[\w.+-]+;base64,/.exec(data); if (!m) return null;
+    const b64 = data.slice(m[0].length); let head; try { head = atob(b64.slice(0, 65536 - 65536 % 4)); } catch { return null; }
+    const B = i => head.charCodeAt(i) || 0, L16 = i => B(i) | B(i + 1) << 8, L32 = i => (L16(i) | L16(i + 2) << 16), M16 = i => B(i) << 8 | B(i + 1);
+    const o = { fmt: '其他格式', w: 0, h: 0, bytes: Math.floor(b64.length * 3 / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0) };
+    if (head.startsWith('BM')) { o.fmt = 'BMP ' + ([1, 4, 8, 16, 24, 32].includes(L16(28)) ? L16(28) + ' 位' : ''); o.w = L32(18); o.h = Math.abs(L32(22)); }
+    else if (head.startsWith('\x89PNG')) { o.fmt = 'PNG' + ([4, 6].includes(B(25)) ? ' 带透明' : ''); o.w = M16(18); o.h = M16(22); }
+    else if (head.startsWith('GIF8')) { o.fmt = 'GIF' + (head.split('\x21\xf9\x04').length > 2 ? ' 可能是动画' : ''); o.w = L16(6); o.h = L16(8); }
+    else if (head.startsWith('\xff\xd8')) { o.fmt = 'JPEG'; for (let i = 2; i < head.length - 9 && B(i) === 255; i += 2 + M16(i + 2)) if (B(i + 1) >= 0xc0 && B(i + 1) <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(B(i + 1))) { o.h = M16(i + 5); o.w = M16(i + 7); break; } }
+    else if (head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP') o.fmt = 'WebP';
+    else if (/^(II\*\0|MM\0\*)/.test(head)) o.fmt = 'TIFF';
+    else if (L32(0) === 1 && head.slice(40, 44) === ' EMF') { o.fmt = 'EMF'; o.w = L32(16) - L32(8); o.h = L32(20) - L32(12); }
+    else if ((L32(0) >>> 0) === 0x9ac6cdd7 || (L16(0) === 1 && L16(2) === 9)) o.fmt = 'WMF';
+    else if (L32(0) === 65536) o.fmt = 'ICO';
+    else if (/<svg[\s>]/i.test(head)) o.fmt = 'SVG';
+    return o;
+  }
+
+  function newStat() { return { objects: 0, hidden: 0, hiddenDyn: 0, maxDepth: 0, noType: 0, unread: 0, types: new Map(), missing: new Map(), layers: new Set(), noSize: 0, outside: 0, extraKeys: 0, objErr: new Map(), group: { abs: 0, rel: 0, tie: 0, empty: 0, size: new Map() },
+    pic: { refs: 0, uses: new Map(), byType: new Map(), noName: 0 }, line: { n: 0, noPts: 0, pts: new Map(), seg: 0, ortho: 0, width: new Map(), colors: new Set(), offset: 0 }, dynObj: 0, dyn: 0, dynErr: new Map(), dynUnread: 0, kinds: new Map(), props: new Map(), rules: new Map(), ruleImg: 0, states: new Map(), vars: new Map(), varDyn: new Map(), script: new Map(), multiVar: 0, badColor: 0, prefix: 0 }; }
+  const bucket = (n, cuts) => { let lo = 0; for (const c of cuts) { if (n <= c) return lo === c ? `${c}` : `${lo}～${c}`; lo = c + 1; } return `${lo} 以上`; };
+
+  /** 一张画面 */
+  function picture(d, u) {
+    if (!isObj(d) || !isObj(d.picture) || !Array.isArray(d.objects)) return null;
+    const s = newStat(), W = num(d.picture.PictureWidth) || num(d.picture.Width) || 0, H = num(d.picture.PictureHeight) || num(d.picture.Height) || 0;
+    s.w = W; s.h = H; s.schema = d.schema === 'pdl-static-1'; s.ver = num(d.exportVersion); s.topExtra = Object.keys(d).filter(k => !TOPKEYS.has(k)).length;
+    const dg = typeof d.diagnostics === 'string' ? d.diagnostics : ''; s.diag = ['nodes', 'VarName', 'issues', 'uncheckedProperties', 'embedded', 'missing', 'folderErrors'].map(k => [k, new RegExp(`(?:^| )${k}=(\\d{1,9})(?: |$)`).exec(dg)?.[1]]).filter(x => x[1] != null).map(x => [x[0], Number(x[1])]);
+    const variable = name => bump(s.vars, name);
+    function dynamics(o) {
+      const all = arr(o.dynamics).filter(isObj); if (all.length) s.dynObj++;
+      for (const y of all) {
+        s.dyn++; if (known(PROPS, y.Name, '属性', new Map()) === 'Visible') s.hiddenDyn++; if (y.error != null) { bump(s.dynErr, errName(y.error)); if (!isObj(y.data)) { bump(s.props, known(PROPS, y.Name, '属性', u) + ' ← 读取失败'); continue; } }
+        const kind = known(KINDS, y.kind, '动态种类', u), prop = known(PROPS, y.Name, '属性', u), x = isObj(y.data) ? y.data : {}; if (x.unreadable) s.dynUnread++;
+        bump(s.kinds, kind); bump(s.props, prop + ' ← ' + kind); const st = num(y.DynamicStateType); bump(s.states, st == null || !Number.isInteger(st) || st < 0 || st > 99 ? '无' : String(st));
+        const tags = new Set(); (function walk(v, deep) { if (deep > 8 || !v || typeof v !== 'object') return; for (const [k, z] of Object.entries(v)) { if (/^(varname|tagname|variablename)$/i.test(k) && typeof z === 'string' && z.trim()) tags.add(z.trim()); else walk(z, deep + 1); } })(x, 0);
+        for (const t of tags) variable(t); if (tags.size > 1) s.multiVar++; bump(s.varDyn, bucket(tags.size, [0, 1, 2, 5]));
+        for (const k of ['BinaryResultInfo', 'AnalogResultInfos', 'BitResultInfos', 'VariableTriggers', 'Trigger']) { const r = x[k]; if (!isObj(r)) continue; const items = Array.isArray(r.items) ? r.items : null; bump(s.rules, k + (items ? ` ${bucket(items.length, [0, 1, 2, 3, 5, 10])} 条` : r.unreadable ? ' 读不到' : '')); for (const v of [r.PositiveValue, r.NegativeValue, r.ElseCase, ...(items || []).map(i => isObj(i) ? i.Value : null)]) if (typeof v === 'string' && ext(v)) s.ruleImg++; }
+        for (const k of ['SourceCode', 'Expression']) if (typeof x[k] === 'string' && x[k].trim()) bump(s.script, `${k === 'SourceCode' ? '脚本或公式 (SourceCode)' : '表达式 (Expression)'} ${bucket(x[k].trim().split(/\r\n?|\n/).length, [1, 5, 20, 100])} 行`);
+      }
+    }
+    function visit(list, depth, dx, dy) {
+      if (depth > 60) return; if (depth > s.maxDepth) s.maxDepth = depth;
+      for (const o of list) {
+        if (!isObj(o)) { s.noType++; continue; }
+        s.objects++; const type = known(TYPES, o.Type, '类型', u); if (type === '（空）') s.noType++; bump(s.types, type); if (o.unreadable) s.unread++; if (o.exportError != null) bump(s.objErr, errName(o.exportError));
+        for (const k of Object.keys(o)) if (!FIELDS.has(k)) { s.extraKeys++; bump(u, '字段：' + k.slice(0, 120)); }
+        const [x, y, w, h] = ['Left', 'Top', 'Width', 'Height'].map(k => num(o[k])), lay = num(o.Layer); if (lay != null) s.layers.add(lay);
+        const need = ['Left', 'Top', 'Width', 'Height', ...(type === 'HMIGraphicObject' ? ['PictureName'] : type === 'HMIStaticText' ? ['Text', 'FontSize', 'ForeColor'] : LINES.has(type) ? ['BorderColor', 'BorderWidth'] : [])];
+        for (const k of need) if (o[k] == null) bump(s.missing, `${type} 缺 ${k}`);
+        if (o.Visible === false || o.Visible === 0) s.hidden++; if (!w || !h) s.noSize++;
+        if (W && H && depth === 1 && x != null && y != null && (x + (w || 0) < 0 || y + (h || 0) < 0 || x > W || y > H)) s.outside++;
+        for (const k of ['BackColor', 'ForeColor', 'BorderColor', 'LineColor']) { const c = num(o[k]); if (c != null && (c < 0 || c > 0xffffff)) s.badColor++; }
+        if (typeof o.TagPrefix === 'string' && o.TagPrefix.trim()) s.prefix++; if (typeof o.TagName === 'string' && o.TagName.trim()) variable(o.TagName.trim());
+        if (typeof o.PictureName === 'string' && o.PictureName.trim()) { const p = o.PictureName.trim(); s.pic.refs++; bump(s.pic.uses, p.replace(/\//g, '\\').toLowerCase()); bump(s.pic.byType, `${type}：${ext(p) || (/\.pdl$/i.test(p) ? 'pdl 子画面' : '其他后缀')}`); }
+        else if (type === 'HMIGraphicObject') s.pic.noName++;
+        if (LINES.has(type)) {
+          s.line.n++; const pts = arr(o.points).filter(q => Array.isArray(q) && num(q[0]) != null && num(q[1]) != null), bw = num(o.BorderWidth) ?? num(o.LineWidth); bump(s.line.width, bw == null ? '无' : bucket(Math.round(bw), [0, 1, 2, 3, 5, 10, 20])); const c = num(o.BorderColor) ?? num(o.LineColor); if (c != null) s.line.colors.add(c);
+          if (pts.length < 2) s.line.noPts++; else { bump(s.line.pts, bucket(pts.length, [1, 2, 4, 8, 20])); for (let i = 1; i < pts.length; i++) { s.line.seg++; if (Math.abs(pts[i][0] - pts[i - 1][0]) < 1.5 || Math.abs(pts[i][1] - pts[i - 1][1]) < 1.5) s.line.ortho++; } if (x != null && y != null && Math.abs(Math.min(...pts.map(q => q[0])) - x) + Math.abs(Math.min(...pts.map(q => q[1])) - y) > 6 + 2 * (bw || 0)) s.line.offset++; }
+        }
+        dynamics(o);
+        const kids = arr(o.children), ok = kids.filter(isObj);
+        if (GROUPS.has(type) || kids.length) {
+          if (!ok.length) s.group.empty++; else {
+            bump(s.group.size, bucket(ok.length, [1, 3, 10, 30, 100]));
+            if (x != null && y != null) { const score = (ax, ay) => ok.filter(c => { const cx = (num(c.Left) || 0) + ax + (num(c.Width) || 0) / 2, cy = (num(c.Top) || 0) + ay + (num(c.Height) || 0) / 2; return cx >= x - 1 && cx <= x + (w || 0) + 1 && cy >= y - 1 && cy <= y + (h || 0) + 1; }).length, a = score(0, 0), r = score(x, y); s.group[a > r ? 'abs' : r > a ? 'rel' : 'tie']++; }
+          }
+          visit(kids, depth + 1);
+        }
+      }
+    }
+    visit(d.objects, 1);
+    s.imgs = { n: 0, fmt: new Map(), bytes: 0, err: new Map(), bad: 0, list: [], has: isObj(d.images) };
+    if (s.imgs.has) for (const [k, v] of Object.entries(d.images)) {
+      s.imgs.n++; if (!isObj(v) || typeof v.data !== 'string') { bump(s.imgs.err, errName(v?.error) + '，后缀 ' + (ext(k) || '其他')); continue; }
+      const m = image(v.data); if (!m) { s.imgs.bad++; continue; } bump(s.imgs.fmt, m.fmt); s.imgs.bytes += m.bytes; s.imgs.list.push({ ...m, uses: s.pic.uses.get(k.trim().replace(/\//g, '\\').toLowerCase()) || 0 });
+    }
+    return s;
+  }
+
+  const int = n => Number.isFinite(n) ? Math.round(n) : 0, kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB';
+  const maps = (m, top = 40) => { const a = [...m].sort((x, y) => y[1] - x[1]); return !a.length ? ['  （没有）'] : [...a.slice(0, top).map(([k, n]) => `  ${k} × ${n}`), ...(a.length > top ? [`  其余 ${a.length - top} 种 × ${a.slice(top).reduce((n, x) => n + x[1], 0)}`] : [])]; };
+  const inline = m => m.size ? [...m].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} × ${n}`).join('；') : '没有';
+  /** 变量名只看写法，不写名字 */
+  function varShape(names) { const c = new Map(); for (const v of names) { let any = false; for (const [n, re] of [['含 ::（服务器前缀）', /::/], ['含点（结构变量）', /\./], ['含斜杠', /[\\/]/], ['含 @（系统变量或前缀）', /@/], ['含空格', /\s/], ['含非英文字符', /[^\x00-\x7f]/]]) if (re.test(v)) { bump(c, n); any = true; } if (!any) bump(c, '只有字母、数字、下划线等'); } return c; }
+
+  /** files：[{data} | {bad:true}]；outside：目录里的图片文件后缀计数 → {text, unknown} */
+  function report(files, outside = new Map()) {
+    const u = new Map(), out = ['WinCC JSON 结构体检报告 v1', '（只有数量、尺寸和固定类型名，不含现场名称）'], good = [], allVars = new Map(), allPics = new Map(); let bad = 0, other = 0;
+    for (const f of files) { if (f.bad) { bad++; continue; } const s = picture(f.data, u); if (s) good.push(s); else other++; }
+    for (const s of good) { for (const [k, n] of s.vars) bump(allVars, k, n); for (const k of s.pic.uses.keys()) bump(allPics, k); }
+    out.push('', '== 总体 ==', `画面 ${good.length} 张；读不出来的 JSON ${bad} 个；不是画面格式的 JSON ${other} 个`, `对象（含组合里的）共 ${good.reduce((n, s) => n + s.objects, 0)} 个，动态共 ${good.reduce((n, s) => n + s.dyn, 0)} 条`, `不重复的变量 ${allVars.size} 个，其中用在两张以上画面的 ${[...allVars.keys()].filter(k => good.filter(s => s.vars.has(k)).length > 1).length} 个`, `变量名写法：${inline(varShape(allVars.keys()))}`, `不重复的图片 ${allPics.size} 种，其中用在两张以上画面的 ${[...allPics.values()].filter(n => n > 1).length} 种`, `目录里另外的图片文件：${inline(outside)}`);
+    good.forEach((s, i) => {
+      out.push('', `== 画面 ${i + 1} ==`, `画布 ${int(s.w)} × ${int(s.h)}；格式 ${s.schema ? 'pdl-static-1' : '不是 pdl-static-1'}，导出版本 ${s.ver == null ? '没写' : int(s.ver)}；多出来的顶层字段 ${s.topExtra} 个`, `导出程序的统计：${s.diag.length ? s.diag.map(x => x.join('=')).join(' ') : '没有'}`,
+        `对象 ${s.objects}；最深 ${s.maxDepth} 层；图层 ${s.layers.size} 个；静态隐藏 ${s.hidden}；可见性带动态 ${s.hiddenDyn}`, `没有类型 ${s.noType}；整个读不到 ${s.unread}；宽或高为 0 或缺失 ${s.noSize}；完全在画布外 ${s.outside}；特殊颜色值 ${s.badColor}；不认识的字段 ${s.extraKeys}；带变量前缀 ${s.prefix}`,
+        `对象导出错误：${inline(s.objErr)}`, '类型：', ...maps(s.types), '缺少的关键字段：', ...maps(s.missing),
+        `组合：坐标像绝对 ${s.group.abs}，像相对 ${s.group.rel}，分不清 ${s.group.tie}，没有成员 ${s.group.empty}；成员数 ${inline(s.group.size)}`,
+        `线和多边形 ${s.line.n}：没有顶点 ${s.line.noPts}；顶点数 ${inline(s.line.pts)}；线宽 ${inline(s.line.width)}；颜色 ${s.line.colors.size} 种；横平竖直的线段 ${s.line.ortho}/${s.line.seg}；顶点和外框位置对不上 ${s.line.offset}`,
+        `图片引用 ${s.pic.refs} 处，${s.pic.uses.size} 种；图形对象没写图片 ${s.pic.noName}；${inline(s.pic.byType)}`,
+        `内嵌图片：${s.imgs.has ? `${s.imgs.n} 张，共 ${kb(s.imgs.bytes)}；格式 ${inline(s.imgs.fmt)}；失败 ${inline(s.imgs.err)}；数据坏的 ${s.imgs.bad}` : '这个文件没有内嵌图片'}`);
+      if (s.imgs.list.length) out.push('用得最多的图片（尺寸，被几个对象直接使用）：', ...s.imgs.list.sort((a, b) => b.uses - a.uses || b.bytes - a.bytes).slice(0, 15).map((m, k) => `  图 ${k + 1}：${m.fmt} ${m.w ? int(m.w) + '×' + int(m.h) : '尺寸不明'}，${kb(m.bytes)}，用 ${m.uses} 次`));
+      out.push(`带动态的对象 ${s.dynObj}；动态 ${s.dyn} 条；读取不完整 ${s.dynUnread}；错误 ${inline(s.dynErr)}`, `变量 ${s.vars.size} 个（不重复）；每条动态用到的变量数 ${inline(s.varDyn)}`, `动态种类：${inline(s.kinds)}`, `动态状态码：${inline(s.states)}`, '属性 ← 动态种类：', ...maps(s.props), `规则：${inline(s.rules)}；规则里的值是图片文件 ${s.ruleImg} 处`, `脚本和表达式：${inline(s.script)}`);
+    });
+    return { text: out.join('\n') + '\n', unknown: [...u].sort((a, b) => b[1] - a[1]) };
+  }
+  return { report, ext };
+})();
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id); let seq = 0;
+async function read(list) {
+  const my = ++seq, all = [...list]; if (!all.length) return;
+  $('out').value = ''; $('done').textContent = ''; $('copy').disabled = $('save').disabled = true; $('unknown').replaceChildren(li('（没有）'));
+  const json = all.filter(f => /\.json$/i.test(f.name)), outside = new Map(), files = [];
+  for (const f of all) { const e = CHECK.ext(f.name); if (e) outside.set(e, (outside.get(e) || 0) + 1); }
+  if (!json.length) { $('state').textContent = '没有找到 JSON 文件'; return; }
+  for (const [i, f] of json.entries()) {
+    $('state').textContent = `正在检查 ${i + 1} / ${json.length} …`; await new Promise(r => setTimeout(r)); if (my !== seq) return;
+    try { files.push({ data: JSON.parse((await f.text()).replace(/^\uFEFF/, '')) }); } catch { files.push({ bad: true }); }
+  }
+  if (my !== seq) return;
+  try {
+    const r = CHECK.report(files, outside); $('out').value = r.text; $('copy').disabled = $('save').disabled = false;
+    $('state').textContent = `检查完成，共 ${json.length} 个 JSON 文件`; if (r.unknown.length) $('unknown').replaceChildren(...r.unknown.slice(0, 200).map(([k, n]) => li(`${k} × ${n}`)));
+  } catch { $('state').textContent = '检查时出错了，请告诉开发者用的是哪个版本的导出宏'; }
+}
+function li(s) { const e = document.createElement('li'); e.textContent = s; return e; }
+for (const [b, i] of [['bFiles', 'files'], ['bDir', 'dir']]) { $(b).onclick = () => $(i).click(); $(i).onchange = e => { read(e.target.files); e.target.value = ''; }; }
+$('copy').onclick = async () => { let ok = false; try { await navigator.clipboard.writeText($('out').value); ok = true; } catch { $('out').select(); ok = document.execCommand('copy'); } $('done').textContent = ok ? '已复制' : '复制不了，请在下面的框里按 Ctrl+A、Ctrl+C'; };
+$('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + $('out').value], { type: 'text/plain;charset=utf-8' })); a.download = 'wincc-structure-report.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); $('done').textContent = '已保存到下载目录'; };
+</script></body></html>

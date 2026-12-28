@@ -1,7 +1,8 @@
 'use strict';
 /* ===== 工艺流程图：看 + 编辑 =====
-   画面数据：{w, h, items:[{id,type,x,y,w,h,rot,flip,size,label_zh/sr/en, bind:{run,on,inv,fault,invF,value,level,min,max}}],
-              pipes:[{id,pts:[[x,y]…],medium,thick,bind:{run,on,inv}}]}
+   画面数据：{w, h, items:[{id,type,x,y,w,h,rot,flip,size,label_zh/sr/en, bind:{run,runBit,on,inv,fault,faultBit,invF,value,mul,level,min,max}}],
+   runBit / faultBit：这个点是状态字，只看第几位（0 = 最低位）；mul：显示前乘多少
+              pipes:[{id,pts:[[x,y]…],medium,thick,bind:{run,runBit,on,inv}}]}
    type = 'html' 的是导入底图上的一个元素：el = 它的编号，x/y/w/h 按底图量出来，不能拖。底图正文另外存（backdrop.js）。 */
 (() => {
   const A = APP, { h, t } = A, NS = 'http://www.w3.org/2000/svg', SNAP = 10;
@@ -14,7 +15,7 @@
   function clean(d) {
     const num = (v, def, lo = -20000, hi = 20000) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
     const used = new Set(), id = v => { let k = typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : newId(); while (used.has(k)) k = newId(); used.add(k); return k; };
-    const bind = b => { const o = {}; for (const k of ['run', 'fault', 'value', 'level']) if (Number.isInteger(b?.[k])) o[k] = b[k]; for (const k of ['on', 'min', 'max']) if (Number.isFinite(b?.[k])) o[k] = b[k]; for (const k of ['inv', 'invF']) if (b?.[k] === true) o[k] = true; return o; };
+    const bind = b => { const o = {}; for (const k of ['run', 'fault', 'value', 'level']) if (Number.isInteger(b?.[k])) o[k] = b[k]; for (const k of ['on', 'min', 'max', 'mul']) if (Number.isFinite(b?.[k])) o[k] = b[k]; for (const k of ['runBit', 'faultBit']) if (Number.isInteger(b?.[k]) && b[k] >= 0 && b[k] <= 31) o[k] = b[k]; if (b?.runBit != null && o.runBit == null) delete o.run; if (b?.faultBit != null && o.faultBit == null) delete o.fault; if (b?.mul != null && o.mul == null) delete o.value; /* 位号、系数不对就不绑，不按整个数判断 */ for (const k of ['inv', 'invF']) if (b?.[k] === true) o[k] = true; return o; };
     const okItem = i => DRAW.TYPES.includes(i.type) || (i.type === 'html' && typeof i.el === 'string' && BACK.WID.test(i.el));
     const arr = a => Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : [];
     return { w: num(d?.w, 1500, 300, 6000), h: num(d?.h, 800, 200, 6000),
@@ -22,17 +23,19 @@
       pipes: arr(d?.pipes).map(p => ({ id: id(p.id), pts: arr(p.pts).filter(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)).map(q => [num(q[0]), num(q[1])]), medium: MEDIA.includes(p.medium) ? p.medium : 'slurry', thick: num(p.thick, 8, 2, 40), bind: bind(p.bind) })).filter(p => p.pts.length > 1) };
   }
 
+  // 状态字取一位：负数按补码算（16 位的字也对），不用位运算符，免得第 31 位变成负数
+  const bitOf = (v, n) => Math.floor((((Math.trunc(v) % 2 ** 32) + 2 ** 32) % 2 ** 32) / 2 ** n) % 2 === 1;
   /** 一台设备 / 一条管线现在的状态。断线或质量不好 = na，不沿用旧值装作在运行 */
   function stateOf(it) {
     const b = it.bind || {}, bad = id => id != null && !A.now(id).fresh;
-    const on = (id, lim, inv) => (A.now(id).v > (A.byId.get(id).kind === 'bool' ? .5 : lim ?? .5)) !== !!inv;
+    const on = (id, lim, inv, bit) => (A.byId.get(id).kind !== 'bool' && bit != null ? bitOf(A.now(id).v, bit) : A.now(id).v > (A.byId.get(id).kind === 'bool' ? .5 : lim ?? .5)) !== !!inv;
     let state = 'free';
-    if (b.fault != null && !bad(b.fault) && on(b.fault, .5, b.invF)) state = 'fault';
+    if (b.fault != null && !bad(b.fault) && on(b.fault, .5, b.invF, b.faultBit)) state = 'fault';
     else if ((b.run != null && bad(b.run)) || (b.fault != null && bad(b.fault))) state = 'na'; // 故障信号收不到，也不能说它运行正常
-    else if (b.run != null) state = on(b.run, b.on, b.inv) ? 'run' : 'stop';
+    else if (b.run != null) state = on(b.run, b.on, b.inv, b.runBit) ? 'run' : 'stop';
     const out = { state, level: null, text: '', flag: state === 'fault' ? '!' : '' };
     if (b.level != null) { if (bad(b.level)) { out.noLevel = true; out.flag ||= '?'; } /* 不知道液位 ≠ 空的 */ else { const lo = b.min ?? 0, hi = b.max ?? 100; out.level = hi > lo ? (A.now(b.level).v - lo) / (hi - lo) : 0; } }
-    if (b.value != null) { const n = A.now(b.value); out.text = n.fresh ? A.fmt(n.v, n.p) : '—'; out.bare = n.fresh ? A.fmt(n.v, n.p, false) : '—'; out.noValue = !n.fresh; out.alarm = n.over; }
+    if (b.value != null) { const n = A.now(b.value), v = n.p?.kind === 'bool' ? n.v : n.v * (b.mul ?? 1); out.text = n.fresh ? A.fmt(v, n.p) : '—'; out.bare = n.fresh ? A.fmt(v, n.p, false) : '—'; out.noValue = !n.fresh; out.alarm = n.over; }
     return out;
   }
 
@@ -145,10 +148,10 @@
     let info = null, open = null;
     const show = it => {
       open = it; info?.remove(); info = null; if (!it) return;
-      const b = it.bind || {}, rows = [['bRun', b.run], ['bFault', b.fault], ['bValue', b.value], ['bLevel', b.level]].filter(r => r[1] != null && A.byId.has(r[1])), st = stateOf(it).state;
+      const b = it.bind || {}, rows = [['bRun', b.run, b.runBit], ['bFault', b.fault, b.faultBit], ['bValue', b.value], ['bLevel', b.level]].filter(r => r[1] != null && A.byId.has(r[1])), st = stateOf(it).state;
       info = h('div', { class: 'info' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, label(it) || t('t_' + it.type)), h('button', { onclick: () => show(null) }, t('close'))),
-        h('dl', {}, h('dt', {}, '●'), h('dd', {}, t('s_' + st)), rows.map(([k, id]) => { const n = A.now(id); return [h('dt', {}, t(k)), h('dd', { title: n.p.item_id }, (n.fresh ? A.fmt(n.v, n.p) : '— ' + t('s_na')), h('br'), h('small', { class: 'muted' }, A.name(n.p)))]; }).flat()),
-        !A.offline && rows.length > 0 && h('button', { class: 'primary', onclick: () => A.go('trend', rows.map(r => r[1])) }, t('openTrend')));
+        h('dl', {}, h('dt', {}, '●'), h('dd', {}, t('s_' + st)), rows.map(([k, id, bit]) => { const n = A.now(id), num = n.p.kind !== 'bool'; if (num && bit != null) { n.v = +bitOf(n.v, bit); n.p = { ...n.p, kind: 'bool' }; } else if (num && k === 'bValue') n.v *= b.mul ?? 1; /* 和图上显示的一样 */ return [h('dt', {}, t(k)), h('dd', { title: n.p.item_id }, (n.fresh ? A.fmt(n.v, n.p) : '— ' + t('s_na')), h('br'), h('small', { class: 'muted' }, A.name(n.p)))]; }).flat()),
+        !A.offline && rows.length > 0 && h('button', { class: 'primary', onclick: () => A.go('trend', [...new Set(rows.map(r => r[1]))]) }, t('openTrend')));
       stage.append(info);
     };
     c.svg.onpointerdown = c.down; c.svg.onpointermove = c.move; c.svg.onpointercancel = c.up;
@@ -233,7 +236,7 @@
     const field = (k, el) => [h('label', {}, t(k), el)], num = (o, k, def, opt = {}) => A.number(o[k] ?? def, x => { if (x == null) delete o[k]; else o[k] = x; changed(); }, { required: ['w', 'h'].includes(k), ...opt });
     const text = (o, k) => h('input', { value: o[k] || '', maxLength: 80, onchange: e => { o[k] = e.target.value.trim(); changed(); } });
     const check = (o, k, l) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!o[k], onchange: e => { if (e.target.checked) o[k] = true; else delete o[k]; changed(); } }), t(l));
-    const bind = (o, k, l) => field(l, A.picker(o.bind[k], id => { if (id !== o.bind[k]) for (const x of { run: ['on', 'inv'], fault: ['invF'], level: ['min', 'max'] }[k] || []) delete o.bind[x]; if (id == null) delete o.bind[k]; else o.bind[k] = id; /* 换了点，原来的界限不能留着 */ changed(); props(); }, { label: t(l) }));
+    const bind = (o, k, l) => field(l, A.picker(o.bind[k], id => { if (id !== o.bind[k]) for (const x of { run: ['on', 'inv', 'runBit'], fault: ['invF', 'faultBit'], value: ['mul'], level: ['min', 'max'] }[k] || []) delete o.bind[x]; if (id == null) delete o.bind[k]; else o.bind[k] = id; /* 换了点，原来的界限不能留着 */ changed(); props(); }, { label: t(l) }));
     function props() {
       const o = get(); if (o) o.bind ||= {};
       const f = (...x) => h('div', { class: 'form' }, x.flat(Infinity));
@@ -241,17 +244,19 @@
         h('h3', {}, t('bg')), h('p', { class: 'muted' }, t(html ? 'bgPick' : 'bgHint')), h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => importBack().catch(A.fail) }, t(html ? 'bgChange' : 'bgImport')), html && h('button', { class: 'danger', onclick: dropBack }, t('bgDrop'))),
         h('h3', {}, ' '), h('div', { class: 'row' }, h('button', { onclick: exportFile }, t('exportData')), h('button', { onclick: importFile }, t('importData')), h('button', { class: 'danger', onclick: delScreen }, t('del')))); return; }
       const tools = h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { onclick: dup }, t('copy')), h('button', { onclick: () => order(true) }, t('front')), h('button', { onclick: () => order(false) }, t('back')), h('button', { class: 'danger', onclick: remove }, t('del')));
-      const runBox = [bind(o, 'run', 'bRun'), o.bind.run != null && [A.byId.get(o.bind.run)?.kind !== 'bool' && field('on', num(o.bind, 'on', .5)), check(o.bind, 'inv', 'inv')]];
+      const word = k => o.bind[k] != null && A.byId.get(o.bind[k])?.kind !== 'bool', bit = k => field('bitNo', num(o.bind, k + 'Bit', null, { min: 0, max: 31, int: true }));
+      const runBox = [bind(o, 'run', 'bRun'), o.bind.run != null && [word('run') && [bit('run'), field('on', num(o.bind, 'on', .5))], check(o.bind, 'inv', 'inv')]], faultBox = [bind(o, 'fault', 'bFault'), o.bind.fault != null && [word('fault') && bit('fault'), check(o.bind, 'invF', 'invF')]];
+      const valueBox = [bind(o, 'value', 'bValue'), word('value') && field('mul', num(o.bind, 'mul', 1))];
       if (o.pts) { side.replaceChildren(h('h3', {}, t('props')), f(field('medium', sel_(MEDIA.map(m => [m, t('m_' + m)]), o.medium, x => { o.medium = x; changed(); })), field('thick', num(o, 'thick', 8, { min: 2, max: 40 })), runBox), tools); return; }
       if (o.type === 'html') {
         const up = c.back?.up(o.el);
-        side.replaceChildren(h('h3', {}, t('t_html')), h('p', { class: 'muted' }, t(o === cand ? 'elHint' : 'elBound')), f(field('nZh', text(o, 'label_zh')), field('nSr', text(o, 'label_sr')), field('nEn', text(o, 'label_en')), bind(o, 'value', 'bValue'), runBox, bind(o, 'fault', 'bFault'), o.bind.fault != null && check(o.bind, 'invF', 'invF'), bind(o, 'level', 'bLevel'), o.bind.level != null && h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100)))),
+        side.replaceChildren(h('h3', {}, t('t_html')), h('p', { class: 'muted' }, t(o === cand ? 'elHint' : 'elBound')), f(field('nZh', text(o, 'label_zh')), field('nSr', text(o, 'label_sr')), field('nEn', text(o, 'label_en')), valueBox, runBox, faultBox, bind(o, 'level', 'bLevel'), o.bind.level != null && h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100)))),
           h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { disabled: !up, onclick: () => pickEl(up) }, t('elUp')), h('button', { class: 'danger', disabled: o === cand, onclick: remove }, t('elClear')))); return;
       }
       side.replaceChildren(h('h3', {}, t('t_' + o.type)), f(field('nZh', text(o, 'label_zh')), field('nSr', text(o, 'label_sr')), field('nEn', text(o, 'label_en')),
-        DRAW.can(o.type, 'run') && [runBox, bind(o, 'fault', 'bFault'), o.bind.fault != null && check(o.bind, 'invF', 'invF')],
+        DRAW.can(o.type, 'run') && [runBox, faultBox],
         DRAW.can(o.type, 'level') && [bind(o, 'level', 'bLevel'), o.bind.level != null && h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100)))],
-        !['text', 'frame', 'lamp'].includes(o.type) && bind(o, 'value', 'bValue'),
+        !['text', 'frame', 'lamp'].includes(o.type) && valueBox,
         h('div', { class: 'two' }, field('width', num(o, 'w', 0, { min: 20, max: 3000 })), field('height', num(o, 'h', 0, { min: 20, max: 3000 })), field('rot', num(o, 'rot', 0, { min: -360, max: 360 })), field('fontSize', num(o, 'size', o.type === 'text' ? 18 : 13, { min: 8, max: 80 }))), !['text', 'frame', 'value'].includes(o.type) && check(o, 'flip', 'flip')), tools);
     }
     const sel_ = (opts, val, fn) => h('select', { onchange: e => fn(e.target.value) }, opts.map(([k, l]) => h('option', { value: k, selected: k === val }, l)));

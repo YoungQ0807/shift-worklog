@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 不许联网；img-src data: 只为在本机显示 JSON 里内嵌的图片 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>WinCC 画面脱敏和还原</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1040px;padding:20px;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:#1f2d38;background:#f3f6f8}
+h1{font-size:21px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 0}h3{font-size:15px;margin:0 0 4px}section{background:#fff;border:1px solid #d8e0e6;border-radius:10px;padding:14px 16px;margin-top:12px}
+p{margin:4px 0}.muted{color:#5a6b78}.ok{color:#15713a}.bad{color:#a4262c}.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:center}
+button,select,input[type=text]{font:inherit;padding:8px 14px;border:1px solid #b9c6cf;border-radius:7px;background:#fff}button{cursor:pointer}button.main{background:#1c5fa8;border-color:#1c5fa8;color:#fff}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #8dbcf0}
+.line{min-height:26px;margin-top:6px}textarea{width:100%;height:300px;font:13px/1.5 Consolas,ui-monospace,monospace;padding:10px;border:1px solid #c5d0d8;border-radius:7px;white-space:pre;resize:vertical}
+.secret{border-color:#d98a8a;background:#fff7f7}#pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;max-height:520px;overflow:auto;margin-top:8px;padding:2px}#types{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#types button{padding:5px 11px}#types [aria-pressed=true]{background:#1c5fa8;border-color:#1c5fa8;color:#fff}
+.pic{border:2px solid #d8e0e6;border-radius:8px;background:#fff;position:relative}.pic.set{border-color:#5fa777}.pic.guess{border-color:#dba53a}.pic>button.face{display:block;width:100%;border:0;padding:8px;background:none;text-align:left}.pic .view{height:90px;display:flex;gap:4px;align-items:center;justify-content:center;background:#e9eef2;border-radius:5px;overflow:hidden}.pic img{min-width:0;flex:0 1 auto;max-width:100%;max-height:90px;object-fit:contain}.pic small{display:block;overflow-wrap:anywhere;height:40px;overflow:hidden;color:#5a6b78}.pic b{display:block;height:24px}.pic .split{position:absolute;right:6px;bottom:6px;padding:1px 8px;font-size:13px}
+.wrap{overflow:auto;max-height:420px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e1e7eb;padding:5px 8px;text-align:left;overflow-wrap:anywhere}ul{margin:4px 0;padding-left:22px}
+</style></head><body>
+<h1>WinCC 画面脱敏和还原</h1>
+<p class="muted">全部在本机完成。这个网页不能联网，文件不会上传，断网时照样能用。</p>
+
+<h2>A. 脱敏：发出去之前</h2>
+<section><h3>1. 选 WinCC 导出的 JSON</h3>
+  <p class="muted">可以选多个。以前脱敏过、想让代号保持不变的，先选上次的密码本。</p>
+  <div class="row"><button id="bOld">选以前的密码本（可不选）</button><button class="main" id="bFiles">选 JSON 文件</button><button id="bDir">选导出目录</button></div>
+  <input type="file" id="old" accept=".json" hidden><input type="file" id="files" accept=".json" multiple hidden><input type="file" id="dir" webkitdirectory multiple hidden>
+  <p class="line" id="state" role="status">还没有选文件</p></section>
+<section><h3>2. 告诉它每种图片是什么设备</h3>
+  <p>同一个形状、只是颜色不同的已经并在一起，能按名称认出来的已经填好（黄框，请看一眼对不对）。</p>
+  <p><b>先点下面一种类型，再点图片</b>，可以连着点很多张。用得最多的排在前面，后面用得少的可以不管。</p>
+  <div id="types" role="group" aria-label="设备类型"></div>
+  <div class="row"><label><input type="checkbox" id="todo"> 只看还没填的</label><button id="okAll" disabled>黄框都对，全部确认</button><span id="picState" role="status" class="muted"></span></div>
+  <div id="pics"></div><p class="muted">图片只在本机显示，不会写进脱敏文件。选过的会记在密码本里，下次先选以前的密码本就不用重选。</p></section>
+<section class="secret"><h3>3. 保存密码本（不要发给任何人）</h3>
+  <p>里面是代号和真实名称的对照，还原时要用。请放在安全的地方并备份。</p>
+  <div class="row"><button id="saveBook" disabled>保存密码本</button></div><p class="line" id="bookDone" role="status"></p></section>
+<section><h3>4. 看一遍，再保存脱敏文件</h3>
+  <p>下面是<b>要发出去的全部内容</b>。可以搜一下厂名、位号，确认没有。</p>
+  <div class="row"><input type="text" id="find" placeholder="输入厂名、位号试搜" aria-label="搜索脱敏内容"><span id="found" role="status"></span></div>
+  <textarea id="out" readonly aria-label="脱敏内容" style="margin-top:8px"></textarea>
+  <div class="row"><button class="main" id="saveMask" disabled>保存脱敏文件</button><span class="muted">先保存密码本才能点</span></div><p class="line" id="maskDone" role="status"></p></section>
+<section class="secret"><h3>或者：不脱敏，直接给 AI 用</h3>
+  <p>文件里是<b>真实的画面名、设备名、变量名和脚本</b>，发出去就收不回来。只去掉了图片和用不到的内容。一次只选一张画面，AI 才不容易漏。</p>
+  <div class="row"><button id="saveReal" disabled>保存不脱敏的文件</button><button id="saveSheet" disabled>保存图片总表（让 AI 看图认设备）</button><span class="muted">先保存密码本才能点，收到回答后检查要用它</span></div><p class="line" id="realDone" role="status"></p></section>
+
+<h2>B. 还原：收到画好的画面以后</h2>
+<section><h3>5. 选密码本和画好的画面</h3>
+  <p class="muted">采集程序导出的点表 CSV 可以不选。选了会逐个核对变量在不在点表里，写法不同的也能对上。</p>
+  <textarea id="paste" style="height:110px;margin-top:8px" aria-label="粘贴 AI 的回答" placeholder="AI 的回答也可以直接粘贴到这里，不用存成文件"></textarea>
+  <div class="row"><button id="bBook">选密码本</button><button id="bScreen">选画好的画面</button><button id="bCsv">选点表 CSV（可不选）</button>
+  <label>来源 <select id="src"></select></label></div>
+  <input type="file" id="book" accept=".json" hidden><input type="file" id="screen" accept=".json" hidden><input type="file" id="csv" accept=".csv" hidden>
+  <p class="line" id="rState" role="status">还没有选文件</p>
+  <ul id="problems" class="bad"></ul>
+  <div class="row"><button class="main" id="saveScreen" disabled>保存还原后的画面</button><button id="saveTable" disabled>保存核对表</button></div><p class="line" id="rDone" role="status"></p>
+  <div class="wrap"><table><thead><tr><th>设备</th><th>用途</th><th>真实变量</th><th>点表里</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<script id="core">
+'use strict';
+/* ===== 脱敏 / 还原 =====
+   规则：脱敏结果里的文字只能是代号、本文件写死的词、或只含代号和运算符的表达式。safe() 在输出前逐个检查，不符合就不给输出。
+   代号：P 画面、O 对象、T 文字、V 变量、D 同一设备的变量（名称前半段相同）、G 图片、K 阈值。密码本 = 代号 → 真实内容。 */
+const MASK = (() => {
+  const words = s => new Set(s.trim().split(/\s+/));
+  const TYPES = words(`HMILine HMIPolygon HMIPolyLine HMIEllipse HMICircle HMIEllipseSegment HMIPieSegment HMIEllipticalArc HMICircularArc HMIRectangle HMIRoundRectangle HMIStaticText HMIConnector
+    HMITubePolyline HMITubeTeeObject HMITubeDoubleTeeObject HMITubeArcObject HMIIOField HMIBarGraph HMI3DBarGraph HMIGraphicObject HMIGraphicView HMIStatusDisplay HMIAdvancedStateDisplay HMITextList HMIGroupDisplay HMIAdvancedAnalogDisplay HMIPictureWindow HMIApplicationWindow
+    HMIButton HMICheckBox HMIOptionGroup HMIRoundButton HMISlider HMISliderObject HMIListBox HMIComboBox HMIMultiLineEdit HMIActiveXControl HMIOLEObject HMIOLEControl HMIDotNetControl HMIWPFControl HMISVGObject HMIFaceplateObject HMICustomizedObject HMIGroup HMIWindowsClock`);
+  const PROPS = words(`Left Top Width Height Layer Visible Operation Enabled BackColor BackColor2 BackColor3 BackStyle ForeColor FillColor FillStyle FillStyle2 Filling FillingIndex FillBackgroundColor BorderColor BorderBackColor BorderWidth BorderStyle BorderEndStyle LineColor LineWidth
+    BorderColorTop BorderColorBottom BorderFlashColorOn BorderFlashColorOff BackFlashColorOn BackFlashColorOff ForeFlashColorOn ForeFlashColorOff FlashBorderColor FlashBackColor FlashForeColor FlashRateBorderColor FlashRateBackColor FlashRateForeColor Flash FlashPicture FlashRate FlashRateFlashPic
+    Text Caption FontName FontSize FontBold FontItalic FontUnderline Orientation AlignmentLeft AlignmentTop ToolTipText OutputValue InputValue ProcessValue Process OutputFormat DataFormat PictureName BasePicture BasePicUseTransColor BasePicTransColor FlashPicUseTransColor FlashPicTransColor PicUseTransColor PicTransColor PicReferenced
+    PicUp PicDown PicDeactivated PictureUp PictureDown PictureDeactivated Index ActualPointLeft ActualPointTop PointCount RotationAngle RotationLeft RotationTop ReferenceRotationLeft ReferenceRotationTop StartAngle EndAngle Radius RadiusWidth RadiusHeight RoundCornerWidth RoundCornerHeight CornerRadius
+    Max Min MaximumValue MinimumValue LimitMax LimitMin AlarmHigh AlarmLow WarningHigh WarningLow ToleranceHigh ToleranceLow LimitHigh4 LimitHigh5 LimitLow4 LimitLow5 ColorAlarmHigh ColorAlarmLow ColorWarningHigh ColorWarningLow ColorToleranceHigh ColorToleranceLow ColorLimitHigh4 ColorLimitHigh5 ColorLimitLow4 ColorLimitLow5
+    BarColor BarBackColor BarBackFlashColorOn BarBackFlashColorOff ZeroPointValue Hysteresis TagPrefix TagName ScreenItems Zoom OffsetLeft OffsetTop CaptionText Pressed Toggle BackColorTop BackColorBottom Transparency UseGlobalAlpha LTColor LTColor2 GlobalShadow GlobalColorScheme
+    AssumeOnExit AssumeOnFull ClearOnError ClearOnNew HiddenInput EditAtOnce CursorControl AssignmentsSelBits BitNumber ItemBorderColor LockStatus LockText LockBackColor LockTextColor MessageClass UserValue1 UserValue2 UserValue3 UserValue4 CollectValue SignificantMask EventQuitMask Process1 Process2 Process3`);
+  const KINDS = words('HMIVariableTrigger HMIDynamicDialog HMIScriptInfo HMITrigger HMIDirectConnection HMIVariableStateValue HMITag Nothing');
+  // [写进结果的词, 出现在单词里就算, 整个单词才算]
+  const HINTS = [
+    ['泵', /泵(?!池)|pump(?!ni)|пумп/, /^p$/], ['泵池', /泵池|sump|pumpni sanduk/], ['电机', /电机|motor/], ['磨机', /磨机|球磨|mill(?!i)|mlin/], ['破碎机', /破碎|crush|drobil/], ['筛', /振动筛|筛分|vscreen|sito/], ['皮带', /皮带|输送|convey|belt|transporter|traka/], ['旋流器', /旋流|cyclon|ciklon/],
+    ['浮选', /浮选|flot/], ['搅拌', /搅拌|mixer|agitat|mešal|mesal/], ['浓密机', /浓密|浓缩|thicken|zgu[sš]/], ['槽罐', /储罐|水箱|罐|tank|rezervoar/], ['料仓', /料仓|矿仓|bunker|silo/, /^bin$/], ['风机', /风机|blower|ventilator/, /^fan$/], ['空压机', /空压|compress|kompres/], ['压滤机', /压滤|filter/], ['阀', /阀|valve|ventil(?!ator)|zatvara/],
+    ['运行', /运行|running|radi$/, /^(run|rad|on|rn)$/], ['停止', /停止|stop/], ['故障', /故障|fault|kvar|failure/, /^(flt|err|error|trip|fail)$/], ['报警', /报警|alarm/], ['启动', /启动|start/], ['手动', /手动|manual|ručn|rucn/, /^man$/], ['自动', /自动|autom/, /^auto$/], ['远程', /远程|remote/], ['就绪', /就绪|ready|spreman/], ['打开', /打开|开到位|otvor/, /^(open|opened)$/], ['关闭', /关闭|关到位|zatvoren/, /^(close|closed)$/],
+    ['液位', /液位|料位|level|nivo/, /^(lvl|lt|lit)$/], ['电流', /电流|current|struj/, /^(amp|cur)$/], ['电压', /电压|voltage|napon/], ['功率', /功率|power|snaga/], ['压力', /压力|press(?!a)|pritis/, /^(pt|pit)$/], ['流量', /流量|flow|protok/, /^(ft|fit)$/], ['温度', /温度|temper/, /^(temp|tt|tit)$/], ['浓度', /浓度|密度|densit|gustin/, /^(dt|dit)$/], ['速度', /速度|转速|speed|brzin/], ['频率', /频率|frequen|frekven/, /^(freq|hz)$/], ['开度', /开度|position|pozicij/], ['重量', /重量|weight|mass|masa/], ['pH', /ph值/, /^ph$/], ['给定', /设定|给定|setpoint/, /^(sp|set)$/],
+    ['流量计', /流量计|flow[ _-]?meter|protokomer|mera[cč] protoka/], ['变送器', /变送器|transmit/],
+    ['水', /回水|清水|补加水/, /^(water|voda)$/], ['空气', /空气/, /^(air|vazduh)$/], ['矿浆', /矿浆|slurry|pulpa/], ['药剂', /药剂|reagen/], ['精矿', /精矿|concentrat|koncentrat/], ['尾矿', /尾矿|tailing|jalov/], ['给矿', /给矿|给料|feed/],
+  ];
+  const UNITS = words('% A mA V kV kW kWh Hz kPa MPa bar Pa mbar °C ℃ m mm cm l L l/s l/min m3 m³ m3/h m³/h t t/h kg kg/h g/l rpm r/min pH m/s');
+  const ICONS = [['', '（不选）'], ['pump', '泵'], ['motor', '电机'], ['ballmill', '球磨机'], ['sagmill', '半自磨机'], ['crusher', '破碎机'], ['vscreen', '振动筛'], ['conveyor', '皮带'], ['cyclone', '旋流器'], ['flotation', '浮选槽'], ['flotbox', '方形浮选槽'], ['flottank', '圆形浮选机'], ['mixer', '搅拌槽'], ['thickener', '浓密机'], ['tank', '储罐'], ['sump', '泵池'], ['bin', '料仓'], ['fan', '风机'], ['compressor', '空压机'], ['filterpress', '压滤机'], ['valve', '阀门'], ['flowmeter', '流量计'], ['transmitter', '变送器'], ['lamp', '指示灯'], ['pipe', '管道'], ['background', '背景或装饰'], ['other', '其他设备']];
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v), arr = v => Array.isArray(v) ? v : [], str = v => typeof v === 'string' ? v.trim() : '';
+  const num = v => typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : undefined;
+  const isImg = s => /\.(bmp|png|jpe?g|gif|tiff?|ico|emf|wmf|svg|dib|webp)$/i.test(s), path = s => str(s).replace(/\//g, '\\').toLowerCase(), leaf = s => path(s).split('\\').pop();
+  const norm = s => s.trim().toLowerCase().replace(/^i?hmi/, ''), maps = new Map([TYPES, PROPS, KINDS].map(set => [set, new Map([...set].map(w => [norm(w), w]))])), known = (set, v) => typeof v === 'string' && maps.get(set).get(norm(v)) || '其他';
+  function hints(s) { const t = s.replace(/([a-zа-яčćžšđ])([A-ZČĆŽŠĐ])/g, '$1 $2').toLowerCase(), tok = t.split(/[^\p{L}]+/u); return HINTS.filter(([, a, b]) => a.test(t) || (b && tok.some(x => b.test(x)))).map(x => x[0]); }
+  const hash = s => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a, 33) ^ c; b = Math.imul(b, 31) + c | 0; } return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}-${s.length}`; };
+  const KEYS = { P: 'pages', O: 'objects', T: 'texts', V: 'vars', D: 'devices', G: 'images', K: 'limits' }, CODE = /^[POTVDGK]\d{4,}$/;
+
+  /** 密码本：每类一张 真实内容 → 代号 的表。old = 以前的密码本，代号接着用 */
+  const REV = /^[a-z0-9]{8,40}$/;
+  /** rev：每次导出一个随机号，密码本里留着以前的。同一本旧密码本分头用两次，新代号会撞，靠它认出来 */
+  function newBook(id, old, rev = '') {
+    const b = { id, rev, t: {} }, revs = [...new Set([...arr(old?.revs).filter(x => REV.test(x)), rev])].filter(Boolean);
+    for (const [c, name] of Object.entries(KEYS)) { const m = b.t[c] = { key: new Map(), show: new Map(), n: 0 }; for (const row of arr(old?.[name])) if (Array.isArray(row) && CODE.test(row[0]) && row[0][0] === c && typeof row[1] === 'string') { m.key.set(row[1], row[0]); m.show.set(row[0], row[2] ?? row[1]); m.n = Math.max(m.n, +row[0].slice(1)); } }
+    b.code = (c, key, show = key) => { const m = b.t[c]; let k = m.key.get(key); if (!k) { k = c + String(++m.n).padStart(4, '0'); m.key.set(key, k); m.show.set(k, show); } return k; };
+    b.icons = new Map(arr(old?.icons).filter(x => Array.isArray(x) && /^G\d{4,}$/.test(x[0]) && ICONS.some(i => i[0] && i[0] === x[1]))); // 以前选过的图片类型，下次不用再选
+    b.json = () => ({ wincc_book: 1, id: b.id, ...(revs.length ? { revs } : {}), note: '密码本：代号和真实名称的对照，不要发给任何人', ...Object.fromEntries(Object.entries(KEYS).map(([c, name]) => [name, [...b.t[c].key].map(([key, code]) => { const s = b.t[c].show.get(code); return s === key ? [code, key] : [code, key, s]; })])), icons: [...b.icons] });
+    return b;
+  }
+
+  /** files：[{name, data}]；ext：导出目录里另外的图片 Map(小写文件名 → data 网址，重名 = null) → {pages, vars, images, pics} */
+  function mask(files, book, ext = new Map(), keepScript = false) {
+    const out = { wincc_masked: 1, book: book.id, ...(book.rev ? { rev: book.rev } : {}), pages: [], vars: {}, images: {} }, pics = new Map(), stems = new Map(), used = new Set();
+    const lost = new Map(); let bad = 0; const code = (c, k, s) => book.code(c, k, s), limit = v => v === 0 || v === 1 ? v : code('K', String(v), v);
+    const variable = name => { const k = code('V', name); used.add(name); out.vars[k] ||= { uses: 0, words: hints(name) }; out.vars[k].uses++; return k; };
+    for (const f of files) {
+      const d = f.data; if (!isObj(d) || !isObj(d.picture) || !Array.isArray(d.objects)) { bad++; continue; }
+      const page = str(f.name), inner = new Map(Object.entries(isObj(d.images) ? d.images : {}).map(([k, v]) => [path(k), isObj(v) && /^data:image\//.test(v.data) ? v.data : null])), seen = new Map();
+      const image = ref => {
+        const data = inner.get(path(ref)) || ext.get(leaf(ref)) || null, k = code('G', data ? 'c:' + hash(data) : 'n:' + path(ref), str(ref));
+        if (!pics.has(k)) pics.set(k, { code: k, name: str(ref), data, uses: 0 }); pics.get(k).uses++; out.images[k] ||= { uses: 0, words: hints(leaf(ref)) }; out.images[k].uses++; return k;
+      };
+      /** 表达式：只由变量、数字、运算符组成的原样保留结构；其余（真正的脚本）只列出用到的变量 */
+      const expr = src => {
+        const vars = []; let okay = true, last = 0, s = ''; const plain = p => { const q = p.replace(/\d+(?:\.\d+)?/g, n => ` ${limit(Number(n))} `); if (!/^[\s()<>=!&|+\-*/]*$/.test(p.replace(/\d+(?:\.\d+)?/g, ''))) okay = false; return q; };
+        for (const m of src.matchAll(/'([^'\r\n]{1,255})'/g)) { s += plain(src.slice(last, m.index)); last = m.index + m[0].length; const v = variable(m[1].trim()); vars.push(v); s += v; } s += plain(src.slice(last));
+        if (vars.length && okay) return { expr: s.replace(/\s+/g, ' ').trim() };
+        const more = new Set(); for (const m of src.matchAll(/(?:\bTags?\s*\(\s*|\b[GS]etTag\w*\s*\(\s*)"([^"\r\n]{1,255})"/g)) more.add(variable(m[1].trim())); return { script: true, ...(keepScript ? { source: src.trim().slice(0, 3000) } : {}), ...(more.size ? { scriptVars: [...more] } : {}) };
+      };
+      const value = (v, prop) => typeof v === 'string' ? (isImg(v) ? image(v) : v.trim() ? code('T', v.trim()) : undefined) : typeof v === 'boolean' ? v : num(v) === undefined ? undefined : /Color/.test(prop) || prop === 'Visible' ? v : limit(v);
+      const dyn = y => {
+        const prop = known(PROPS, y.Name), r = { prop, kind: known(KINDS, y.kind) }, x = isObj(y.data) ? y.data : null; if (!x) { const m = str(y.error) || '没有写原因'; lost.set(m, (lost.get(m) || 0) + 1); return { ...r, unreadable: true, state: num(y.DynamicStateType) }; }
+        const v = str(x.VarName) || str(x.TagName) || str(x.VariableName); if (v) r.var = variable(v);
+        for (const k of ['SourceCode', 'Expression']) if (str(x[k])) Object.assign(r, expr(x[k]));
+        const bin = x.BinaryResultInfo; if (isObj(bin) && !bin.unreadable) r.binary = { yes: value(bin.PositiveValue, prop), no: value(bin.NegativeValue, prop) };
+        for (const [k, n] of [['AnalogResultInfos', 'ranges'], ['BitResultInfos', 'bits']]) if (isObj(x[k])) { const items = arr(x[k].items).filter(isObj).map(i => ({ from: num(i.RangeFrom) === undefined ? undefined : limit(i.RangeFrom), to: num(i.RangeTo) === undefined ? undefined : limit(i.RangeTo), bit: num(i.BitNumber) ?? num(i.BitIndex), value: value(i.Value, prop), ...(str(i.VarName) ? { var: variable(str(i.VarName)) } : {}) })); if (items.length) { r[n] = items; r.else = value(x[k].ElseCase, prop); } }
+        const b1 = x.BitResultInfo; if (!r.binary && isObj(b1) && Number.isInteger(b1.BitNumber)) { r.bit = b1.BitNumber; r.binary = { yes: value(b1.BitSetValue, prop), no: value(b1.BitNotSetValue, prop) }; } r.result = num(x.ResultType);
+        const trig = [x.Trigger, ...arr(x.VariableTriggers?.items)].filter(isObj).map(t => str(t.VarName)).filter(Boolean); if (trig.length) r.triggers = [...new Set(trig.map(variable))];
+        return r;
+      };
+      const visit = (list, parent, depth) => depth > 60 ? [] : arr(list).filter(isObj).map(o => {
+        const name = str(o.ObjectName), base = `${parent}/${name}`, c = (seen.get(base) || 0) + 1; seen.set(base, c); const key = c > 1 ? `${base}#${c}` : base;
+        const type = known(TYPES, o.Type), text = str(o.Text) || str(o.Caption), pic = str(o.PictureName), pts = arr(o.points).filter(q => Array.isArray(q) && num(q[0]) !== undefined && num(q[1]) !== undefined).map(q => [num(q[0]), num(q[1])]), y = arr(o.dynamics).filter(isObj).map(dyn);
+        const fmt = str(o.OutputFormat), fromTag = str(o.TagName), kids = visit(o.children, key, depth + 1), w = [...new Set([...hints(name), ...hints(text), ...(UNITS.has(text) ? [text] : [])])];
+        return { id: code('O', key, name), type, x: num(o.Left), y: num(o.Top), w: num(o.Width), h: num(o.Height), layer: num(o.Layer) || undefined, hidden: o.Visible === false || o.Visible === 0 || undefined, text: text ? code('T', text) : undefined, words: w.length ? w : undefined,
+          image: pic ? (isImg(pic) ? image(pic) : '子画面') : undefined, back: o.BackStyle === 0 ? undefined : num(o.BackColor), fore: num(o.ForeColor), line: num(o.BorderColor) ?? num(o.LineColor), lineW: num(o.BorderWidth) ?? num(o.LineWidth), font: num(o.FontSize), dec: /^[s0#9]*\.([0#9]+)$/i.test(fmt) ? fmt.split('.')[1].length : undefined,
+          ends: [o.StartX ?? o.X1, o.StartY ?? o.Y1, o.EndX ?? o.X2, o.EndY ?? o.Y2].every(q => num(q) !== undefined) ? [o.StartX ?? o.X1, o.StartY ?? o.Y1, o.EndX ?? o.X2, o.EndY ?? o.Y2].map(num) : undefined, min: num(o.MinimumValue) === undefined ? undefined : limit(o.MinimumValue), max: num(o.MaximumValue) === undefined ? undefined : limit(o.MaximumValue),
+          var: fromTag ? variable(fromTag) : undefined, prefix: str(o.TagPrefix) ? true : undefined, broken: o.exportError != null || o.unreadable ? true : undefined, points: pts.length ? pts : undefined, dyn: y.length ? y : undefined, children: kids.length ? kids : undefined };
+      });
+      const p = d.picture; out.pages.push({ id: code('P', page), w: num(p.PictureWidth) ?? num(p.Width), h: num(p.PictureHeight) ?? num(p.Height), back: num(p.BackColor) ?? num(p.BackgroundColor), objects: visit(d.objects, page, 1) });
+    }
+    // 名称前半段相同的变量多半是同一台设备（M01.RUN、M01.FLT），给同一个 D 代号，不给出名称
+    for (const v of used) { const s = /^(.+)[._\\/\-\s][^._\\/\-\s]+$/.exec(v)?.[1]; if (s) stems.set(s, [...(stems.get(s) || []), v]); }
+    for (const [s, list] of stems) if (list.length > 1) for (const v of list) out.vars[code('V', v)].device = code('D', s);
+    return { masked: JSON.parse(JSON.stringify(out)), pics: [...pics.values()].sort((a, b) => b.uses - a.uses), bad, lost: [...lost].sort((a, b) => b[1] - a[1]) };
+  }
+
+  const COLORS = ['红', '绿', '黄', '蓝', '灰'];
+  const FIXED = new Set([...TYPES, ...PROPS, ...KINDS, ...UNITS, ...HINTS.map(h => h[0]), ...ICONS.map(i => i[0]).filter(Boolean), ...COLORS, '其他', '子画面']);
+  const NAMES = words('wincc_masked book rev pages vars images id w h back objects type x y layer hidden text words image fore line lineW font dec ends min max var prefix broken points dyn children prop kind unreadable state result expr script scriptVars binary yes no ranges bits from to bit value else triggers uses device icon color same');
+  /** 最后一道关：任何一个不该出现的文字都直接报错，不输出 */
+  function safe(v, bookId, key = '') {
+    if (typeof v === 'string') { if (key === 'book' ? v === bookId && REV.test(v) : key === 'rev' ? REV.test(v) : FIXED.has(v) || CODE.test(v) || (key === 'expr' && /^(?:[VK]\d{4,}|[01\s()<>=!&|+\-*/])*$/.test(v))) return; throw Error('unsafe value'); }
+    if (Array.isArray(v)) { for (const x of v) safe(x, bookId, key); return; }
+    if (isObj(v)) for (const [k, x] of Object.entries(v)) { if (!NAMES.has(k) && !CODE.test(k)) throw Error('unsafe key'); safe(x, bookId, k); }
+  }
+  /** icons：Map(图片代号 → {icon, w, h})，在本机看着图选的 */
+  function text(masked, icons = new Map()) {
+    const m = JSON.parse(JSON.stringify(masked)); for (const [k, i] of icons) if (m.images[k]) { if (i.icon) m.images[k].icon = i.icon; if (i.w && i.h) { m.images[k].w = i.w; m.images[k].h = i.h; } if (i.color) m.images[k].color = i.color; if (i.same) m.images[k].same = i.same; }
+    safe(m, m.book); const row = o => JSON.stringify(o), rows = o => Object.entries(o).map(([k, v]) => `"${k}":${row(v)}`).join(',\n');
+    return `{"wincc_masked":1,"book":${row(m.book)},${m.rev ? `"rev":${row(m.rev)},` : ''}\n"vars":{\n${rows(m.vars)}},\n"images":{\n${rows(m.images)}},\n"pages":[\n${m.pages.map(p => { const { objects, ...rest } = p; return `${row(rest).slice(0, -1)},"objects":[\n${objects.map(row).join(',\n')}]}`; }).join(',\n')}]}\n`;
+  }
+
+  /** 组合拆开，坐标换成绝对位置。导出宏没写组合里的坐标是绝对还是相对：哪种让更多成员落在组合框里就用哪种 */
+  function flat(objects) {
+    const list = [];
+    (function walk(objs, dx, dy, group) { for (const o of objs) {
+      const x = (o.x || 0) + dx, y = (o.y || 0) + dy; list.push({ o, x, y, dx, dy, group }); if (!o.children) continue;
+      const inside = (ax, ay) => o.children.filter(c => { const cx = (c.x || 0) + ax + (c.w || 0) / 2, cy = (c.y || 0) + ay + (c.h || 0) / 2; return cx >= x - 1 && cx <= x + (o.w || 0) + 1 && cy >= y - 1 && cy <= y + (o.h || 0) + 1; }).length;
+      walk(o.children, ...[[dx, dy], [x, y], [0, 0]].sort((a, b) => inside(...b) - inside(...a))[0], o.id);
+    } })(objects, 0, 0); return list;
+  }
+  const WORD_ICON = { 泵: 'pump', 泵池: 'sump', 电机: 'motor', 磨机: 'ballmill', 破碎机: 'crusher', 筛: 'vscreen', 皮带: 'conveyor', 旋流器: 'cyclone', 浮选: 'flotation', 搅拌: 'mixer', 浓密机: 'thickener', 槽罐: 'tank', 料仓: 'bin', 风机: 'fan', 空压机: 'compressor', 压滤机: 'filterpress', 阀: 'valve', 流量计: 'flowmeter', 变送器: 'transmitter' };
+  /** 按图片文件名、对象名称、旁边的文字猜设备类型。groups：[[代号…]]，同一形状的一起投票。意见不一致就不猜 */
+  function guess(masked, groups) {
+    const of = new Map(groups.flatMap((g, i) => g.map(k => [k, i]))), votes = groups.map(() => new Map());
+    const vote = (k, list, n) => { if (!of.has(k)) return; for (const w of new Set(list || [])) if (WORD_ICON[w]) { const m = votes[of.get(k)], i = WORD_ICON[w]; m.set(i, (m.get(i) || 0) + n); } };
+    for (const [k, v] of Object.entries(masked.images)) vote(k, v.words, 3);
+    for (const p of masked.pages) {
+      const list = flat(p.objects), texts = list.filter(i => i.o.type === 'HMIStaticText' && i.o.words?.some(w => WORD_ICON[w]));
+      for (const i of list) {
+        const pics = new Set([i.o.image, ...(i.o.dyn || []).flatMap(d => [d.else, d.binary?.yes, d.binary?.no, ...(d.ranges || []), ...(d.bits || [])].map(v => isObj(v) ? v.value : v))].filter(v => of.has(v))); if (!pics.size) continue;
+        const cx = i.x + (i.o.w || 0) / 2, cy = i.y + (i.o.h || 0) / 2; let best = null, dist = 1e9;
+        for (const t of texts) { const dx = Math.max(0, Math.abs(t.x + (t.o.w || 0) / 2 - cx) - (i.o.w || 0) / 2), dy = Math.max(0, Math.abs(t.y + (t.o.h || 0) / 2 - cy) - (i.o.h || 0) / 2), q = Math.hypot(dx, dy); if (q < dist) { dist = q; best = t; } }
+        for (const g of new Set([...pics].map(k => of.get(k)))) { const k = groups[g][0]; vote(k, i.o.words, 2); if (best && dist < 40) vote(k, best.o.words, dist < 20 ? 2 : 1); }
+      }
+    }
+    return votes.map(m => { const [a, b] = [...m].sort((x, y) => y[1] - x[1]); return a && a[1] >= 2 && (!b || a[1] >= b[1] * 2) ? a[0] : ''; });
+  }
+  /** 两张缩小到 N×N 的图是不是同一形状、只是颜色不同。a = {fg: 是不是前景, lum: 亮度, ratio: 宽高比} */
+  function sameShape(a, b) {
+    if (Math.abs(a.ratio / b.ratio - 1) > .04) return false; let both = 0, any = 0, sa = 0, sb = 0;
+    for (let i = 0; i < a.fg.length; i++) { if (a.fg[i] && b.fg[i]) { both++; sa += a.lum[i]; sb += b.lum[i]; } if (a.fg[i] || b.fg[i]) any++; } if (!both || both / any < .9) return false;
+    let still = 0; for (let i = 0; i < a.fg.length; i++) if (a.fg[i] && b.fg[i] && Math.abs(a.lum[i] - b.lum[i]) < 12) still++; if (still / both > .5) return true; // 只有一部分变色，例如只有电机变绿
+    sa /= both; sb /= both; let ab = 0, aa = 0, bb = 0; for (let i = 0; i < a.fg.length; i++) if (a.fg[i] && b.fg[i]) { const x = a.lum[i] - sa, y = b.lum[i] - sb; ab += x * y; aa += x * x; bb += y * y; }
+    const va = aa / both, vb = bb / both; if (va < 9 && vb < 9) return both / any > .97; return aa > 0 && bb > 0 && ab / Math.sqrt(aa * bb) > .75;
+  }
+
+  /** 不脱敏的版本：真实名称照写、变量仍带代号（AI 只抄代号，不会抄错长名字）；组合拆开，坐标都换成画面上的绝对位置。masked 要用 keepScript 生成 */
+  function plain(masked, book, icons = new Map()) {
+    const real = c => book.t[c[0]].show.get(c), val = v => typeof v !== 'string' ? v : /^[KT]\d{4,}$/.test(v) ? real(v) : v, out = { wincc_real: 1, book: book.id + '_real', ...(book.rev ? { rev: book.rev } : {}), vars: {}, images: {}, pages: [] };
+    for (const [k, v] of Object.entries(masked.vars)) out.vars[k] = { name: real(k), ...(v.words.length ? { words: v.words } : {}), ...(v.device ? { device: v.device } : {}) };
+    for (const [k, v] of Object.entries(masked.images)) { const i = icons.get(k) || {}; out.images[k] = { name: leaf(real(k)), uses: v.uses, ...(i.icon ? { icon: i.icon } : {}), ...(i.w && i.h ? { w: i.w, h: i.h } : {}), ...(i.color ? { color: i.color } : {}), ...(i.same ? { same: i.same } : {}) }; }
+    const dyn = d => ({ ...d, ...(d.expr ? { expr: d.expr.replace(/K\d{4,}/g, k => real(k)) } : {}), ...(d.binary ? { binary: { yes: val(d.binary.yes), no: val(d.binary.no) } } : {}), ...(d.else !== undefined ? { else: val(d.else) } : {}), ...Object.fromEntries(['ranges', 'bits'].filter(k => d[k]).map(k => [k, d[k].map(i => ({ ...i, from: val(i.from), to: val(i.to), value: val(i.value) }))])) });
+    for (const p of masked.pages) {
+      const list = [], round = v => Math.round(v * 10) / 10;
+      for (const { o, x, y, dx, dy, group } of flat(p.objects)) {
+        const { children, layer, words, id, text, points, ends, dyn: ds, ...rest } = o;
+        list.push({ id, name: real(id) || undefined, ...rest, x: round(x), y: round(y), text: text && real(text), min: val(o.min), max: val(o.max), points: points?.map(q => [round(q[0] + dx), round(q[1] + dy)]), ends: ends?.map((v, i) => round(v + (i % 2 ? dy : dx))), group, dyn: ds?.map(dyn) });
+      }
+      out.pages.push({ id: p.id, name: real(p.id), w: p.w, h: p.h, objects: list });
+    }
+    const row = o => JSON.stringify(o), rows = o => Object.entries(o).map(([k, v]) => `"${k}":${row(v)}`).join(',\n');
+    return `{"wincc_real":1,"book":${row(out.book)},${out.rev ? `"rev":${row(out.rev)},` : ''}\n"vars":{\n${rows(out.vars)}},\n"images":{\n${rows(out.images)}},\n"pages":[\n${out.pages.map(p => { const { objects, ...rest } = p; return `${row(rest).slice(0, -1)},"objects":[\n${objects.map(row).join(',\n')}]}`; }).join(',\n')}]}\n`;
+  }
+  /** AI 的回答：可能带 ```json 和说明文字，取第一个 { 到最后一个 } */
+  function answer(s) { const a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b < a) throw Error('没有找到画面内容'); try { return JSON.parse(s.slice(a, b + 1)); } catch { throw Error('内容不完整或格式不对，多半是回答被截断了，请让 AI 继续或重新生成'); } }
+
+  /** 一个文件里可以有一张画面，也可以有很多张（wincc_screens） */
+  const screens = o => isObj(o) && o.wincc_screens === 1 && arr(o.screens).length ? o.screens : [o];
+  /** 名称当文件名用：去掉系统不允许的字符 */
+  const fileName = (s, i) => `${String(i + 1).padStart(2, '0')}-${String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\.pdl$/i, '').slice(0, 60) || 'screen'}.wincc.json`;
+
+  /** 点表 CSV：第一列位号；导出时加的防公式单引号去掉 */
+  function csvItems(s) { const out = []; for (const l of s.replace(/^\uFEFF/, '').split(/\r?\n/)) { const m = /^(?:"((?:[^"]|"")*)"|([^,]*))/.exec(l); let v = (m[1] != null ? m[1].replace(/""/g, '"') : m[2]).trim(); if (/^'[=+\-@\t\r]/.test(v)) v = v.slice(1); if (v && !(out.length === 0 && /^itemid$/i.test(v))) out.push(v); } return out; }
+
+  /** 画好的画面 + 密码本 → 能导入系统的画面文件。对不上的一律列出来，不猜 */
+  function restore(screen, bookData, source, items = null) {
+    if (!isObj(bookData) || bookData.wincc_book !== 1) throw Error('密码本不对'); if (!isObj(screen) || screen.wincc_screen !== 1 || !isObj(screen.data) || !Array.isArray(screen.data.items) || !Array.isArray(screen.data.pipes)) throw Error('这不是画面文件');
+    const open = screen.book === bookData.id + '_real'; // 不脱敏的：名称本来就是真的，不能再当代号替换
+    if (!open && screen.book !== bookData.id) throw Error('画面和密码本不是一套的'); if (!/^[A-Z]$/.test(source)) throw Error('来源不对');
+    const real = new Map(); for (const [c, n] of Object.entries(KEYS)) for (const r of arr(bookData[n])) if (Array.isArray(r) && CODE.test(r[0]) && r[0][0] === c) real.set(r[0], r[2] ?? r[1]);
+    const o = JSON.parse(JSON.stringify(screen)), problems = [], rows = [], say = s => { if (!problems.includes(s)) problems.push(s); };
+    const label = s => typeof s === 'string' && !open ? s.replace(/\b[OTP]\d{4,}\b/g, k => { if (real.has(k)) return String(real.get(k)).replace(/\s*[\r\n]+\s*/g, ' '); say(`代号 ${k} 不在密码本里（文字）`); return k; }).slice(0, 80) : typeof s === 'string' ? s.slice(0, 80) : '';
+    const tags = {}, shown = new Map(), raw = { ...(isObj(o.tags) ? o.tags : {}) }, everyone = [...o.data.items, ...o.data.pipes].filter(isObj), okTypes = new Set([...ICONS.map(i => i[0]).filter(k => k && !['pipe', 'background', 'other'].includes(k)), 'value', 'text', 'frame']);
+    if (screen.rev != null ? !arr(bookData.revs).includes(screen.rev) : arr(bookData.revs).length) { if (screen.rev != null) throw Error('密码本不是这次导出时保存的，代号会对错设备。请选那次的密码本，或更新的'); say('画面文件没写是哪一次导出的，没法确认密码本对不对，请抽查几个变量'); }
+    // 编号统一写法（"01" 和 "1" 是同一个），写了两次又不一样的都不要
+    const twice = new Set(); for (const k of Object.keys(raw)) if (/^\d{1,9}$/.test(k) && String(+k) !== k) { const v = raw[k]; delete raw[k]; if (String(+k) in raw) twice.add(String(+k)); else raw[String(+k)] = v; } for (const k of twice) { delete raw[k]; say(`变量编号 ${k} 写了两次，没有绑定`); }
+    // 画面里直接写变量代号（"run":"V0001"）也行，换成编号；已经用到的编号都要避开，包括没有对照的
+    const LINKS = ['run', 'fault', 'value', 'level']; let next = Math.max(0, ...Object.keys(raw).map(Number).filter(Number.isInteger), ...twice, ...everyone.flatMap(i => isObj(i.bind) ? LINKS.map(k => i.bind[k]).filter(Number.isInteger) : [])); const byCode = new Map();
+    for (const it of everyone) if (isObj(it.bind)) for (const k of ['run', 'fault', 'value', 'level']) { const c = it.bind[k]; if (typeof c === 'string') { if (!byCode.has(c)) { byCode.set(c, ++next); raw[next] = c; } it.bind[k] = byCode.get(c); } }
+    // 系统导入时会悄悄丢掉不认识的图形、把不是数字的坐标改成默认值，所以先在这里查
+    const n4 = v => typeof v === 'number' && Number.isFinite(v), nm = i => label(i.label_zh || i.label_sr || i.label_en || '') || String(i.id ?? '（没写名称）').slice(0, 40), ids = new Set();
+    o.data.items = o.data.items.filter(i => { if (!isObj(i) || !okTypes.has(i.type)) { say(`${isObj(i) ? nm(i) : '一个图形'}：没有「${isObj(i) ? String(i.type).slice(0, 30) : ''}」这种图形，已去掉`); return false; } if (!['x', 'y', 'w', 'h'].every(k => n4(i[k]))) { say(`${nm(i)}：位置或大小不是数字，已去掉`); return false; } if (!i.rot && n4(o.data.w) && n4(o.data.h) && (i.x < -5 || i.y < -5 || i.x + i.w > o.data.w + 5 || i.y + i.h > o.data.h + 5)) say(`${nm(i)}：超出了画布`); if (i.id != null && ids.has(i.id)) say(`${nm(i)}：编号重复`); ids.add(i.id); return true; });
+    o.data.pipes = o.data.pipes.filter(q => { if (isObj(q) && Array.isArray(q.pts) && q.pts.length > 1 && q.pts.every(a => Array.isArray(a) && a.length === 2 && a.every(n4))) return true; say('有一条管线的坐标不对，已去掉'); return false; });
+    if (!n4(o.data.w) || !n4(o.data.h)) say('画布大小没写，会用 1500 × 800');
+    for (const [k, v] of Object.entries(raw)) {
+      const c = Array.isArray(v) ? v[1] : v; if (!/^\d{1,9}$/.test(k) || !/^V\d{4,}$/.test(c) || !real.has(c)) { say(`变量代号 ${typeof c === 'string' ? c.slice(0, 20) : '（空）'} 不在密码本里，没有绑定`); continue; }
+      const name = real.get(c); let item = name, state = '没有核对';
+      if (items) { const hit = items.includes(name) ? [name] : items.filter(i => i.endsWith(name) && /[|=:]$/.test(i.slice(0, -name.length))); if (hit.length === 1) { item = hit[0]; state = '有'; } else { state = hit.length ? '有几个相似的，分不清' : '没有'; say(`${name}：点表里${hit.length ? '有几个相似的，分不清' : '没有，导入后不会绑定'}`); } }
+      tags[k] = [source, item]; shown.set(+k, { name: item, state, code: c });
+    }
+    for (const n of ['name_zh', 'name_sr', 'name_en']) o[n] = label(o[n] ?? '');
+    const ZH = { run: '运行', fault: '故障', value: '数值', level: '液位' };
+    const all = [...o.data.items, ...o.data.pipes].filter(isObj); let pipe = 0;
+    for (const it of all) {
+      for (const n of ['label_zh', 'label_sr', 'label_en']) if (n in it) it[n] = label(it[n]); const who = it.pts ? `管线 ${++pipe}` : it.label_zh || it.label_sr || it.label_en || '（没写名称）';
+      if (!isObj(it.bind)) { it.bind = {}; continue; }
+      const b = it.bind, drop = (k, why) => { delete b[k]; say(`${who} 的${ZH[k]}${why}，没有绑定`); };
+      for (const k in ZH) if (b[k] != null && !shown.has(b[k])) drop(k, '信号对不上');
+      // 位号、阈值、系数有一个不对，整个信号都不绑：系统会按默认值判断，看着正常，状态却是错的
+      for (const [k, of] of [['runBit', 'run'], ['faultBit', 'fault']]) if (b[k] != null && !(Number.isInteger(b[k]) && b[k] >= 0 && b[k] <= 31)) { delete b[k]; if (b[of] != null) drop(of, '位号不对（应是 0～31 的数字）'); }
+      for (const [k, of] of [['on', 'run'], ['min', 'level'], ['max', 'level'], ['mul', 'value'], ['div', 'value']]) {
+        if (b[k] == null) { delete b[k]; continue; } let v = b[k], why = `的 ${k} 不是数字`;
+        if (typeof v === 'string' && /^K\d{4,}$/.test(v)) { why = `用到的阈值代号 ${v} 不在密码本里`; v = real.has(v) && String(real.get(v)).trim() !== '' ? Number(real.get(v)) : NaN; }
+        if (n4(v) && !(k === 'div' && v === 0)) b[k] = v; else { delete b[k]; if (b[of] != null) drop(of, k === 'div' && v === 0 ? '换算系数是 0' : why); else say(`${who} 的 ${k} 不对，已去掉`); }
+      }
+      if (b.value == null) delete b.div; if ('div' in b) { b.mul = +((b.mul ?? 1) / b.div).toPrecision(12); delete b.div; if (!n4(b.mul)) { delete b.mul; drop('value', '换算系数不对'); } } if (b.value == null) delete b.mul;
+      for (const k in ZH) if (b[k] != null) { const s = shown.get(b[k]); rows.push([who, ZH[k] + (Number.isInteger(b[k + 'Bit']) ? `（第 ${b[k + 'Bit']} 位）` : '') + ((k === 'run' && b.inv) || (k === 'fault' && b.invF) ? '（反向）' : ''), s.name, s.state, s.code]); }
+    }
+    const used = new Set(rows.map(x => x[4])), unused = [...real].filter(([c]) => c[0] === 'V' && !used.has(c)).map(x => x[1]);
+    return { unused, screen: { wincc_screen: 1, name_zh: o.name_zh, name_sr: o.name_sr, name_en: o.name_en, data: o.data, tags }, problems, rows: rows.map(x => x.slice(0, 4)) };
+  }
+  return { newBook, mask, guess, sameShape, text, plain, answer, safe, restore, screens, fileName, csvItems, ICONS, leaf };
+})();
+</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
+const readJson = async f => JSON.parse((await f.text()).replace(/^\uFEFF/, ''));
+const save = (name, s, type = 'application/json') => { const a = el('a', { href: URL.createObjectURL(new Blob([s], { type: type + ';charset=utf-8' })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+const note = (id, s, ok) => { $(id).textContent = s; $(id).className = 'line ' + (ok ? 'ok' : 'bad'); };
+let groups = [], brush = 'pump', old = null, book = null, got = null, src = [], srcExt = null, icons = new Map(), seq = 0;
+for (const [b, i, fn] of [['bOld', 'old', loadOld], ['bFiles', 'files', loadJson], ['bDir', 'dir', loadJson], ['bBook', 'book', f => loadR('book', f)], ['bScreen', 'screen', f => loadR('screen', f)], ['bCsv', 'csv', f => loadR('csv', f)]]) { $(b).onclick = () => $(i).click(); $(i).onchange = async e => { const list = [...e.target.files]; e.target.value = ''; if (list.length) await fn(list); }; }
+const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(x => x.toString(36).padStart(2, '0')).join('');
+
+// ---- 脱敏 ----
+async function loadOld([f]) { try { const d = await readJson(f); if (d.wincc_book !== 1 || !/^[a-z0-9]{8,40}$/.test(d.id)) throw 0; old = d; clearA(); note('state', '已读入以前的密码本，再选 JSON 文件', true); } catch { note('state', '这不是密码本文件', false); } }
+function clearA() { got = book = null; groups = []; $('saveReal').disabled = $('saveSheet').disabled = $('okAll').disabled = true; $('picState').textContent = ''; $('realDone').textContent = ''; icons = new Map(); $('pics').replaceChildren(); $('out').value = $('found').textContent = $('bookDone').textContent = $('maskDone').textContent = ''; $('saveBook').disabled = $('saveMask').disabled = true; }
+async function loadJson(all) {
+  const my = ++seq; clearA(); const json = all.filter(f => /\.json$/i.test(f.name) && !/^wincc-(book|masked)/i.test(f.name)), files = [], ext = new Map(); let bad = 0; if (!json.length) { note('state', '没有找到 JSON 文件', false); return; }
+  note('state', '正在处理…', true);
+  for (const f of all) if (/\.(bmp|png|jpe?g|gif|svg|webp|ico)$/i.test(f.name)) { const k = MASK.leaf(f.name); ext.set(k, ext.has(k) ? null : await new Promise(r => { const x = new FileReader(); x.onload = () => r(x.result); x.onerror = () => r(null); x.readAsDataURL(f); })); }
+  for (const f of json) { try { files.push({ name: f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name, data: await readJson(f) }); } catch { bad++; } }
+  if (my !== seq) return;
+  try {
+    src = files; srcExt = ext; book = MASK.newBook(old?.id || newId(), old, newId()); got = MASK.mask(files, book, ext); const n = got.masked.pages.length; bad += got.bad;
+    if (!n) { got = null; note('state', '没有读到 WinCC 画面，请确认是导出宏生成的 JSON', false); return; }
+    await sort(my); if (my !== seq) return; draw(); $('saveBook').disabled = false; note('state', `读到 ${n} 张画面，${Object.keys(got.masked.vars).length} 个变量，${got.pics.length} 种图片${bad ? `；${bad} 个文件读不出来或不是画面` : ''}${got.lost.length ? `；有 ${got.lost.reduce((a, l) => a + l[1], 0)} 处动态宏没有读出变量，原因：${got.lost.slice(0, 3).map(l => `${l[0]}（${l[1]} 处）`).join('、')}` : ''}`, !bad && !got.lost.length);
+  } catch { clearA(); note('state', '处理时出错了，没有生成脱敏文件', false); }
+}
+/** 看一张图：缩到 32×32，分出前景、亮度和主要颜色 */
+function look(data) {
+  return new Promise(res => {
+    if (!data) { res(null); return; } const img = new Image(); img.onerror = () => res(null);
+    img.onload = () => { try {
+      const N = 32, cv = el('canvas', { width: N, height: N }), g = cv.getContext('2d', { willReadFrequently: true }), w = img.naturalWidth || 1, h = img.naturalHeight || 1; g.drawImage(img, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data, px = i => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2], d[i * 4 + 3]];
+      const bg = px(0), clear = bg[3] < 40, fg = [], lum = [], sum = { 红: 0, 绿: 0, 黄: 0, 蓝: 0, 灰: 0 }; let count = 0;
+      for (let i = 0; i < N * N; i++) { const [r, gr, b, a] = px(i), f = clear ? a > 40 : Math.abs(r - bg[0]) + Math.abs(gr - bg[1]) + Math.abs(b - bg[2]) > 36; fg.push(f); lum.push(.3 * r + .59 * gr + .11 * b); if (!f) continue; count++; const hi = Math.max(r, gr, b), lo = Math.min(r, gr, b); if (hi - lo < 50) { sum.灰++; continue; } const hue = (hi === r ? (gr - b) / (hi - lo) + 6 : hi === gr ? (b - r) / (hi - lo) + 2 : (r - gr) / (hi - lo) + 4) * 60 % 360; if (hue < 25 || hue > 335) sum.红++; else if (hue < 75) sum.黄++; else if (hue < 165) sum.绿++; else if (hue > 185 && hue < 265) sum.蓝++; }
+      const [name, n] = Object.entries(sum).sort((a, b) => b[1] - a[1])[0]; res({ w, h, ratio: w / h, fg, lum, color: count && n > count * .4 ? name : null });
+    } catch { res(null); } }; img.src = data;
+  });
+}
+/** 同一形状归成一组；以前选过的直接用，其余按名称猜 */
+async function sort(my) {
+  groups = []; for (const [i, p] of got.pics.entries()) {
+    if (i % 20 === 0) { note('state', `正在看图片 ${i + 1} / ${got.pics.length} …`, true); await new Promise(r => setTimeout(r)); if (my !== seq) return; }
+    p.look = await look(p.data); const g = p.look && groups.find(g => g.pics[0].look && MASK.sameShape(g.pics[0].look, p.look)); g ? g.pics.push(p) : groups.push({ pics: [p], icon: '', state: '' });
+  }
+  const ideas = MASK.guess(got.masked, groups.map(g => g.pics.map(p => p.code)));
+  groups.forEach((g, i) => { const kept = g.pics.map(p => book.icons.get(p.code)).find(Boolean); g.icon = kept || ideas[i]; g.state = kept ? 'set' : ideas[i] ? 'guess' : ''; }); rank();
+}
+const uses = g => g.pics.reduce((n, p) => n + p.uses, 0), rank = () => groups.sort((a, b) => uses(b) - uses(a));
+$('types').append(...MASK.ICONS.map(([v, t]) => el('button', { type: 'button', textContent: v ? t : '清空', onclick: e => { brush = v; for (const b of $('types').children) b.ariaPressed = String(b === e.currentTarget); } })));
+for (const [i, b] of [...$('types').children].entries()) b.ariaPressed = String(MASK.ICONS[i][0] === brush);
+const typeName = v => MASK.ICONS.find(i => i[0] === v)?.[1];
+function draw() {
+  $('pics').replaceChildren(...groups.map(g => {
+    const view = el('div', { className: 'view' }), shown = g.pics.slice(0, 4), name = el('b'), first = g.pics[0]; view.append(...shown.map(p => p.look ? el('img', { alt: '', src: p.data }) : p.data ? '浏览器显示不了' : '没有图片数据'));
+    const face = el('button', { type: 'button', className: 'face', title: g.pics.map(p => `${p.code} ${p.name}`).join('\n') }, view, el('small', { textContent: `用 ${uses(g)} 次${g.pics.length > 1 ? `，${g.pics.length} 种颜色或状态` : ''} · ${first.name}` }), name), card = el('div', {}, face);
+    g.card = card; g.paint = () => { card.className = 'pic ' + g.state; name.textContent = g.icon ? typeName(g.icon) + (g.state === 'guess' ? '（猜的）' : '') : '—'; };
+    face.onclick = () => { g.icon = brush; g.state = brush ? 'set' : ''; g.paint(); sync(); };
+    if (g.pics.length > 1) card.append(el('button', { type: 'button', className: 'split', textContent: '拆开', title: '这几张不是同一种设备', onclick: () => { groups.splice(groups.indexOf(g), 1, ...g.pics.map(p => ({ pics: [p], icon: g.icon, state: g.state }))); rank(); const top = $('pics').scrollTop; draw(); $('pics').scrollTop = top; } }));
+    g.paint(); return card;
+  })); filter(); sync();
+}
+// 只看没填的：刚点过的先留着，不然图片会在手底下移位；重新勾选时才更新
+const filter = () => { for (const g of groups) g.card.hidden = $('todo').checked && g.state === 'set'; }; $('todo').onchange = filter;
+$('okAll').onclick = () => { for (const g of groups) if (g.state === 'guess') { g.state = 'set'; g.paint(); } sync(); };
+/** 选好的写进 icons 和密码本 */
+function sync() {
+  icons = new Map(); for (const g of groups) for (const p of g.pics) { icons.set(p.code, { icon: g.icon, w: p.look?.w, h: p.look?.h, color: p.look?.color, same: p !== g.pics[0] ? g.pics[0].code : null }); if (g.state === 'set') book.icons.set(p.code, g.icon); else book.icons.delete(p.code); }
+  const n = k => groups.filter(g => g.state === k).length; $('okAll').disabled = !n('guess'); $('picState').textContent = groups.length ? `${got.pics.length} 张图并成 ${groups.length} 种：已确认 ${n('set')}，猜的 ${n('guess')}，没填 ${n('')}` : '没有图片'; show();
+}
+function show() { if (!got) return; try { $('out').value = MASK.text(got.masked, icons); } catch { $('out').value = ''; $('saveMask').disabled = true; got = null; note('state', '安全检查没有通过，没有生成脱敏文件，请告诉开发者', false); } search(); }
+function search() { const q = $('find').value.trim().toLowerCase(); if (!q || !got) { $('found').textContent = ''; return; } const n = $('out').value.toLowerCase().split(q).length - 1; $('found').textContent = n ? `找到 ${n} 处` : '没有找到'; $('found').className = n ? 'bad' : 'ok'; }
+$('find').oninput = search;
+$('saveBook').onclick = () => { save('wincc-book-PRIVATE.json', JSON.stringify(book.json(), null, 1)); $('saveMask').disabled = $('saveReal').disabled = false; $('saveSheet').disabled = !groups.some(g => g.pics[0].look); note('bookDone', '已保存到下载目录：wincc-book-PRIVATE.json。请备份，不要发出去', true); };
+$('saveMask').onclick = () => { save('wincc-masked.json', $('out').value); note('maskDone', '已保存到下载目录：wincc-masked.json。发出去的只有这一个文件', true); };
+
+$('saveReal').onclick = () => {
+  if (!confirm('这个文件没有脱敏，里面是真实名称和变量。确定要保存吗？')) return;
+  const s = MASK.plain(MASK.mask(src, book, srcExt, true).masked, book, icons), n = got.masked.pages.length; save('wincc-REAL-NAMES.json', s);
+  note('realDone', `已保存：wincc-REAL-NAMES.json，约 ${Math.ceil(s.length / 1000)} 千字${n > 1 ? `。里面有 ${n} 张画面，建议分开一张一张来` : s.length > 200000 ? '。内容偏多，AI 可能会漏，收到后要仔细看检查结果' : ''}`, n === 1);
+};
+
+/** 图片总表：每种一格，下面写代号。太多就分几张 */
+$('saveSheet').onclick = async () => {
+  if (!confirm('图片总表里是现场画面用的真实图片。确定要保存吗？')) return;
+  const list = groups.map(g => g.pics[0]).filter(p => p.look), PER = 60; for (let k = 0; k * PER < list.length; k++) {
+    const part = list.slice(k * PER, (k + 1) * PER), W = 170, H = 170, cols = Math.min(6, part.length), cv = el('canvas', { width: cols * W, height: Math.ceil(part.length / cols) * H }), g = cv.getContext('2d'); g.fillStyle = '#e9eef2'; g.fillRect(0, 0, cv.width, cv.height); g.textAlign = 'center'; g.font = 'bold 20px sans-serif';
+    for (const [i, p] of part.entries()) { const x = i % cols * W, y = Math.floor(i / cols) * H, img = new Image(); img.src = p.data; try { await img.decode(); } catch { continue; } const f = Math.min((W - 16) / p.look.w, (H - 40) / p.look.h, 3), w = p.look.w * f, h = p.look.h * f; g.drawImage(img, x + (W - w) / 2, y + 6 + (H - 40 - h) / 2, w, h); g.fillStyle = '#000'; g.fillText(p.code, x + W / 2, y + H - 10); g.strokeStyle = '#9aa7b1'; g.strokeRect(x + .5, y + .5, W - 1, H - 1); }
+    const a = el('a', { href: cv.toDataURL('image/png'), download: `wincc-pictures-${k + 1}.png` }); a.click(); await new Promise(r => setTimeout(r, 300));
+  }
+  note('realDone', '图片总表已保存，和不脱敏的文件一起发给 AI。那个 AI 要能看图才有用', true);
+};
+
+// ---- 还原 ----
+const R = {}; let result = null; $('src').append(...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(c => el('option', { value: c, textContent: c }))); $('src').onchange = () => run();
+async function loadR(k, [f]) { try { R[k] = k === 'csv' ? MASK.csvItems(await f.text()) : k === 'screen' ? MASK.answer(await f.text()) : await readJson(f); R[k + 'Name'] = f.name; if (k === 'screen') $('paste').value = ''; } catch { delete R[k]; note('rState', `${f.name} 读不出来`, false); return; } run(); }
+$('paste').oninput = () => { const s = $('paste').value; delete R.screen; delete R.screenName; if (s.trim()) try { R.screen = MASK.answer(s); R.screenName = '粘贴的回答'; } catch (e) { run(); note('rState', e.message, false); return; } run(); };
+function run() {
+  result = null; $('saveScreen').disabled = $('saveTable').disabled = true; $('rows').replaceChildren(); $('problems').replaceChildren(); $('rDone').textContent = '';
+  if (!R.book || !R.screen) { note('rState', `已选：${['book', 'screen', 'csv'].filter(k => R[k]).map(k => R[k + 'Name']).join('、') || '无'}。还要选${!R.book ? '密码本' : '画好的画面'}`, true); return; }
+  try {
+    const parts = MASK.screens(R.screen).map(x => MASK.restore(x, R.book, $('src').value, R.csv || null)), many = parts.length > 1, used = new Set(parts.flatMap(p => p.rows.map(x => x[2]))), at = p => many ? `【${p.screen.name_zh}】` : '';
+    result = { screens: parts.map(p => p.screen), rows: parts.flatMap(p => p.rows.map(x => [at(p) + x[0], ...x.slice(1)])), problems: parts.flatMap(p => p.problems.map(x => at(p) + x)), unused: parts[0].unused.filter(v => parts.every(p => p.unused.includes(v)) && !used.has(v)) };
+    $('rows').replaceChildren(...result.rows.map(r => el('tr', {}, ...r.map(c => el('td', { textContent: c }))))); $('problems').replaceChildren(...result.problems.map(p => el('li', { textContent: p })));
+    $('saveScreen').disabled = $('saveTable').disabled = false; note('rState', `还原好了，${many ? `${parts.length} 张画面，` : ''}绑定 ${result.rows.length} 处${result.problems.length ? `，有 ${result.problems.length} 个问题要看` : '，没有发现问题'}${result.unused.length ? `；密码本里还有 ${result.unused.length} 个变量没用到` : ''}`, !result.problems.length);
+  } catch (e) { note('rState', e.message, false); }
+}
+$('saveScreen').onclick = async () => {
+  const all = result.screens, many = all.length > 1; for (const [i, x] of all.entries()) { save(many ? MASK.fileName(x.name_zh, i) : 'screen-restored.wincc.json', JSON.stringify(x)); if (many) await new Promise(r => setTimeout(r, 300)); }
+  note('rDone', `已保存${many ? ` ${all.length} 个文件，浏览器问「是否允许下载多个文件」时请允许` : ''}。在系统的「编辑画面」里点「导入画面文件」${many ? '，一张画面导一个' : ''}。文件里有真实变量名，不要发出去`, true);
+};
+$('saveTable').onclick = () => { const q = s => { s = String(s); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; }; save('binding-check.csv', '\uFEFF' + [['设备', '用途', '真实变量', '点表里', '现场核对'], ...result.rows.map(r => [...r, ''])].map(r => r.map(q).join(',')).join('\r\n'), 'text/csv'); note('rDone', '核对表已保存，请和现场逐台核对运行、故障有没有接反', true); };
+</script></body></html>
