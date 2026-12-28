@@ -50,18 +50,24 @@ public sealed record Source
             (BinaryPrimitives.ReadUInt32BigEndian(local.GetAddressBytes()) | host);
     }
 
-    internal static IPAddress Destination(string target)
+    internal static IPAddress Unicast(string target, string field)
     {
         if (!IPAddress.TryParse(target, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork ||
             ip.ToString() != target || ip.GetAddressBytes()[0] is 0 or >= 224)
-            throw new ArgumentException("请填写 MICA 服务器的 IPv4 单播地址，不能使用 0.0.0.0、广播、组播或 IPv6 地址");
+            throw new ArgumentException($"请填写{field}的 IPv4 单播地址，不能使用 0.0.0.0、广播、组播或 IPv6 地址");
+        return ip;
+    }
+
+    internal static IPAddress Destination(string target, string field = "MICA 服务器")
+    {
+        var ip = Unicast(target, field);
         try
         {
             foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
                 foreach (var local in adapter.GetIPProperties().UnicastAddresses)
                     if (local.Address.AddressFamily == AddressFamily.InterNetwork &&
                         IsBroadcast(ip, local.Address, local.PrefixLength))
-                        throw new ArgumentException("目标 IP 是本机所在子网的广播地址，请填写 MICA 服务器的 IPv4 单播地址");
+                        throw new ArgumentException($"{field} IP 是本机所在子网的广播地址，请填写 IPv4 单播地址");
         }
         catch (NetworkInformationException ex)
         {
@@ -115,28 +121,50 @@ public sealed class Settings(string path, ISecrets secrets)
     public static readonly string Root = Path.Combine(Environment.GetFolderPath(
         Environment.SpecialFolder.CommonApplicationData), "MicaCollector");
 
-    Source[] Read()
+    sealed record Config
     {
-        if (!File.Exists(path)) return [new() { Code = 'A' }, new() { Code = 'B' }];
+        [JsonPropertyName("sources")] public Source[] Sources { get; init; } = [new() { Code = 'A' }, new() { Code = 'B' }];
+        [JsonPropertyName("relay")] public RelaySettings Relay { get; init; } = new();
+    }
+
+    Config Read()
+    {
+        if (!File.Exists(path)) return new();
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        return JsonSerializer.Deserialize<Source[]>(file) ?? throw new InvalidDataException("配置内容为空");
+        using var doc = JsonDocument.Parse(file);
+        var root = doc.RootElement;
+        // 旧版直接把来源数组写在根节点。
+        return root.ValueKind == JsonValueKind.Array ? new Config { Sources = root.Deserialize<Source[]>()! }
+            : root.Deserialize<Config>() ?? throw new InvalidDataException("配置内容为空");
+    }
+
+    public RelaySettings LoadRelay() => Read().Relay;
+
+    /// <summary>转发子进程用：配置可能被手工改过，启动前再查一遍</summary>
+    public RelaySettings CheckedRelay()
+    {
+        var config = Read();
+        config.Relay.Validate(config.Sources);
+        return config.Relay;
     }
 
     // 服务只枚举已启用的代码，子进程仅解密自己的凭据。
-    public char[] EnabledCodes() => Read().Where(s => s.Enabled && s.Code is >= 'A' and <= 'Z')
+    public char[] EnabledCodes() => Read().Sources.Where(s => s.Enabled && s.Code is >= 'A' and <= 'Z')
         .Select(s => s.Code).Distinct().ToArray();
 
     public Source[] Load(char? code = null)
     {
-        return Read().Where(s => code == null || s.Code == code).Select(s => s with
+        return Read().Sources.Where(s => code == null || s.Code == code).Select(s => s with
         {
             Key = s.KeyEncrypted == "" ? "" : secrets.Open(s.KeyEncrypted),
             Password = s.PasswordEncrypted == "" ? "" : secrets.Open(s.PasswordEncrypted)
         }).ToArray();
     }
 
-    public void Save(Source[] sources)
+    public void Save(Source[] sources, RelaySettings? relay = null)
     {
+        relay ??= Read().Relay;
+        relay.Validate(sources);
         foreach (var s in sources) s.Validate();
         if (sources.DistinctBy(s => s.Code).Count() != sources.Length)
             throw new ArgumentException("来源代码重复");
@@ -144,8 +172,10 @@ public sealed class Settings(string path, ISecrets secrets)
         {
             KeyEncrypted = s.Key == "" ? "" : secrets.Seal(s.Key),
             PasswordEncrypted = s.Password == "" ? "" : secrets.Seal(s.Password)
-        });
-        AtomicJson(path, encrypted);
+        }).ToArray();
+        // 没用过转发就仍写旧格式，换回旧版程序也能读。
+        if (relay is { Enabled: false, Stations.Length: 0 }) AtomicJson(path, encrypted);
+        else AtomicJson(path, new Config { Sources = encrypted, Relay = relay });
     }
 
     public static void AtomicJson<T>(string path, T data)

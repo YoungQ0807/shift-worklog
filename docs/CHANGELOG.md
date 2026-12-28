@@ -1230,3 +1230,13 @@
 
 用户：Codex 的 token 消耗太快，非必要不要选高级。规则记在 `CLAUDE.md`「前后端分工」；当前对话已从 GPT-6.3 Astra 换成 GPT-6.1 Terra（轻度）。只改文档。
 同日用户决定：很小的界面改动不再请 Codex 审核（范围见 `CLAUDE.md`）。
+
+## 2026-12-28 WinCC 备用方案：操作员站采集，采集机原样转发；采集程序出 32 位版
+
+用户：采集机还没试过能不能读到 WinCC，读不到时要让操作员站采集、采集机再发送；操作员站是 Windows 10。Claude 和 GPT 先讨论，Claude 写（`collector/`），GPT 审核。规则见 `RULES.md`「WinCC 监控」，步骤见 `collector/README.md`「备用方案」。
+
+- `collector/Core/Relay.cs`、`RelaySettings.cs`、`App/RelayPanel.cs`（“转发”页），服务子进程 `--relay`；`DaLayout.cs`、`App.csproj` 支持 `win-x86`；CI 发布两种位数并各跑一次 `--selftest`。
+- 协议、密钥、MICA 都没改，没有迁移。`config.json` 用过转发后变成 `{sources, relay}`，没用过仍是原来的数组，旧版程序能读。
+- 坑：以前的 WinCCRead 不许连本机，所以在操作员站上读到的是另一台 WinCC 服务器，采集机直连的目标也应是它；同一个代号两台机器同时发会混在一起，保存时拦住；网卡掉线再恢复后旧的监听可能收不到，所以 30 秒没包就重新绑定。
+- 验证：两路各 250 点经转发进真的接收服务，停掉转发变断线、恢复后自动回来。没有验证：真实操作员站、真实 WinCC（OPC DA，32 位和 64 位都没有）。
+- 负担：MICA 服务器不变。采集机转发几乎不占 CPU。操作员站多一个常驻程序，500 点每秒采约 0.9 GB/天硬盘。

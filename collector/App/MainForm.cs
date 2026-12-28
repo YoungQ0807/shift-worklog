@@ -55,6 +55,7 @@ internal static class Ui
 internal sealed class MainForm : Form
 {
     readonly List<SourcePanel> panels = [];
+    readonly RelayPanel relay = new(Program.Config.LoadRelay());
     readonly TextBox account = new() { Width = 185, PlaceholderText = "留空用网络服务账户" };
     readonly TextBox password = new() { UseSystemPasswordChar = true, Width = 140 };
     readonly Label service = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
@@ -64,7 +65,7 @@ internal sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "MicaCollector  ·  WinCC 只读采集";
+        Text = $"MicaCollector  ·  WinCC 只读采集  ·  {IntPtr.Size * 8} 位";
         Size = new Size(1090, 790);
         MinimumSize = new Size(970, 660);
         var layout = Ui.Stack();
@@ -73,7 +74,7 @@ internal sealed class MainForm : Form
         layout.Add(Ui.Row(Ui.Button("启动", () => ControlService("启动")), Ui.Button("停止", () => ControlService("停止")),
             service, Ui.Button("保存全部配置", () =>
             {
-                Program.Config.Save(panels.Select(p => p.Current()).ToArray());
+                Program.Config.Save(panels.Select(p => p.Current()).ToArray(), relay.Current());
                 MessageBox.Show("配置已保存。若服务正在运行，请先停止再启动以应用更改。");
                 return Task.CompletedTask;
             }), "修改后请保存并重启服务"));
@@ -85,6 +86,7 @@ internal sealed class MainForm : Form
             panels.Add(panel);
             tabs.TabPages.Add(new TabPage("来源 " + source.Code) { Controls = { panel } });
         }
+        tabs.TabPages.Add(new TabPage("转发") { Controls = { relay } });
         tabs.TabPages.Add(new TabPage("最近日志") { Controls = { log } });
         layout.Add(tabs, true);
         Controls.Add(layout);
@@ -140,9 +142,10 @@ internal sealed class MainForm : Form
             lines.Add($"{panel.Code}   {state}   好点 {s.Progress.Good}/{s.Points}   发送失败 {s.SendFailures}   " +
                 $"更新 {time.LocalDateTime:MM-dd HH:mm:ss}   最近错误 {s.LastError}");
         }
+        lines.AddRange(RelayPanel.Describe(Program.ReadRelay(), running));
         status.Lines = lines.ToArray();
         var logs = new StringBuilder();
-        foreach (var name in panels.Select(p => p.Code.ToString()).Prepend("replay").Prepend("service"))
+        foreach (var name in panels.Select(p => p.Code.ToString()).Prepend("replay").Prepend("relay").Prepend("service"))
         {
             try
             {
@@ -151,7 +154,7 @@ internal sealed class MainForm : Form
                 using var reader = new StreamReader(file);
                 if (file.Position > 0) reader.ReadLine();
                 foreach (var line in reader.ReadToEnd().Split('\n').Where(x => x.Trim() != "").TakeLast(50).Reverse())
-                    logs.AppendLine($"[{(name == "service" ? "服务" : name == "replay" ? "补发" : name)}] {line.TrimEnd()}");
+                    logs.AppendLine($"[{(name == "service" ? "服务" : name == "replay" ? "补发" : name == "relay" ? "转发" : name)}] {line.TrimEnd()}");
             }
             catch (IOException) { }
         }

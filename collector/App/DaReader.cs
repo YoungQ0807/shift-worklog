@@ -88,8 +88,8 @@ internal sealed class DaReader(Source source) : IReader
 
     public static void Initialize()
     {
-        DaLayout.AssertX64();
-        if (Marshal.SizeOf<Definition>() != 48) throw new InvalidOperationException("OPCITEMDEF 布局错误");
+        DaLayout.Assert();
+        if (Marshal.SizeOf<Definition>() != (Environment.Is64BitProcess ? 48 : 28)) throw new InvalidOperationException("OPCITEMDEF 布局错误");
         // 包完整性和模拟级别，必须在本进程首次激活 COM 对象前设置。
         Check(CoInitializeSecurity(0, -1, 0, 0, 5, 3, 0, 0, 0));
     }
@@ -98,7 +98,9 @@ internal sealed class DaReader(Source source) : IReader
     {
         var message = (uint)e.HResult switch
         {
-            0x80040155 or 0x80004002 => "OPC 接口未注册或不可用，请安装并注册 OPC Core Components x64（64 位代理），并确认服务器支持 OPC DA 2.0",
+            0x80040155 or 0x80004002 => Environment.Is64BitProcess
+                ? "OPC 接口未注册或不可用，请安装并注册 OPC Core Components x64（64 位代理），并确认服务器支持 OPC DA 2.0。操作员站上请改用 32 位版采集程序"
+                : "OPC 接口未注册或不可用，本机缺少 32 位 OPC 组件，请确认这台电脑装有 WinCC，并确认服务器支持 OPC DA 2.0",
             0x80070005 => "访问被拒绝，请核对服务运行账户及 DCOM 启动、激活和访问权限",
             0x800706BA => "RPC 不可达，请核对名称解析、网络及 DCOM 策略",
             0x80040154 => "类未注册，请检查 ProgID 及 OPCEnum",
