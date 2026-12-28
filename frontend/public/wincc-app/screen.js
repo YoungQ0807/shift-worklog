@@ -24,7 +24,7 @@
     const okItem = i => DRAW.TYPES.includes(i.type) || (i.type === 'html' && typeof i.el === 'string' && BACK.WID.test(i.el));
     const arr = a => Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : [];
     return { w: num(d?.w, 1500, 300, 6000), h: num(d?.h, 800, 200, 6000),
-      items: arr(d?.items).filter(okItem).map(i => { const [w, hh] = DRAW.size(i.type), min = i.type === 'html' ? 1 : 20, max = i.type === 'html' ? 6000 : 3000, o = { id: id(i.id), type: i.type, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, w, min, max), h: num(i.h, hh, min, max), bind: bind(i.bind), ...wait(i.bind, i.wait) }; if (i.type === 'html') o.el = i.el; for (const c of ['zh', 'sr', 'en']) if (typeof i['label_' + c] === 'string') o['label_' + c] = i['label_' + c].slice(0, 80); if (num(i.rot)) o.rot = num(i.rot, 0, -360, 360); if (num(i.size)) o.size = num(i.size, 13, 8, 80); if (i.flip === true) o.flip = true; return o; }),
+      items: arr(d?.items).filter(okItem).map(i => { const [w, hh] = DRAW.size(i.type), min = i.type === 'html' ? 1 : 20, max = i.type === 'html' ? 6000 : 3000, o = { id: id(i.id), type: i.type, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, w, min, max), h: num(i.h, hh, min, max), bind: bind(i.bind), ...wait(i.bind, i.wait) }; if (i.type === 'html') o.el = i.el; for (const c of ['zh', 'sr', 'en']) if (typeof i['label_' + c] === 'string') o['label_' + c] = i['label_' + c].slice(0, 80); if (num(i.rot)) o.rot = num(i.rot, 0, -360, 360); if (num(i.size)) o.size = num(i.size, 13, 8, 80); if (i.flip === true) o.flip = true; if (DRAW.COLOR.test(i.liquid || '') && typeof i.liquid === 'string') o.liquid = i.liquid.toLowerCase(); return o; }),
       pipes: arr(d?.pipes).map(p => ({ id: id(p.id), pts: arr(p.pts).filter(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)).map(q => [num(q[0]), num(q[1])]), medium: MEDIA.includes(p.medium) ? p.medium : 'slurry', thick: num(p.thick, 8, 2, 40), bind: bind(p.bind), ...wait(p.bind, p.wait) })).filter(p => p.pts.length > 1) };
   }
 
@@ -160,12 +160,16 @@
     for (const x of s.data.items) { if (x.type !== 'text') continue; const w = label(x); if (w.length < 3 || !(/\d/.test(w) || w.length > 3) || (w.includes('/') && w.length < 7)) continue; const d = Math.hypot(Math.max(0, x.x - it.x - it.w, it.x - x.x - x.w), Math.max(0, x.y - it.y - it.h, it.y - x.y - x.h)); if (d < far) { far = d; best = w; } }
     return best ? t('near', { x: kind, y: best }) : kind;
   }
+  /** 状态怎么说：阀说打开 / 关闭 */
+  const word = it => { const st = shown(it); return t(DRAW.VALVES.includes(it.type) && (st === 'run' || st === 'stop') ? 'v_' + st : 's_' + st); };
   /** 要到现场核对的：有运行、故障、液位的设备；只显示数值的不算，想核对也能点开记 */
   const toCheck = it => sigs(it).some(r => r[0] !== 'bValue');
   /** 一张画面里各状态有几台（只有数值、没有运行故障信号的不算；收不到数的算「没有数据」） */
   const parts = s => [...s.data.items, ...s.data.pipes];
   const shown = it => { const st = stateOf(it); return st.state !== 'free' ? st.state : st.noValue || st.noLevel ? 'na' : st.text || st.level != null ? 'live' : 'free'; };
   const count = s => { const n = { run: 0, stop: 0, fault: 0, na: 0, live: 0, free: 0 }; for (const it of parts(s)) n[shown(it)]++; return n; };
+  /** 液面现在画在几成高 */
+  const full = it => { const l = stateOf(it).level; return l == null ? '—' : Math.round(Math.min(1, Math.max(0, l)) * 100) + '%'; };
   function view(v, here = () => true, focus = null) {
     const all = list, s = all.find(x => x.id === cur), c = canvas(s.data), stage = h('div', { class: 'stage' }, c.svg), edits = A.meta.can_edit && !A.offline;
     const goto = id => A.go('flow', { screen: id, keep: true }), at = all.indexOf(s), hop = d => goto(all[(at + d + all.length) % all.length].id);
@@ -190,7 +194,7 @@
 
     function facts(it) {
       const b = it.bind || {}, rows = sigs(it);
-      return h('dl', {}, h('dt', {}, '●'), h('dd', {}, t('s_' + shown(it))), rows.map(([k, id, bit, wt]) => { if (id == null) return [h('dt', {}, t(k)), h('dd', { class: 'waiting' }, t('waiting'), h('br'), h('small', {}, wt.join(':')))]; const n = A.now(id), num = n.p.kind !== 'bool'; if (num && bit != null) { n.v = +bitOf(n.v, bit); n.p = { ...n.p, kind: 'bool' }; } else if (num && k === 'bValue') n.v *= b.mul ?? 1; /* 和图上显示的一样 */ return [h('dt', {}, t(k)), h('dd', { title: n.p.item_id }, (n.fresh ? A.fmt(n.v, n.p) : '— ' + t('s_na')), h('br'), h('small', { class: 'muted' }, A.name(n.p)))]; }).flat());
+      return h('dl', {}, h('dt', {}, '●'), h('dd', {}, word(it)), rows.map(([k, id, bit, wt]) => { if (id == null) return [h('dt', {}, t(k)), h('dd', { class: 'waiting' }, t('waiting'), h('br'), h('small', {}, wt.join(':')))]; const n = A.now(id), num = n.p.kind !== 'bool'; if (num && bit != null) { n.v = +bitOf(n.v, bit); n.p = { ...n.p, kind: 'bool' }; } else if (num && k === 'bValue') n.v *= b.mul ?? 1; /* 和图上显示的一样 */ return [h('dt', {}, t(k)), h('dd', { title: n.p.item_id }, (n.fresh ? A.fmt(n.v, n.p) + (k === 'bLevel' ? ` · ${full(it)}` : '') : '— ' + t('s_na')), h('br'), h('small', { class: 'muted' }, A.name(n.p)))]; }).flat());
     }
     function show(it) {
       open = it; info?.remove(); info = sync = null; if (!it) return;
@@ -219,12 +223,12 @@
       if (notes.has(it.id)) note.value = notes.get(it.id);
       const ask = h('p'), okBtn = h('button', { class: r?.result === 'ok' && !r.stale ? 'on' : '', onclick: () => put('ok', true) }, t('ckOk'));
       const put = async (res, go) => {
-        const now = shown(it); if (res === 'ok' && now !== st) { A.toast(t('ckMoved', { x: t('s_' + now) }), 6000); show(it); return; } // 点的时候状态已经变了
+        const now = shown(it); if (res === 'ok' && now !== st) { A.toast(t('ckMoved', { x: word(it) }), 6000); show(it); return; } // 点的时候状态已经变了
         try { await A.call(`/screens/${s.id}/checks`, { method: 'PUT', body: { item_id: it.id, version: s.version, result: res, note: note.value.trim() } }); notes.delete(it.id); await loadChecks(); }
         catch (e) { A.fail(e); return; }
         if (!here()) return; badges(); v.querySelector('.checkBar')?.replaceWith(checkBar()); if (go) next(); else show(it);
       };
-      sync = () => { st = shown(it); ask.textContent = t('ckAsk', { x: t('s_' + st) }); const blind = st === 'na' || st === 'free'; okBtn.disabled = blind; says.textContent = blind ? t('ckBlind') : r ? (r.stale ? t('ckChanged') : t('ckBy', { x: r.by, y: A.time(r.at) })) : t('ckNever'); info?.querySelector('dl')?.replaceWith(facts(it)); }; sync();
+      sync = () => { st = shown(it); ask.textContent = t('ckAsk', { x: word(it) }); const blind = st === 'na' || st === 'free'; okBtn.disabled = blind; says.textContent = blind ? t('ckBlind') : r ? (r.stale ? t('ckChanged') : t('ckBy', { x: r.by, y: A.time(r.at) })) : t('ckNever'); info?.querySelector('dl')?.replaceWith(facts(it)); }; sync();
       return h('div', { class: 'checkBox' }, ask, h('div', { class: 'row' }, okBtn, h('button', { class: r?.result === 'bad' && !r.stale ? 'on' : 'danger', onclick: () => put('bad', false) }, t('ckNo'))), note,
         says, r && h('button', { onclick: () => put(null, false) }, t('ckClear')));
     }
@@ -262,7 +266,7 @@
   /** 点表里出现了等着的信号：正在看的画面马上接上，和服务器读取时一样 */
   function adopt(now) { const m = new Map(A.points.map(p => [p.source + ':' + p.item_id, p.id])); let n = 0; for (const s of new Set([...list, now])) for (const o of parts(s)) for (const k of Object.keys(o.wait || {})) { const id = m.get(o.wait[k].join(':')); if (id == null) continue; o.bind[k] = id; delete o.wait[k]; if (!Object.keys(o.wait).length) delete o.wait; n++; } return n; }
   // manage.js 用
-  A.flow = { all: () => list || [], load: async () => { await load(() => true); await known(list); }, known, clean, label, backOf, toFile, fileName, sigs, shown, parts, title, toCheck, loadChecks, blank: () => create({ w: 1500, h: 800, items: [], pipes: [] }), importBack: () => importNew(), saveHtml };
+  A.flow = { all: () => list || [], load: async () => { await load(() => true); await known(list); }, known, clean, label, backOf, toFile, fileName, sigs, shown, parts, title, word, toCheck, loadChecks, blank: () => create({ w: 1500, h: 800, items: [], pipes: [] }), importBack: () => importNew(), saveHtml };
 
   // ---- 编辑 ----
   async function edit(v, s, here = () => true) {
@@ -352,12 +356,20 @@
           h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { disabled: !up, onclick: () => pickEl(up) }, t('elUp')), h('button', { class: 'danger', disabled: o === cand, onclick: remove }, t('elClear')))); return;
       }
       const kinds = DRAW.TYPES.filter(k => !['value', 'text', 'frame'].includes(k)); // 换图形：位置、名称、信号都留着，新图形用不上的信号才去掉
-      const swap = k => { const [dw, dh] = DRAW.size(k), z = Math.sqrt(o.w * o.h / (dw * dh)), w = Math.max(20, Math.round(dw * z)), hh = Math.max(20, Math.round(dh * z)); /* 中心不动，占地差不多，按新图形的比例 */ o.x = Math.round(o.x + (o.w - w) / 2); o.y = Math.round(o.y + (o.h - hh) / 2); o.w = w; o.h = hh; o.type = k; for (const [what, ks] of [['run', ['run', 'on', 'inv', 'runBit', 'fault', 'invF', 'faultBit']], ['level', ['level', 'min', 'max']]]) if (!DRAW.can(k, what)) for (const x of ks) { delete o.bind[x]; unwait(o, x); } if (k === 'lamp') { delete o.bind.value; delete o.bind.mul; unwait(o, 'value'); } changed(); props(); };
+      const swap = k => { const [dw, dh] = DRAW.size(k), z = Math.sqrt(o.w * o.h / (dw * dh)), w = Math.max(20, Math.round(dw * z)), hh = Math.max(20, Math.round(dh * z)); /* 中心不动，占地差不多，按新图形的比例 */ o.x = Math.round(o.x + (o.w - w) / 2); o.y = Math.round(o.y + (o.h - hh) / 2); o.w = w; o.h = hh; o.type = k; for (const [what, ks] of [['run', ['run', 'on', 'inv', 'runBit', 'fault', 'invF', 'faultBit']], ['level', ['level', 'min', 'max']]]) if (!DRAW.can(k, what)) for (const x of ks) { delete o.bind[x]; unwait(o, x); } if (!DRAW.tint(k)) delete o.liquid; if (k === 'lamp') { delete o.bind.value; delete o.bind.mul; unwait(o, 'value'); } changed(); props(); };
       side.replaceChildren(h('h3', {}, t('t_' + o.type)), f(kinds.includes(o.type) && field('swap', sel_(kinds.map(k => [k, t('t_' + k)]), o.type, swap)), field('nZh', text(o, 'label_zh')), field('nSr', text(o, 'label_sr')), field('nEn', text(o, 'label_en')),
         DRAW.can(o.type, 'run') && [runBox, faultBox],
-        DRAW.can(o.type, 'level') && [bind(o, 'level', 'bLevel'), o.bind.level != null && h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100)))],
+        DRAW.can(o.type, 'level') && [bind(o, 'level', 'bLevel'), o.bind.level != null && [h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100))), h('p', { class: 'muted' }, t('lvHow'), h('br'), t('lvNow', { x: A.now(o.bind.level).fresh ? A.fmt(A.now(o.bind.level).v, A.byId.get(o.bind.level)) : '—', y: full(o) }))]],
+        DRAW.tint(o.type) && colors(o),
         !['text', 'frame', 'lamp'].includes(o.type) && valueBox,
         h('div', { class: 'two' }, field('width', num(o, 'w', 0, { min: 20, max: 3000 })), field('height', num(o, 'h', 0, { min: 20, max: 3000 })), field('rot', num(o, 'rot', 0, { min: -360, max: 360 })), field('fontSize', num(o, 'size', o.type === 'text' ? 18 : 13, { min: 8, max: 80 }))), !['text', 'frame', 'value'].includes(o.type) && check(o, 'flip', 'flip')), tools);
+    }
+    /** 液体颜色：常用的几种点一下，也能自己挑；这张画面里别的槽罐可以一起改 */
+    const LIQUIDS = [['q_water', DRAW.LIQUID], ['q_slurry', '#a58a68'], ['q_conc', '#4a4f57'], ['q_tail', '#a9a294'], ['q_reagent', '#b9a3ee'], ['q_froth', '#d9c9a3']];
+    function colors(o) {
+      const now = o.liquid || DRAW.LIQUID, set = c => { if (c === DRAW.LIQUID) delete o.liquid; else o.liquid = c; changed(); props(); };
+      const all = () => { for (const i of data.items) if (DRAW.tint(i.type)) { if (o.liquid) i.liquid = o.liquid; else delete i.liquid; } changed(); A.toast(t('liqDone')); };
+      return h('div', {}, h('label', {}, t('liquid')), h('div', { class: 'colors', style: 'margin:4px 0 8px' }, LIQUIDS.map(([k, c]) => h('button', { class: c === now ? 'on' : '', style: 'background:' + c, title: t(k), 'aria-label': t(k), 'aria-pressed': String(c === now), onclick: () => set(c) })), h('input', { type: 'color', value: now, title: t('q_own'), 'aria-label': t('q_own'), onchange: e => set(e.target.value) })), h('button', { onclick: all }, t('liqAll')));
     }
     const sel_ = (opts, val, fn) => h('select', { onchange: e => fn(e.target.value) }, opts.map(([k, l]) => h('option', { value: k, selected: k === val }, l)));
     const exportFile = async () => { try { await known([{ data }]); A.download(fileName(names), JSON.stringify(toFile({ ...names, data, html })), 'application/json'); } catch (e) { A.fail(e); } };

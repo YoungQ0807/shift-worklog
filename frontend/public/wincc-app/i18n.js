@@ -69,4 +69,8 @@ const TXT = {
   ckMoved: ['状态刚变成「{x}」，请再看一眼现场', 'Stanje se upravo promenilo u „{x}”. Pogledajte ponovo.', 'The state just changed to “{x}”. Please look again.'], dropEdit: ['正在编辑，不能拖文件进来。请先保存并退出编辑。', 'Izmene su u toku. Prvo sačuvajte i zatvorite izmene.', 'You are editing. Save and leave editing first.'],
   imPart: ['已经导入 {x} 张，剩下的没有导入：{y}', 'Uvezeno šema: {x}. Ostale nisu uvezene: {y}', '{x} imported, the rest were not: {y}'], imLostShape: ['{x} 个不认识的图形没有导入', 'Neuvezenih nepoznatih oblika: {x}', '{x} unknown shapes were not imported'],
   swap: ['换成别的图形', 'Zameni simbol', 'Change symbol'],
+  t_motorvalve: ['电动阀', 'Elektromotorni ventil', 'Motorised valve'], t_airvalve: ['气动阀', 'Pneumatski ventil', 'Pneumatic valve'], t_gatevalve: ['闸板阀', 'Pločasti zasun', 'Knife gate valve'], v_run: ['打开', 'Otvoren', 'Open'], v_stop: ['关闭', 'Zatvoren', 'Closed'],
+  liquid: ['液体颜色', 'Boja tečnosti', 'Liquid colour'], q_water: ['水', 'Voda', 'Water'], q_slurry: ['矿浆', 'Pulpa', 'Slurry'], q_conc: ['精矿', 'Koncentrat', 'Concentrate'], q_tail: ['尾矿', 'Jalovina', 'Tailings'], q_reagent: ['药剂', 'Reagens', 'Reagent'], q_froth: ['泡沫', 'Pena', 'Froth'], q_own: ['自己选颜色', 'Izaberite boju', 'Choose a colour'],
+  liqAll: ['这张画面的槽罐都用这个颜色', 'Primeni na sve posude na šemi', 'Use for all vessels on this diagram'], liqDone: ['都改好了，记得保存', 'Primenjeno. Ne zaboravite da sačuvate.', 'Done. Remember to save.'],
+  lvHow: ['信号等于「空」时画成空的，等于「满」时画到顶，中间按比例。', 'Vrednost „prazno” crta praznu posudu, „puno” punu, a između srazmerno.', 'The “empty” value draws it empty, the “full” value draws it full, in between in proportion.'], lvNow: ['现在 {x}，画到 {y}', 'Sada {x}, nacrtano {y}', 'Now {x}, drawn at {y}'],
 };

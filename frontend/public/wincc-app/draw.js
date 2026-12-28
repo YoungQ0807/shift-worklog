@@ -64,6 +64,10 @@ const DRAW = (() => {
     compressor: [140, 80, (w, h) => R(0, h * .5, w * .7, h * .38, 'body', h * .18) + motor(w * .66, h * .16, w * .3, h * .34) + R(w * .12, h * .1, w * .34, h * .42, 'body', 5) + C(w * .29, h * .3, h * .17, 'dark') + spin(w * .29, h * .3, blades(h * .15, 5)) + legs(w, h * .86, h * .14, [.12, .58]), 'run'],
     filterpress: [220, 90, (w, h) => R(0, h * .1, w * .09, h * .74, 'body', 3) + R(w * .91, h * .1, w * .09, h * .74, 'body', 3) + R(w * .09, h * .2, w * .82, h * .06, 'steel') + `<g class="press">` + Array.from({ length: 13 }, (_, i) => R(w * (.1 + i * .058), h * .16, w * .045, h * .6, i % 2 ? 'plate alt' : 'plate', 2)).join('') + `</g>` + R(w * .855, h * .4, w * .06, h * .12, 'steel') + legs(w, h * .84, h * .16, [.05, .95]), 'run'],
     valve: [50, 50, (w, h) => P(`M0 ${h * .36}L${w} ${h * .9}V${h * .36}L0 ${h * .9}Z`, 'body indicator') + R(w * .47, h * .16, w * .06, h * .48, 'steel') + R(w * .22, h * .04, w * .56, h * .14, 'motor', 3), 'run'],
+    // 三种带执行机构的阀：电动（圆壳写 M）、气动（膜头加气管）、闸板（开了闸板升上去）
+    motorvalve: [50, 64, (w, h) => bow(w, h) + R(w * .47, h * .36, w * .06, h * .34, 'steel') + R(w * .2, h * .04, w * .6, h * .34, 'motor', h * .08) + `<text class="valveM" x="${w / 2}" y="${h * .22}" text-anchor="middle" dominant-baseline="central" style="font-size:${(h * .25).toFixed(1)}px">M</text>`, 'run'],
+    airvalve: [50, 64, (w, h) => bow(w, h) + R(w * .47, h * .3, w * .06, h * .4, 'steel') + P(`M${w * .16} ${h * .26}A${w * .34} ${h * .24} 0 0 1 ${w * .84} ${h * .26}Z`, 'motor') + R(w * .12, h * .25, w * .76, h * .07, 'steel', 2) + P(`M${w * .84} ${h * .19}H${w * .98}V${h * .4}`, 'airline'), 'run'],
+    gatevalve: [50, 84, (w, h) => R(w * .47, h * .03, w * .06, h * .3, 'steel') + R(w * .24, 0, w * .52, h * .06, 'motor', 2) + `<g class="gate" style="--up:${(-h * .27).toFixed(1)}px">` + R(w * .3, h * .56, w * .4, h * .38, 'plate alt', 2) + `</g>` + P(`M${w * .24} ${h * .54}V${h * .16}H${w * .76}V${h * .54}`, 'yoke') + R(0, h * .54, w * .16, h * .42, 'steel', 2) + R(w * .84, h * .54, w * .16, h * .42, 'steel', 2) + P(`M${w * .16} ${h * .54}H${w * .84}V${h * .62}H${w * .16}ZM${w * .16} ${h * .88}H${w * .84}V${h * .96}H${w * .16}Z`, 'body indicator'), 'run'],
     // 仪表：没有运行状态，读数写在旁边。流量计装在竖管上时转 90 度
     flowmeter: [70, 56, (w, h) => R(w * .12, h * .46, w * .76, h * .44, 'body') + R(0, h * .38, w * .13, h * .6, 'steel', 2) + R(w * .87, h * .38, w * .13, h * .6, 'steel', 2) + R(w * .44, h * .28, w * .12, h * .2, 'steel') + R(w * .28, h * .02, w * .44, h * .28, 'instr', 4) + R(w * .37, h * .08, w * .26, h * .15, 'dark', 1) + P(`M${w * .3} ${h * .68}h${w * .36}m${-w * .1} ${-h * .09}l${w * .1} ${h * .09}l${-w * .1} ${h * .09}`, 'mark'), ''],
     transmitter: [44, 70, (w, h) => { const r = Math.min(w * .42, h * .27); return R(w * .43, h * .5, w * .14, h * .24, 'steel') + P(`M${w * .3} ${h * .72}h${w * .4}l${w * .06} ${h * .06}l${-w * .06} ${h * .06}h${-w * .4}l${-w * .06} ${-h * .06}z`, 'steel') + R(w * .42, h * .84, w * .16, h * .16, 'steel') + C(w / 2, h * .29, r, 'instr') + C(w / 2, h * .29, r * .72, 'dial') + R(w / 2 - r * .46, h * .29 - r * .28, r * .92, r * .5, 'dark', 1); }, ''],
@@ -81,9 +85,12 @@ const DRAW = (() => {
       + `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4"/></clipPath>` + R(x, y, bw, bh, 'body', 4) + `<g clip-path="url(#${id})"><g class="roll" style="--roll:${bh / 5}px">` + Array.from({ length: 7 }, (_, i) => `<line x1="${x}" x2="${x + bw}" y1="${y + (i - 1) * bh / 5}" y2="${y + (i - 1) * bh / 5}" class="liner"/>` + Array.from({ length: n }, (_, k) => C(x + bw * (k + .5) / n, y + (i - .5) * bh / 5, 1.8, 'bolt')).join('')).join('') + `</g></g>`
       + R(x + bw * .84, y - h * .05, bw * .1, bh + h * .1, 'gear', 2) + legs(w, h * .74, h * .26, [.05, .95]) + motor(w * .62, h * .8, w * .2, h * .18);
   }
+  const bow = (w, h) => P(`M0 ${h * .5}L${w} ${h * .95}V${h * .5}L0 ${h * .95}Z`, 'body indicator');
   function gear(r) { return Array.from({ length: 8 }, (_, i) => `<rect transform="rotate(${i * 45})" x="${-r * .18}" y="${-r * 1.15}" width="${r * .36}" height="${r * .4}" class="blade"/>`).join('') + C(0, 0, r * .85, 'blade') + C(0, 0, r * .3, 'hub'); }
 
   const TYPES = Object.keys(S).filter(k => k !== 'html');
+  const VALVES = ['valve', 'motorvalve', 'airvalve', 'gatevalve']; // 状态说「打开 / 关闭」，不说「运行 / 停止」
+  const LIQUID = '#5d9fd6', COLOR = /^#[0-9a-f]{6}$/i, tint = type => can(type, 'level') && type !== 'bin' && type !== 'html'; // 料仓画的是矿石，不换颜色
   const can = (type, what) => S[type]?.[3].includes(what) || false;
   const shape = (type, w, h) => (S[type] || S.frame)[2](w, h);
 
@@ -99,7 +106,7 @@ const DRAW = (() => {
       : it.type === 'transmitter' ? `<text class="cap" x="${w / 2}" y="${-size - 7}" text-anchor="middle" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size}px"></text>`
       : it.type === 'flowmeter' && Math.abs(it.rot || 0) % 180 === 90 ? `<text class="cap" x="${w / 2 + h / 2 + 6}" y="${h / 2 - 4}" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2 + h / 2 + 6}" y="${h / 2 + size + 1}" style="font-size:${size}px"></text>`
       : `<text class="cap" x="${w / 2}" y="${h + size + 3}" text-anchor="middle" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${h + 2 * size + 6}" text-anchor="middle" style="font-size:${size}px"></text>`;
-    return `<g class="shape" transform="rotate(${it.rot || 0} ${w / 2} ${h / 2})${m}">${shape(it.type, w, h)}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
+    return `<g class="shape" ${COLOR.test(it.liquid || '') ? `style="--liq:${it.liquid}"` : ''} transform="rotate(${it.rot || 0} ${w / 2} ${h / 2})${m}">${shape(it.type, w, h)}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
   }
   /** 刷新动态部分。st = {state, level:0~1|null, text, flag} */
   function apply(g, st) {
@@ -115,5 +122,5 @@ const DRAW = (() => {
   }
   const pipePath = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join('');
   const pipe = p => `<path class="pipeBody" d="${pipePath(p.pts)}"/><path class="pipeFlow" d="${pipePath(p.pts)}"/>`;
-  return { esc, TYPES, can, size: t => [S[t][0], S[t][1]], shape, item, apply, pipe, pipePath };
+  return { esc, TYPES, VALVES, LIQUID, COLOR, tint, can, size: t => [S[t][0], S[t][1]], shape, item, apply, pipe, pipePath };
 })();

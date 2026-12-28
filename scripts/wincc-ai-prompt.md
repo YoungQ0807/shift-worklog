@@ -29,7 +29,7 @@
 ```
 
 ## 图形类型（`type` 只能用这些，括号里是合适的宽×高）
-pump 泵(90×70)、subpump 液下泵(100×150)（自带泵坑，原图里的坑不用另画）、motor 电机(80×50)、ballmill 球磨机(200×110)、sagmill 半自磨机(170×140)、crusher 破碎机(110×110)、vscreen 振动筛(150×80)、feeder 振动给料机(150×100)（低的一头在左）、apronfeeder 板式给料机(200×100)（低的一头在右，方向相反加 `"flip": true`）、conveyor 皮带(220×60)、cyclone 旋流器(70×130)、flotation 浮选槽(150×120)、flotbox 方形浮选槽(100×130)、flottank 圆形浮选机(120×150)、mixer 搅拌槽(100×130)、thickener 浓密机(240×110)、tank 储罐(90×120)、sump 泵池(100×80)、bin 料仓(100×130)、fan 风机(90×90)、compressor 空压机(140×80)、filterpress 压滤机(220×90)、valve 阀门(50×50)、flowmeter 流量计(70×56)、transmitter 变送器(44×70)（压力、液位、温度变送器都用它）、lamp 指示灯(30×30)、value 数值框(110×34)、text 文字(140×30)、frame 分区框。
+pump 泵(90×70)、subpump 液下泵(100×150)（自带泵坑，原图里的坑不用另画）、motor 电机(80×50)、ballmill 球磨机(200×110)、sagmill 半自磨机(170×140)、crusher 破碎机(110×110)、vscreen 振动筛(150×80)、feeder 振动给料机(150×100)（低的一头在左）、apronfeeder 板式给料机(200×100)（低的一头在右，方向相反加 `"flip": true`）、conveyor 皮带(220×60)、cyclone 旋流器(70×130)、flotation 浮选槽(150×120)、flotbox 方形浮选槽(100×130)、flottank 圆形浮选机(120×150)、mixer 搅拌槽(100×130)、thickener 浓密机(240×110)、tank 储罐(90×120)、sump 泵池(100×80)、bin 料仓(100×130)、fan 风机(90×90)、compressor 空压机(140×80)、filterpress 压滤机(220×90)、valve 阀门(50×50)、motorvalve 电动阀(50×64)、airvalve 气动阀(50×64)、gatevalve 闸板阀(50×84)、flowmeter 流量计(70×56)、transmitter 变送器(44×70)（压力、液位、温度变送器都用它）、lamp 指示灯(30×30)、value 数值框(110×34)、text 文字(140×30)、frame 分区框。
 
 没有合适类型的设备用 `frame`，名称写在标签里，不要自己发明类型。
 
@@ -38,8 +38,8 @@ pump 泵(90×70)、subpump 液下泵(100×150)（自带泵坑，原图里的坑�
 - 信号为 0 表示运行时加 `"inv": true`；为 0 表示故障时加 `"invF": true`。
 - `run` 用的是数字变量时，加 `"on": 数字`，大于它才算运行。
 - `level` 同时写 `"min"` 和 `"max"`（量程），附件里没有量程就写 0 和 100。
-- 只有 ballmill、pump、subpump、motor、crusher、vscreen、feeder、apronfeeder、conveyor、cyclone、flotation、flotbox、flottank、mixer、thickener、fan、compressor、filterpress、valve、lamp、sagmill 能绑 `run`；只有 subpump、flotation、flotbox、flottank、mixer、thickener、tank、sump、bin 能绑 `level`；frame、text 不绑。
-- 设备能绑 `run` 的才绑 `fault`。
+- 只有 ballmill、pump、subpump、motor、crusher、vscreen、feeder、apronfeeder、conveyor、cyclone、flotation、flotbox、flottank、mixer、thickener、fan、compressor、filterpress、valve、motorvalve、airvalve、gatevalve、lamp、sagmill 能绑 `run`；只有 subpump、flotation、flotbox、flottank、mixer、thickener、tank、sump、bin 能绑 `level`；frame、text 不绑。
+- 设备能绑 `run` 的才绑 `fault`。阀的 `run` = 打开（开到位）。
 - 动态里有 `bit`（状态字的第几位）时，运行写 `{"run": "V0001", "runBit": 0}`，故障写 `{"fault": "V0001", "faultBit": 1}`，位号照抄 `bit`，**不要自己猜**。同一个变量没有 `bit`、又同时控制运行和故障两张图的，不要绑。
 - 数值的表达式是「变量乘或除一个常数」时，写 `{"value": "V0002", "mul": 0.1}` 或 `{"value": "V0002", "div": 10}`。
 - **看不准是运行还是故障的，不要绑**，宁可空着 `"bind": {}`。不能只凭红色、绿色判断。

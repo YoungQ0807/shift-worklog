@@ -136,7 +136,7 @@
     function draw() {
       const words = fold(box.value).split(/\s+/).filter(Boolean), f = only.value, hit = all.filter(x => words.every(w => x.key.includes(w)) && (!f || (f === 'wait' ? x.it.wait : A.flow.shown(x.it) === f)));
       const q = words.join(' '), rank = x => { const n = fold(x.name); return !q || n === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 2 : 3; }; hit.sort((a, b) => rank(a) - rank(b));
-      out.replaceChildren(...hit.slice(0, 100).map(x => { const st = A.flow.shown(x.it); return h('li', {}, h('button', { onclick: () => { A.go('flow', { screen: x.s.id, item: x.it.id, keep: true }); d.close(); } }, h('i', { class: 'st ' + st }), h('b', {}, x.name || A.flow.title(x.s, x.it)), h('span', { class: 'muted' }, A.name(x.s) + (A.flow.sigs(x.it).length ? ` · ${t('s_' + st)}` : '')))); }));
+      out.replaceChildren(...hit.slice(0, 100).map(x => { const st = A.flow.shown(x.it); return h('li', {}, h('button', { onclick: () => { A.go('flow', { screen: x.s.id, item: x.it.id, keep: true }); d.close(); } }, h('i', { class: 'st ' + st }), h('b', {}, x.name || A.flow.title(x.s, x.it)), h('span', { class: 'muted' }, A.name(x.s) + (A.flow.sigs(x.it).length ? ` · ${A.flow.word(x.it)}` : '')))); }));
       more.textContent = hit.length ? t('findN', { x: hit.length }) : t('findNone');
     }
     draw(); box.focus();
