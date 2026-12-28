@@ -330,6 +330,7 @@
       const b = html || !(data.items.length || data.pipes.length) ? null : c.root.getBBox(), dx = b ? Math.round(data.w / 2 - b.x - b.width / 2) : 0, dy = b ? Math.round(data.h / 2 - b.y - b.height / 2) : 0;
       for (const i of data.items) { i.x += dx; i.y += dy; }
       for (const p of data.pipes) p.pts = p.pts.map(q => [q[0] + dx, q[1] + dy]);
+      if (pipe) for (const q of pipe) { q[0] += dx; q[1] += dy; } // 正在画、还没画完的管线一起挪
       changed(); c.fit();
     }
     function changed(redraw = true) { sync(); const n = snap(); if (n === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = n; dirty = true; if (redraw) paint(); buttons(); }
