@@ -1,5 +1,6 @@
 """操作记录（管理员）：按账号 / 对象类型 / 日期筛选，并给每条记录配上「对象名称」，前端拼成一句话显示。"""
 
+import json
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, Query
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db
-from ..models import AiReport, AuditLog, Feedback, GlossaryTerm, InspectionTemplate, Project, Role, Overtime, Task, Team, User, Worker
+from ..models import AiReport, AuditLog, Equipment, EquipmentPart, Feedback, GlossaryTerm, InspectionTemplate, Project, Role, Overtime, Task, Team, User, Worker
 from ..schemas import AuditOut
 from ..security import require_admin
 
@@ -25,6 +26,9 @@ class AuditItem(AuditOut):
 class AuditPage(BaseModel):
     items: list[AuditItem]
     total: int
+    # 任务设备检查结果（field = devices）只记了 id：这一页用到的设备编号、部件名称
+    equipment_codes: dict[int, str] = {}
+    part_names: dict[int, str] = {}
 
 
 class AuditUser(BaseModel):
@@ -83,6 +87,18 @@ def _labels(db: Session, rows: list[AuditLog], lang: str) -> dict[int, str]:
     return {r.id: names.get((r.entity, r.entity_id)) for r in rows}
 
 
+def _device_names(db: Session, rows: list[AuditLog], lang: str) -> tuple[dict[int, str], dict[int, str]]:
+    """task_equipment.snapshot() 里的设备 id → 编号、部件 id → 名称（按现在的台账，旧记录也适用）。"""
+    devices = [d for r in rows if r.entity == "task" and r.field == "devices"
+               for v in (r.old_value, r.new_value) if v for d in json.loads(v)]
+    if not devices:
+        return {}, {}
+    codes = dict(db.execute(select(Equipment.id, Equipment.code)
+                            .where(Equipment.id.in_({d["equipment_id"] for d in devices}))).all())
+    parts = db.scalars(select(EquipmentPart).where(EquipmentPart.id.in_({d["part_id"] for d in devices if d["part_id"]})))
+    return codes, {p.id: getattr(p, f"name_{lang}") or p.name_zh or p.name_sr or p.name_en or f"#{p.id}" for p in parts}
+
+
 @router.get("", response_model=AuditPage)
 def list_audit(
     user_id: int | None = Query(default=None, description="-1 = 系统自动"),
@@ -119,7 +135,8 @@ def list_audit(
     rows = list(db.scalars(q.order_by(AuditLog.id.desc()).limit(limit).offset(offset)))
     names = dict(db.execute(select(User.id, User.full_name)).all())
     labels = _labels(db, rows, lang)
-    return AuditPage(total=total, items=[
+    codes, parts = _device_names(db, rows, lang)
+    return AuditPage(total=total, equipment_codes=codes, part_names=parts, items=[
         AuditItem(**AuditOut.model_validate(r).model_dump(), user_name=names.get(r.user_id), label=labels.get(r.id),
                   via_ai=bool((r.extra or {}).get("ai_question")))
         for r in rows])

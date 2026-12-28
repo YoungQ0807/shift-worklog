@@ -21,6 +21,8 @@ const users = ref([])
 const filters = reactive({ user: 'all', entity: '', dates: null })
 const rows = ref([])
 const total = ref(0)
+const codes = ref({}) // 设备 id → 编号、部件 id → 名称（检查结果的记录里只有 id，服务器随这一页带回）
+const partNames = ref({})
 const loading = ref(false)
 
 async function loadUsers() {
@@ -35,6 +37,8 @@ async function load(append = false) {
     if (filters.entity) params.entity = filters.entity
     if (filters.dates) [params.date_from, params.date_to] = filters.dates
     const { data } = await api.get('/audit', { params })
+    codes.value = append ? { ...codes.value, ...data.equipment_codes } : data.equipment_codes
+    partNames.value = append ? { ...partNames.value, ...data.part_names } : data.part_names
     rows.value = append ? [...rows.value, ...data.items] : data.items
     total.value = data.total
   } finally {
@@ -83,6 +87,13 @@ function fmtVal(f, v) {
   }
   if (f === 'wincc_points' && Array.isArray(v)) { // 设备关联的测点：位号（用途 · 部件）
     return v.map((x) => `${x.point}（${[t('epts.' + x.role), x.part].filter(Boolean).join(' · ')}）`).join('、') || '∅'
+  }
+  if (f === 'devices' && Array.isArray(v)) { // 每台设备：编号（检查结果 · 部件 · 故障类别），没填的不写
+    return v.map((d) => {
+      const info = [d.result && t('devres.' + d.result), d.part_id && (partNames.value[d.part_id] || '#' + d.part_id),
+        d.fault_category && t('parts.categories.' + d.fault_category)].filter(Boolean).join(' · ')
+      return (codes.value[d.equipment_id] || '#' + d.equipment_id) + (info ? `（${info}）` : '')
+    }).join('、') || '∅'
   }
   if (Array.isArray(v)) return v.join('、') || '∅'
   if (typeof v === 'boolean') return v ? t('common.yes') : t('common.no')

@@ -70,6 +70,10 @@ def test_each_device_has_its_own_result(client, admin_h, leader_h):
     # 留痕
     hist = client.get(f"/api/tasks/{tid}/history", headers=leader_h).json()
     assert any(h["field"] == "devices" for h in hist)
+    # 操作记录页：留痕里只有 id，编号和部件名随页带回（部件名按界面语言，没有译文用原文）
+    page = client.get("/api/audit", headers=admin_h, params={"entity": "task", "entity_id": str(tid), "lang": "sr"}).json()
+    assert page["equipment_codes"] == {str(a): "DEV-A", str(b): "DEV-B", str(c): "DEV-C"}
+    assert page["part_names"] == {str(seal): "机封", str(motor): "电机"}
 
 
 def test_detail_endpoint_and_handover(client, admin_h, leader_h):
