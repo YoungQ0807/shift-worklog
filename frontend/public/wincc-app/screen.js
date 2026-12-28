@@ -353,9 +353,10 @@
     /** 选中底图上的元素：绑过的直接选那一项 */
     function pickEl(e) { if (!e) return; const old = data.items.find(i => i.type === 'html' && i.el === e.el); cand = old ? null : { id: newId(), type: 'html', bind: {}, ...e }; sel = old?.id || cand.id; marks(); props(); }
 
+    const second = e => e.pointerType === 'touch' && !e.isPrimary; // 第二根手指只用来缩放，不选、不拖、不加拐点
     c.svg.onpointerdown = e => {
       if (e.button) return;
-      if (e.pointerType === 'touch' && !e.isPrimary) { if (!drag && !pipe) c.down(e); return; } // 第二根手指只用来缩放，不选、不拖、不加拐点
+      if (second(e)) { if (!drag && !pipe) c.down(e); return; }
       const [x, y] = c.at(e);
       if (pipe) { const fast = e.timeStamp - tap < 400; tap = e.timeStamp; addPt(x, y); if (fast && pipe.length > 1) endPipe(true); return; } // 每点一下都重画，浏览器的 dblclick 不一定来，自己算
       const o = get(), d = e.target.dataset;
@@ -365,6 +366,7 @@
       drag.id = e.pointerId; try { c.svg.setPointerCapture(e.pointerId); } catch { /* 模拟事件没有指针 */ }
     };
     c.svg.onpointermove = e => {
+      if (second(e)) { if (!drag && !pipe) c.move(e); return; }
       const [x, y] = c.at(e);
       if (pipe) { if (!pipe.length) return; const p = ortho(pipe.at(-1), x, y); over.firstChild?.setAttribute('d', DRAW.pipePath([...pipe, p])); return; }
       if (!drag) { c.move(e); return; }
@@ -380,7 +382,7 @@
       else { o.x = drag.ox + round(x - drag.x); o.y = drag.oy + round(y - drag.y); }
       paint();
     };
-    c.svg.onpointerup = c.svg.onpointercancel = e => { if (drag) { if (e.pointerId !== drag.id) return; drag = null; changed(); props(); return; } const click = c.back && !sel && !pipe && !c.moved && e.type === 'pointerup' && !e.button; c.up(e); if (click) pickEl(c.back.at(...c.at(e))); };
+    c.svg.onpointerup = c.svg.onpointercancel = e => { if (second(e)) { c.up(e); return; } if (drag) { if (e.pointerId !== drag.id) return; drag = null; changed(); props(); return; } const click = c.back && !sel && !pipe && !c.moved && e.type === 'pointerup' && !e.button; c.up(e); if (click) pickEl(c.back.at(...c.at(e))); };
     const ortho = (a, x, y) => Math.abs(x - a[0]) > Math.abs(y - a[1]) ? [round(x), a[1]] : [a[0], round(y)]; // 管线横平竖直
     function addPt(x, y) { const p = pipe.length ? ortho(pipe.at(-1), x, y) : [round(x), round(y)], q = pipe.at(-1); if (!q || q[0] !== p[0] || q[1] !== p[1]) pipe.push(p); marks(); }
     function endPipe(keep) { const p = pipe; pipe = null; pipeBtn.classList.remove('on'); hint.textContent = t('addHint'); if (keep && p.length > 1) { const n = { id: newId(), pts: p, medium: 'slurry', thick: 8, bind: {} }; data.pipes.push(n); sel = n.id; changed(); props(); } else marks(); }
