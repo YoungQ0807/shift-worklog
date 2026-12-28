@@ -59,6 +59,17 @@ assert.deepEqual([wd[0].expr, wd[0].bit, wd[0].binary, wd[0].result], ['V0001', 
 const wr = plain(MASK.restore({ wincc_screen: 1, book: 'bbbbbbbb11', name_zh: 'a', data: { w: 9, h: 9, items: [it('a', 'a', { run: 'V0001', runBit: 3 }), it('b', 'b', { value: 'V0002', div: wk }), it('c', 'c', { value: 'V0002', div: 0 }), it('d', 'd', { value: 'V0002', mul: 'K9999' })], pipes: [] } }, plain(wb.json()), 'A'));
 assert.equal(wr.screen.data.items[0].bind.runBit, 3); assert.equal(wr.rows[0][1], '运行（第 3 位）'); assert.deepEqual(Object.entries(wr.screen.data.items[1].bind), [['value', 2], ['mul', .01]]); assert.deepEqual(wr.screen.data.items[2].bind, {}); assert.deepEqual(wr.screen.data.items[3].bind, {});
 
+// 审查（Codex）查出的绑错情况：一律不绑并说明，不能悄悄换成默认值
+const R1 = (bind, more = {}) => plain(MASK.restore({ wincc_screen: 1, book: 'bbbbbbbb11', name_zh: 'a', ...more, data: { w: 200, h: 200, items: [].concat(bind).map((b, i) => ({ ...it('i' + i, 'x' + i, b) })), pipes: [] } }, plain(wb.json()), 'A')), B1 = r => r.screen.data.items.map(i => i.bind);
+for (const b of [{ run: 'V0001', runBit: 32 }, { run: 'V0001', runBit: '3' }, { run: 'V0001', runBit: -1 }, { fault: 'V0001', faultBit: 1.5 }, { run: 'V0001', on: 'K9999' }, { level: 'V0002', min: 0, max: 'K9999' }, { value: 'V0002', mul: false }, { value: 'V0002', div: true }, { value: 'V0002', div: 0 }]) { const r = R1(b); assert.deepEqual(['run', 'fault', 'value', 'level'].filter(k => k in B1(r)[0]), [], JSON.stringify(b)); assert.equal(r.rows.length, 0); assert.equal(r.unused.length, 2); assert.equal(r.problems.length, 1, r.problems.join()); }
+const hitNo = R1([{ run: 1 }, { fault: 'V0002' }]); assert.deepEqual(B1(hitNo)[0], {}); assert.equal(hitNo.screen.tags[B1(hitNo)[1].fault][1], 'M.F'); // 没有对照的编号不能被占用
+assert.deepEqual(R1({ run: 1 }, { tags: { '01': 'V0001' } }).screen.tags, { 1: ['A', 'M.STS'] }); assert.deepEqual(B1(R1({ run: 1 }, { tags: { '01': 'V0001', 1: 'V0002' } }))[0], {});
+// 同一本旧密码本分头用两次：新代号会撞，不是那次的密码本不能用；更新的可以
+const b0 = MASK.newBook('cccccccc11', null, 'rev00000'), bx = MASK.newBook('cccccccc11', plain(b0.json()), 'revxxxxx'), by = MASK.newBook('cccccccc11', plain(b0.json()), 'revyyyyy'); bx.code('V', 'X'); by.code('V', 'Y');
+const sx = { wincc_screen: 1, book: 'cccccccc11', rev: 'revxxxxx', data: { w: 200, h: 200, items: [it('a', 'a', { run: 'V0001' })], pipes: [] } }, bz = MASK.newBook('cccccccc11', plain(bx.json()), 'revzzzzz');
+assert.equal(MASK.restore(sx, plain(bz.json()), 'A').screen.tags[1][1], 'X'); assert.throws(() => MASK.restore(sx, plain(by.json()), 'A'), /不是这次导出/); assert.match(MASK.restore({ ...sx, rev: undefined }, plain(bx.json()), 'A').problems[0], /没写是哪一次/);
+const rm = JSON.parse(MASK.text(MASK.mask([{ name: 'p', data: { picture: {}, objects: [] } }], bz).masked)); assert.equal(rm.rev, 'revzzzzz'); assert.equal(JSON.parse(MASK.plain(MASK.mask([{ name: 'p', data: { picture: {}, objects: [] } }], bz, new Map(), true).masked, bz)).rev, 'revzzzzz');
+
 // 一个文件里多张画面
 assert.equal(MASK.screens(drawn).length, 1); assert.equal(MASK.screens({ wincc_screens: 1, screens: [drawn, drawn] }).length, 2); assert.equal(MASK.fileName('a/b:c.PDL', 0), '01-a_b_c.wincc.json'); assert.equal(MASK.fileName('', 11), '12-screen.wincc.json');
 

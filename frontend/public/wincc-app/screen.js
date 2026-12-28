@@ -15,7 +15,7 @@
   function clean(d) {
     const num = (v, def, lo = -20000, hi = 20000) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
     const used = new Set(), id = v => { let k = typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : newId(); while (used.has(k)) k = newId(); used.add(k); return k; };
-    const bind = b => { const o = {}; for (const k of ['run', 'fault', 'value', 'level']) if (Number.isInteger(b?.[k])) o[k] = b[k]; for (const k of ['on', 'min', 'max', 'mul']) if (Number.isFinite(b?.[k])) o[k] = b[k]; for (const k of ['runBit', 'faultBit']) if (Number.isInteger(b?.[k]) && b[k] >= 0 && b[k] <= 31) o[k] = b[k]; for (const k of ['inv', 'invF']) if (b?.[k] === true) o[k] = true; return o; };
+    const bind = b => { const o = {}; for (const k of ['run', 'fault', 'value', 'level']) if (Number.isInteger(b?.[k])) o[k] = b[k]; for (const k of ['on', 'min', 'max', 'mul']) if (Number.isFinite(b?.[k])) o[k] = b[k]; for (const k of ['runBit', 'faultBit']) if (Number.isInteger(b?.[k]) && b[k] >= 0 && b[k] <= 31) o[k] = b[k]; if (b?.runBit != null && o.runBit == null) delete o.run; if (b?.faultBit != null && o.faultBit == null) delete o.fault; if (b?.mul != null && o.mul == null) delete o.value; /* 位号、系数不对就不绑，不按整个数判断 */ for (const k of ['inv', 'invF']) if (b?.[k] === true) o[k] = true; return o; };
     const okItem = i => DRAW.TYPES.includes(i.type) || (i.type === 'html' && typeof i.el === 'string' && BACK.WID.test(i.el));
     const arr = a => Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : [];
     return { w: num(d?.w, 1500, 300, 6000), h: num(d?.h, 800, 200, 6000),
