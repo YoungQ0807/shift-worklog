@@ -106,7 +106,8 @@ def test_send(report, monkeypatch, ok):
     db, rep = report
     posted = []
 
-    def model(messages, parse, attempts):
+    def model(messages, parse, attempts, feature):
+        assert feature == "wincc_report"
         if not ok:
             raise analysis.AnalysisError("x")
         return parse('{"summary": "[P1] 平稳"}'), {}, "m"
@@ -128,7 +129,7 @@ def test_try_out(client, admin_h, report, monkeypatch):
     monkeypatch.setattr("app.routers.wincc.llm_config.current", lambda: SimpleNamespace(configured=False))
     assert client.post(url, headers=admin_h).status_code == 400
     monkeypatch.setattr("app.routers.wincc.llm_config.current", lambda: SimpleNamespace(configured=True))
-    monkeypatch.setattr(analysis, "call_model", lambda m, parse, attempts: (parse('{"summary": "平稳"}'), {}, "m"))
+    monkeypatch.setattr(analysis, "call_model", lambda m, parse, attempts, feature: (parse('{"summary": "平稳"}'), {}, "m"))
     got = client.post(url, headers=admin_h).json()
     assert got["summary"] == "平稳" and not [s for s in SECRET if s in json.dumps(got["sent"], ensure_ascii=False)]
     assert client.post(url).status_code == 401

@@ -92,7 +92,7 @@ def create_report(body: ReportIn, db: Session = Depends(get_db), admin: User = D
         raise HTTPException(status.HTTP_409_CONFLICT, "another analysis is running")
     r = AiReport(created_by=admin.id, start=body.start, end=body.end, team_id=body.team_id, department_id=dept,
                  lang=body.lang,
-                 status="pending", model=llm_config.current().analysis_model)
+                 status="pending", model=llm_config.current().use("analysis")[0])
     db.add(r)
     db.flush()
     audit.log(db, user_id=admin.id, action="create", entity="ai_report", entity_id=r.id,

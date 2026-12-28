@@ -172,7 +172,7 @@ def summarize(content, names, lang, attempts=2):
         dict(role="system", content=SYSTEM + LANGUAGE[lang] + "。"),
         dict(role="user", content=json.dumps(content, ensure_ascii=False)),
     ]
-    return analysis.call_model(messages, parse=_parse(names, lang), attempts=attempts)[0]
+    return analysis.call_model(messages, feature="wincc_report", parse=_parse(names, lang), attempts=attempts)[0]
 
 
 def lines(result, lang):

@@ -356,7 +356,7 @@ def _generate(ident, at):
     messages = [dict(role="system", content=PROMPT),
                 dict(role="user", content=json.dumps(data, ensure_ascii=False))]
     try:
-        result = analysis.call_model(messages, parse=lambda s: validate(s, data, refs, ps), attempts=1)[0]
+        result = analysis.call_model(messages, feature="experience", parse=lambda s: validate(s, data, refs, ps), attempts=1)[0]
     except Exception:
         # 不把可能含有请求内容或密钥的异常写入日志。
         result = None

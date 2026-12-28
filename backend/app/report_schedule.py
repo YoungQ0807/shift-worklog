@@ -145,7 +145,7 @@ def run_due(now: datetime | None = None) -> int:
             if db.scalar(select(AiReport.id).where(AiReport.status.in_(("pending", "running")))):
                 break  # 页面上有分析在跑：等下一轮
             rep = AiReport(created_by=None, kind=kind, start=start, end=end, team_id=None, department_id=dept,
-                           lang=lang, status="pending", model=llm_config.current().analysis_model)
+                           lang=lang, status="pending", model=llm_config.current().use("analysis")[0])
             db.add(rep)
             db.commit()
             rid = rep.id

@@ -95,7 +95,7 @@ def retranslate(task_id: int, keep_manual: bool = True, db: Session = Depends(ge
 @router.get("/translation/status", response_model=TranslationStatus)
 def translation_status(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     counts = dict(db.execute(select(Task.translation_status, func.count()).group_by(Task.translation_status)).all())
-    return TranslationStatus(configured=translator.is_configured(), model=llm_config.current().translate_model,
+    return TranslationStatus(configured=translator.is_configured(), model=llm_config.current().use("translate")[0],
                              counts=counts)
 
 

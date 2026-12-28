@@ -331,7 +331,7 @@ def _ask(client, h, monkeypatch, changes):
     msgs = iter([{"tool_calls": [{"id": "1", "function": {"name": "propose_network_changes", "arguments": json.dumps({"changes": changes})}}]},
                  {"content": "请核对"}])
     seen = []
-    monkeypatch.setattr(assistant.llm_config, "current", lambda: SimpleNamespace(configured=True, translate_model="m", extra_body={}))
+    monkeypatch.setattr(assistant.llm_config, "current", lambda: assistant.llm_config.LLMConfig("deepseek", "https://example.com", "k", "m", "m"))
     monkeypatch.setattr(assistant, "_post", lambda c, cfg, body: seen.append(body) or {"choices": [{"message": next(msgs)}]})
     r = client.post("/api/assistant/ask", headers=h, json={"question": "改一下", "lang": "zh"})
     assert r.status_code == 200, r.text

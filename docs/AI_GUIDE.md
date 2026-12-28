@@ -54,7 +54,7 @@ backend/
     translator.py         ★ 只负责调翻译接口、校验 JSON（换模型只改这里）
     translation_service.py 翻译队列（2 个线程）、写回、定时重试、名称翻译；调度器也在这里启动
     translations.py       全系统一张译文表：lookup（先术语表）/ remember（只补空）/ register_wincc / sync_terms
-    llm_config.py / secretbox.py  AI 接口设置（库里加密存 Key）
+    llm_config.py / secretbox.py  AI 接口设置（库里加密存 Key；每项功能的模型、思考）
     analysis.py           AI 工作量分析：程序算统计（含每日趋势、任务类型），模型只写 JSON 内容（app_settings `ai_mask_names` 打开时发出去前 mask_stats 把人名换成代号，默认用真名）
     report_schedule.py    AI 定期报表（日报 / 周报 / 月报）：设置、到期哪一期、定时任务 run_due（每 5 分钟）、飞书消息内容
     feishu.py             飞书群自定义机器人：Webhook 地址校验（只认 open.feishu.cn / open.larksuite.com）、加密存库、签名、发富文本
@@ -238,7 +238,7 @@ deploy/Caddyfile, deploy/install/install.html
    - 用户可能看到的服务器错误，在 `apiErrors.js` 加正则 → 三语提示。
 5. **时间**：库里存 UTC（`DateTime(timezone=True)`），SQLite 读出来没有时区要按 UTC 补；排班计算用工厂本地 naive 时间（`local_now()`、`shift_window`）；给前端的本地时间要带时区。
 6. **排班引擎保持纯函数**，数据库读取放 `schedule_service.py`。成员默认出勤用 `team_entry` / `worker_entry`，不要用 `shift_of`。
-7. **调模型只在三处**：翻译 `translator.py`、AI 分析 `analysis.call_model`、AI 问答 `assistant._post`（地址 / Key / 模型从 `llm_config.current()`，客户端 `translation_service.client_factory()`）；别处要用模型先问用户。**翻译只经过 `translator.py`**；业务代码调 `translation_service.enqueue*`，不要在请求里同步调接口（名称类和 `/api/translate` 除外）。单进程部署（进程内锁）。
+7. **调模型只在三处**：翻译 `translator.py`、AI 分析 `analysis.call_model`、AI 问答 `assistant._post`（地址 / Key 从 `llm_config.current()`，模型和思考参数从它的 `.use(功能)`，功能清单 `llm_config.FEATURES`，客户端 `translation_service.client_factory()`）；别处要用模型先问用户。**翻译只经过 `translator.py`**；业务代码调 `translation_service.enqueue*`，不要在请求里同步调接口（名称类和 `/api/translate` 除外）。单进程部署（进程内锁）。
 8. **API Key / 密钥不进代码和仓库**：.env 的 `DEEPSEEK_API_KEY`，或页面设置里加密存库（`secretbox`，用 SECRET_KEY 派生）。
 9. **Windows 脚本**：`.ps1` 必须 **UTF-8 带 BOM + CRLF**，只用 PowerShell 5.1 语法；传给外部程序的参数里不要带双引号；调外部程序时局部 `$ErrorActionPreference='Continue'` 只看 `$LASTEXITCODE`（用 `Invoke-Native`）；icacls 用 SID；`alembic.ini` 必须纯 ASCII。改了脚本提示、步骤或网页菜单名，**同步改三份部署指南**。
 10. **页面不能跳**：用户很在意点击后布局跳动。

@@ -131,7 +131,7 @@ def test_report_flow(client, admin_h, llm, data, masked):
     assert data["idle"] in team["members_present_but_no_tasks"]
     # 发给模型的请求：分析模型、不带关闭思考参数、塞语、统计 JSON
     body = llm.bodies[-1]
-    assert body["model"] == "deepseek-v4-pro" and "thinking" not in body
+    assert body["model"] == "deepseek-v4-pro" and body["thinking"] == {"type": "enabled"}
     assert body["response_format"] == {"type": "json_object"}
     assert "srpski" in body["messages"][0]["content"]
     sent = json.loads(body["messages"][1]["content"].split("\n", 1)[1])

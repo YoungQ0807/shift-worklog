@@ -367,14 +367,14 @@ class AnalysisError(Exception):
     pass
 
 
-def call_model(messages: list[dict], parse=parse_report, *, attempts=2) -> tuple[dict, dict, str]:
+def call_model(messages: list[dict], parse=parse_report, *, feature: str, attempts=2,
+               cfg: llm_config.LLMConfig | None = None, timeout=ANALYSIS_TIMEOUT) -> tuple[dict, dict, str]:
     """调用分析模型，返回 (报告内容, token 用量, 模型名)。网络错误、5xx、429、无效 JSON 默认重试 1 次。"""
-    cfg = llm_config.current()
+    cfg = cfg or llm_config.current()
     if not cfg.configured:
         raise AnalysisError("AI API not configured")
-    model = cfg.analysis_model or cfg.translate_model
-    # 分析允许模型思考（质量更好），所以不带翻译用的「关闭思考」参数
-    body = {"model": model, "messages": messages, "stream": False, "response_format": {"type": "json_object"}}
+    model, extra = cfg.use(feature)
+    body = {"model": model, "messages": messages, "stream": False, "response_format": {"type": "json_object"}, **extra}
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
     url = cfg.base_url.rstrip("/") + "/chat/completions"
     last = None
@@ -383,7 +383,7 @@ def call_model(messages: list[dict], parse=parse_report, *, attempts=2) -> tuple
             if attempt:
                 time.sleep(3)
             try:
-                r = client.post(url, json=body, headers=headers, timeout=ANALYSIS_TIMEOUT)
+                r = client.post(url, json=body, headers=headers, timeout=timeout)
             except httpx.HTTPError as e:
                 last = f"network: {e}"
                 continue
@@ -420,10 +420,10 @@ def run_report(report_id: int) -> None:
             roster = list(db.scalars(select(Worker.name)))
             if mask_names(db):
                 masked, ps = mask_stats(stats, roster)  # 发出去的只有代号，不带真名（pseudonym.py）
-                report, usage, model = call_model(build_messages(masked, rep.lang, kind=rep.kind))
+                report, usage, model = call_model(build_messages(masked, rep.lang, kind=rep.kind), feature="analysis")
                 rep.report_json = restore_report(report, ps, masked, rep.lang)
             else:
-                report, usage, model = call_model(build_messages(stats, rep.lang, masked=False, kind=rep.kind))
+                report, usage, model = call_model(build_messages(stats, rep.lang, masked=False, kind=rep.kind), feature="analysis")
                 people = {p["name"] for p in stats["people"]}
                 teams = {t["team"] for t in stats["teams"]}
                 report["attention"] = [a for a in report["attention"]

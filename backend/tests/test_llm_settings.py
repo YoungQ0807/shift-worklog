@@ -1,27 +1,39 @@
 import json
+from threading import Barrier
 
 import httpx
 import pytest
 from sqlalchemy import select
 
-from app import llm_config, translation_service, translator
+from app import analysis, exam_comments, exam_suggest, llm_config, translation_service, translator
 from app.db import SessionLocal
 from app.models import AppSetting, AuditLog
+from app.routers import document_reviews
+from app.wincc import ai
 
 
 class Recorder:
     def __init__(self):
         self.reqs = []
         self.fail = False
+        self.fail_model = None
+        self.messages = []
+        self.barrier = None
 
     def __call__(self, request: httpx.Request):
         self.reqs.append(request)
+        if self.barrier:
+            self.barrier.wait(timeout=5)
         if request.url.path.endswith("/models"):
             return httpx.Response(200, json={"data": [{"id": "qwen-max"}, {"id": "gpt-4o-mini"}]})
         if self.fail:
             return httpx.Response(401, text="invalid key")
         body = json.loads(request.content)
-        text = body["messages"][-1]["content"]
+        if body["model"] == self.fail_model:
+            return httpx.Response(503, text=request.headers["authorization"])
+        if self.messages:
+            return httpx.Response(200, json={"choices": [{"message": self.messages.pop(0)}]})
+        text = body["messages"][-1]["content"] if body["messages"] else "ok"
         out = {"source_lang": "zh", "zh": text, "sr": "Prevod", "en": "Translation"}
         return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(out, ensure_ascii=False)}}]})
 
@@ -117,3 +129,162 @@ def test_env_key_never_sent_to_other_host(monkeypatch):
     monkeypatch.setattr(llm_config, "_db_value", lambda: {"provider": "openai_compatible",
                         "base_url": "https://evil.example.com", "translate_model": "m", "api_key_enc": None})
     assert llm_config.current().api_key == ""
+
+
+URL = "/api/settings/llm"
+DS = dict(provider="deepseek", translate_model="fast", analysis_model="pro", api_key="sk-local-123456")
+KEYS = ["translate", "drawing", "assistant", "import", "analysis", "experience",
+        "exam_suggest", "exam_comments", "wincc_report"]
+
+
+def test_feature_defaults_and_legacy(client, admin_h, rec, monkeypatch):
+    out = client.get(URL, headers=admin_h).json()
+    assert out["thinking_supported"] and out["presets"]["deepseek"]["thinking"]
+    assert not out["presets"]["openai_compatible"]["thinking"]
+    assert out["features"] == [dict(key=k, model="", thinking=i >= 4, default_thinking=i >= 4,
+                                    default_model=out["analysis_model" if i >= 4 else "translate_model"])
+                               for i, k in enumerate(KEYS)]
+    monkeypatch.setattr(llm_config.get_settings(), "deepseek_api_key", "test-key")
+    monkeypatch.setattr(llm_config.get_settings(), "deepseek_extra_body", '{"foo":1,"thinking":{}}')
+    for raw in (None, "", "legacy"):
+        if raw == "":
+            monkeypatch.setattr(llm_config.get_settings(), "deepseek_extra_body", "")
+        if raw == "legacy":
+            monkeypatch.setattr(llm_config, "_db_value", lambda: dict(provider="deepseek", translate_model="old",
+                                                                       analysis_model="old-pro"))
+        cfg = llm_config.current()
+        with translation_service.client_factory() as c:
+            translator.translate("水泵", [], client=c)
+        analysis.call_model([], feature="analysis", parse=json.loads)
+        assert rec.reqs[-2].extensions["timeout"]["read"] == llm_config.get_settings().translate_timeout
+        t, a = [json.loads(r.content) for r in rec.reqs[-2:]]
+        assert (t["model"], a["model"]) == (cfg.translate_model, cfg.analysis_model)
+        assert "foo" not in a and ("foo" in t) == (raw is None)
+        if raw == "":
+            assert "thinking" not in t and "thinking" not in a
+        else:
+            assert t["thinking"] == {"type": "disabled"} and a["thinking"] == {"type": "enabled"}
+
+
+def test_replace_host_and_audit(client, admin_h, leader_h):
+    for method, path in [("PUT", URL), ("DELETE", URL), ("POST", URL + "/test"), ("POST", URL + "/models")]:
+        assert client.request(method, path, headers=leader_h, json=DS).status_code == 403
+    for bad in [{"typo": {"thinking": True}}, {"drawing": {"model": "a" * 101, "thinking": False}}]:
+        for send, path in [(client.put, URL), (client.post, URL + "/test")]:
+            assert send(path, headers=admin_h, json=DS | {"features": bad}).status_code == 422
+
+    def save(body):
+        r = client.put(URL, headers=admin_h, json=body)
+        assert r.is_success, r.text
+        return {f["key"]: f for f in r.json()["features"]}
+
+    save(DS | {"features": {"drawing": dict(model="  custom  ", thinking=True)}})
+    assert save(DS)["drawing"]["model"] == "custom"
+    features = {"analysis": dict(model="a", thinking=False)}
+    out = save(DS | {"features": features})
+    assert not out["drawing"]["model"] and not out["drawing"]["thinking"]
+    with SessionLocal() as db:
+        assert db.get(AppSetting, "llm").value["features"] == features
+        log = db.scalar(select(AuditLog).where(AuditLog.entity_id == "llm").order_by(AuditLog.id.desc()))
+        assert json.loads(log.old_value)["features"]["drawing"]["model"] == "custom"
+        assert json.loads(log.new_value)["features"] == features
+        assert DS["api_key"] not in log.new_value + log.old_value
+    out = save(OTHER | {"api_key": "another-key", "analysis_model": ""})
+    assert out["analysis"] == dict(key="analysis", model="", thinking=False, default_thinking=True,
+                                   default_model="qwen-max")
+    assert save(OTHER | {"features": {}})["analysis"]["thinking"]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_feature_requests(client, admin_h, rec, key):
+    enabled = key in KEYS[:4]
+    model = "custom-" + key
+    body = DS | {"features": {key: dict(model=model, thinking=enabled)}}
+    assert client.put(URL, headers=admin_h, json=body).is_success
+    if key in ("translate", "drawing"):
+        row = dict(id=0, full="Pump", source_lang="zh", sr="Pumpa", en="Pump")
+        with translation_service.client_factory() as c:
+            if key == "translate":
+                assert client.get("/api/translation/status", headers=admin_h).json()["model"] == model
+                translator.translate("水泵", [], client=c)
+                rec.messages.append(dict(content=json.dumps(dict(items=[row]))))
+                translator.translate_phrases(["水泵"], [], client=c)
+            else:
+                rec.messages.append(dict(content=json.dumps(dict(items=[row]))))
+                translator.translate_labels([("水泵", "")], "en", [], client=c)
+    elif key == "assistant":
+        tool = dict(id="1", type="function", function=dict(name="unknown", arguments="{}"))
+        rec.messages = [dict(content=None, reasoning_content="  原样\n", tool_calls=[tool]), dict(content="ok")]
+        assert client.post("/api/assistant/ask", headers=admin_h, json={"question": "test"}).is_success
+        assert json.loads(rec.reqs[1].content)["messages"][-2]["reasoning_content"] == "  原样\n"
+    elif key == "import":
+        rec.messages = [dict(content='{"title":"泵","kind":"manual","targets":[]}')]
+        document_reviews._suggest("a.pdf", "", {}, {}, "")
+    elif key == "exam_suggest":
+        exam_suggest.generate([], [])
+    elif key == "exam_comments":
+        comment = dict(strengths="ok", weaknesses="ok", advice="ok")
+        rec.messages = [dict(content=json.dumps(dict.fromkeys(["zh", "sr", "en"], comment)))]
+        exam_comments._generate((1, []))
+    elif key == "wincc_report":
+        rec.messages = [dict(content='{"summary":"平稳"}')]
+        ai.summarize({}, {}, "zh")
+    else:
+        analysis.call_model([], feature=key, parse=json.loads)
+    assert rec.reqs
+    for request in rec.reqs:
+        sent = json.loads(request.content)
+        assert sent["model"] == model
+        assert sent["thinking"] == {"type": "enabled" if enabled else "disabled"}
+        if enabled:
+            assert request.extensions["timeout"]["read"] >= 120
+
+
+@pytest.mark.parametrize("failed", ["example", "fast", "pro"])
+def test_checks(client, admin_h, rec, failed):
+    rec.fail_model = failed
+    rec.barrier = Barrier(4)
+    body = DS | {"features": {"translate": dict(model="example", thinking=True),
+                              "assistant": dict(model="fast", thinking=True)}}
+    out = client.post(URL + "/test", headers=admin_h, json=body).json()
+    assert not out["ok"] and out["model"] == "example" and DS["api_key"] not in json.dumps(out)
+    assert bool(out["error"]) == (failed == "example")
+    assert bool(out["en"]) == (failed != "example")
+    assert len(rec.reqs) == len(out["checks"]) == 4
+    assert [(c["model"], c["thinking"], c["features"]) for c in out["checks"]] == [
+        ("example", True, ["translate"]), ("fast", False, ["drawing", "import"]),
+        ("fast", True, ["assistant"]), ("pro", True, KEYS[4:])]
+    for check in out["checks"]:
+        assert check["ok"] == (check["model"] != failed)
+    for req in rec.reqs:
+        sent = json.loads(req.content)
+        assert req.extensions["timeout"]["read"] == 60
+        assert sent["response_format"] == {"type": "json_object"}
+        assert "json" in str(sent["messages"]).lower()
+
+
+def test_checks_no_key_or_thinking(client, admin_h, rec):
+    out = client.post(URL + "/test", headers=admin_h, json=DS | {"api_key": ""}).json()
+    assert not rec.reqs and not out["ok"] and out["error"]
+    out = client.post(URL + "/test", headers=admin_h, json=OTHER | {"api_key": "test-key"}).json()
+    assert len(rec.reqs) == 1 and "thinking" not in json.loads(rec.reqs[0].content)
+    assert out["checks"][0]["features"] == KEYS and not out["checks"][0]["thinking"]
+
+
+def test_empty_analysis_model(client, admin_h, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(llm_config, "_db_value", lambda: dict(provider="deepseek", translate_model="fast",
+                                                            analysis_model=""))
+        assert llm_config.current().use("analysis")[0] == "deepseek-v4-pro"
+    saved = client.put(URL, headers=admin_h, json=DS | {"analysis_model": ""}).json()
+    assert all(row["default_model"] == "fast" for row in saved["features"])
+
+
+def test_candidate_follows_saved_overrides(client, admin_h, rec):
+    overrides = dict(translate=dict(model="custom", thinking=True))
+    assert client.put(URL, headers=admin_h, json=DS | {"features": overrides}).is_success
+    same = client.post(URL + "/test", headers=admin_h, json=DS).json()
+    assert same["model"] == "custom" and same["checks"][0]["thinking"]
+    changed = client.post(URL + "/test", headers=admin_h, json=DS | {"base_url": "https://new.example.com"}).json()
+    assert changed["model"] == "fast" and changed["checks"][0]["thinking"]
+    assert llm_config.current().features == overrides

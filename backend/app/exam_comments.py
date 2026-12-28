@@ -175,7 +175,7 @@ def _claim(db, exam, ids, now, limit):
 def _generate(job):
     try:
         # 由队列按五分钟间隔重试，避免调用层立即再发一次。
-        return analysis.call_model(job[1], parse=parse_comment, attempts=1)[0]
+        return analysis.call_model(job[1], feature="exam_comments", parse=parse_comment, attempts=1)[0]
     except Exception:
         # 网络异常可能含请求数据或密钥，不存原文。
         return None

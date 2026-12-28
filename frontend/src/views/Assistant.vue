@@ -76,7 +76,7 @@ async function send(q) {
   busy.value = true
   scroll()
   try {
-    const { data } = await api.post('/assistant/ask', { question, lang: locale.value, history }, { silent: true, timeout: 180000 })
+    const { data } = await api.post('/assistant/ask', { question, lang: locale.value, history }, { silent: true, timeout: 300000 })
     if (dept !== auth.dept) return
     msgs.value.push({ role: 'assistant', content: data.answer, id: data.id, sources: data.sources, proposal: data.proposal, rating: null })
   } catch (e) {

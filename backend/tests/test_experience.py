@@ -127,9 +127,10 @@ def test_scan(client, case, monkeypatch, leader_h, admin_h):
     with SessionLocal.begin() as db:
         db.get(TaskLog, r.json()["id"]).created_at = now + timedelta(minutes=2)
     calls = []
-    def model(messages, parse, attempts):
+    def model(messages, parse, attempts, feature):
         calls.append(messages)
         assert attempts == 1
+        assert feature == "experience"
         return parse(json.dumps(answer())), {}, "mock"
     fake_ai(monkeypatch, model)
     assert exp.run_due(now + exp.QUIET) == 0
@@ -164,7 +165,7 @@ def test_fail_retry_and_race(client, case, monkeypatch, admin_h):
         card = db.get(Card, c["id"])
         assert card.status == "failed" and card.attempts == 3
     c = client.post(url + "/redraft", headers=admin_h, json={"rev": 1}).json()
-    def race(messages, parse, attempts):
+    def race(messages, parse, attempts, feature):
         r = client.put(url, headers=admin_h, json=dict(action="save", rev=c["rev"], lang="zh", fields=dict(action="人工")))
         assert r.is_success
         return parse(json.dumps(answer())), {}, "mock"
@@ -239,7 +240,7 @@ def test_offline_reopen_and_discard(client, case, monkeypatch, admin_h):
     # 离线完成按到达时间等五分钟，即使原任务很早就已录入。
     status("done", at=(utcnow() - timedelta(hours=1)).isoformat())
     calls = []
-    def model(messages, parse, attempts):
+    def model(messages, parse, attempts, feature):
         calls.append(1)
         return parse(json.dumps(answer())), {}, "mock"
     fake_ai(monkeypatch, model)
@@ -277,7 +278,7 @@ def test_material_limit_and_batch(case, client, admin_h, leader_h, monkeypatch):
                            created_by=row.created_by, shift_date=row.shift_date, shift_kind=row.shift_kind,
                            recorded_at=utcnow(), deleted_at=utcnow() if n == 49 else None))
     calls = []
-    def model(messages, parse, attempts):
+    def model(messages, parse, attempts, feature):
         calls.append(messages[1]["content"])
         return parse(json.dumps(answer())), {}, "mock"
     fake_ai(monkeypatch, model)
@@ -295,7 +296,7 @@ def test_queue_restart_and_concurrency(case, client, admin_h, monkeypatch):
     entered, release = Event(), Event()
     called = []
 
-    def model(messages, parse, attempts):
+    def model(messages, parse, attempts, feature):
         # 外层隔离事务仍在，起草使用的数据库会话已经释放。
         called.append(SessionLocal.kw["bind"].in_nested_transaction())
         entered.set()
@@ -551,7 +552,7 @@ def test_batch_evidence_queries(client, case, admin_h):
 
 def test_config_removed_during_generation(case, client, admin_h, monkeypatch):
     eid, tid = case
-    def model(messages, parse, attempts):
+    def model(messages, parse, attempts, feature):
         monkeypatch.setattr(exp.llm_config, "current", lambda: SimpleNamespace(configured=False))
         return parse(json.dumps(answer())), {}, "mock"
 
