@@ -23,11 +23,11 @@
       pipes: arr(d?.pipes).map(p => ({ id: id(p.id), pts: arr(p.pts).filter(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)).map(q => [num(q[0]), num(q[1])]), medium: MEDIA.includes(p.medium) ? p.medium : 'slurry', thick: num(p.thick, 8, 2, 40), bind: bind(p.bind) })).filter(p => p.pts.length > 1) };
   }
 
+  // 状态字取一位：负数按补码算（16 位的字也对），不用位运算符，免得第 31 位变成负数
+  const bitOf = (v, n) => Math.floor((((Math.trunc(v) % 2 ** 32) + 2 ** 32) % 2 ** 32) / 2 ** n) % 2 === 1;
   /** 一台设备 / 一条管线现在的状态。断线或质量不好 = na，不沿用旧值装作在运行 */
   function stateOf(it) {
     const b = it.bind || {}, bad = id => id != null && !A.now(id).fresh;
-    // 状态字取一位：负数按补码算（16 位的字也对），不用位运算符，免得第 31 位变成负数
-    const bitOf = (v, n) => Math.floor((((Math.trunc(v) % 2 ** 32) + 2 ** 32) % 2 ** 32) / 2 ** n) % 2 === 1;
     const on = (id, lim, inv, bit) => (A.byId.get(id).kind !== 'bool' && bit != null ? bitOf(A.now(id).v, bit) : A.now(id).v > (A.byId.get(id).kind === 'bool' ? .5 : lim ?? .5)) !== !!inv;
     let state = 'free';
     if (b.fault != null && !bad(b.fault) && on(b.fault, .5, b.invF, b.faultBit)) state = 'fault';
@@ -148,10 +148,10 @@
     let info = null, open = null;
     const show = it => {
       open = it; info?.remove(); info = null; if (!it) return;
-      const b = it.bind || {}, rows = [['bRun', b.run], ['bFault', b.fault], ['bValue', b.value], ['bLevel', b.level]].filter(r => r[1] != null && A.byId.has(r[1])), st = stateOf(it).state;
+      const b = it.bind || {}, rows = [['bRun', b.run, b.runBit], ['bFault', b.fault, b.faultBit], ['bValue', b.value], ['bLevel', b.level]].filter(r => r[1] != null && A.byId.has(r[1])), st = stateOf(it).state;
       info = h('div', { class: 'info' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, label(it) || t('t_' + it.type)), h('button', { onclick: () => show(null) }, t('close'))),
-        h('dl', {}, h('dt', {}, '●'), h('dd', {}, t('s_' + st)), rows.map(([k, id]) => { const n = A.now(id); return [h('dt', {}, t(k)), h('dd', { title: n.p.item_id }, (n.fresh ? A.fmt(n.v, n.p) : '— ' + t('s_na')), h('br'), h('small', { class: 'muted' }, A.name(n.p)))]; }).flat()),
-        !A.offline && rows.length > 0 && h('button', { class: 'primary', onclick: () => A.go('trend', rows.map(r => r[1])) }, t('openTrend')));
+        h('dl', {}, h('dt', {}, '●'), h('dd', {}, t('s_' + st)), rows.map(([k, id, bit]) => { const n = A.now(id), num = n.p.kind !== 'bool'; if (num && bit != null) { n.v = +bitOf(n.v, bit); n.p = { ...n.p, kind: 'bool' }; } else if (num && k === 'bValue') n.v *= b.mul ?? 1; /* 和图上显示的一样 */ return [h('dt', {}, t(k)), h('dd', { title: n.p.item_id }, (n.fresh ? A.fmt(n.v, n.p) : '— ' + t('s_na')), h('br'), h('small', { class: 'muted' }, A.name(n.p)))]; }).flat()),
+        !A.offline && rows.length > 0 && h('button', { class: 'primary', onclick: () => A.go('trend', [...new Set(rows.map(r => r[1]))]) }, t('openTrend')));
       stage.append(info);
     };
     c.svg.onpointerdown = c.down; c.svg.onpointermove = c.move; c.svg.onpointercancel = c.up;
