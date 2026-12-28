@@ -207,7 +207,7 @@ def version_data(version: int, _: permissions.Who = Depends(viewer), db: Session
 def translate(body: TranslateIn, _: permissions.Who = Depends(editor)):
     """修改窗口里填了一种语言，当场给出另外两种（用系统的术语表和翻译接口），人确认后才保存。"""
     try:
-        r = translation_service.translate_text(body.text)
+        r = translation_service.translate_text(body.text, shared=True)
     except translator.TranslationError:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "translation is not available")
     return {"source_lang": r.source_lang, "zh": r.zh, "sr": r.sr, "en": r.en}

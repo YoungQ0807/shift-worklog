@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 
 from app import translator
 from app.db import SessionLocal
-from app.models import EquipmentPart
+from app.models import EquipmentPart, Translation
 from app.routers.export import build_workbook
 
 from .test_equipment import _xlsx
@@ -79,6 +79,10 @@ def test_part_crud_and_copy(client, admin_h, leader_h, fake):
 
 
 def test_parts_xlsx(client, admin_h):
+    # 测试没有译文时的导出回退，隔离其他用例翻过的同名部件。
+    with SessionLocal.begin() as db:
+        db.query(Translation).filter(Translation.text.in_(["Motor", "Ventil", "Zaptivka", "Rotor", "Senzor"])).delete()
+
     def upload(rows, dry=False):
         return client.post("/api/equipment/import/xlsx", headers=admin_h,
                            data={"lang": "sr", "dry_run": str(dry).lower()},

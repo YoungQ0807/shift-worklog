@@ -2,17 +2,18 @@
 
 import csv
 import io
+from typing import Literal
 
-from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from .. import audit, llm_config, translation_service, translator
+from .. import audit, llm_config, translation_service, translations, translator
 from ..config import get_settings
-from ..db import get_db
-from ..models import GlossaryTerm, Task, User, utcnow
+from ..db import begin_sqlite_write, get_db
+from ..models import GlossaryTerm, Task, Translation, User, utcnow
 from ..schemas import (
     GlossaryIn,
     GlossaryOut,
@@ -128,6 +129,7 @@ def add_term(body: GlossaryIn, db: Session = Depends(get_db), admin: User = Depe
     db.add(t)
     db.flush()
     audit.log(db, user_id=admin.id, action="create", entity="glossary", entity_id=t.id, new=d)
+    translations.sync_terms(db, [t], admin.id)
     db.commit()
     return t
 
@@ -140,6 +142,7 @@ def update_term(term_id: int, body: GlossaryIn, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     if audit.log_changes(db, t, _clean(body), user_id=admin.id, entity="glossary", entity_id=t.id):
         t.updated_at = utcnow()
+    translations.sync_terms(db, [t], admin.id)
     db.commit()
     return t
 
@@ -158,6 +161,7 @@ def delete_term(term_id: int, db: Session = Depends(get_db), admin: User = Depen
 def import_rows(db: Session, rows: list[dict], user_id: int | None) -> ImportResult:
     """按中文词条合并：已有的更新，没有的新增。"""
     added = updated = skipped = 0
+    imported = {}
     existing = {t.zh: t for t in db.scalars(select(GlossaryTerm))}
     for row in rows:
         row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
@@ -178,6 +182,8 @@ def import_rows(db: Session, rows: list[dict], user_id: int | None) -> ImportRes
         elif audit.log_changes(db, t, d, user_id=user_id, entity="glossary", entity_id=t.id):
             t.updated_at = utcnow()
             updated += 1
+        imported[t.zh] = t
+    translations.sync_terms(db, imported.values(), user_id)
     return ImportResult(added=added, updated=updated, skipped=skipped)
 
 
@@ -222,3 +228,101 @@ def translate_now(body: TranslateIn, user: User = Depends(get_current_user)):
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e) or "translation failed")
     return TranslateOut(source_lang=r.source_lang, zh=r.zh, sr=r.sr, en=r.en)
 
+
+# ---------------- 共用短译文（WinCC 只管理画面用到的那部分）----------------
+class TextEdit(BaseModel):
+    zh: str
+    sr: str
+    en: str
+
+    @field_validator("zh", "sr", "en")
+    @classmethod
+    def label(cls, value, info):
+        value = value.strip()
+        if info.field_name == "sr":
+            value = translator.to_latin(value)
+        if not 1 <= len(value) <= 200 or "\0" in value:
+            raise ValueError("label")
+        return value
+
+
+def _item(row, wincc):
+    item = {k: getattr(row, k) for k in ("id", "text", "zh", "sr", "en", "status", "manual")}
+    if not wincc:
+        item["wincc"] = row.wincc
+    return item
+
+
+def list_rows(db, *, wincc=False, q="", state="", page=1, size=50):
+    query = select(Translation)
+    if wincc:
+        rows = db.scalars(query.where(Translation.wincc).order_by(Translation.id))
+        items = [_item(r, True) for r in rows]
+        return dict(ready=translator.is_configured(), pending=sum(i["status"] == "pending" for i in items), items=items)
+
+    counts = dict(db.execute(select(Translation.status, func.count()).where(
+        Translation.status.in_(("pending", "failed"))).group_by(Translation.status)).all())
+    if q := q.strip():
+        cols = (Translation.text, Translation.zh, Translation.sr, Translation.en)
+        if db.get_bind().dialect.name == "sqlite":  # SQLite 的 lower 只认 ASCII
+            db.connection().connection.driver_connection.create_function("casefold", 1, str.casefold)
+            query = query.where(or_(*(func.casefold(c).contains(q.casefold(), autoescape=True) for c in cols)))
+        else:
+            query = query.where(or_(*(c.icontains(q, autoescape=True) for c in cols)))
+    if state == "auto":
+        query = query.where(~Translation.manual, Translation.status.in_(("done", "partial")))
+    elif state == "manual":
+        query = query.where(Translation.manual)
+    elif state:
+        query = query.where(Translation.status == state)
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    rows = db.scalars(query.order_by(Translation.id.desc()).offset((page - 1) * size).limit(size))
+    return dict(total=total, pending=counts.get("pending", 0), failed=counts.get("failed", 0),
+                items=[_item(r, False) for r in rows])
+
+
+def edit_row(db, ident, body, uid, *, wincc=False):
+    begin_sqlite_write(db)
+    query = select(Translation).where(Translation.id == ident)
+    if wincc:
+        query = query.where(Translation.wincc)
+    row = db.scalar(query.with_for_update())
+    if row is None:
+        if wincc:
+            raise HTTPException(404, "wincc text not found")
+        raise HTTPException(404, "translation not found")
+    old = _item(row, wincc)
+    row.zh, row.sr, row.en = body.zh, body.sr, body.en
+    row.manual, row.status, row.updated_at = True, "done", utcnow()
+    item = _item(row, wincc)
+    audit.log(db, user_id=uid, action="update", entity="translation", entity_id=ident, old=old, new=item)
+    db.commit()
+    return item
+
+
+def retry_rows(db, uid, *, wincc=False):
+    stmt = update(Translation).where(Translation.status == "failed", ~Translation.manual)
+    if wincc:
+        stmt = stmt.where(Translation.wincc)
+    n = db.execute(stmt.values(status="pending", attempts=0)).rowcount
+    audit.log(db, user_id=uid, action="retry", entity="translation", entity_id=0, extra={"queued": n})
+    db.commit()
+    translation_service.enqueue_translations()
+    return {"queued": n}
+
+
+@router.get("/translations")
+def list_translations(q: str = "", state: Literal["", "auto", "manual", "pending", "failed"] = "",
+                      page: int = Query(1, ge=1), size: int = Query(50, ge=1, le=200),
+                      db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    return list_rows(db, q=q, state=state, page=page, size=size)
+
+
+@router.put("/translations/{id}")
+def edit_translation(id: int, body: TextEdit, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    return edit_row(db, id, body, admin.id)
+
+
+@router.post("/translations/retry")
+def retry_translations(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    return retry_rows(db, admin.id)

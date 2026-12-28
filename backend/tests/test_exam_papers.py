@@ -543,7 +543,7 @@ def test_publish_orders_types(client, room, shop, monkeypatch, options, question
 def test_title_translation(client, room, monkeypatch):
     calls = []
 
-    def translate(text):
+    def translate(text, *, shared):
         calls.append(text)
         if len(calls) > 2:
             raise translator.TranslationError("down")

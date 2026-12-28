@@ -303,7 +303,7 @@ def test_doc_reuse_and_translation(client, admin_h, equip, monkeypatch):
         a, b, c = [db.get(EquipmentDoc, d["id"]) for d in (first, second, changed)]
         assert a.path == b.path != c.path and a.sha256 == b.sha256 != c.sha256
         assert b.title == "manual"
-    monkeypatch.setattr(translation_service, "translate_text", lambda title: SimpleNamespace(zh="磨机图纸", sr="Crtež mlina", en="Mill drawing"))
+    monkeypatch.setattr(translation_service, "translate_text", lambda title, *, shared: SimpleNamespace(zh="磨机图纸", sr="Crtež mlina", en="Mill drawing"))
     translation_service.translate_doc(first["id"])
     rows = client.get(f"/api/equipment/{equip['id']}/docs", headers=admin_h).json()["items"]
     assert len(rows) == 2
@@ -517,7 +517,7 @@ def test_ocr_review_retry_and_search(client, admin_h, equip, monkeypatch):
     assert not client.get(f"/api/equipment/{equip['id']}/docs", headers=admin_h).json()["items"]
     from types import SimpleNamespace
     monkeypatch.setattr(translation_service, "translate_text",
-                        lambda title: SimpleNamespace(zh="扫描件", en="Scan", sr="Sken"))
+                        lambda title, *, shared: SimpleNamespace(zh="扫描件", en="Scan", sr="Sken"))
     assert client.post(path + "/confirm", headers=admin_h, json=dict(draft, confirm=True)).status_code == 200
     assert not reviews._ocr_file(draft["token"]).exists()
     row = client.get(f"/api/equipment/{equip['id']}/docs", headers=admin_h).json()["items"][0]

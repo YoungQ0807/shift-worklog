@@ -11,7 +11,7 @@ import pytest
 
 from app import drawing_pdf, drawing_translate as dt, knowledge, translation_service, translator
 from app.db import SessionLocal
-from app.models import DrawingText, DrawingTranslation, EquipmentDoc, utcnow
+from app.models import DrawingText, DrawingTranslation, EquipmentDoc, Translation, utcnow
 
 TAGS = ["QF1", "KM1", "FR1", "M1", "X1:3", "KVV-2", "101", "103", "DQ-03"]
 ZH = ["主断路器", "主接触器", "热继电器", "主电机 200kW"]
@@ -66,6 +66,7 @@ def model(monkeypatch):
     monkeypatch.setattr(translation_service, "enqueue_doc", lambda *_: None)
     with SessionLocal() as db:
         db.query(DrawingText).delete()
+        db.query(Translation).delete()
         db.commit()
     state["calls"] = calls
     return state

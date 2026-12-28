@@ -35,13 +35,12 @@ from ..models import (
     WinccScreen,
     WinccScreenCheck,
     WinccSource,
-    WinccText,
     WinccTrendGroup,
-    utcnow,
 )
 from ..security import get_current_user, require_admin
 from ..wincc import ai, parts, reports, screens as drawings, store, texts
 from ..wincc.receiver import millis, source_version, state
+from . import translation
 
 router = APIRouter(prefix="/api/wincc", tags=["wincc"])
 DB = Annotated[Session, Depends(get_db)]
@@ -73,8 +72,6 @@ def _get(db, model, ident, lock=False):
     if obj is None:
         if model is WinccScreen:
             raise HTTPException(404, "wincc screen not found")
-        if model is WinccText:
-            raise HTTPException(404, "wincc text not found")
         if model is WinccSource:
             raise HTTPException(404, "wincc source not found")
         raise HTTPException(404)
@@ -139,18 +136,27 @@ class PointPatch(Names):
         return v
 
 
-def _names(fields, row=None):
+def _fill_point_names(fields, saved):
     if any(k.startswith("name_") for k in fields):
         names = translation_service.fill_names(
-            {k: fields.get("name_" + k, getattr(row, "name_" + k, "")) for k in ("zh", "sr", "en")}
+            {k: fields.get("name_" + k, saved["name_" + k]) for k in ("zh", "sr", "en")}
         )
         names["sr"] = translator.to_latin(names["sr"])
         fields.update({"name_" + k: v for k, v in names.items()})
-    return fields
 
 
 @router.put("/points")
 def put_points(body: list[PointPatch], db: DB, uid: Edit):
+    # 翻译会单独写共用表，不能占着测点的写锁等模型。
+    changesets = [p.model_dump(exclude_unset=True, exclude={"id"}) for p in body]
+    named = [p.id for p in body if p.model_fields_set.intersection(Names.model_fields)]
+    if named:
+        saved = {r.id: {k: getattr(r, k) for k in Names.model_fields}
+                 for r in db.scalars(select(WinccPoint).where(WinccPoint.id.in_(named)))}
+        db.rollback()
+        for patch, fields in zip(body, changesets):
+            if patch.id in saved:
+                _fill_point_names(fields, saved[patch.id])
     begin_sqlite_write(db)
     rows = {
         p.id: p
@@ -159,13 +165,15 @@ def put_points(body: list[PointPatch], db: DB, uid: Edit):
         )
     }
     retired = _retired(db)
-    for patch in body:
+    for patch, changes in zip(body, changesets):
         row = rows.get(patch.id)
         if not row:
             raise HTTPException(404)
         if row.source in retired:
             raise HTTPException(409, "wincc point source is retired")
-        changes = _names(patch.model_dump(exclude_unset=True, exclude={"id"}), row)
+        for key in changes.keys() - patch.model_fields_set:
+            if getattr(row, key) != saved[patch.id][key]:
+                del changes[key]  # 等翻译期间有人填过了
         audit.log_changes(db, row, changes, user_id=uid, entity="wincc_point", entity_id=row.id)
         if changes.keys() & {"lo", "hi", "alarm"}:
             if row.lo is not None and row.hi is not None and row.lo >= row.hi:
@@ -668,51 +676,19 @@ def import_parts(body: dict, db: DB, user_id: Edit):
     return {"results": results}
 
 
-def _text(row):
-    return {k: getattr(row, k) for k in ("id", "text", "zh", "sr", "en", "status", "manual")}
-
-
 @router.get("/texts")
 def list_texts(db: DB, w: View):
-    items = [_text(row) for row in db.scalars(select(WinccText).order_by(WinccText.id))]
-    return dict(ready=translator.is_configured(), pending=sum(i["status"] == "pending" for i in items), items=items)
-
-
-class TextEdit(BaseModel):
-    zh: str
-    sr: str
-    en: str
-
-    @field_validator("zh", "sr", "en")
-    @classmethod
-    def label(cls, value, info):
-        value = value.strip()
-        if info.field_name == "sr":
-            value = translator.to_latin(value)
-        if not 1 <= len(value) <= 200 or "\0" in value:
-            raise ValueError("label")
-        return value
+    return translation.list_rows(db, wincc=True)
 
 
 @router.put("/texts/{id}")
-def edit_text(id: int, body: TextEdit, db: DB, uid: Edit):
-    row = _get(db, WinccText, id, True)
-    old = _text(row)
-    row.zh, row.sr, row.en = body.zh, body.sr, body.en
-    row.manual, row.status, row.updated_at = True, "done", utcnow()
-    audit.log(db, user_id=uid, action="update", entity="wincc_text", entity_id=id, old=old, new=_text(row))
-    db.commit()
-    return _text(row)
+def edit_text(id: int, body: translation.TextEdit, db: DB, uid: Edit):
+    return translation.edit_row(db, id, body, uid, wincc=True)
 
 
 @router.post("/texts/retry")
 def retry_texts(db: DB, uid: Edit):
-    n = db.execute(update(WinccText).where(WinccText.status == "failed", ~WinccText.manual)
-                   .values(status="pending", attempts=0)).rowcount
-    audit.log(db, user_id=uid, action="retry", entity="wincc_text", entity_id=0, extra={"queued": n})
-    db.commit()
-    translation_service.enqueue_wincc_texts()
-    return {"queued": n}
+    return translation.retry_rows(db, uid, wincc=True)
 
 
 @router.get("/screens")
@@ -776,7 +752,7 @@ def _screen_counts(before, after):
 def _save_screens(db, rows):
     texts.register(db, rows)
     db.commit()
-    translation_service.enqueue_wincc_texts()
+    translation_service.enqueue_translations()
 
 
 @router.post("/screens")

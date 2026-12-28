@@ -169,7 +169,7 @@ def test_worker_fills_only_empty_languages(client, admin_h, topo, monkeypatch):
     nodes = copy.deepcopy(NODES)
     nodes.append({"id": "D03", "parent": None, "code": "D03", "ip": "", "name": "丁区柜", "en": "Manual name", "sr": ""})
     _save(client, admin_h, 1, nodes)
-    monkeypatch.setattr(translation_service, "translate_text", lambda s: translator.Translation("zh", s, "sr " + s, "en " + s))
+    monkeypatch.setattr(translation_service, "translate_text", lambda s, *, shared: translator.Translation("zh", s, "sr " + s, "en " + s))
     with SessionLocal() as db:
         ids = {t.source: t.id for t in db.scalars(select(CameraText))}
     for i in ids.values():
@@ -186,7 +186,7 @@ def test_translate_without_key_says_so(client, admin_h):
 
 
 def test_export_then_import_into_empty_system(client, admin_h, topo, monkeypatch):
-    monkeypatch.setattr(translation_service, "translate_text", lambda s: translator.Translation("zh", s, "sr " + s, "en " + s))
+    monkeypatch.setattr(translation_service, "translate_text", lambda s, *, shared: translator.Translation("zh", s, "sr " + s, "en " + s))
     with SessionLocal() as db:
         ids = db.scalars(select(CameraText.id)).all()
     for i in ids:
