@@ -253,7 +253,7 @@
     function mark(it) { const r = result(it); return !r ? 'none' : r.stale ? 'stale' : r.result; }
     function badges() {
       c.root.querySelectorAll('.badge').forEach(x => x.remove()); if (!checking || !edits) return;
-      for (const it of parts(s).filter(i => toCheck(i) || (sigs(i).length && result(i)))) { const m = mark(it), r = c.rect(it), g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'badge ' + m); g.setAttribute('transform', `translate(${Math.min(r.x + r.w, s.data.w - 11)} ${Math.max(r.y, 11)})`); g.innerHTML = `<circle r="10"/><text y="5" text-anchor="middle">${{ none: '?', stale: '!', ok: '✓', bad: '✗' }[m]}</text>`; c.root.append(g); }
+      for (const it of parts(s).filter(i => toCheck(i) || (sigs(i).length && result(i)))) { const m = mark(it), r = c.rect(it); if (r.x >= s.data.w || r.y >= s.data.h || r.x + r.w <= 0 || r.y + r.h <= 0) continue; /* 整个在画面外：裁掉了，不挂标记 */ const g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'badge ' + m); g.setAttribute('transform', `translate(${Math.min(r.x + r.w, s.data.w - 11)} ${Math.max(r.y, 11)})`); g.innerHTML = `<circle r="10"/><text y="5" text-anchor="middle">${{ none: '?', stale: '!', ok: '✓', bad: '✗' }[m]}</text>`; c.root.append(g); }
     }
     function checkBar() {
       const a = todo(), done = a.filter(i => ['ok', 'bad'].includes(mark(i))).length, bad = a.filter(i => mark(i) === 'bad').length, stale = a.filter(i => mark(i) === 'stale').length;
