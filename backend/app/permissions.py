@@ -30,6 +30,7 @@ GROUPS = {
         "task.handover": ("none", "team", "dept", "all"),  # 移交
         "task.discard": ("none", "team", "dept", "all"),  # 废弃
         "task.edit_done": ("none", "team", "dept", "all"),  # 改已完成的任务（含重新打开）
+        "experience.confirm": ("none", "team", "dept", "all"),  # 确认维修经验卡
         "photo.upload": ("none", "self", "team", "dept", "all"),  # 传照片
         "photo.delete": ("none", "self", "team", "dept", "all"),  # 删照片（self = 只删自己传的）
         "translation.correct": ("none", "team", "dept", "all"),  # 校对译文
@@ -82,18 +83,23 @@ GROUPS = {
         "analysis": ("none", "dept", "all"),  # AI 工作量分析
     },
     "topology": {
-        "wincc.view": ("none", "all"),
-        "wincc.edit": ("none", "all"),
         "topology.view": ("none", "all"),  # 网络拓扑图：看（台账全厂一份，不分车间）
         "topology.edit": ("none", "all"),  # 网络拓扑图：修改、导入
         "camera.view": ("none", "all"),  # 监控视频拓扑图：看（全厂一份）
         "camera.edit": ("none", "all"),  # 监控视频拓扑图：修改、导入
     },
+    "wincc": {  # WinCC 相关的权限都放这一组（用户 2026-12-27）
+        "wincc.view": ("none", "all"),  # WinCC 监控：看
+        "wincc.edit": ("none", "all"),  # WinCC 监控：改点名、画面、报表
+        "wincc.link": ("none", "all"),  # 给设备关联测点（还要能管那台设备）
+        "wincc.snapshot": ("none", "all"),  # 还要能看任务
+        "wincc.snapshot_edit": ("none", "all"),  # 还要能改任务
+    },
 }
 PERMS = {key: scopes for group in GROUPS.values() for key, scopes in group.items()}
 
 # 拓扑图和 WinCC 全厂一份、和车间无关：有它不算「全厂范围的角色」，否则车间管理员管不了本车间的人
-NO_DEPT = {"wincc.view", "wincc.edit", "topology.view", "topology.edit", "camera.view", "camera.edit"}
+NO_DEPT = {*GROUPS["wincc"], "topology.view", "topology.edit", "camera.view", "camera.edit"}
 
 
 def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
@@ -102,11 +108,13 @@ def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
 
 
 LEADER_PERMS = {
-    "wincc.view": "none", "wincc.edit": "none",
+    "wincc.view": "none", "wincc.edit": "none", "wincc.link": "none",
+    "wincc.snapshot": "none", "wincc.snapshot_edit": "none",
     "exam.manage": "none", "exam.assign": "none", "exam.grade": "none", "exam.scores": "none",
     "spare.view": "dept", "spare.request": "team", "spare.manage": "none", "spare.receive": "none", "spare.issue": "none", "spare.adjust": "none", "spare.import": "none", "spare.export": "none",
     "task.view": "dept", "task.create": "team", "task.edit": "team", "task.status": "team",
     "task.handover": "team", "task.discard": "team", "task.edit_done": "none",
+    "experience.confirm": "team",
     "photo.upload": "team", "photo.delete": "team", "translation.correct": "team",
     "attendance.edit": "team", "overtime.edit": "team", "schedule.team_shift": "team", "schedule.why": "dept",
     "inspection.manage": "team", "export": "team", "worker.avatar": "team", "worker.pin": "team",

@@ -33,8 +33,9 @@ def make_engine(url: str) -> Engine:
 
     if url.startswith("sqlite"):
 
-        @event.listens_for(engine, "connect")
-        def _fk_on(dbapi_conn, _):  # SQLite 默认不检查外键
+        @event.listens_for(engine, "checkout")
+        def _fk_on(dbapi_conn, _, _proxy):
+            # 迁移事务内的 PRAGMA foreign_keys=ON 不生效，连接重新借出时也要恢复。
             dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
     return engine

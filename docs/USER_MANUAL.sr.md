@@ -141,6 +141,13 @@ Ispod detalja zadatka je **„Dnevnik smene"**. Tokom rada upišite belešku, na
 - Na završenim i predatim zadacima više se ne može pisati. Posle predaje nastavite na novom zadatku.
 - Pri izvozu u Excel beleške su na posebnom listu „Dnevnik smene".
 
+**Kartica popravke**: oko 5 minuta posle završetka zadatka sa kvarom na opremi, AI na osnovu sadržaja zadatka i dnevnika sastavlja karticu: pojava, uzrok, postupak, ishod. **Ništa se ne klikće.** Što je dnevnik jasniji, kartica je tačnija.
+1. Na početnoj strani se pojavi „Kartice popravke koje čekaju vašu potvrdu”. Kliknite **„Potvrdi”**. To vide samo oni koji smeju da potvrde (na početku šef smene i zamenik za svoju smenu, administrator pogona za svoj pogon). Može i u detaljima zadatka.
+2. Proverite sadržaj. **„Na osnovu čega”** pokazuje iz kog zapisa je svako polje. Uzrok koji nije naveden ostaje prazan.
+3. Ako je tačno, kliknite **„Potvrdi”**; ako nije, **„Izmeni”** pa potvrdite; ako ne treba, **„Nije potrebno”**.
+4. Potvrđene kartice se vide u detaljima drugih zadataka iste opreme, pod **„Ranije popravke ove opreme”**. Klik na red otvara karticu.
+5. Ako je zadatak ponovo otvaran, kartica se potvrđuje ponovo. Za stare zadatke bez kartice kliknite **„Sastavi za …”**.
+
 ### 5.5 Ne razumete druge jezike?
 Veliki tekst zadatka je na jeziku koji trenutno koristite u sistemu. Ispod je sitniji tekst na druga dva jezika. Oznaka „Original" pokazuje šta je osoba upisala.
 
@@ -438,6 +445,15 @@ Na strani „Oprema" su „Šifra opreme", „Naziv", „Lokacija", „Model / t
 - Pri kreiranju ili izmeni zadatka možete izabrati opremu (i više komada). Na kartici piše prva oprema „⚙ Šifra Naziv", a kada ih ima više, iza stoji broj, na primer „+2"; u detaljima zadatka vidi se sva oprema. Zadatak se računa kod svake opreme sa kojom je povezan.
 - U koloni „Radnje” otvorite **„Delovi opreme” → „Dodaj deo”**. Unesite naziv na jednom jeziku. Sistem posle čuvanja prevodi prazna polja. Možete upisati i „Model / tip” (čuva se kako je upisan, bez prevoda), „Proizvođač” (zajedno sa modelom služi da se nađe odgovarajući rezervni deo, vidi „Rezervni delovi → Upozorenja”), označiti „Nije potreban rezervni deo” i dodati jednu „Sliku” (na telefonu možete odmah fotografisati); kliknite malu sliku u tabeli da je uvećate, a model se prikazuje i kada birate deo u zadatku. „Izmeni deo” menja naziv, model i sliku. Ispraznite polja koja treba ponovo prevesti. U meniju „⋯” koristite „Pomeri gore” i „Pomeri dole”. Za deo sa zadacima izaberite „Deaktiviraj”, a za nekorišćeni deo „Obriši”.
 - **Dokumentacija (crteži, uputstva).** U koloni „Radnje” kliknite **„Dokumentacija”**. Svi mogu da gledaju i preuzimaju; za otpremanje je potrebno pravo „Otpremanje dokumentacije opreme”, a za brisanje „Brisanje dokumentacije opreme” (administrator ih dodeljuje u „Upravljanje → Nalozi i prava → Uloge i prava”). Izaberite vrstu (Uputstvo / Crtež / Ostalo), po želji naslov, pa „Otpremi” i fajl (PDF, Word, Excel, tekst, slika, DWG / DXF, ZIP, najviše 200 MB). Tekst iz PDF, Word i tekstualnih fajlova sistem čita („Pretraživo”); slike i skenirani PDF se samo čuvaju („Nije pretraživo”).
+- **WinCC tačke.** U koloni „Radnje” kliknite **„WinCC tačke”** da povežete WinCC tačke sa ovom opremom. Potrebni su pravo „WinCC tačke: povezivanje sa opremom” i pravo za izmenu opreme; na početku ih ima samo administrator sistema.
+  1. U „Sve tačke” označite tačke. Oznaka „predlog” znači da oznaka ili naziv tačke sadrži šifru opreme; možete kliknuti „Izaberi sve predloge”. **Predlog može biti pogrešan, proverite svaki.**
+  2. U „Izabrano” za svaku tačku izaberite namenu (Signal rada / Signal kvara / Ostalo) i deo (nije obavezno). Signal rada: 1 = radi, signal kvara: 1 = kvar; samo za tačke uključeno / isključeno.
+  3. Kliknite „Sačuvaj”. Jedna tačka može da pripada većem broju opreme. Oprema sa povezanim tačkama ne može da se obriše dok ih ovde ne uklonite.
+- **Snimak kvara**: kad oprema sa povezanim WinCC tačkama ima kvar, sistem za nekoliko minuta sam sačuva krive pre i posle kvara; ništa se ne popunjava. Otvara se u detaljima zadatka, „Snimak kvara”, ili u statistici opreme, na vremenskoj liniji te opreme. Potrebno je pravo „Snimak kvara: pregled” i pristup tom zadatku; na početku ga ima samo administrator sistema.
+  1. Svaka tačka ima svoju krivu. **Crvena linija je vreme kvara**, a prekid linije znači da nema podataka. Postavite miš (na telefonu prst) na krivu da vidite vrednost u tom trenutku (za duži period to je prosek, a u zagradi su najmanja i najveća vrednost); na računaru rade i tasteri ← →.
+  2. Iznad krivih birate „± 10 min”, „Po sekundi, sve”, „± 1 dan” ili „7 dana pre – 1 dan posle”.
+  3. Vreme kvara procenjuje program i može biti netačno. Ko ima pravo, klikne **„Izmeni vreme”** i unese tačno vreme, a podaci se snime ponovo. **Podaci po sekundi čuvaju se samo nekoliko dana, zato izmenite što pre.**
+  4. Ako su kasnije povezane nove tačke ili je kolektor naknadno poslao podatke, kliknite **„Snimi ponovo”**. Ono što je već sačuvano ne gubi se.
   **Pretraga dokumentacije**: u prozoru „Dokumentacija” upišite ključnu reč, model ili oznaku i kliknite „Traži” ili pritisnite Enter. Pretražuju se naslov, ime fajla, tekst dokumenta i prevod crteža (PDF, DXF, DWG); više reči odvojite razmakom (sve moraju biti na istoj strani). Rezultat pokazuje broj strane i deo teksta; klik otvara PDF na toj strani, a pronađene reči su označene žutom. I u otvorenom PDF-u postoji polje za pretragu, a „↑” i „↓” vode na prethodnu / sledeću stranu sa rezultatom. Rezultat iz prevoda ima oznaku „English” ili „Srpski”, a klik otvara prevod na tom jeziku. Polje u otvorenom PDF-u pretražuje jezik koji se trenutno gleda. Jezik na koji crtež još nije preveden ne može se pretraživati; dokumenti sa oznakom „Nije pretraživo” (slike, skenovi) nalaze se samo po naslovu i imenu fajla.
 
   **Pretraga u CAD crtežima**: klik na rezultat za DXF / DWG uvećava to mesto i označava ga žutim okvirom, a „↑” i „↓” vode na prethodno / sledeće mesto. Ako piše „Tekst još nije pročitan, otvorite pregled jednom”, tekst se čita sam kada se prozor „Dokumentacija” otvori na računaru (do 10 MB); za veće fajlove jednom otvorite „Pregled”.
@@ -596,7 +612,7 @@ Prava su u „Uloge i prava": „Topologija mreže: pregled" imaju svi, a „Top
 Izvezene datoteke (i preuzeti HTML) sadrže stvarne IP adrese i fotografije sa terena. Ne objavljujte ih javno.
 
 ### 10.5 WinCC nadzor
-Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → Topologija i WinCC nadzor”.
+Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → WinCC nadzor”.
 
 - **Gore desno** je stanje svakog izvora i koliko je podataka primljeno u poslednjih sat vremena. Kod „Prekid veze” i „Podaci ne stižu” uređaji na šemi izblede i umesto vrednosti stoji „—”. Stare vrednosti se ne prikazuju kao trenutne.
 - **Šema procesa**: zeleno radi (i pokreće se), sivo stoji, crveno trepće kad je kvar, izbledelo nema podatke. Uvećajte točkićem ili sa dva prsta, pomerajte prevlačenjem. Kliknite uređaj da vidite vrednosti, pa „Prikaži trend”. „Ceo ekran” je za veliki monitor.
@@ -660,7 +676,7 @@ Otvorite „Upravljanje" → „Nalozi i prava" → „Uloge i prava".
 Podešava se jedna po jedna uloga, isto na telefonu i na računaru.
 
 1. Izaberite ulogu: na računaru levo, na telefonu u listi pri vrhu.
-2. Prava su u 8 grupa (Zadaci, Projekti i obilasci, Oprema, Rezervni delovi, Prisustvo i raspored, Ljudi i ekipe, AI, Topologija). Kliknite na grupu da je otvorite. Broj desno pokazuje koliko je prava dozvoljeno.
+2. Prava su u 10 grupa (Zadaci, Projekti i obilasci, Oprema, Rezervni delovi, Prisustvo i raspored, Ljudi i ekipe, Obuka i testovi, AI, Topologija, WinCC nadzor). Kliknite na grupu da je otvorite. Broj desno pokazuje koliko je prava dozvoljeno.
 3. Prava možete da podesite na tri načina:
    - **„Brzo"**: uobičajeni nivoi za grupu, na primer „Samo pregled", „Održavanje" i „Sve" za opremu.
    - **Izbor obima** za svako pravo.
@@ -705,6 +721,8 @@ Otvorite „Upravljanje" → „Nalozi i prava" → „Nalozi". Ovde su svi nalo
   Sistem automatski pravi rezervnu kopiju svakog dana u 03:40. Jednom nedeljno proverite da li je poslednja kopija uspela.
 
 - **Upozorenja.** Ako kopiranje ne uspe, ako više od jednog dana nema uspešne kopije ili ako disk ima manje od 5 GB ili 10% slobodnog prostora, administratori vide **crveno upozorenje na vrhu početne strane**. Ako se servis zaustavi, strana se ne otvara. Nadzorni program ga proverava na svakih 5 minuta. Ako je stao, automatski ga pokreće i prikazuje poruku na serverskom računaru (vidi vodič za instalaciju 9.5).
+
+**Kartice popravke**: „AI sam sastavlja karticu kad se zadatak završi” je na početku uključeno. Ako isključite, nove kartice se ne sastavljaju, a postojeće i dalje mogu da se gledaju i potvrđuju. Zadaci završeni dok je isključeno ne dopunjuju se kasnije.
 
 ### 11.5 Rečnik
 Rečnik sadrži stručne izraze kao što su kuglični mlin, flotaciona mašina i transportna traka na sva tri jezika. Za prevod se koriste izrazi iz rečnika. Unose možete da dodate, izmenite ili obrišete. Koristite „Uvezi CSV" ili „Izvezi CSV" da ih kolege iz Srbije provere. Za zadatke čiji prevod nije uspeo upotrebite „Ponovi neuspešne".

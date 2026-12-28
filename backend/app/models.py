@@ -360,6 +360,8 @@ TASK_STATUSES = ("not_started", "in_progress", "done", "handed_over", "discarded
 class Task(Base):
     __tablename__ = "tasks"
 
+    # 服务端收到完成的时刻（离线补传时区别于实际点按时间），迁移前任务留空。
+    experience_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     work_plan_id: Mapped[int | None] = mapped_column(ForeignKey("work_plans.id"), nullable=True, index=True)
     work_plan: Mapped[WorkPlan | None] = relationship(lazy="selectin")
@@ -385,7 +387,7 @@ class Task(Base):
 
     team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)  # 当前所属班组
     origin_team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"))  # 创建班组
-    source_task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), nullable=True)
+    source_task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), nullable=True, index=True)
     inspection_id: Mapped[int | None] = mapped_column(ForeignKey("inspection_templates.id"), nullable=True, index=True)
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)  # 属于哪个项目（子项目）
     # 第一台关联设备（= task_equipment 里 position 0 那台，由 app/task_equipment.py 维护）；部件、检查结果在 task_equipment
@@ -424,7 +426,7 @@ class Task(Base):
 
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     updated_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # 录入时间（离线草稿为本地保存时间）
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)  # 录入时间（离线草稿为本地保存时间）
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -1329,6 +1331,17 @@ class WinccPoint(Base):
     active: Mapped[bool] = mapped_column(default=True, server_default=true())
 
 
+class EquipmentPoint(Base):
+    """设备关联的 WinCC 测点（多对多，迁移 0077）。读写在 routers/equipment_points.py。"""
+
+    __tablename__ = "equipment_points"
+
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id"), primary_key=True)
+    point_id: Mapped[int] = mapped_column(ForeignKey("wincc_points.id"), primary_key=True, index=True)
+    part_id: Mapped[int | None] = mapped_column(ForeignKey("equipment_parts.id"), index=True)
+    role: Mapped[str] = mapped_column(String(5), default="other", server_default="other")  # run / fault / other
+
+
 class WinccPointTable(Base):
     __tablename__ = "wincc_point_tables"
 
@@ -1390,3 +1403,65 @@ class WinccEvent(Base):
     value: Mapped[float | None] = mapped_column(Float)
     limit: Mapped[float | None] = mapped_column(Float)
     at: Mapped[int] = mapped_column(BigInteger, index=True)
+
+
+class FaultSnapshot(Base):
+    """移交链每台设备一份。曲线文件不可变，库中只指向最后成功写入的版本。"""
+
+    __tablename__ = "fault_snapshots"
+    __table_args__ = (
+        UniqueConstraint("root_task_id", "equipment_id"),
+        Index("ix_fault_snapshots_device_time", "equipment_id", "fault_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    root_task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"))
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id"))
+    rev: Mapped[int] = mapped_column(default=1, server_default="1")
+    fault_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    fault_source: Mapped[str] = mapped_column(String(10))
+    fault_set_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(10), default="empty", server_default="empty")
+    ignored: Mapped[bool] = mapped_column(default=False, server_default=false())
+    next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    points: Mapped[list] = mapped_column(JSON)
+    coverage: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    clock_offsets: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    path: Mapped[str | None] = mapped_column(Text)
+    size: Mapped[int] = mapped_column(default=0, server_default="0")
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ExperienceCard(Base):
+    """每条链、每台设备至多一张。部件和类别随末段读取，不另建引用。"""
+
+    __tablename__ = "experience_cards"
+    __table_args__ = (
+        UniqueConstraint("task_id", "equipment_id"),
+        Index("ix_experience_due", "status", "next_at"),
+        Index("ix_experience_related", "equipment_id", "status"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"))
+    last_task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id"))
+    rev: Mapped[int] = mapped_column(server_default="1")
+    status: Mapped[str] = mapped_column(String(12), server_default="queued")
+    reopened: Mapped[bool] = mapped_column(server_default=false())
+    edited: Mapped[bool] = mapped_column(server_default=false())
+    # 重开后待自动起草，或已排队仍须等待任务和日志静默。
+    needs_draft: Mapped[bool] = mapped_column(server_default=false())
+    source_lang: Mapped[str] = mapped_column(String(5), server_default="zh")
+    fields: Mapped[dict] = mapped_column(JSON, server_default="{}")
+    evidence: Mapped[dict] = mapped_column(JSON, server_default="{}")
+    # 翻译完成后仍需按栏目取原文写审计
+    field_langs: Mapped[dict] = mapped_column(JSON, server_default="{}")
+    # 待译栏目 → 各自的原文语言
+    pending: Mapped[dict] = mapped_column(JSON, server_default="{}")
+    translation_status: Mapped[str] = mapped_column(String(10), server_default="done", index=True)
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

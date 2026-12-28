@@ -579,6 +579,8 @@ class TaskPage(BaseModel):
 
 class HistoryOut(AuditOut):
     user_name: str | None
+    equipment_codes: dict[int, str] = {}
+    part_names: dict[int, str] = {}
 
 
 class BoardProject(BaseModel):

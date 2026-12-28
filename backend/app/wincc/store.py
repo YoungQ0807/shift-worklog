@@ -301,6 +301,35 @@ class Store:
                 for k, v in c.exec_driver_sql(f"SELECT source,data FROM {self.prefix}live")
             }
 
+    def snapshot_clocks(self, sources):
+        """只读时差和周期，避免把所有来源的实时点值装进内存。"""
+        offset, period = ("data->>'clock_offset'", "data->>'period_ms'") if self.pg else (
+            "json_extract(data,'$.clock_offset')", "json_extract(data,'$.period_ms')")
+        with self.engine.connect() as c:
+            query = text(f"SELECT {offset},{period} FROM {self.prefix}live WHERE source=:src")
+            for src in sources:
+                delta, ms = c.execute(query, dict(src=src)).first() or (None, None)
+                yield src, int(delta) if delta is not None else None, int(ms or 1000) // 1000
+
+    def snapshot_periods(self, src, start, end, fallback):
+        """只取窗口内的周期变化和前一个周期。更早的数据按首次已知周期解释。"""
+        with self.engine.connect() as c:
+            q = f"SELECT t,seconds FROM {self.prefix}periods WHERE source=:src"
+            args = dict(src=src, a=start, b=end)
+            first = c.execute(text(q + " AND t<=:a ORDER BY t DESC LIMIT 1"), args).first()
+            if first is None:
+                first = c.execute(text(q + " ORDER BY t LIMIT 1"), args).first()
+            rows = c.execute(text(q + " AND t>:a AND t<:b ORDER BY t"), args)
+            return [(start, first[1] if first else fallback), *map(tuple, rows)]
+
+    def snapshot_seconds(self, pid, start, end):
+        """按点流式展开好样本，时间单位为采集机 UTC 秒。"""
+        for row in self.rows("sec", [pid], minute_of(start), end):
+            t = row._mapping["t"]
+            for i, value in enumerate(self._unpack(row.vals)):
+                if value is not None and start <= t + i < end:
+                    yield t + i, value
+
     def free(self):
         return shutil.disk_usage(self.path).free
 

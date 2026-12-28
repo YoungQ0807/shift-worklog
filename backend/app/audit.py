@@ -4,11 +4,11 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import event, text
+from sqlalchemy import event, select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from .models import AuditLog
+from .models import AuditLog, Equipment, EquipmentPart
 
 
 def _norm(v: Any) -> Any:
@@ -81,6 +81,56 @@ def log_changes(
             field=field, old=old, new=new)
         changed = True
     return changed
+
+
+def _device_ids(row: AuditLog) -> tuple[set[int], set[int]]:
+    """改前、改后都算；旧记录里格式不对的值跳过。"""
+    equipment, parts = set(), set()
+
+    def add(ids, value):
+        if isinstance(value, str) and len(value) <= 10 and value.isdecimal():
+            value = int(value)
+        if type(value) is int and 0 < value <= 2**31 - 1:
+            ids.add(value)
+
+    for raw in (row.old_value, row.new_value):
+        if row.field == "equipment_id":
+            add(equipment, raw)
+        elif row.field in ("devices", "equipment_ids") and raw:
+            try:
+                items = json.loads(raw)
+            except (ValueError, TypeError, RecursionError):
+                continue
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if row.field == "equipment_ids":
+                    add(equipment, item)
+                elif isinstance(item, dict):
+                    add(equipment, item.get("equipment_id"))
+                    add(parts, item.get("part_id"))
+    return equipment, parts
+
+
+class DeviceNames:
+    """按当前台账批量查设备编号、部件名，操作记录用整页，任务历史按条取。"""
+
+    def __init__(self, db: Session, rows: list[AuditLog], lang: str):
+        self.ids = {r.id: _device_ids(r) for r in rows}
+        equipment = {i for ids, _ in self.ids.values() for i in ids}
+        parts = {i for _, ids in self.ids.values() for i in ids}
+        self.codes = dict(db.execute(select(Equipment.id, Equipment.code)
+                                     .where(Equipment.id.in_(equipment))).all()) if equipment else {}
+        found = db.scalars(select(EquipmentPart).where(EquipmentPart.id.in_(parts))) if parts else []
+        self.parts = {p.id: getattr(p, f"name_{lang}") or p.name_zh or p.name_sr or p.name_en or f"#{p.id}"
+                      for p in found}
+
+    def for_row(self, row: AuditLog):
+        equipment, parts = self.ids[row.id]
+        return {
+            "equipment_codes": {i: self.codes[i] for i in equipment if i in self.codes},
+            "part_names": {i: self.parts[i] for i in parts if i in self.parts},
+        }
 
 
 _SQLITE_TRIGGERS = [

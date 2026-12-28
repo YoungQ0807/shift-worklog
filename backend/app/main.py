@@ -16,7 +16,7 @@ from .security import require_admin
 from .routers import exam_mine, exam_papers, exam_results, exam_scores, exams, team_preview
 from .routers import work_planning, spares, spares_excel, spare_issues
 from .routers import document_reviews, equipment_docs, assistant as assistant_router, topology as topology_router, camera_topology, feedback
-from .routers import wincc
+from .routers import equipment_points, experience, fault_snapshots, wincc
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"  # 前端构建产物
 
@@ -68,6 +68,7 @@ app.include_router(spare_issues.router)
 app.include_router(spares.router)
 app.include_router(equipment_docs.router)  # 在 equipment 前面：/api/equipment/docs/...
 app.include_router(equipment.router)
+app.include_router(equipment_points.router)
 app.include_router(assistant_router.router)
 app.include_router(document_reviews.router)
 app.include_router(equipment_stats.router)
@@ -90,6 +91,8 @@ app.include_router(duty.router)
 app.include_router(topology_router.router)
 app.include_router(camera_topology.router)
 app.include_router(wincc.router)
+app.include_router(fault_snapshots.router)
+app.include_router(experience.router)
 app.include_router(feedback.router)
 
 
