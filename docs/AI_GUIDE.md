@@ -122,6 +122,7 @@ backend/app/experience.py  维修经验卡：每分钟 schedule（单工作线�
 backend/app/routers/experience.py  /api/experience-cards：?task_id=（items 本链、related 同设备确认过的、can_draft）、/pending、POST 起草、PUT /{id}（save / confirm / dismiss / restore）、/{id}/redraft、/settings；rev 只有人操作和重开、移交才加，后台起草和翻译不加
 frontend/src/snapshotPlot.js  快照曲线的坐标、分段、刻度（纯计算；夏令时那天的刻度也在这里处理）
 backend/app/wincc/            WinCC 接收和存储：protocol（V4 加密编解码）、receiver（独立进程 run_wincc.py）、store（wincc 结构，不走 Alembic）、reports；tools/wincc_sim.py 模拟采集机
+  reports.preview 按历史周期计算两率和 analysis_allowed。ai.payload 在分配代号前过滤本期并独立检查上期。试写和飞书的跳过数由程序给出，不发给模型。三语定义见 WINCC_DESIGN.md。
 backend/app/wincc/parts.py    部件定义白名单、Pillow 图片校验、版本和回收（0081，用户 2026-12-28）。wincc_parts、wincc_part_versions、wincc_part_images 随主库备份。写先锁部件集合，删除再锁画面集合查引用，提交前不释放。历史含当前共 20 版，回收图片必须同时查两张表。名称本地补齐，不调翻译。
 backend/app/wincc/screens.py  画面导入、等待接点、核对摘要。wincc_screen_checks（0080）随主库备份，账号引用由 usage.user_refs 自动统计。图形和管线共用信号规则，自动接点只改返回副本；普通保存和导入覆盖都要清理已删图形的核对记录
 frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、backdrop（导入的 HTML / 图片底图：清洗、隔离、绑定）、chart（曲线）、pages（列表、报表、设置）、i18n
