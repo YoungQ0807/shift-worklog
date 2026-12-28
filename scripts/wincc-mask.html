@@ -10,8 +10,8 @@ p{margin:4px 0}.muted{color:#5a6b78}.ok{color:#15713a}.bad{color:#a4262c}.row{di
 button,select,input[type=text]{font:inherit;padding:8px 14px;border:1px solid #b9c6cf;border-radius:7px;background:#fff}button{cursor:pointer}button.main{background:#1c5fa8;border-color:#1c5fa8;color:#fff}button:disabled{opacity:.45;cursor:default}
 button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #8dbcf0}
 .line{min-height:26px;margin-top:6px}textarea{width:100%;height:300px;font:13px/1.5 Consolas,ui-monospace,monospace;padding:10px;border:1px solid #c5d0d8;border-radius:7px;white-space:pre;resize:vertical}
-.secret{border-color:#d98a8a;background:#fff7f7}#pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;max-height:460px;overflow:auto;margin-top:8px}
-.pic{border:1px solid #d8e0e6;border-radius:8px;padding:8px;background:#fff}.pic div{height:90px;display:flex;align-items:center;justify-content:center;background:#e9eef2;border-radius:5px;overflow:hidden}.pic img{max-width:100%;max-height:90px}.pic small{display:block;overflow-wrap:anywhere;height:40px;overflow:hidden;color:#5a6b78}.pic select{width:100%;padding:5px}
+.secret{border-color:#d98a8a;background:#fff7f7}#pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;max-height:520px;overflow:auto;margin-top:8px;padding:2px}#types{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#types button{padding:5px 11px}#types [aria-pressed=true]{background:#1c5fa8;border-color:#1c5fa8;color:#fff}
+.pic{border:2px solid #d8e0e6;border-radius:8px;background:#fff;position:relative}.pic.set{border-color:#5fa777}.pic.guess{border-color:#dba53a}.pic>button.face{display:block;width:100%;border:0;padding:8px;background:none;text-align:left}.pic .view{height:90px;display:flex;gap:4px;align-items:center;justify-content:center;background:#e9eef2;border-radius:5px;overflow:hidden}.pic img{min-width:0;flex:0 1 auto;max-width:100%;max-height:90px;object-fit:contain}.pic small{display:block;overflow-wrap:anywhere;height:40px;overflow:hidden;color:#5a6b78}.pic b{display:block;height:24px}.pic .split{position:absolute;right:6px;bottom:6px;padding:1px 8px;font-size:13px}
 .wrap{overflow:auto;max-height:420px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e1e7eb;padding:5px 8px;text-align:left;overflow-wrap:anywhere}ul{margin:4px 0;padding-left:22px}
 </style></head><body>
 <h1>WinCC 画面脱敏和还原</h1>
@@ -24,7 +24,11 @@ button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-vis
   <input type="file" id="old" accept=".json" hidden><input type="file" id="files" accept=".json" multiple hidden><input type="file" id="dir" webkitdirectory multiple hidden>
   <p class="line" id="state" role="status">还没有选文件</p></section>
 <section><h3>2. 告诉它每种图片是什么设备</h3>
-  <p class="muted">图片只在本机显示，不会写进脱敏文件，写进去的只有你选的设备类型。不确定的可以不选。</p><div id="pics"></div></section>
+  <p>同一个形状、只是颜色不同的已经并在一起，能按名称认出来的已经填好（黄框，请看一眼对不对）。</p>
+  <p><b>先点下面一种类型，再点图片</b>，可以连着点很多张。用得最多的排在前面，后面用得少的可以不管。</p>
+  <div id="types" role="group" aria-label="设备类型"></div>
+  <div class="row"><label><input type="checkbox" id="todo"> 只看还没填的</label><button id="okAll" disabled>黄框都对，全部确认</button><span id="picState" role="status" class="muted"></span></div>
+  <div id="pics"></div><p class="muted">图片只在本机显示，不会写进脱敏文件。选过的会记在密码本里，下次先选以前的密码本就不用重选。</p></section>
 <section class="secret"><h3>3. 保存密码本（不要发给任何人）</h3>
   <p>里面是代号和真实名称的对照，还原时要用。请放在安全的地方并备份。</p>
   <div class="row"><button id="saveBook" disabled>保存密码本</button></div><p class="line" id="bookDone" role="status"></p></section>
@@ -35,7 +39,7 @@ button:focus-visible,textarea:focus-visible,select:focus-visible,input:focus-vis
   <div class="row"><button class="main" id="saveMask" disabled>保存脱敏文件</button><span class="muted">先保存密码本才能点</span></div><p class="line" id="maskDone" role="status"></p></section>
 <section class="secret"><h3>或者：不脱敏，直接给 AI 用</h3>
   <p>文件里是<b>真实的画面名、设备名、变量名和脚本</b>，发出去就收不回来。只去掉了图片和用不到的内容。一次只选一张画面，AI 才不容易漏。</p>
-  <div class="row"><button id="saveReal" disabled>保存不脱敏的文件</button><span class="muted">先保存密码本才能点，收到回答后检查要用它</span></div><p class="line" id="realDone" role="status"></p></section>
+  <div class="row"><button id="saveReal" disabled>保存不脱敏的文件</button><button id="saveSheet" disabled>保存图片总表（让 AI 看图认设备）</button><span class="muted">先保存密码本才能点，收到回答后检查要用它</span></div><p class="line" id="realDone" role="status"></p></section>
 
 <h2>B. 还原：收到画好的画面以后</h2>
 <section><h3>5. 选密码本和画好的画面</h3>
@@ -89,7 +93,8 @@ const MASK = (() => {
     const b = { id, t: {} };
     for (const [c, name] of Object.entries(KEYS)) { const m = b.t[c] = { key: new Map(), show: new Map(), n: 0 }; for (const row of arr(old?.[name])) if (Array.isArray(row) && CODE.test(row[0]) && row[0][0] === c && typeof row[1] === 'string') { m.key.set(row[1], row[0]); m.show.set(row[0], row[2] ?? row[1]); m.n = Math.max(m.n, +row[0].slice(1)); } }
     b.code = (c, key, show = key) => { const m = b.t[c]; let k = m.key.get(key); if (!k) { k = c + String(++m.n).padStart(4, '0'); m.key.set(key, k); m.show.set(k, show); } return k; };
-    b.json = () => ({ wincc_book: 1, id: b.id, note: '密码本：代号和真实名称的对照，不要发给任何人', ...Object.fromEntries(Object.entries(KEYS).map(([c, name]) => [name, [...b.t[c].key].map(([key, code]) => { const s = b.t[c].show.get(code); return s === key ? [code, key] : [code, key, s]; })])) });
+    b.icons = new Map(arr(old?.icons).filter(x => Array.isArray(x) && /^G\d{4,}$/.test(x[0]) && ICONS.some(i => i[0] && i[0] === x[1]))); // 以前选过的图片类型，下次不用再选
+    b.json = () => ({ wincc_book: 1, id: b.id, note: '密码本：代号和真实名称的对照，不要发给任何人', ...Object.fromEntries(Object.entries(KEYS).map(([c, name]) => [name, [...b.t[c].key].map(([key, code]) => { const s = b.t[c].show.get(code); return s === key ? [code, key] : [code, key, s]; })])), icons: [...b.icons] });
     return b;
   }
 
@@ -139,8 +144,9 @@ const MASK = (() => {
     return { masked: JSON.parse(JSON.stringify(out)), pics: [...pics.values()].sort((a, b) => b.uses - a.uses), bad };
   }
 
-  const FIXED = new Set([...TYPES, ...PROPS, ...KINDS, ...UNITS, ...HINTS.map(h => h[0]), ...ICONS.map(i => i[0]).filter(Boolean), '其他', '子画面']);
-  const NAMES = words('wincc_masked book pages vars images id w h back objects type x y layer hidden text words image fore line lineW font dec ends min max var prefix broken points dyn children prop kind unreadable expr script scriptVars binary yes no ranges bits from to bit value else triggers uses device icon');
+  const COLORS = ['红', '绿', '黄', '蓝', '灰'];
+  const FIXED = new Set([...TYPES, ...PROPS, ...KINDS, ...UNITS, ...HINTS.map(h => h[0]), ...ICONS.map(i => i[0]).filter(Boolean), ...COLORS, '其他', '子画面']);
+  const NAMES = words('wincc_masked book pages vars images id w h back objects type x y layer hidden text words image fore line lineW font dec ends min max var prefix broken points dyn children prop kind unreadable expr script scriptVars binary yes no ranges bits from to bit value else triggers uses device icon color same');
   /** 最后一道关：任何一个不该出现的文字都直接报错，不输出 */
   function safe(v, bookId, key = '') {
     if (typeof v === 'string') { if (key === 'book' ? v === bookId && /^[a-z0-9]{8,40}$/.test(v) : FIXED.has(v) || CODE.test(v) || (key === 'expr' && /^(?:[VK]\d{4,}|[01\s()<>=!&|+\-*/])*$/.test(v))) return; throw Error('unsafe value'); }
@@ -149,28 +155,59 @@ const MASK = (() => {
   }
   /** icons：Map(图片代号 → {icon, w, h})，在本机看着图选的 */
   function text(masked, icons = new Map()) {
-    const m = JSON.parse(JSON.stringify(masked)); for (const [k, i] of icons) if (m.images[k]) { if (i.icon) m.images[k].icon = i.icon; if (i.w && i.h) { m.images[k].w = i.w; m.images[k].h = i.h; } }
+    const m = JSON.parse(JSON.stringify(masked)); for (const [k, i] of icons) if (m.images[k]) { if (i.icon) m.images[k].icon = i.icon; if (i.w && i.h) { m.images[k].w = i.w; m.images[k].h = i.h; } if (i.color) m.images[k].color = i.color; if (i.same) m.images[k].same = i.same; }
     safe(m, m.book); const row = o => JSON.stringify(o), rows = o => Object.entries(o).map(([k, v]) => `"${k}":${row(v)}`).join(',\n');
     return `{"wincc_masked":1,"book":${row(m.book)},\n"vars":{\n${rows(m.vars)}},\n"images":{\n${rows(m.images)}},\n"pages":[\n${m.pages.map(p => { const { objects, ...rest } = p; return `${row(rest).slice(0, -1)},"objects":[\n${objects.map(row).join(',\n')}]}`; }).join(',\n')}]}\n`;
+  }
+
+  /** 组合拆开，坐标换成绝对位置。导出宏没写组合里的坐标是绝对还是相对：哪种让更多成员落在组合框里就用哪种 */
+  function flat(objects) {
+    const list = [];
+    (function walk(objs, dx, dy, group) { for (const o of objs) {
+      const x = (o.x || 0) + dx, y = (o.y || 0) + dy; list.push({ o, x, y, dx, dy, group }); if (!o.children) continue;
+      const inside = (ax, ay) => o.children.filter(c => { const cx = (c.x || 0) + ax + (c.w || 0) / 2, cy = (c.y || 0) + ay + (c.h || 0) / 2; return cx >= x - 1 && cx <= x + (o.w || 0) + 1 && cy >= y - 1 && cy <= y + (o.h || 0) + 1; }).length;
+      walk(o.children, ...[[dx, dy], [x, y], [0, 0]].sort((a, b) => inside(...b) - inside(...a))[0], o.id);
+    } })(objects, 0, 0); return list;
+  }
+  const WORD_ICON = { 泵: 'pump', 泵池: 'sump', 电机: 'motor', 磨机: 'ballmill', 破碎机: 'crusher', 筛: 'vscreen', 皮带: 'conveyor', 旋流器: 'cyclone', 浮选: 'flotation', 搅拌: 'mixer', 浓密机: 'thickener', 槽罐: 'tank', 料仓: 'bin', 风机: 'fan', 空压机: 'compressor', 压滤机: 'filterpress', 阀: 'valve' };
+  /** 按图片文件名、对象名称、旁边的文字猜设备类型。groups：[[代号…]]，同一形状的一起投票。意见不一致就不猜 */
+  function guess(masked, groups) {
+    const of = new Map(groups.flatMap((g, i) => g.map(k => [k, i]))), votes = groups.map(() => new Map());
+    const vote = (k, list, n) => { if (!of.has(k)) return; for (const w of new Set(list || [])) if (WORD_ICON[w]) { const m = votes[of.get(k)], i = WORD_ICON[w]; m.set(i, (m.get(i) || 0) + n); } };
+    for (const [k, v] of Object.entries(masked.images)) vote(k, v.words, 3);
+    for (const p of masked.pages) {
+      const list = flat(p.objects), texts = list.filter(i => i.o.type === 'HMIStaticText' && i.o.words?.some(w => WORD_ICON[w]));
+      for (const i of list) {
+        const pics = new Set([i.o.image, ...(i.o.dyn || []).flatMap(d => [d.else, d.binary?.yes, d.binary?.no, ...(d.ranges || []), ...(d.bits || [])].map(v => isObj(v) ? v.value : v))].filter(v => of.has(v))); if (!pics.size) continue;
+        const cx = i.x + (i.o.w || 0) / 2, cy = i.y + (i.o.h || 0) / 2; let best = null, dist = 1e9;
+        for (const t of texts) { const dx = Math.max(0, Math.abs(t.x + (t.o.w || 0) / 2 - cx) - (i.o.w || 0) / 2), dy = Math.max(0, Math.abs(t.y + (t.o.h || 0) / 2 - cy) - (i.o.h || 0) / 2), q = Math.hypot(dx, dy); if (q < dist) { dist = q; best = t; } }
+        for (const g of new Set([...pics].map(k => of.get(k)))) { const k = groups[g][0]; vote(k, i.o.words, 2); if (best && dist < 40) vote(k, best.o.words, dist < 20 ? 2 : 1); }
+      }
+    }
+    return votes.map(m => { const [a, b] = [...m].sort((x, y) => y[1] - x[1]); return a && a[1] >= 2 && (!b || a[1] >= b[1] * 2) ? a[0] : ''; });
+  }
+  /** 两张缩小到 N×N 的图是不是同一形状、只是颜色不同。a = {fg: 是不是前景, lum: 亮度, ratio: 宽高比} */
+  function sameShape(a, b) {
+    if (Math.abs(a.ratio / b.ratio - 1) > .04) return false; let both = 0, any = 0, sa = 0, sb = 0;
+    for (let i = 0; i < a.fg.length; i++) { if (a.fg[i] && b.fg[i]) { both++; sa += a.lum[i]; sb += b.lum[i]; } if (a.fg[i] || b.fg[i]) any++; } if (!both || both / any < .9) return false;
+    let still = 0; for (let i = 0; i < a.fg.length; i++) if (a.fg[i] && b.fg[i] && Math.abs(a.lum[i] - b.lum[i]) < 12) still++; if (still / both > .5) return true; // 只有一部分变色，例如只有电机变绿
+    sa /= both; sb /= both; let ab = 0, aa = 0, bb = 0; for (let i = 0; i < a.fg.length; i++) if (a.fg[i] && b.fg[i]) { const x = a.lum[i] - sa, y = b.lum[i] - sb; ab += x * y; aa += x * x; bb += y * y; }
+    const va = aa / both, vb = bb / both; if (va < 9 && vb < 9) return both / any > .97; return aa > 0 && bb > 0 && ab / Math.sqrt(aa * bb) > .75;
   }
 
   /** 不脱敏的版本：真实名称照写、变量仍带代号（AI 只抄代号，不会抄错长名字）；组合拆开，坐标都换成画面上的绝对位置。masked 要用 keepScript 生成 */
   function plain(masked, book, icons = new Map()) {
     const real = c => book.t[c[0]].show.get(c), val = v => typeof v !== 'string' ? v : /^[KT]\d{4,}$/.test(v) ? real(v) : v, out = { wincc_real: 1, book: book.id + '_real', vars: {}, images: {}, pages: [] };
     for (const [k, v] of Object.entries(masked.vars)) out.vars[k] = { name: real(k), ...(v.words.length ? { words: v.words } : {}), ...(v.device ? { device: v.device } : {}) };
-    for (const [k, v] of Object.entries(masked.images)) { const i = icons.get(k) || {}; out.images[k] = { name: leaf(real(k)), uses: v.uses, ...(i.icon ? { icon: i.icon } : {}), ...(i.w && i.h ? { w: i.w, h: i.h } : {}) }; }
+    for (const [k, v] of Object.entries(masked.images)) { const i = icons.get(k) || {}; out.images[k] = { name: leaf(real(k)), uses: v.uses, ...(i.icon ? { icon: i.icon } : {}), ...(i.w && i.h ? { w: i.w, h: i.h } : {}), ...(i.color ? { color: i.color } : {}), ...(i.same ? { same: i.same } : {}) }; }
     const dyn = d => ({ ...d, ...(d.expr ? { expr: d.expr.replace(/K\d{4,}/g, k => real(k)) } : {}), ...(d.binary ? { binary: { yes: val(d.binary.yes), no: val(d.binary.no) } } : {}), ...(d.else !== undefined ? { else: val(d.else) } : {}), ...Object.fromEntries(['ranges', 'bits'].filter(k => d[k]).map(k => [k, d[k].map(i => ({ ...i, from: val(i.from), to: val(i.to), value: val(i.value) }))])) });
     for (const p of masked.pages) {
       const list = [], round = v => Math.round(v * 10) / 10;
-      const walk = (objs, dx, dy, group) => { for (const o of objs) {
-        const { children, layer, words, id, text, points, ends, dyn: ds, ...rest } = o, x = (o.x || 0) + dx, y = (o.y || 0) + dy;
+      for (const { o, x, y, dx, dy, group } of flat(p.objects)) {
+        const { children, layer, words, id, text, points, ends, dyn: ds, ...rest } = o;
         list.push({ id, name: real(id) || undefined, ...rest, x: round(x), y: round(y), text: text && real(text), min: val(o.min), max: val(o.max), points: points?.map(q => [round(q[0] + dx), round(q[1] + dy)]), ends: ends?.map((v, i) => round(v + (i % 2 ? dy : dx))), group, dyn: ds?.map(dyn) });
-        if (children) { // 导出宏没写组合里的坐标是绝对还是相对：哪种让更多成员落在组合框里就用哪种
-          const inside = (ax, ay) => children.filter(c => { const cx = (c.x || 0) + ax + (c.w || 0) / 2, cy = (c.y || 0) + ay + (c.h || 0) / 2; return cx >= x - 1 && cx <= x + (o.w || 0) + 1 && cy >= y - 1 && cy <= y + (o.h || 0) + 1; }).length;
-          const best = [[dx, dy], [x, y], [0, 0]].sort((a, b) => inside(...b) - inside(...a))[0]; walk(children, ...best, id);
-        }
-      } };
-      walk(p.objects, 0, 0); out.pages.push({ id: p.id, name: real(p.id), w: p.w, h: p.h, objects: list });
+      }
+      out.pages.push({ id: p.id, name: real(p.id), w: p.w, h: p.h, objects: list });
     }
     const row = o => JSON.stringify(o), rows = o => Object.entries(o).map(([k, v]) => `"${k}":${row(v)}`).join(',\n');
     return `{"wincc_real":1,"book":${row(out.book)},\n"vars":{\n${rows(out.vars)}},\n"images":{\n${rows(out.images)}},\n"pages":[\n${out.pages.map(p => { const { objects, ...rest } = p; return `${row(rest).slice(0, -1)},"objects":[\n${objects.map(row).join(',\n')}]}`; }).join(',\n')}]}\n`;
@@ -215,7 +252,7 @@ const MASK = (() => {
     const used = new Set(rows.map(x => x[4])), unused = [...real].filter(([c]) => c[0] === 'V' && !used.has(c)).map(x => x[1]);
     return { unused, screen: { wincc_screen: 1, name_zh: o.name_zh, name_sr: o.name_sr, name_en: o.name_en, data: o.data, tags }, problems, rows: rows.map(x => x.slice(0, 4)) };
   }
-  return { newBook, mask, text, plain, answer, safe, restore, csvItems, ICONS, leaf };
+  return { newBook, mask, guess, sameShape, text, plain, answer, safe, restore, csvItems, ICONS, leaf };
 })();
 </script>
 <script>
@@ -224,13 +261,13 @@ const $ = id => document.getElementById(id), el = (t, p = {}, ...k) => { const e
 const readJson = async f => JSON.parse((await f.text()).replace(/^\uFEFF/, ''));
 const save = (name, s, type = 'application/json') => { const a = el('a', { href: URL.createObjectURL(new Blob([s], { type: type + ';charset=utf-8' })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const note = (id, s, ok) => { $(id).textContent = s; $(id).className = 'line ' + (ok ? 'ok' : 'bad'); };
-let old = null, book = null, got = null, src = [], srcExt = null, icons = new Map(), seq = 0;
+let groups = [], brush = 'pump', old = null, book = null, got = null, src = [], srcExt = null, icons = new Map(), seq = 0;
 for (const [b, i, fn] of [['bOld', 'old', loadOld], ['bFiles', 'files', loadJson], ['bDir', 'dir', loadJson], ['bBook', 'book', f => loadR('book', f)], ['bScreen', 'screen', f => loadR('screen', f)], ['bCsv', 'csv', f => loadR('csv', f)]]) { $(b).onclick = () => $(i).click(); $(i).onchange = async e => { const list = [...e.target.files]; e.target.value = ''; if (list.length) await fn(list); }; }
 const newId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(x => x.toString(36).padStart(2, '0')).join('');
 
 // ---- 脱敏 ----
 async function loadOld([f]) { try { const d = await readJson(f); if (d.wincc_book !== 1 || !/^[a-z0-9]{8,40}$/.test(d.id)) throw 0; old = d; clearA(); note('state', '已读入以前的密码本，再选 JSON 文件', true); } catch { note('state', '这不是密码本文件', false); } }
-function clearA() { got = book = null; $('saveReal').disabled = true; $('realDone').textContent = ''; icons = new Map(); $('pics').replaceChildren(); $('out').value = $('found').textContent = $('bookDone').textContent = $('maskDone').textContent = ''; $('saveBook').disabled = $('saveMask').disabled = true; }
+function clearA() { got = book = null; groups = []; $('saveReal').disabled = $('saveSheet').disabled = $('okAll').disabled = true; $('picState').textContent = ''; $('realDone').textContent = ''; icons = new Map(); $('pics').replaceChildren(); $('out').value = $('found').textContent = $('bookDone').textContent = $('maskDone').textContent = ''; $('saveBook').disabled = $('saveMask').disabled = true; }
 async function loadJson(all) {
   const my = ++seq; clearA(); const json = all.filter(f => /\.json$/i.test(f.name) && !/^wincc-(book|masked)/i.test(f.name)), files = [], ext = new Map(); let bad = 0; if (!json.length) { note('state', '没有找到 JSON 文件', false); return; }
   note('state', '正在处理…', true);
@@ -240,27 +277,73 @@ async function loadJson(all) {
   try {
     src = files; srcExt = ext; book = MASK.newBook(old?.id || newId(), old); got = MASK.mask(files, book, ext); const n = got.masked.pages.length; bad += got.bad;
     if (!n) { got = null; note('state', '没有读到 WinCC 画面，请确认是导出宏生成的 JSON', false); return; }
-    draw(); show(); $('saveBook').disabled = false; note('state', `读到 ${n} 张画面，${Object.keys(got.masked.vars).length} 个变量，${got.pics.length} 种图片${bad ? `；${bad} 个文件读不出来或不是画面` : ''}`, !bad);
+    await sort(my); if (my !== seq) return; draw(); $('saveBook').disabled = false; note('state', `读到 ${n} 张画面，${Object.keys(got.masked.vars).length} 个变量，${got.pics.length} 种图片${bad ? `；${bad} 个文件读不出来或不是画面` : ''}`, !bad);
   } catch { clearA(); note('state', '处理时出错了，没有生成脱敏文件', false); }
 }
-function draw() {
-  $('pics').replaceChildren(...got.pics.map(p => {
-    const view = el('div'); if (p.data) { const img = el('img', { alt: '', src: p.data }); img.onload = () => { icons.set(p.code, { ...icons.get(p.code), w: img.naturalWidth, h: img.naturalHeight }); later(); }; img.onerror = () => { view.textContent = '浏览器显示不了'; }; view.append(img); } else view.textContent = '没有图片数据';
-    const sel = el('select', { ariaLabel: '设备类型 ' + p.code, onchange: () => { icons.set(p.code, { ...icons.get(p.code), icon: sel.value }); show(); } }, ...MASK.ICONS.map(([v, t]) => el('option', { value: v, textContent: t })));
-    return el('div', { className: 'pic' }, view, el('small', { textContent: `${p.code} · 用 ${p.uses} 次 · ${p.name}`, title: p.name }), sel);
-  }));
+/** 看一张图：缩到 32×32，分出前景、亮度和主要颜色 */
+function look(data) {
+  return new Promise(res => {
+    if (!data) { res(null); return; } const img = new Image(); img.onerror = () => res(null);
+    img.onload = () => { try {
+      const N = 32, cv = el('canvas', { width: N, height: N }), g = cv.getContext('2d', { willReadFrequently: true }), w = img.naturalWidth || 1, h = img.naturalHeight || 1; g.drawImage(img, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data, px = i => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2], d[i * 4 + 3]];
+      const bg = px(0), clear = bg[3] < 40, fg = [], lum = [], sum = { 红: 0, 绿: 0, 黄: 0, 蓝: 0, 灰: 0 }; let count = 0;
+      for (let i = 0; i < N * N; i++) { const [r, gr, b, a] = px(i), f = clear ? a > 40 : Math.abs(r - bg[0]) + Math.abs(gr - bg[1]) + Math.abs(b - bg[2]) > 36; fg.push(f); lum.push(.3 * r + .59 * gr + .11 * b); if (!f) continue; count++; const hi = Math.max(r, gr, b), lo = Math.min(r, gr, b); if (hi - lo < 50) { sum.灰++; continue; } const hue = (hi === r ? (gr - b) / (hi - lo) + 6 : hi === gr ? (b - r) / (hi - lo) + 2 : (r - gr) / (hi - lo) + 4) * 60 % 360; if (hue < 25 || hue > 335) sum.红++; else if (hue < 75) sum.黄++; else if (hue < 165) sum.绿++; else if (hue > 185 && hue < 265) sum.蓝++; }
+      const [name, n] = Object.entries(sum).sort((a, b) => b[1] - a[1])[0]; res({ w, h, ratio: w / h, fg, lum, color: count && n > count * .4 ? name : null });
+    } catch { res(null); } }; img.src = data;
+  });
 }
-let timer; const later = () => { clearTimeout(timer); timer = setTimeout(show, 100); };
+/** 同一形状归成一组；以前选过的直接用，其余按名称猜 */
+async function sort(my) {
+  groups = []; for (const [i, p] of got.pics.entries()) {
+    if (i % 20 === 0) { note('state', `正在看图片 ${i + 1} / ${got.pics.length} …`, true); await new Promise(r => setTimeout(r)); if (my !== seq) return; }
+    p.look = await look(p.data); const g = p.look && groups.find(g => g.pics[0].look && MASK.sameShape(g.pics[0].look, p.look)); g ? g.pics.push(p) : groups.push({ pics: [p], icon: '', state: '' });
+  }
+  const ideas = MASK.guess(got.masked, groups.map(g => g.pics.map(p => p.code)));
+  groups.forEach((g, i) => { const kept = g.pics.map(p => book.icons.get(p.code)).find(Boolean); g.icon = kept || ideas[i]; g.state = kept ? 'set' : ideas[i] ? 'guess' : ''; }); rank();
+}
+const uses = g => g.pics.reduce((n, p) => n + p.uses, 0), rank = () => groups.sort((a, b) => uses(b) - uses(a));
+$('types').append(...MASK.ICONS.map(([v, t]) => el('button', { type: 'button', textContent: v ? t : '清空', onclick: e => { brush = v; for (const b of $('types').children) b.ariaPressed = String(b === e.currentTarget); } })));
+for (const [i, b] of [...$('types').children].entries()) b.ariaPressed = String(MASK.ICONS[i][0] === brush);
+const typeName = v => MASK.ICONS.find(i => i[0] === v)?.[1];
+function draw() {
+  $('pics').replaceChildren(...groups.map(g => {
+    const view = el('div', { className: 'view' }), shown = g.pics.slice(0, 4), name = el('b'), first = g.pics[0]; view.append(...shown.map(p => p.look ? el('img', { alt: '', src: p.data }) : p.data ? '浏览器显示不了' : '没有图片数据'));
+    const face = el('button', { type: 'button', className: 'face', title: g.pics.map(p => `${p.code} ${p.name}`).join('\n') }, view, el('small', { textContent: `用 ${uses(g)} 次${g.pics.length > 1 ? `，${g.pics.length} 种颜色或状态` : ''} · ${first.name}` }), name), card = el('div', {}, face);
+    g.card = card; g.paint = () => { card.className = 'pic ' + g.state; name.textContent = g.icon ? typeName(g.icon) + (g.state === 'guess' ? '（猜的）' : '') : '—'; };
+    face.onclick = () => { g.icon = brush; g.state = brush ? 'set' : ''; g.paint(); sync(); };
+    if (g.pics.length > 1) card.append(el('button', { type: 'button', className: 'split', textContent: '拆开', title: '这几张不是同一种设备', onclick: () => { groups.splice(groups.indexOf(g), 1, ...g.pics.map(p => ({ pics: [p], icon: g.icon, state: g.state }))); rank(); const top = $('pics').scrollTop; draw(); $('pics').scrollTop = top; } }));
+    g.paint(); return card;
+  })); filter(); sync();
+}
+// 只看没填的：刚点过的先留着，不然图片会在手底下移位；重新勾选时才更新
+const filter = () => { for (const g of groups) g.card.hidden = $('todo').checked && g.state === 'set'; }; $('todo').onchange = filter;
+$('okAll').onclick = () => { for (const g of groups) if (g.state === 'guess') { g.state = 'set'; g.paint(); } sync(); };
+/** 选好的写进 icons 和密码本 */
+function sync() {
+  icons = new Map(); for (const g of groups) for (const p of g.pics) { icons.set(p.code, { icon: g.icon, w: p.look?.w, h: p.look?.h, color: p.look?.color, same: p !== g.pics[0] ? g.pics[0].code : null }); if (g.state === 'set') book.icons.set(p.code, g.icon); else book.icons.delete(p.code); }
+  const n = k => groups.filter(g => g.state === k).length; $('okAll').disabled = !n('guess'); $('picState').textContent = groups.length ? `${got.pics.length} 张图并成 ${groups.length} 种：已确认 ${n('set')}，猜的 ${n('guess')}，没填 ${n('')}` : '没有图片'; show();
+}
 function show() { if (!got) return; try { $('out').value = MASK.text(got.masked, icons); } catch { $('out').value = ''; $('saveMask').disabled = true; got = null; note('state', '安全检查没有通过，没有生成脱敏文件，请告诉开发者', false); } search(); }
 function search() { const q = $('find').value.trim().toLowerCase(); if (!q || !got) { $('found').textContent = ''; return; } const n = $('out').value.toLowerCase().split(q).length - 1; $('found').textContent = n ? `找到 ${n} 处` : '没有找到'; $('found').className = n ? 'bad' : 'ok'; }
 $('find').oninput = search;
-$('saveBook').onclick = () => { save('wincc-book-PRIVATE.json', JSON.stringify(book.json(), null, 1)); $('saveMask').disabled = $('saveReal').disabled = false; note('bookDone', '已保存到下载目录：wincc-book-PRIVATE.json。请备份，不要发出去', true); };
+$('saveBook').onclick = () => { save('wincc-book-PRIVATE.json', JSON.stringify(book.json(), null, 1)); $('saveMask').disabled = $('saveReal').disabled = false; $('saveSheet').disabled = !groups.some(g => g.pics[0].look); note('bookDone', '已保存到下载目录：wincc-book-PRIVATE.json。请备份，不要发出去', true); };
 $('saveMask').onclick = () => { save('wincc-masked.json', $('out').value); note('maskDone', '已保存到下载目录：wincc-masked.json。发出去的只有这一个文件', true); };
 
 $('saveReal').onclick = () => {
   if (!confirm('这个文件没有脱敏，里面是真实名称和变量。确定要保存吗？')) return;
   const s = MASK.plain(MASK.mask(src, book, srcExt, true).masked, book, icons), n = got.masked.pages.length; save('wincc-REAL-NAMES.json', s);
   note('realDone', `已保存：wincc-REAL-NAMES.json，约 ${Math.ceil(s.length / 1000)} 千字${n > 1 ? `。里面有 ${n} 张画面，建议分开一张一张来` : s.length > 200000 ? '。内容偏多，AI 可能会漏，收到后要仔细看检查结果' : ''}`, n === 1);
+};
+
+/** 图片总表：每种一格，下面写代号。太多就分几张 */
+$('saveSheet').onclick = async () => {
+  if (!confirm('图片总表里是现场画面用的真实图片。确定要保存吗？')) return;
+  const list = groups.map(g => g.pics[0]).filter(p => p.look), PER = 60; for (let k = 0; k * PER < list.length; k++) {
+    const part = list.slice(k * PER, (k + 1) * PER), W = 170, H = 170, cols = Math.min(6, part.length), cv = el('canvas', { width: cols * W, height: Math.ceil(part.length / cols) * H }), g = cv.getContext('2d'); g.fillStyle = '#e9eef2'; g.fillRect(0, 0, cv.width, cv.height); g.textAlign = 'center'; g.font = 'bold 20px sans-serif';
+    for (const [i, p] of part.entries()) { const x = i % cols * W, y = Math.floor(i / cols) * H, img = new Image(); img.src = p.data; try { await img.decode(); } catch { continue; } const f = Math.min((W - 16) / p.look.w, (H - 40) / p.look.h, 3), w = p.look.w * f, h = p.look.h * f; g.drawImage(img, x + (W - w) / 2, y + 6 + (H - 40 - h) / 2, w, h); g.fillStyle = '#000'; g.fillText(p.code, x + W / 2, y + H - 10); g.strokeStyle = '#9aa7b1'; g.strokeRect(x + .5, y + .5, W - 1, H - 1); }
+    const a = el('a', { href: cv.toDataURL('image/png'), download: `wincc-pictures-${k + 1}.png` }); a.click(); await new Promise(r => setTimeout(r, 300));
+  }
+  note('realDone', '图片总表已保存，和不脱敏的文件一起发给 AI。那个 AI 要能看图才有用', true);
 };
 
 // ---- 还原 ----

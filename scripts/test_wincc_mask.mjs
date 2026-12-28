@@ -61,6 +61,18 @@ assert.ok(!MASK.text(MASK.mask([{ name: 'p', data: gp }], MASK.newBook('zzzzzzzz
 const ai = MASK.answer('好的：\n```json\n' + JSON.stringify({ wincc_screen: 1, book: 'zzzzzzzz11_real', name_zh: 'a', data: { w: 500, h: 400, items: [it('a', 'P1001', { run: 'V0001' }), { ...it('b', '怪', {}), type: 'robot' }, { ...it('c', '坏', {}), x: '5' }, { ...it('d', '外', { run: 'V7777' }), x: 9999 }], pipes: [{ pts: [[0, 0]] }] } }) + '\n```\n完成');
 const b4 = plain(MASK.restore(ai, plain(b3.json()), 'A')); assert.equal(b4.screen.data.items[0].label_zh, 'P1001'); assert.deepEqual(b4.screen.tags, { 1: ['A', 'M.RUN'] }); assert.equal(b4.screen.data.items[0].bind.run, 1); assert.equal(b4.screen.data.items.length, 2); assert.equal(b4.screen.data.pipes.length, 0); assert.equal(b4.problems.length, 6, b4.problems.join('\n')); assert.throws(() => MASK.answer('{"a":'), /不完整|没有找到/);
 
+// 猜设备类型：按文件名、对象名、旁边的文字；互相矛盾就不猜
+const im = (name, pic, x, more = {}) => box('HMIGraphicObject', x, 0, 50, 50, { ObjectName: name, PictureName: pic, ...more }), tx = (Text, x) => box('HMIStaticText', x, 55, 50, 20, { Text });
+const gm = MASK.mask([{ name: 'p', data: { picture: {}, objects: [im('a1', 'x1.png', 0), tx('1#渣浆泵', 0), im('a2', 'x1.png', 300), tx('2#渣浆泵', 300), im('b', 'VALVE_red.bmp', 600), im('c', 'pump_motor.png', 900), im('d', 'x9.png', 1200)] } }], MASK.newBook('gggggggg11'));
+assert.deepEqual(plain(MASK.guess(gm.masked, gm.pics.map(p => [p.code]))).map((v, i) => gm.pics[i].name + ':' + v).sort(), ['VALVE_red.bmp:valve', 'pump_motor.png:', 'x1.png:pump', 'x9.png:']);
+// 同一形状：整体变色、局部变色算一种；形状不同、比例不同不算
+const look = (f, l, ratio = 1) => ({ ratio, fg: Array.from({ length: 100 }, (_, i) => f(i)), lum: Array.from({ length: 100 }, (_, i) => l(i)) }), half = i => i < 60, stripe = i => i % 10 * 20;
+const base = look(half, stripe); assert.ok(MASK.sameShape(base, look(half, i => stripe(i) * .4 + 50))); assert.ok(MASK.sameShape(base, look(half, i => i < 20 ? 255 - stripe(i) : stripe(i))));
+assert.ok(!MASK.sameShape(base, look(i => i >= 40, stripe))); assert.ok(!MASK.sameShape(base, look(half, stripe, 1.2))); assert.ok(!MASK.sameShape(base, look(half, i => (i * 7) % 13 * 15 + 30)));
+// 选过的类型记在密码本里
+const ib = MASK.newBook('gggggggg11'); ib.icons.set('G0001', 'valve'); assert.equal(MASK.newBook('gggggggg11', plain(ib.json())).icons.get('G0001'), 'valve'); assert.equal(MASK.newBook('gggggggg11', { icons: [['G0001', '<b>']] }).icons.size, 0);
+MASK.text(gm.masked, new Map([[gm.pics[0].code, { icon: 'pump', color: '红', same: 'G0002' }]])); assert.throws(() => MASK.text(gm.masked, new Map([[gm.pics[0].code, { color: '机密' }]])));
+
 // 两个工具的词表要一致；不许联网
 const chk = read('./wincc-json-check.html'), list = (h, k) => new RegExp(`const ${k} = words\\(([^)]*)\\)`).exec(h)[1]; for (const k of ['TYPES', 'PROPS', 'KINDS']) assert.equal(list(html, k), list(chk, k));
 assert.match(html, /default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'/); assert.ok(!/https?:\/\//.test(html));
