@@ -385,20 +385,21 @@ def call_model(messages: list[dict], parse=parse_report, *, feature: str, attemp
             try:
                 r = client.post(url, json=body, headers=headers, timeout=timeout)
             except httpx.HTTPError as e:
-                last = f"network: {e}"
+                last = f"network: {llm_config.error_text(cfg, e)}"
                 continue
             if r.status_code == 429 or r.status_code >= 500:
-                last = f"HTTP {r.status_code}: {r.text[:200]}"
+                last = f"HTTP {r.status_code}: {llm_config.error_text(cfg, r.text, 200)}"
                 continue
             if r.status_code != 200:
-                raise AnalysisError(f"HTTP {r.status_code}: {r.text[:300]}")
+                raise AnalysisError(f"HTTP {r.status_code}: {llm_config.error_text(cfg, r.text, 300)}")
             try:
                 j = r.json()
                 report = parse(j["choices"][0]["message"]["content"])
             except (ValueError, KeyError, IndexError, TypeError, RecursionError):
                 last = "invalid JSON report or missing summary"
                 continue
-            usage = {k: v for k, v in (j.get("usage") or {}).items() if isinstance(v, (int, float))}
+            usage = j.get("usage")
+            usage = {k: v for k, v in usage.items() if isinstance(v, (int, float))} if isinstance(usage, dict) else {}
             return report, usage, model
     raise AnalysisError(f"failed after {attempts} tries: {last}")
 

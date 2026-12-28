@@ -288,3 +288,114 @@ def test_candidate_follows_saved_overrides(client, admin_h, rec):
     changed = client.post(URL + "/test", headers=admin_h, json=DS | {"base_url": "https://new.example.com"}).json()
     assert changed["model"] == "fast" and changed["checks"][0]["thinking"]
     assert llm_config.current().features == overrides
+
+
+@pytest.mark.parametrize("path", ["translate", "analysis", "assistant", "models", "test"])
+def test_redact_before_truncation(client, admin_h, monkeypatch, path):
+    def echo(request):
+        limit = 300 if path in ("translate", "analysis", "test") else 200
+        return httpx.Response(401, text="x" * (limit - 15) + request.headers["authorization"])
+
+    monkeypatch.setattr(translation_service, "client_factory", lambda: httpx.Client(transport=httpx.MockTransport(echo)))
+    assert client.put(URL, headers=admin_h, json=DS).is_success
+    if path == "assistant":
+        error = client.post("/api/assistant/ask", headers=admin_h, json={"question": "test"}).json()["detail"]
+    elif path in ("models", "test"):
+        response = client.post(URL + "/" + path, headers=admin_h, json=DS)
+        error = response.json()["detail" if path == "models" else "error"]
+    else:
+        with pytest.raises((translator.TranslationError, analysis.AnalysisError)) as err:
+            if path == "translate":
+                translation_service.translate_text("回显")
+            else:
+                analysis.call_model([], feature="analysis")
+        error = str(err.value)
+    assert "401" in error and "sk-local" not in error
+
+
+@pytest.mark.parametrize("base", ["http://api.deepseek.com", "https://api.deepseek.com:8443"])
+def test_key_origin(client, admin_h, rec, monkeypatch, base):
+    monkeypatch.setattr(llm_config.get_settings(), "deepseek_api_key", DS["api_key"])
+    body = DS | {"api_key": None, "base_url": base}
+    for method, path in [(client.put, ""), (client.post, "/models"), (client.post, "/test")]:
+        response = method(URL + path, headers=admin_h, json=body)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "api_key required when changing the API host"
+    assert not rec.reqs
+    same = body | {"base_url": "https://API.deepseek.com:443/v1"}
+    assert client.put(URL, headers=admin_h, json=same).json()["api_key_set"]
+    assert client.put(URL, headers=admin_h, json=body | {"api_key": ""}).is_success
+    assert not llm_config.current().api_key
+
+
+def test_save_after_key_rotation(client, admin_h):
+    assert client.put(URL, headers=admin_h, json=DS).is_success
+    with SessionLocal() as editor:
+        stale = editor.get(AppSetting, "llm")
+        assert client.put(URL, headers=admin_h, json=DS | {"api_key": "rotated"}).is_success
+        llm_config.save(editor, **(DS | {"api_key": None, "base_url": "", "translate_model": "new"}))
+        assert editor.get_bind().dialect.name != "sqlite" or editor.connection().connection.driver_connection.in_transaction
+        editor.commit()
+        assert stale.value["translate_model"] == "new"
+    llm_config.invalidate()
+    assert llm_config.current().api_key == "rotated"
+
+
+def test_invalid_usage_and_isolated_checks(client, admin_h, monkeypatch):
+    def respond(request):
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}], "usage": ["oops"]})
+
+    monkeypatch.setattr(translation_service, "client_factory", lambda: httpx.Client(transport=httpx.MockTransport(respond)))
+    assert client.put(URL, headers=admin_h, json=DS).is_success
+    assert analysis.call_model([], parse=json.loads, feature="analysis")[1] == {}
+
+    def bad_sample(*args, **kwargs):
+        raise AttributeError("bad response " + DS["api_key"])
+
+    monkeypatch.setattr(translator, "translate", bad_sample)
+    out = client.post(URL + "/test", headers=admin_h, json=DS).json()
+    assert [check["ok"] for check in out["checks"]] == [False, True]
+    assert not out["ok"] and DS["api_key"] not in json.dumps(out)
+
+
+def test_name_translation_budget(client, admin_h, monkeypatch):
+    body = DS | {"features": {"translate": {"thinking": True}}}
+    assert client.put(URL, headers=admin_h, json=body).is_success
+    timeouts = []
+
+    def slow(request):
+        timeouts.append(request.extensions["timeout"]["read"])
+        raise httpx.ReadTimeout("timeout")
+
+    monkeypatch.setattr(translation_service, "client_factory", lambda: httpx.Client(transport=httpx.MockTransport(slow)))
+    monkeypatch.setattr(translator.time, "sleep", lambda _: None)
+    names = translation_service.fill_names({"zh": "等待译名"})
+    assert names["en"] == "等待译名" and 0 < sum(timeouts) <= 130
+
+
+def test_assistant_total_budget(client, admin_h, monkeypatch):
+    from types import SimpleNamespace
+    from app import assistant
+
+    body = DS | {"features": {"assistant": {"thinking": True}}}
+    assert client.put(URL, headers=admin_h, json=body).is_success
+    clock = [0]
+    timeouts = []
+
+    def advance(seconds):
+        clock[0] += seconds
+
+    def slow(request):
+        timeout = request.extensions["timeout"]["read"]
+        timeouts.append(timeout)
+        advance(timeout)
+        if len(timeouts) != 2:
+            raise httpx.ReadTimeout("timeout")
+        call = dict(id="1", function=dict(name="unknown", arguments="{}"))
+        return httpx.Response(200, json={"choices": [{"message": {"tool_calls": [call]}}]})
+
+    monkeypatch.setattr(assistant, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=advance))
+    monkeypatch.setattr(translation_service, "client_factory", lambda: httpx.Client(transport=httpx.MockTransport(slow)))
+    response = client.post("/api/assistant/ask", headers=admin_h, json={"question": "test"})
+    assert response.status_code == 502 and timeouts == [120, 120, 38] and clock[0] == 280
+    assert "timeout" in response.json()["detail"]

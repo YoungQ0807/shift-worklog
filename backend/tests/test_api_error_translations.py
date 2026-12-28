@@ -37,6 +37,7 @@ ALLOW_RAW = {
 # Rules whose messages are assembled outside the raising call.
 RULES_DYNAMIC = {
     "asst_cfg": "backend/app/assistant.py:466",
+    "asst_time": "backend/app/assistant.py (_remaining)",
     "file_type": "backend/app/knowledge.py:116",
     "addr_bad": "backend/app/server_address.py:40",
     "addr_empty": "backend/app/server_address.py:34",

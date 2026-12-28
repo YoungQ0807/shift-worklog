@@ -116,8 +116,14 @@ def preview(db, report, window=None):
         totals[src] = expected(changes[src], start, end)
         # 在周期变更处拆段，跨变更的小时改读两边的分钟。均值仍按有效样本数加权。
         for a, b, seconds in periods(changes[src], start, end):
+            if seconds > 1 and (a, seconds) in changes[src]:
+                # 变更恰在整点时也单独核对第一分钟。分钟已过期则继续使用小时表。
+                if minutes := history().changed_minute(ids, a, seconds):
+                    for r in minutes:
+                        grouped[r.pid].add(a, r, 60, seconds)
+                    a += 60
             for r, size in _rows(ids, a, b):
-                grouped[r.pid].add(r, size, seconds)
+                grouped[r.pid].add(r._mapping["t"], r, size, seconds)
     rows = []
     for pid in report.point_ids:
         if pid not in points:
@@ -217,11 +223,13 @@ def send(db, report, user_id, window=None):
                 extra, ai_ok = ai.scheduled(content, names, lang)
                 texts += extra
             texts.append(LABELS["skipped"][LANGS.index(lang)].format(n=skipped))
-        try:
-            _post(config, body["title"], texts)
-            result = "sent"
-        except feishu.FeishuError:
-            result = "failed"
+        result = "empty"
+        if texts:
+            try:
+                _post(config, body["title"], texts)
+                result = "sent"
+            except feishu.FeishuError:
+                result = "failed"
     audit.log(
         db,
         user_id=user_id,

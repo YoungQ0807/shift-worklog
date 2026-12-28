@@ -121,3 +121,21 @@ def test_log_count_on_card(client, leader_h, teams):
     add(client, t2_h, new["id"], "接班后写的")
     items = client.get("/api/tasks", headers=t2_h, params={"team_id": teams["T2"], "status": ["not_started"]}).json()["items"]
     assert next(i for i in items if i["id"] == new["id"])["log_count"] == 2
+
+
+def test_log_translation_preserves_correction(client, leader_h, fake):  # noqa: F811
+    from sqlalchemy import select
+    from app.models import TaskLog
+
+    task = new_task(client, leader_h)
+
+    def correct(_):
+        with SessionLocal.begin() as db:
+            row = db.scalar(select(TaskLog).filter_by(task_id=task["id"]))
+            row.content_en = "Checked by hand"
+
+    fake.on_call = correct
+    assert add(client, leader_h, task["id"], "检查").is_success
+    with SessionLocal() as db:
+        row = db.scalar(select(TaskLog).filter_by(task_id=task["id"]))
+        assert row.content_en == "Checked by hand" and row.content_sr and row.translation_status == "done"

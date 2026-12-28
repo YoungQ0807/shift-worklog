@@ -105,7 +105,7 @@ def parse_result(raw: str, original: str, classify: dict | None = None) -> Trans
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as e:
-        raise TranslationError(f"invalid JSON: {raw[:200]}") from e
+        raise TranslationError("invalid JSON") from e
     if not isinstance(data, dict):
         raise TranslationError("JSON is not an object")
     src = data.get("source_lang")
@@ -191,14 +191,14 @@ def _ask(messages: list[dict], parse, *, client: httpx.Client | None = None,
                 last = e
                 continue
             if r.status_code == 429 or r.status_code >= 500:
-                last = TranslationError(f"HTTP {r.status_code}: {r.text[:200]}")
+                last = TranslationError(f"HTTP {r.status_code}: {llm_config.error_text(cfg, r.text, 200)}")
                 continue
             if r.status_code != 200:  # 400 / 401 / 402 等，重试也没用
-                raise TranslationError(f"HTTP {r.status_code}: {r.text[:300]}")
+                raise TranslationError(f"HTTP {r.status_code}: {llm_config.error_text(cfg, r.text, 300)}")
             try:
                 content = r.json()["choices"][0]["message"]["content"] or ""
             except (ValueError, KeyError, IndexError, TypeError) as e:
-                raise TranslationError(f"unexpected response: {r.text[:300]}") from e
+                raise TranslationError(f"unexpected response: {llm_config.error_text(cfg, r.text, 300)}") from e
             if not isinstance(content, str):
                 raise TranslationError("unexpected response content")
             try:
@@ -207,7 +207,7 @@ def _ask(messages: list[dict], parse, *, client: httpx.Client | None = None,
                 last = e
                 continue
         kind = BadAnswer if isinstance(last, BadAnswer) else TranslationError
-        raise kind(f"failed after {attempts} tries: {last}")
+        raise kind(f"failed after {attempts} tries: {llm_config.error_text(cfg, last)}")
     finally:
         if own:
             client.close()
@@ -242,7 +242,7 @@ def translate_labels(items: list[tuple[str, str]], lang: str, glossary: list[Glo
         try:
             rows = json.loads(content)["items"]
         except (ValueError, KeyError, TypeError) as e:
-            raise BadAnswer(f"invalid JSON: {content[:200]}") from e
+            raise BadAnswer("invalid JSON") from e
         out: list[dict | None] = [None] * len(items)
         for row in rows if isinstance(rows, list) else ():
             n = row.get("id") if isinstance(row, dict) else None

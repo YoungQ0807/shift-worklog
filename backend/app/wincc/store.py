@@ -10,6 +10,7 @@ from collections import defaultdict
 from functools import lru_cache
 from itertools import pairwise
 from pathlib import Path
+from types import SimpleNamespace
 
 from sqlalchemy import text
 
@@ -54,10 +55,18 @@ def expected(changes, start, end):
     return sum((b - 1) // step - (a - 1) // step for a, b, step in periods(changes, start, end))
 
 
+@lru_cache
+def period_mask(period):
+    return sum(1 << pos for pos in range(0, 60, period))
+
+
 def aggregate(vals, mask, period=1):
+    # 周期变更的整分钟按新周期取样。秒表保留全部原始数据和去重位图。
+    vals = vals[::period]
+    mask &= period_mask(period)
     good = [v for v in vals if v is not None]
     n = len(good)
-    starts = sum(a == 0 and b == 1 for a, b in pairwise(vals[::period]))
+    starts = sum(a == 0 and b == 1 for a, b in pairwise(vals))
     return dict(
         avg=math.fsum(v / n for v in good) if n else None,
         min=min(good, default=None),
@@ -67,7 +76,7 @@ def aggregate(vals, mask, period=1):
         bad=mask.bit_count() - n,
         starts=starts,
         head=vals[0],
-        tail=vals[-period],
+        tail=vals[-1],
     )
 
 
@@ -81,8 +90,10 @@ class Summary:
 
         self.on_seconds = 0.0
 
-    def add(self, r, step, period=1):
-        t = r._mapping["t"]
+    def add(self, t, r, step, period):
+        # 秒数据已清理且旧汇总明显混入了其他周期，无法分辨好坏，按缺测处理。
+        if r.n + r.bad > step // period:
+            return
         # 缺测和坏值两侧不能推断开机次数。
         self.starts += r.starts + int(self.tail == 0 and r.head == 1 and self.next_at == t)
         self.next_at, self.tail = t + step, r.tail
@@ -202,9 +213,11 @@ class Store:
                     masks[t, pid] = mask
                     if mask == initial:
                         continue
-                    stats = aggregate(vals, mask, cycles.get(owners.get(pid), 1) if owners else 1)
+                    period = cycles.get(owners.get(pid), 1) if owners else 1
+                    stats = aggregate(vals, mask, period)
                     data = vals if self.pg else DOUBLE.pack(*(math.nan if v is None else v for v in vals))
-                    secs.append(dict(t=t, pid=pid, mask=mask, vals=data, got=mask.bit_count(), bad=stats["bad"]))
+                    bad = mask.bit_count() - sum(v is not None for v in vals) if period > 1 else stats["bad"]
+                    secs.append(dict(t=t, pid=pid, mask=mask, vals=data, got=mask.bit_count(), bad=bad))
                     minutes.append(dict(t=t, pid=pid, **stats))
                     changed[t - t % 3600].add(pid)
                 self._upsert(c, "sec", "vals,mask,got,bad", secs)
@@ -247,6 +260,15 @@ class Store:
                 dict(s=start, e=end),
             )
             yield from result
+
+    def changed_minute(self, ids, t, period):
+        """旧分钟汇总可能混入变更前的样本，有原始秒数据时按当前分钟的周期重算。"""
+        rows = {r.pid: r for r in self.rows("minute", ids, t, t + 60)}
+        if rows:
+            for r in self.rows("sec", ids, t, t + 60):
+                stats = aggregate(self._unpack(r.vals), r.mask, period)
+                rows[r.pid] = SimpleNamespace(pid=r.pid, **stats)
+        return rows.values()
 
     def trend(self, ids, start, end, step, base):
         # 范围左闭右开，按 UTC 整秒、整分钟或整小时读。

@@ -332,7 +332,7 @@ def _ask(client, h, monkeypatch, changes):
                  {"content": "请核对"}])
     seen = []
     monkeypatch.setattr(assistant.llm_config, "current", lambda: assistant.llm_config.LLMConfig("deepseek", "https://example.com", "k", "m", "m"))
-    monkeypatch.setattr(assistant, "_post", lambda c, cfg, body: seen.append(body) or {"choices": [{"message": next(msgs)}]})
+    monkeypatch.setattr(assistant, "_post", lambda c, cfg, body, **_: seen.append(body) or {"choices": [{"message": next(msgs)}]})
     r = client.post("/api/assistant/ask", headers=h, json={"question": "改一下", "lang": "zh"})
     assert r.status_code == 200, r.text
     return r.json(), json.loads(seen[-1]["messages"][-1]["content"])

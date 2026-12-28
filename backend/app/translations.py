@@ -25,18 +25,23 @@ def values(row) -> dict[str, str]:
     return {lang: getattr(row, lang) for lang in LANGS}
 
 
-def lookup(db, texts, *, manual_only=False, glossary=None) -> dict[str, dict[str, str]]:
-    texts = {t for t in texts if eligible(t)}
-    if not texts:
-        return {}
+def _terms(glossary):
     # Python 的 casefold 也能在 SQLite 下匹配 Č、Š 等字母。
     terms = {}
-    for row in glossary if glossary is not None else db.scalars(select(GlossaryTerm)):
+    for row in glossary:
         item = values(row)
         for v in item.values():
             k = v.strip().casefold()
             if terms.setdefault(k, item) != item:
                 terms[k] = None  # 同一种写法指向不同词条，不能猜
+    return terms
+
+
+def lookup(db, texts, *, manual_only=False, glossary=None) -> dict[str, dict[str, str]]:
+    texts = {t for t in texts if eligible(t)}
+    if not texts:
+        return {}
+    terms = _terms(glossary if glossary is not None else db.scalars(select(GlossaryTerm)))
     out = {t: v for t in texts if (v := terms.get(t.strip().casefold()))}
     keys = [key_of(t) for t in texts - out.keys()]
     for i in range(0, len(keys), 500):
@@ -92,6 +97,9 @@ def remember(db, text, values):
 
 def register_wincc(db, texts):
     by_key = {key_of(t): t for t in texts if eligible(t)}
+    if not by_key:
+        return
+    terms = _terms(db.scalars(select(GlossaryTerm)))
     keys = sorted(by_key)
     cols = Translation.__table__.c
     status = case((cols.status == "partial", "pending"), else_=cols.status)
@@ -101,25 +109,51 @@ def register_wincc(db, texts):
     for i in range(0, len(keys), 500):
         batch = keys[i:i + 500]
         # 启动时跳过已经登记的，避免重复消耗 PostgreSQL 序列。
-        have = set(db.scalars(select(cols.key).where(cols.key.in_(batch), cols.wincc, cols.status != "partial")))
+        existing = db.execute(select(cols.key, cols.wincc, cols.status,
+                                     or_(*(cols[k] != "" for k in LANGS)).label("translated"))
+                              .where(cols.key.in_(batch))).all()
+        have = {r.key for r in existing if r.wincc and r.status != "partial"}
         rows = [dict(key=k, text=by_key[k], wincc=True) for k in batch if k not in have]
         if rows:
             db.execute(stmt, rows)
+        # 新原文仍由队列处理；已登记过的也可能留有旧机器译文。
+        _refresh(db, {r.key: value for r in existing if r.translated
+                      and (value := terms.get(by_key[r.key].strip().casefold()))}, None)
 
 
 def sync_terms(db, terms, user_id):
-    by_key = {key_of(t.zh): t for t in terms if eligible(t.zh)}
+    texts = {v for term in terms for v in values(term).values() if eligible(v)}
+    if not texts:
+        return
+    db.flush()
+    # 还要看本次导入之外的词条，避免外文重名时误改。
+    glossary = _terms(db.scalars(select(GlossaryTerm)))
+    matched, by_key = {}, {}
+    for text in texts:
+        folded = text.strip().casefold()
+        if value := glossary.get(folded):
+            matched[folded] = by_key[key_of(text)] = value
+    # 画面登记按 casefold 匹配，改术语时同样覆盖原文大小写不同的画面。
+    if matched:
+        rows = db.execute(select(Translation.key, Translation.text).where(Translation.wincc, ~Translation.manual))
+        for key, text in rows:
+            if value := matched.get(text.strip().casefold()):
+                by_key[key] = value
+    _refresh(db, by_key, user_id)
+
+
+def _refresh(db, by_key, user_id):
     keys = sorted(by_key)
     for i in range(0, len(keys), 500):
         begin_sqlite_write(db)
         query = select(Translation).where(Translation.key.in_(keys[i:i + 500]), ~Translation.manual)
-        for row in db.scalars(query.order_by(Translation.key).with_for_update()):
+        for row in db.scalars(query.order_by(Translation.key).with_for_update().execution_options(populate_existing=True)):
             term = by_key[row.key]
-            if values(row) == values(term) and row.status == "done":
+            if values(row) == term and row.status == "done":
                 continue
             audit.log(db, user_id=user_id, action="update", entity="translation", entity_id=row.id,
-                      old=values(row), new=values(term))
-            row.zh, row.sr, row.en = term.zh, term.sr, term.en
+                      old=values(row), new=term)
+            row.zh, row.sr, row.en = term["zh"], term["sr"], term["en"]
             row.status, row.attempts = "done", 0
 
 
