@@ -119,6 +119,8 @@
   function canvas(data, bound) {
     const svg = document.createElementNS(NS, 'svg'), root = document.createElementNS(NS, 'g'); svg.append(root);
     const c = { svg, root, data, box: null, els: new Map(), back: null }, pts = new Map(); let pinch = 0;
+    let clip = null; // 看画面时画面外面的东西裁掉（留白处不露出来，也点不到）
+    if (bound) { const cp = document.createElementNS(NS, 'clipPath'); cp.id = 'stageClip'; clip = document.createElementNS(NS, 'rect'); cp.append(clip); svg.prepend(cp); root.setAttribute('clip-path', 'url(#stageClip)'); }
     c.fit = () => { c.room = null; c.whole = true; c.box = bound ? [0, 0, data.w, data.h] : [-20, -20, data.w + 40, data.h + 40]; set(); };
     /** 把视野限在画面里：比画面宽（高）的那个方向居中；room = 定位设备时右边 / 下边给小窗让出的像素 */
     function limit() {
@@ -153,7 +155,7 @@
     };
     c.up = e => { pts.delete(e.pointerId); pinch = 0; };
     c.draw = () => {
-      c.els.clear(); root.replaceChildren(); c.back?.reset(); c.back?.resize(data.w, data.h);
+      c.els.clear(); root.replaceChildren(); c.back?.reset(); c.back?.resize(data.w, data.h); clip?.setAttribute('width', data.w); clip?.setAttribute('height', data.h);
       const add = (o, cls, html) => { const g = document.createElementNS(NS, 'g'); g.dataset.id = o.id; g.setAttribute('class', cls); g.innerHTML = html; root.append(g); c.els.set(o.id, g); return g; };
       for (const it of data.items.filter(i => i.type === 'frame')) one(it);
       for (const p of data.pipes) add(p, `pipeG ${MEDIA.includes(p.medium) ? p.medium : 'slurry'}`, DRAW.pipe(p) + `<path class="pipeHit" d="${DRAW.pipePath(p.pts)}"/>`).style.setProperty('--t', p.thick || 8);
@@ -251,7 +253,7 @@
     function mark(it) { const r = result(it); return !r ? 'none' : r.stale ? 'stale' : r.result; }
     function badges() {
       c.root.querySelectorAll('.badge').forEach(x => x.remove()); if (!checking || !edits) return;
-      for (const it of parts(s).filter(i => toCheck(i) || (sigs(i).length && result(i)))) { const m = mark(it), r = c.rect(it), g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'badge ' + m); g.setAttribute('transform', `translate(${r.x + r.w} ${r.y})`); g.innerHTML = `<circle r="10"/><text y="5" text-anchor="middle">${{ none: '?', stale: '!', ok: '✓', bad: '✗' }[m]}</text>`; c.root.append(g); }
+      for (const it of parts(s).filter(i => toCheck(i) || (sigs(i).length && result(i)))) { const m = mark(it), r = c.rect(it), g = document.createElementNS(NS, 'g'); g.setAttribute('class', 'badge ' + m); g.setAttribute('transform', `translate(${Math.min(r.x + r.w, s.data.w - 11)} ${Math.max(r.y, 11)})`); g.innerHTML = `<circle r="10"/><text y="5" text-anchor="middle">${{ none: '?', stale: '!', ok: '✓', bad: '✗' }[m]}</text>`; c.root.append(g); }
     }
     function checkBar() {
       const a = todo(), done = a.filter(i => ['ok', 'bad'].includes(mark(i))).length, bad = a.filter(i => mark(i) === 'bad').length, stale = a.filter(i => mark(i) === 'stale').length;

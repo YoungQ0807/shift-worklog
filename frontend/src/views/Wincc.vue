@@ -36,7 +36,8 @@ function setFull(on, wide) {
   turn.value = on && !!wide
 }
 function onPop() {
-  if (!full.value) return
+  // 退掉的是上面弹窗那条历史时，当前这条还带着全屏标记：不退出全屏
+  if (!full.value || history.state?.winccFull) return
   full.value = turn.value = false
   app()?.leaveFull()
 }
