@@ -62,6 +62,9 @@ svg .cap { fill:#27323c; font-weight:500; paint-order:stroke; stroke:#eef1f4; st
 /* 看画面：图例带计数，宽度先留好，数字变了不跳 */
 .leg { display:inline-flex; align-items:center; min-height:28px; padding:2px 8px; border-color:transparent; background:none; font-size:12.5px; } .legend .leg i { border:1px solid #6c7883; } .leg b { min-width:26px; margin-left:4px; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink); } .leg.hot b { color:var(--bad); }
 .screenPick { width:260px; max-width:60vw; }
+/* 全屏：只留画面那一行和画面；手机上再收起图例、查找、核对 */
+html.full:has(#view.flush) #bar, html.full .flowBar .hideS { display:none; }
+@media (max-width:760px), (max-height:600px) { html.full .flowBar .legend, html.full .flowBar .findBtn, html.full .flowBar .ckBtn { display:none; } }
 .zoom { position:absolute; left:10px; bottom:10px; display:flex; flex-direction:column; gap:4px; z-index:2; } .zoom button { width:36px; height:36px; padding:0; font-size:18px; box-shadow:0 1px 4px #0002; }
 .stage .found { fill:none; stroke:#e0831a; stroke-width:4; pointer-events:none; animation:found .5s steps(2,jump-none) 6; } @keyframes found { from { opacity:0; } }
 .badge { pointer-events:none; } .badge circle { fill:#8b97a3; stroke:#fff; stroke-width:2; } .badge text { fill:#fff; font-size:14px; font-weight:700; } .badge.ok circle { fill:var(--good); } .badge.bad circle { fill:var(--bad); } .badge.stale circle { fill:#b77a00; }

@@ -118,6 +118,7 @@ const APP = (() => {
   A.nav = 0;
   async function go(tab, arg) {
     if (A.leave && !await A.leave()) return;
+    if (tab !== 'flow') A.leaveFull?.(); // 全屏只给工艺流程图
     A.cleanup?.(); A.cleanup = A.leave = A.onLive = A.onPoints = A.onTexts = null; A.tab = tab; drawTabs(); const nav = ++A.nav, here = () => nav === A.nav && !A.denied, v = $('#view'); v.className = ''; v.replaceChildren();
     // here()：等服务器回答时用户已经切走了，旧页面就不能再画
     try { await A.pages[tab](v, arg, here); } catch (e) { if (!here()) return; v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => go(tab, arg) }, t('retry'))))); }
@@ -127,7 +128,7 @@ const APP = (() => {
   /** 看门狗：请求卡住、电脑睡眠后醒来，旧数据超过 10 秒就不再当真 */
   function watchdog() { if (!A.lost && !A.denied && A.okAt && Date.now() - A.okAt > 10000) { A.lost = true; refresh(); } }
   /** 权限被收回：清掉页面上和内存里的数据 */
-  function deny() { A.denied = true; A.leave = A.onLive = A.onPoints = null; A.cleanup?.(); A.cleanup = null; A.points = []; A.live = { now: 0, sources: [], values: {} }; fillPoints(); srcEls.clear(); document.querySelectorAll('dialog').forEach(x => x.close()); $('#sources').replaceChildren(); $('#tabs').replaceChildren(); $('#notice').hidden = true; const v = $('#view'); v.className = ''; v.replaceChildren(h('div', { class: 'empty' }, t('noPerm'))); }
+  function deny() { A.leaveFull?.(); A.denied = true; A.leave = A.onLive = A.onPoints = null; A.cleanup?.(); A.cleanup = null; A.points = []; A.live = { now: 0, sources: [], values: {} }; fillPoints(); srcEls.clear(); document.querySelectorAll('dialog').forEach(x => x.close()); $('#sources').replaceChildren(); $('#tabs').replaceChildren(); $('#notice').hidden = true; const v = $('#view'); v.className = ''; v.replaceChildren(h('div', { class: 'empty' }, t('noPerm'))); }
 
   // ---- 实时：2 秒一次；页面看不见时不取 ----
   let busy = false;

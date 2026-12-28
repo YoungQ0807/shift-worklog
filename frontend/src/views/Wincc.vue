@@ -25,6 +25,23 @@ function fit() {
 }
 const watcher = new ResizeObserver(fit)
 
+// 里面点了全屏：铺满整个窗口（安卓 App、iPhone 没有真全屏也能用），手机竖着拿时把画面转 90° 当横屏看
+const full = ref(false)
+const turn = ref(false)
+function setFull(on, wide) {
+  // 压一条历史：手机按返回先退出全屏，不离开监控页
+  if (on && !full.value) history.pushState({ ...history.state, winccFull: true }, '')
+  else if (!on && full.value && history.state?.winccFull) history.back()
+  full.value = on
+  turn.value = on && !!wide
+}
+function onPop() {
+  // 退掉的是上面弹窗那条历史时，当前这条还带着全屏标记：不退出全屏
+  if (!full.value || history.state?.winccFull) return
+  full.value = turn.value = false
+  app()?.leaveFull()
+}
+
 watch(locale, (l) => app()?.setLang(l))
 
 onBeforeRouteLeave(async () => {
@@ -45,27 +62,41 @@ function onLoad() {
 }
 // 里面的请求遇到登录过期：让系统自己的请求再碰一次，走统一的「回到登录页」
 function onMessage(e) {
-  if (e.origin === location.origin && e.data?.type === 'topology-auth') api.get('/auth/me').catch(() => {})
+  if (e.origin !== location.origin) return
+  if (e.data?.type === 'topology-auth') api.get('/auth/me').catch(() => {})
+  else if (e.data?.type === 'wincc-full' && e.source === frame.value?.contentWindow) setFull(!!e.data.on, e.data.wide)
 }
 onMounted(() => {
   window.addEventListener('message', onMessage)
   window.addEventListener('resize', fit)
+  window.addEventListener('popstate', onPop)
   watcher.observe(document.querySelector('.topbar'))
   fit()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('message', onMessage)
   window.removeEventListener('resize', fit)
+  window.removeEventListener('popstate', onPop)
   watcher.disconnect()
 })
 </script>
 
 <template>
-  <div ref="box" class="wincc-page" :style="{ height: height + 'px' }">
+  <div ref="box" class="wincc-page" :class="{ full, turn }" :style="full ? null : { height: height + 'px' }">
     <iframe ref="frame" :src="src" :title="menuName('wincc')" allow="fullscreen; clipboard-write" @load="onLoad" />
   </div>
 </template>
 
 <style scoped>
 .wincc-page iframe { display: block; width: 100%; height: 100%; border: 0; background: #f3f5f7; }
+.wincc-page.full { position: fixed; inset: 0; z-index: 1999; background: #f3f5f7; }
+/* 手机竖着、锁不了横屏时：整个画面转 90°（里面的点按、拖动由浏览器换算好） */
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) {
+  .wincc-page.full.turn iframe { position: absolute; top: 0; left: 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg); }
+}
+</style>
+
+<style>
+/* 全屏时外层页面不留滚动条的位置（否则右边一条黑边） */
+html:has(.wincc-page.full) { overflow: hidden; scrollbar-gutter: auto; }
 </style>
