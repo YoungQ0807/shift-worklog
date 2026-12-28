@@ -102,7 +102,7 @@ const MASK = (() => {
   /** files：[{name, data}]；ext：导出目录里另外的图片 Map(小写文件名 → data 网址，重名 = null) → {pages, vars, images, pics} */
   function mask(files, book, ext = new Map(), keepScript = false) {
     const out = { wincc_masked: 1, book: book.id, pages: [], vars: {}, images: {} }, pics = new Map(), stems = new Map(), used = new Set();
-    let bad = 0; const code = (c, k, s) => book.code(c, k, s), limit = v => v === 0 || v === 1 ? v : code('K', String(v), v);
+    const lost = new Map(); let bad = 0; const code = (c, k, s) => book.code(c, k, s), limit = v => v === 0 || v === 1 ? v : code('K', String(v), v);
     const variable = name => { const k = code('V', name); used.add(name); out.vars[k] ||= { uses: 0, words: hints(name) }; out.vars[k].uses++; return k; };
     for (const f of files) {
       const d = f.data; if (!isObj(d) || !isObj(d.picture) || !Array.isArray(d.objects)) { bad++; continue; }
@@ -120,7 +120,7 @@ const MASK = (() => {
       };
       const value = (v, prop) => typeof v === 'string' ? (isImg(v) ? image(v) : v.trim() ? code('T', v.trim()) : undefined) : typeof v === 'boolean' ? v : num(v) === undefined ? undefined : /Color/.test(prop) || prop === 'Visible' ? v : limit(v);
       const dyn = y => {
-        const prop = known(PROPS, y.Name), r = { prop, kind: known(KINDS, y.kind) }, x = isObj(y.data) ? y.data : null; if (!x) return { ...r, unreadable: true };
+        const prop = known(PROPS, y.Name), r = { prop, kind: known(KINDS, y.kind) }, x = isObj(y.data) ? y.data : null; if (!x) { const m = str(y.error) || '没有写原因'; lost.set(m, (lost.get(m) || 0) + 1); return { ...r, unreadable: true, state: num(y.DynamicStateType) }; }
         const v = str(x.VarName) || str(x.TagName) || str(x.VariableName); if (v) r.var = variable(v);
         for (const k of ['SourceCode', 'Expression']) if (str(x[k])) Object.assign(r, expr(x[k]));
         const bin = x.BinaryResultInfo; if (isObj(bin) && !bin.unreadable) r.binary = { yes: value(bin.PositiveValue, prop), no: value(bin.NegativeValue, prop) };
@@ -142,12 +142,12 @@ const MASK = (() => {
     // 名称前半段相同的变量多半是同一台设备（M01.RUN、M01.FLT），给同一个 D 代号，不给出名称
     for (const v of used) { const s = /^(.+)[._\\/\-\s][^._\\/\-\s]+$/.exec(v)?.[1]; if (s) stems.set(s, [...(stems.get(s) || []), v]); }
     for (const [s, list] of stems) if (list.length > 1) for (const v of list) out.vars[code('V', v)].device = code('D', s);
-    return { masked: JSON.parse(JSON.stringify(out)), pics: [...pics.values()].sort((a, b) => b.uses - a.uses), bad };
+    return { masked: JSON.parse(JSON.stringify(out)), pics: [...pics.values()].sort((a, b) => b.uses - a.uses), bad, lost: [...lost].sort((a, b) => b[1] - a[1]) };
   }
 
   const COLORS = ['红', '绿', '黄', '蓝', '灰'];
   const FIXED = new Set([...TYPES, ...PROPS, ...KINDS, ...UNITS, ...HINTS.map(h => h[0]), ...ICONS.map(i => i[0]).filter(Boolean), ...COLORS, '其他', '子画面']);
-  const NAMES = words('wincc_masked book pages vars images id w h back objects type x y layer hidden text words image fore line lineW font dec ends min max var prefix broken points dyn children prop kind unreadable expr script scriptVars binary yes no ranges bits from to bit value else triggers uses device icon color same');
+  const NAMES = words('wincc_masked book pages vars images id w h back objects type x y layer hidden text words image fore line lineW font dec ends min max var prefix broken points dyn children prop kind unreadable state expr script scriptVars binary yes no ranges bits from to bit value else triggers uses device icon color same');
   /** 最后一道关：任何一个不该出现的文字都直接报错，不输出 */
   function safe(v, bookId, key = '') {
     if (typeof v === 'string') { if (key === 'book' ? v === bookId && /^[a-z0-9]{8,40}$/.test(v) : FIXED.has(v) || CODE.test(v) || (key === 'expr' && /^(?:[VK]\d{4,}|[01\s()<>=!&|+\-*/])*$/.test(v))) return; throw Error('unsafe value'); }
@@ -216,6 +216,11 @@ const MASK = (() => {
   /** AI 的回答：可能带 ```json 和说明文字，取第一个 { 到最后一个 } */
   function answer(s) { const a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b < a) throw Error('没有找到画面内容'); try { return JSON.parse(s.slice(a, b + 1)); } catch { throw Error('内容不完整或格式不对，多半是回答被截断了，请让 AI 继续或重新生成'); } }
 
+  /** 一个文件里可以有一张画面，也可以有很多张（wincc_screens） */
+  const screens = o => isObj(o) && o.wincc_screens === 1 && arr(o.screens).length ? o.screens : [o];
+  /** 名称当文件名用：去掉系统不允许的字符 */
+  const fileName = (s, i) => `${String(i + 1).padStart(2, '0')}-${String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\.pdl$/i, '').slice(0, 60) || 'screen'}.wincc.json`;
+
   /** 点表 CSV：第一列位号；导出时加的防公式单引号去掉 */
   function csvItems(s) { const out = []; for (const l of s.replace(/^\uFEFF/, '').split(/\r?\n/)) { const m = /^(?:"((?:[^"]|"")*)"|([^,]*))/.exec(l); let v = (m[1] != null ? m[1].replace(/""/g, '"') : m[2]).trim(); if (/^'[=+\-@\t\r]/.test(v)) v = v.slice(1); if (v && !(out.length === 0 && /^itemid$/i.test(v))) out.push(v); } return out; }
 
@@ -233,7 +238,7 @@ const MASK = (() => {
     for (const it of everyone) if (isObj(it.bind)) for (const k of ['run', 'fault', 'value', 'level']) { const c = it.bind[k]; if (typeof c === 'string') { if (!byCode.has(c)) { byCode.set(c, ++next); raw[next] = c; } it.bind[k] = byCode.get(c); } }
     // 系统导入时会悄悄丢掉不认识的图形、把不是数字的坐标改成默认值，所以先在这里查
     const n4 = v => typeof v === 'number' && Number.isFinite(v), nm = i => label(i.label_zh || i.label_sr || i.label_en || '') || String(i.id ?? '（没写名称）').slice(0, 40), ids = new Set();
-    o.data.items = o.data.items.filter(i => { if (!isObj(i) || !okTypes.has(i.type)) { say(`${isObj(i) ? nm(i) : '一个图形'}：没有「${isObj(i) ? String(i.type).slice(0, 30) : ''}」这种图形，已去掉`); return false; } if (!['x', 'y', 'w', 'h'].every(k => n4(i[k]))) { say(`${nm(i)}：位置或大小不是数字，已去掉`); return false; } if (n4(o.data.w) && n4(o.data.h) && (i.x < -5 || i.y < -5 || i.x + i.w > o.data.w + 5 || i.y + i.h > o.data.h + 5)) say(`${nm(i)}：超出了画布`); if (i.id != null && ids.has(i.id)) say(`${nm(i)}：编号重复`); ids.add(i.id); return true; });
+    o.data.items = o.data.items.filter(i => { if (!isObj(i) || !okTypes.has(i.type)) { say(`${isObj(i) ? nm(i) : '一个图形'}：没有「${isObj(i) ? String(i.type).slice(0, 30) : ''}」这种图形，已去掉`); return false; } if (!['x', 'y', 'w', 'h'].every(k => n4(i[k]))) { say(`${nm(i)}：位置或大小不是数字，已去掉`); return false; } if (!i.rot && n4(o.data.w) && n4(o.data.h) && (i.x < -5 || i.y < -5 || i.x + i.w > o.data.w + 5 || i.y + i.h > o.data.h + 5)) say(`${nm(i)}：超出了画布`); if (i.id != null && ids.has(i.id)) say(`${nm(i)}：编号重复`); ids.add(i.id); return true; });
     o.data.pipes = o.data.pipes.filter(q => { if (isObj(q) && Array.isArray(q.pts) && q.pts.length > 1 && q.pts.every(a => Array.isArray(a) && a.length === 2 && a.every(n4))) return true; say('有一条管线的坐标不对，已去掉'); return false; });
     if (!n4(o.data.w) || !n4(o.data.h)) say('画布大小没写，会用 1500 × 800');
     for (const [k, v] of Object.entries(raw)) {
@@ -253,7 +258,7 @@ const MASK = (() => {
     const used = new Set(rows.map(x => x[4])), unused = [...real].filter(([c]) => c[0] === 'V' && !used.has(c)).map(x => x[1]);
     return { unused, screen: { wincc_screen: 1, name_zh: o.name_zh, name_sr: o.name_sr, name_en: o.name_en, data: o.data, tags }, problems, rows: rows.map(x => x.slice(0, 4)) };
   }
-  return { newBook, mask, guess, sameShape, text, plain, answer, safe, restore, csvItems, ICONS, leaf };
+  return { newBook, mask, guess, sameShape, text, plain, answer, safe, restore, screens, fileName, csvItems, ICONS, leaf };
 })();
 </script>
 <script>
@@ -278,7 +283,7 @@ async function loadJson(all) {
   try {
     src = files; srcExt = ext; book = MASK.newBook(old?.id || newId(), old); got = MASK.mask(files, book, ext); const n = got.masked.pages.length; bad += got.bad;
     if (!n) { got = null; note('state', '没有读到 WinCC 画面，请确认是导出宏生成的 JSON', false); return; }
-    await sort(my); if (my !== seq) return; draw(); $('saveBook').disabled = false; note('state', `读到 ${n} 张画面，${Object.keys(got.masked.vars).length} 个变量，${got.pics.length} 种图片${bad ? `；${bad} 个文件读不出来或不是画面` : ''}`, !bad);
+    await sort(my); if (my !== seq) return; draw(); $('saveBook').disabled = false; note('state', `读到 ${n} 张画面，${Object.keys(got.masked.vars).length} 个变量，${got.pics.length} 种图片${bad ? `；${bad} 个文件读不出来或不是画面` : ''}${got.lost.length ? `；有 ${got.lost.reduce((a, l) => a + l[1], 0)} 处动态宏没有读出变量，原因：${got.lost.slice(0, 3).map(l => `${l[0]}（${l[1]} 处）`).join('、')}` : ''}`, !bad && !got.lost.length);
   } catch { clearA(); note('state', '处理时出错了，没有生成脱敏文件', false); }
 }
 /** 看一张图：缩到 32×32，分出前景、亮度和主要颜色 */
@@ -355,10 +360,15 @@ function run() {
   result = null; $('saveScreen').disabled = $('saveTable').disabled = true; $('rows').replaceChildren(); $('problems').replaceChildren(); $('rDone').textContent = '';
   if (!R.book || !R.screen) { note('rState', `已选：${['book', 'screen', 'csv'].filter(k => R[k]).map(k => R[k + 'Name']).join('、') || '无'}。还要选${!R.book ? '密码本' : '画好的画面'}`, true); return; }
   try {
-    result = MASK.restore(R.screen, R.book, $('src').value, R.csv || null); $('rows').replaceChildren(...result.rows.map(r => el('tr', {}, ...r.map(c => el('td', { textContent: c }))))); $('problems').replaceChildren(...result.problems.map(p => el('li', { textContent: p })));
-    $('saveScreen').disabled = $('saveTable').disabled = false; note('rState', `还原好了，绑定 ${result.rows.length} 处${result.problems.length ? `，有 ${result.problems.length} 个问题要看` : '，没有发现问题'}${result.unused.length ? `；密码本里还有 ${result.unused.length} 个变量没用到` : ''}`, !result.problems.length);
+    const parts = MASK.screens(R.screen).map(x => MASK.restore(x, R.book, $('src').value, R.csv || null)), many = parts.length > 1, used = new Set(parts.flatMap(p => p.rows.map(x => x[2]))), at = p => many ? `【${p.screen.name_zh}】` : '';
+    result = { screens: parts.map(p => p.screen), rows: parts.flatMap(p => p.rows.map(x => [at(p) + x[0], ...x.slice(1)])), problems: parts.flatMap(p => p.problems.map(x => at(p) + x)), unused: parts[0].unused.filter(v => parts.every(p => p.unused.includes(v)) && !used.has(v)) };
+    $('rows').replaceChildren(...result.rows.map(r => el('tr', {}, ...r.map(c => el('td', { textContent: c }))))); $('problems').replaceChildren(...result.problems.map(p => el('li', { textContent: p })));
+    $('saveScreen').disabled = $('saveTable').disabled = false; note('rState', `还原好了，${many ? `${parts.length} 张画面，` : ''}绑定 ${result.rows.length} 处${result.problems.length ? `，有 ${result.problems.length} 个问题要看` : '，没有发现问题'}${result.unused.length ? `；密码本里还有 ${result.unused.length} 个变量没用到` : ''}`, !result.problems.length);
   } catch (e) { note('rState', e.message, false); }
 }
-$('saveScreen').onclick = () => { save('screen-restored.wincc.json', JSON.stringify(result.screen)); note('rDone', '已保存。在系统的「编辑画面」里点「导入画面文件」。这个文件有真实变量名，不要发出去', true); };
+$('saveScreen').onclick = async () => {
+  const all = result.screens, many = all.length > 1; for (const [i, x] of all.entries()) { save(many ? MASK.fileName(x.name_zh, i) : 'screen-restored.wincc.json', JSON.stringify(x)); if (many) await new Promise(r => setTimeout(r, 300)); }
+  note('rDone', `已保存${many ? ` ${all.length} 个文件，浏览器问「是否允许下载多个文件」时请允许` : ''}。在系统的「编辑画面」里点「导入画面文件」${many ? '，一张画面导一个' : ''}。文件里有真实变量名，不要发出去`, true);
+};
 $('saveTable').onclick = () => { const q = s => { s = String(s); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; }; save('binding-check.csv', '\uFEFF' + [['设备', '用途', '真实变量', '点表里', '现场核对'], ...result.rows.map(r => [...r, ''])].map(r => r.map(q).join(',')).join('\r\n'), 'text/csv'); note('rDone', '核对表已保存，请和现场逐台核对运行、故障有没有接反', true); };
 </script></body></html>

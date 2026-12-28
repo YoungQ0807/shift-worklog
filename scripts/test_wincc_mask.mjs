@@ -14,7 +14,7 @@ const page = { schema: 'pdl-static-1', exportVersion: 5, picture: { Name: S('Pag
   box('GraphicObject', 10, 20, 64, 48, { ObjectName: S('n', '_Pumpa'), PictureName: pump, dynamics: [
     { index: 1, Name: 'PictureName', DisplayName: S('dis'), kind: 'HMIDynamicDialog', data: { SourceCode: `'${run}'`, ResultType: 1, AnalogResultInfos: { ElseCase: S('e'), items: [{ RangeTo: 0, Value: pump }, { RangeTo: 77.5, Value: redPump, VarName: flt }] }, Trigger: { Name: S('tr'), VarName: run, CycleType: 3 }, VariableTriggers: { items: [{ VarName: flt }] }, [S('k')]: S() } },
     { index: 2, Name: 'BackColor', kind: 'HMIDynamicDialog', data: { SourceCode: `'${quoted}' > 42 && !('${flt}')`, BinaryResultInfo: { PositiveValue: 65280, NegativeValue: 255 } } },
-    { index: 3, Name: S('prop'), kind: S('kind'), data: { SourceCode: `Dim ${S('vb')}\nx = HMIRuntime.Tags("${tagv}").Read ' ${S('cm')}` } }, { index: 4, Name: 'Visible', error: S('er') }] }),
+    { index: 3, Name: S('prop'), kind: S('kind'), data: { SourceCode: `Dim ${S('vb')}\nx = HMIRuntime.Tags("${tagv}").Read ' ${S('cm')}` } }, { index: 4, Name: 'Visible', DynamicStateType: 3, error: S('er') }] }),
   box('HMIIOField', 100, 100, 80, 20, { OutputValue: 5678.9, ProcessValue: S(), OutputFormat: '999.99', TagName: lvl, TagPrefix: S('px'), MinimumValue: 0, MaximumValue: 4321 }),
   box('HMIStaticText', 0, 0, 90, 20, { Text: S('t', '渣浆泵\n第二行'), FontName: S('f') }), box('HMIStaticText', 0, 0, 90, 20, { Text: 'kPa' }), box('HMIPictureWindow', 0, 0, 9, 9, { PictureName: S('w', '.pdl') }),
   box('HMIPolyLine', 0, 0, 9, 9, { points: [[1, 2], [3.14159, 4], [S(), 2]] }), box('HMIGroup', 5, 5, 9, 9, { children: [box(S('ty'), 5, 5, 1, 1, { exportError: S('x') })] }), box('constructor', S(), 1, 1, 1), null, S(),
@@ -30,7 +30,7 @@ assert.deepEqual(Object.values(real).sort(), [run, flt, lvl, quoted, tagv].sort(
 assert.equal(o[0].type, 'HMIGraphicObject'); assert.deepEqual(o[0].words, ['泵']); assert.equal(o[0].image, G); assert.equal(m.images[G].icon, 'pump');
 assert.equal(o[0].dyn[0].expr, V[run]); assert.equal(o[0].dyn[0].ranges[1].var, V[flt]); assert.match(o[0].dyn[0].ranges[1].to, /^K\d{4}$/); assert.match(o[0].dyn[0].ranges[1].value, /^G\d{4}$/); assert.equal(o[0].dyn[0].ranges[0].to, 0);
 assert.match(o[0].dyn[1].expr, new RegExp(`^${V[quoted]} > K\\d{4} && !\\(${V[flt]}\\)$`)); assert.deepEqual(o[0].dyn[1].binary, { yes: 65280, no: 255 });
-assert.deepEqual(o[0].dyn[2], { prop: '其他', kind: '其他', script: true, scriptVars: [V[tagv]] }); assert.equal(o[0].dyn[3].unreadable, true);
+assert.deepEqual(o[0].dyn[2], { prop: '其他', kind: '其他', script: true, scriptVars: [V[tagv]] }); assert.equal(o[0].dyn[3].unreadable, true); assert.equal(o[0].dyn[3].state, 3);
 assert.deepEqual(m.vars[V[run]].words, ['运行']); assert.deepEqual(m.vars[V[flt]].words, ['故障']); assert.deepEqual(m.vars[V[lvl]].words, ['液位']); assert.equal(m.vars[V[run]].device, m.vars[V[flt]].device); assert.ok(m.vars[V[run]].device);
 assert.equal(o[1].dec, 2); assert.equal(o[1].var, V[lvl]); assert.equal(o[1].min, 0); assert.match(o[1].max, /^K/); assert.deepEqual(o[3].words, ['kPa']); assert.equal(o[4].image, '子画面'); assert.deepEqual(o[5].points, [[1, 2], [3.1, 4]]); assert.equal(o[6].children[0].type, '其他');
 // 安全检查自己也要管用
@@ -52,6 +52,9 @@ assert.equal(back.problems.length, 6, back.problems.join('\n')); // V9999、T999
 assert.deepEqual(back.rows[1].slice(1), ['故障（反向）', 'ns=1;s=t|' + flt, '有']); assert.equal(back.rows.length, 5); assert.ok(!('book' in back.screen));
 assert.throws(() => MASK.restore({ ...drawn, book: 'other' }, plain(book.json()), 'A'), /不是一套/);
 assert.deepEqual(plain(MASK.csvItems('\uFEFFItemID,Alias,Unit\r\n"A ""b"", c",x,\r\n"\'=x",,\r\nplain,1,2\r\n')), ['A "b", c', '=x', 'plain']);
+
+// 一个文件里多张画面
+assert.equal(MASK.screens(drawn).length, 1); assert.equal(MASK.screens({ wincc_screens: 1, screens: [drawn, drawn] }).length, 2); assert.equal(MASK.fileName('a/b:c.PDL', 0), '01-a_b_c.wincc.json'); assert.equal(MASK.fileName('', 11), '12-screen.wincc.json');
 
 // 不脱敏的版本：名称是真的，变量仍用代号；组合拆开成绝对坐标；AI 的回答逐项检查
 const gp = { picture: { PictureWidth: 500, PictureHeight: 400 }, objects: [box('HMIGroup', 100, 100, 50, 50, { children: [box('HMICircle', 5, 5, 10, 10)] }), box('HMIGroup', 200, 200, 50, 50, { children: [box('HMICircle', 210, 210, 10, 10, { Text: 'P1001', dynamics: [{ Name: 'BackColor', kind: 'HMIDynamicDialog', data: { SourceCode: "'M.RUN' > 42" } }, { Name: 'Left', kind: 'HMIScriptInfo', data: { SourceCode: 'x = 1' } }] })] })] };
