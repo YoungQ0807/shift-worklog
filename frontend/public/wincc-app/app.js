@@ -29,7 +29,7 @@ const APP = (() => {
     const now = who(); me ??= now; if (now && me && now !== me) { location.reload(); throw Error(t('changed')); }
     const headers = { Authorization: 'Bearer ' + (localStorageGet('token') || '') };
     if (opt.body) { headers['Content-Type'] = 'application/json'; opt = { ...opt, body: JSON.stringify(opt.body) }; }
-    let r; try { r = await fetch('/api/wincc' + path, { signal: AbortSignal.timeout(opt.slow ? 60000 : 8000), ...opt, headers, cache: 'no-store' }); } catch { throw Error(t('netErr')); }
+    let r; try { r = await fetch('/api/wincc' + path, { signal: AbortSignal.timeout(opt.slow ? 150000 : 8000), ...opt, headers, cache: 'no-store' }); } catch { throw Error(t('netErr')); }
     if (r.ok) return opt.raw ? r : r.status === 204 ? null : r.json();
     if (r.status === 401) { if (parent !== window) parent.postMessage({ type: 'topology-auth' }, location.origin); else location.href = '/login?next=/wincc'; }
     let d = ''; try { d = (await r.json()).detail; } catch { /* 不是 JSON */ }

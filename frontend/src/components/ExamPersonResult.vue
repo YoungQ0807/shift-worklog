@@ -3,7 +3,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElButton, ElDialog, ElInput, ElMessage, ElTag } from 'element-plus'
-import api from '../api'
+import api, { SLOW } from '../api'
 import { shuffled } from '../examTime'
 import { fmtFull } from '../format'
 import ExamResult from './ExamResult.vue'
@@ -35,7 +35,7 @@ async function translated() {
     for (const line of form[from].split('\n')) {
       const parts = []
       for (const s of line.match(/[^.!?。！？]+[.!?。！？]*\s*/g) || []) parts.length && (parts.at(-1) + s).length <= 500 ? (parts[parts.length - 1] += s) : parts.push(s)
-      const done = await Promise.all(parts.map((p) => api.post('/translate', { text: p.trim() }, { timeout: 60000, silent: true }).then((x) => x.data)))
+      const done = await Promise.all(parts.map((p) => api.post('/translate', { text: p.trim() }, { ...SLOW, silent: true }).then((x) => x.data)))
       lines.push(done)
     }
     for (const l of others) out[l] = lines.map((d) => d.map((x) => x[l]).join(l === 'zh' ? '' : ' ')).join('\n')

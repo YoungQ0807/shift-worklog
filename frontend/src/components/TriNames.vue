@@ -5,7 +5,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElButton, ElInput, ElMessage } from 'element-plus'
-import api from '../api'
+import api, { SLOW } from '../api'
 
 const model = defineModel({ type: Object, required: true })
 const props = defineProps({ prefix: { type: String, default: 'name_' }, maxlength: { type: Number, default: 50 },
@@ -21,7 +21,7 @@ async function translate() {
   if (!source.value) return
   busy.value = true
   try {
-    const r = (await api.post('/translate', { text: model.value[key(source.value)].trim() }, { timeout: 30000 })).data
+    const r = (await api.post('/translate', { text: model.value[key(source.value)].trim() }, SLOW)).data
     for (const [l] of LANGS) if (!model.value[key(l)]?.trim()) model.value[key(l)] = r[l]
     emit('change')
   } catch {

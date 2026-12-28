@@ -3,7 +3,7 @@
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElButton, ElDialog, ElMessage, ElTable, ElTableColumn, ElTag } from 'element-plus'
-import api from '../api'
+import api, { SLOW } from '../api'
 import RowActions from '../components/RowActions.vue'
 import TriNames from '../components/TriNames.vue'
 import { MENU_NAMES, defaultMenuName, menuHidden, menuName, menus, setMenus } from '../branding'
@@ -23,7 +23,7 @@ const rows = computed(() => Object.keys(MENU_NAMES).map((key) => ({
 })))
 
 async function put(key, change) {
-  const { data } = await api.put(`/branding/menu/${key}`, { ...menus[key], ...change }, { timeout: 60000 })
+  const { data } = await api.put(`/branding/menu/${key}`, { ...menus[key], ...change }, SLOW)
   setMenus(data, auth.dept)
   ElMessage.success(t('common.saved'))
 }

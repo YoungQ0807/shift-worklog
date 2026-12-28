@@ -4,7 +4,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElAlert, ElButton, ElDialog, ElForm, ElFormItem, ElInputNumber, ElMessage, ElOption, ElSelect, ElSwitch } from 'element-plus'
 import dayjs from 'dayjs'
-import api from '../api'
+import api, { SLOW } from '../api'
 import { byType, triText } from '../examTime'
 import DateTimeField from './DateTimeField.vue'
 import ExamPeople from './ExamPeople.vue'
@@ -55,7 +55,7 @@ const iso = (d) => (d ? dayjs(d).toISOString() : null)
 async function store() {
   if (!Object.values(form.title).some((x) => x?.trim())) { ElMessage.warning(t('exam.needTitle')); return false }
   const body = { title: form.title, opens_at: iso(form.opens_at), closes_at: iso(form.closes_at), duration_min: form.duration_min || 60, pass_percent: form.pass_percent ?? 60, show_answers: form.show_answers, shuffle_questions: form.shuffle_questions, shuffle_options: form.shuffle_options, question_ids: ids.value, team_ids: form.team_ids, worker_ids: form.worker_ids }
-  const wait = { timeout: 60000 } // 空着的标题语言在保存时翻译，要等几秒
+  const wait = SLOW // 空着的标题语言在保存时翻译，要等几秒
   const d = (await (id.value ? api.put(`/exams/papers/${id.value}`, { ...body, revision: revision.value }, wait) : api.post('/exams/papers', body, wait))).data
   fill(d)
   emit('saved', d)

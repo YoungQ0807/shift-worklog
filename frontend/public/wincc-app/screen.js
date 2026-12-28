@@ -20,6 +20,7 @@
     const size = it.size || (it.type === 'text' ? 18 : 13), room = it.type === 'frame' ? it.w - 24 : Math.max(it.w, wide(own) * size) * (it.type === 'text' ? 1 : 1.25);
     return Math.min(1, Math.max(.7, room / (wide(s) * size)));
   }
+  const MAX_SIZE = 3000; // 图形宽高上限：拖拽、输入框、读取都用它，不然保存后再打开会变小
   const newId = () => Math.random().toString(36).slice(2, 9);
 
   /** 画面数据只认这些字段、数字必须是数字，按白名单重建：从服务器、文件、离线快照来的都先过一遍（会拼进 SVG） */
@@ -31,7 +32,7 @@
     const okItem = i => DRAW.TYPES.includes(i.type) || A.parts.is(i.type) /* 停用、库里没有的部件也留着 */ || (i.type === 'html' && typeof i.el === 'string' && BACK.WID.test(i.el));
     const arr = a => Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : [];
     return { w: num(d?.w, 1500, 300, 6000), h: num(d?.h, 800, 200, 6000),
-      items: arr(d?.items).filter(okItem).map(i => { const [w, hh] = DRAW.size(i.type), min = i.type === 'html' ? 1 : 20, max = i.type === 'html' ? 6000 : 3000, o = { id: id(i.id), type: i.type, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, w, min, max), h: num(i.h, hh, min, max), bind: bind(i.bind), ...wait(i.bind, i.wait) }; if (i.type === 'html') o.el = i.el; for (const c of ['zh', 'sr', 'en']) if (typeof i['label_' + c] === 'string') o['label_' + c] = i['label_' + c].slice(0, 80); if (num(i.rot)) o.rot = num(i.rot, 0, -360, 360); if (num(i.size)) o.size = num(i.size, 13, 8, 80); if (i.flip === true) o.flip = true; if (DRAW.COLOR.test(i.liquid || '') && typeof i.liquid === 'string') o.liquid = i.liquid.toLowerCase(); return o; }),
+      items: arr(d?.items).filter(okItem).map(i => { const [w, hh] = DRAW.size(i.type), min = i.type === 'html' ? 1 : 20, max = i.type === 'html' ? 6000 : MAX_SIZE, o = { id: id(i.id), type: i.type, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, w, min, max), h: num(i.h, hh, min, max), bind: bind(i.bind), ...wait(i.bind, i.wait) }; if (i.type === 'html') o.el = i.el; for (const c of ['zh', 'sr', 'en']) if (typeof i['label_' + c] === 'string') o['label_' + c] = i['label_' + c].slice(0, 80); if (num(i.rot)) o.rot = num(i.rot, 0, -360, 360); if (num(i.size)) o.size = num(i.size, 13, 8, 80); if (i.flip === true) o.flip = true; if (DRAW.COLOR.test(i.liquid || '') && typeof i.liquid === 'string') o.liquid = i.liquid.toLowerCase(); return o; }),
       pipes: arr(d?.pipes).map(p => ({ id: id(p.id), pts: arr(p.pts).filter(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)).map(q => [num(q[0]), num(q[1])]), medium: MEDIA.includes(p.medium) ? p.medium : 'slurry', thick: num(p.thick, 8, 2, 40), bind: bind(p.bind), ...wait(p.bind, p.wait) })).filter(p => p.pts.length > 1) };
   }
 
@@ -141,9 +142,9 @@
       c.back = b; place(); for (const it of data.items) if (it.type === 'html') { const q = b.box(it.el); if (q) Object.assign(it, q); else gone.push(it); } return gone;
     };
     c.at = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
-    c.zoom = (f, x, y) => { const w = Math.min(data.w * 4, Math.max(120, c.box[2] * f)); f = w / c.box[2]; c.box = [x - (x - c.box[0]) * f, y - (y - c.box[1]) * f, w, c.box[3] * f]; c.whole = false; set(); };
-    /** 转到一台设备：放大到看得清，闪几下 */
-    c.goto = it => { const r = c.rect(it), slim = innerWidth <= 760, k = svg.clientHeight / (svg.clientWidth || 1) || .6, w = slim ? Math.max(r.w * 1.7, r.h * 5 / k, 200) : Math.max(r.w * 5, Math.min(data.w, 520)); c.box = [r.x + r.w / 2 - w / 2, r.y + r.h / 2 - w * k * (slim ? .2 : .5), w, w * k]; /* 手机上小窗占下半边，设备放在上面 */ c.whole = false; c.room = slim ? { b: svg.clientHeight * .6 } : { r: 320 }; set(); root.querySelector('.found')?.remove(); const e = document.createElementNS(NS, 'rect'); e.setAttribute('class', 'found'); for (const [a, b] of [['x', r.x - 8], ['y', r.y - 8], ['width', r.w + 16], ['height', r.h + 16], ['rx', 8]]) e.setAttribute(a, b); root.append(e); };
+    c.zoom = (f, x, y) => { const most = bound ? Math.max(data.w, data.h * svg.clientWidth / (svg.clientHeight || 1)) : data.w * 4 /* 整张都看得见时有多宽 */, w = Math.min(most, Math.max(120, c.box[2] * f)); f = w / c.box[2]; c.box = [x - (x - c.box[0]) * f, y - (y - c.box[1]) * f, w, c.box[3] * f]; c.whole = false; set(); };
+    /** 转到一台设备：放大到看得清，闪几下。win = 旁边会开小窗，给它留位置 */
+    c.goto = (it, win = true) => { const r = c.rect(it), slim = innerWidth <= 760, k = svg.clientHeight / (svg.clientWidth || 1) || .6, w = slim ? Math.max(r.w * 1.7, r.h * 5 / k, 200) : Math.max(r.w * 5, Math.min(data.w, 520)); c.box = [r.x + r.w / 2 - w / 2, r.y + r.h / 2 - w * k * (slim ? .2 : .5), w, w * k]; /* 手机上小窗占下半边，设备放在上面 */ c.whole = false; c.room = !win ? null : slim ? { b: svg.clientHeight * .6 } : { r: 320 }; set(); root.querySelector('.found')?.remove(); const e = document.createElementNS(NS, 'rect'); e.setAttribute('class', 'found'); for (const [a, b] of [['x', r.x - 8], ['y', r.y - 8], ['width', r.w + 16], ['height', r.h + 16], ['rx', 8]]) e.setAttribute(a, b); root.append(e); };
     c.rect = it => { if (!it.pts) { if (!it.rot) return it; const [a, b] = turn(it.rot, it.w / 2, 0), [e, f] = turn(it.rot, 0, it.h / 2), w = 2 * (Math.abs(a) + Math.abs(e)), hh = 2 * (Math.abs(b) + Math.abs(f)); return { x: it.x + (it.w - w) / 2, y: it.y + (it.h - hh) / 2, w, h: hh }; } const x = it.pts.map(p => p[0]), y = it.pts.map(p => p[1]), a = Math.min(...x), b = Math.min(...y); return { x: a, y: b, w: Math.max(...x) - a, h: Math.max(...y) - b }; };
     c.step = f => c.zoom(f, c.box[0] + c.box[2] / 2, c.box[1] + c.box[3] / 2);
     svg.addEventListener('wheel', e => { e.preventDefault(); c.zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, ...c.at(e)); }, { passive: false });
@@ -233,8 +234,8 @@
     let info = null, open = null, sync = null; const notes = new Map(); // 写了一半的说明
     const redraw = () => { c.draw(); badges(); tally(); };
     redraw(); A.onTexts = redraw; if (edits) A.manage.drop(v);
-    const first = focus && parts(s).find(i => i.id === focus); if (first) { c.goto(first); if (sigs(first).length) show(first); }
-    backOf(s).then(x => x && here() && c.setBack(stage, x)).then(() => { if (!here()) return; redraw(); if (first) c.goto(first); }).catch(e => { if (here()) A.fail(e); });
+    const first = focus && parts(s).find(i => i.id === focus); if (first) { const win = sigs(first).length > 0; c.goto(first, win); if (win) show(first); }
+    backOf(s).then(x => x && here() && c.setBack(stage, x)).then(() => { if (!here()) return; redraw(); if (first) c.goto(first, !!open); }).catch(e => { if (here()) A.fail(e); });
 
     function facts(it) {
       const b = it.bind || {}, rows = sigs(it);
@@ -316,9 +317,10 @@
   async function edit(v, s, here = () => true) {
     let html = await backOf(s); if (!here()) return; A.cleanup?.(); A.cleanup = null; // 看画面时的快捷键先撤掉。底图单独放，撤回只记是第几份，不把几 MB 正文复制一百遍
     const data = structuredClone(s.data), names = { name_zh: s.name_zh, name_sr: s.name_sr, name_en: s.name_en }, c = canvas(data), stage = h('div', { class: 'stage editing' }, c.svg), side = h('div', { class: 'side' });
+    let off = [0, 0]; // 改宽高时内容一共挪了多少：撤销时，还没画完的管线照着挪回去
     let sel = null, drag = null, pipe = null, tap = 0, dirty = false, past = [], future = [], cand = null; // cand = 点中了、还没绑信号的底图元素
     const backs = html ? ['', html] : ['']; let impSeq = 0, saving = false; // impSeq：换底图要读文件、排版，后一次操作开始后前一次作废
-    const snap = () => JSON.stringify({ data, names, bg: backs.indexOf(html) }), over = document.createElementNS(NS, 'g'); let last = snap();
+    const snap = () => JSON.stringify({ data, names, bg: backs.indexOf(html), off }), over = document.createElementNS(NS, 'g'); let last = snap();
     c.svg.append(over);
     const get = () => data.items.find(i => i.id === sel) || data.pipes.find(p => p.id === sel) || (cand?.id === sel ? cand : undefined);
     const bound = o => SIG.some(k => o.bind?.[k] != null || o.wait?.[k]);
@@ -335,11 +337,12 @@
       const b = html || !(seen.width || seen.height) ? null : seen, dx = b ? Math.round(data.w / 2 - b.x - b.width / 2) : 0, dy = b ? Math.round(data.h / 2 - b.y - b.height / 2) : 0;
       for (const i of data.items) { i.x += dx; i.y += dy; }
       for (const p of data.pipes) p.pts = p.pts.map(q => [q[0] + dx, q[1] + dy]);
-      if (pipe) for (const q of pipe) { q[0] += dx; q[1] += dy; } // 正在画、还没画完的管线一起挪
+      shift(dx, dy);
       changed(); c.fit();
     }
+    const shift = (dx, dy) => { off = [off[0] + dx, off[1] + dy]; if (pipe) for (const q of pipe) { q[0] += dx; q[1] += dy; } }; // 正在画、还没画完的管线一起挪
     function changed(redraw = true) { sync(); const n = snap(); if (n === last) return; past.push(last); if (past.length > 100) past.shift(); future = []; last = n; dirty = true; if (redraw) paint(); buttons(); }
-    function jump(from, to) { if (!from.length) return; to.push(last); last = from.pop(); const o = JSON.parse(last); for (const k of Object.keys(data)) delete data[k]; Object.assign(data, o.data); Object.assign(names, o.names); dirty = true; cand = null; if (!get()) sel = null; impSeq++; if (backs[o.bg] !== html) { html = backs[o.bg]; showBack(); } paint(); props(); buttons(); }
+    function jump(from, to) { if (!from.length) return; to.push(last); last = from.pop(); const o = JSON.parse(last), resized = o.data.w !== data.w || o.data.h !== data.h; shift(o.off[0] - off[0], o.off[1] - off[1]); for (const k of Object.keys(data)) delete data[k]; Object.assign(data, o.data); Object.assign(names, o.names); dirty = true; cand = null; if (!get()) sel = null; impSeq++; if (backs[o.bg] !== html) { html = backs[o.bg]; showBack(); } paint(); props(); buttons(); if (resized) c.fit(); }
     const showBack = () => c.setBack(stage, html).then(() => { paint(); props(); });
     function paint() { c.draw(); marks(); }
     function marks() {
@@ -351,22 +354,25 @@
     function pickEl(e) { if (!e) return; const old = data.items.find(i => i.type === 'html' && i.el === e.el); cand = old ? null : { id: newId(), type: 'html', bind: {}, ...e }; sel = old?.id || cand.id; marks(); props(); }
 
     c.svg.onpointerdown = e => {
-      if (e.button) return; const [x, y] = c.at(e);
+      if (e.button) return;
+      if (e.pointerType === 'touch' && !e.isPrimary) { if (!drag && !pipe) c.down(e); return; } // 第二根手指只用来缩放，不选、不拖、不加拐点
+      const [x, y] = c.at(e);
       if (pipe) { const fast = e.timeStamp - tap < 400; tap = e.timeStamp; addPt(x, y); if (fast && pipe.length > 1) endPipe(true); return; } // 每点一下都重画，浏览器的 dblclick 不一定来，自己算
       const o = get(), d = e.target.dataset;
-      if (d.size) drag = { o, size: true, x, y, w: o.w, h: o.h };
+      if (d.size) drag = { o, size: true, x, y, w: o.w, h: o.h, cx: o.x + o.w / 2, cy: o.y + o.h / 2 };
       else if (d.pt) drag = { o, pt: +d.pt };
       else { let id = e.target.closest('[data-id]')?.dataset.id; if (!id) { const f = data.items.filter(i => i.type === 'frame' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + 34).at(-1); id = f?.id; } pick(id || null); const n = get(); if (n?.type === 'html') return; if (n) drag = n.pts ? { o: n, x, y, all: structuredClone(n.pts) } : { o: n, x, y, ox: n.x, oy: n.y }; else { c.down(e); return; } }
-      try { c.svg.setPointerCapture(e.pointerId); } catch { /* 模拟事件没有指针 */ }
+      drag.id = e.pointerId; try { c.svg.setPointerCapture(e.pointerId); } catch { /* 模拟事件没有指针 */ }
     };
     c.svg.onpointermove = e => {
       const [x, y] = c.at(e);
       if (pipe) { if (!pipe.length) return; const p = ortho(pipe.at(-1), x, y); over.firstChild?.setAttribute('d', DRAW.pipePath([...pipe, p])); return; }
       if (!drag) { c.move(e); return; }
+      if (e.pointerId !== drag.id) return;
       const o = drag.o;
       if (drag.size) { // 按图形自己的方向算宽高；转过的图形改大小时，它的左上角留在原地
-        const dx = x - drag.x, dy = y - drag.y, [ux, uy] = turn(o.rot, dx, dy, -1), [ax, ay] = turn(o.rot, -o.w / 2, -o.h / 2), px = o.x + o.w / 2 + ax, py = o.y + o.h / 2 + ay;
-        o.w = Math.max(20, round(drag.w + ux)); o.h = Math.max(20, round(drag.h + uy));
+        const dx = x - drag.x, dy = y - drag.y, [ux, uy] = turn(o.rot, dx, dy, -1), [ax, ay] = turn(o.rot, -drag.w / 2, -drag.h / 2), px = drag.cx + ax, py = drag.cy + ay, side = n => Math.min(MAX_SIZE, Math.max(20, round(n)));
+        o.w = side(drag.w + ux); o.h = side(drag.h + uy);
         if (o.rot) { const [bx, by] = turn(o.rot, -o.w / 2, -o.h / 2); o.x = Math.round(px - bx - o.w / 2); o.y = Math.round(py - by - o.h / 2); }
       }
       else if (drag.pt != null) o.pts[drag.pt] = [round(x), round(y)];
@@ -374,7 +380,7 @@
       else { o.x = drag.ox + round(x - drag.x); o.y = drag.oy + round(y - drag.y); }
       paint();
     };
-    c.svg.onpointerup = c.svg.onpointercancel = e => { if (drag) { drag = null; changed(); props(); return; } const click = c.back && !sel && !pipe && !c.moved && e.type === 'pointerup' && !e.button; c.up(e); if (click) pickEl(c.back.at(...c.at(e))); };
+    c.svg.onpointerup = c.svg.onpointercancel = e => { if (drag) { if (e.pointerId !== drag.id) return; drag = null; changed(); props(); return; } const click = c.back && !sel && !pipe && !c.moved && e.type === 'pointerup' && !e.button; c.up(e); if (click) pickEl(c.back.at(...c.at(e))); };
     const ortho = (a, x, y) => Math.abs(x - a[0]) > Math.abs(y - a[1]) ? [round(x), a[1]] : [a[0], round(y)]; // 管线横平竖直
     function addPt(x, y) { const p = pipe.length ? ortho(pipe.at(-1), x, y) : [round(x), round(y)], q = pipe.at(-1); if (!q || q[0] !== p[0] || q[1] !== p[1]) pipe.push(p); marks(); }
     function endPipe(keep) { const p = pipe; pipe = null; pipeBtn.classList.remove('on'); hint.textContent = t('addHint'); if (keep && p.length > 1) { const n = { id: newId(), pts: p, medium: 'slurry', thick: 8, bind: {} }; data.pipes.push(n); sel = n.id; changed(); props(); } else marks(); }
@@ -426,7 +432,7 @@
         (DRAW.can(o.type, 'level') || has('level')) && [bind(o, 'level', 'bLevel'), o.bind.level != null && [h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100))), h('p', { class: 'muted' }, t('lvHow'), h('br'), t('lvNow', { x: A.now(o.bind.level).fresh ? A.fmt(A.now(o.bind.level).v, A.byId.get(o.bind.level)) : '—', y: full(o) }))]],
         DRAW.tint(o.type) && colors(o),
         (DRAW.isPart(o.type) ? DRAW.can(o.type, 'value') || has('value') : !['text', 'frame', 'lamp'].includes(o.type)) && valueBox,
-        h('div', { class: 'two' }, field('width', num(o, 'w', 0, { min: 20, max: 3000 })), field('height', num(o, 'h', 0, { min: 20, max: 3000 })), field('rot', num(o, 'rot', 0, { min: -360, max: 360 })), field('fontSize', num(o, 'size', o.type === 'text' ? 18 : 13, { min: 8, max: 80 }))), !['text', 'frame', 'value'].includes(o.type) && check(o, 'flip', 'flip')), tools);
+        h('div', { class: 'two' }, field('width', num(o, 'w', 0, { min: 20, max: MAX_SIZE })), field('height', num(o, 'h', 0, { min: 20, max: MAX_SIZE })), field('rot', num(o, 'rot', 0, { min: -360, max: 360 })), field('fontSize', num(o, 'size', o.type === 'text' ? 18 : 13, { min: 8, max: 80 }))), !['text', 'frame', 'value'].includes(o.type) && check(o, 'flip', 'flip')), tools);
     }
     /** 液体颜色：常用的几种点一下，也能自己挑；这张画面里别的槽罐可以一起改 */
     const LIQUIDS = [['q_water', DRAW.LIQUID], ['q_slurry', '#a58a68'], ['q_conc', '#4a4f57'], ['q_tail', '#a9a294'], ['q_reagent', '#b9a3ee'], ['q_froth', '#d9c9a3']];
@@ -447,11 +453,12 @@
 
     const hint = h('span', { class: 'muted' }, t('addHint')), saveBtn = h('button', { class: 'primary', onclick: save }, t('save')), undoBtn = h('button', { onclick: () => jump(past, future) }, t('undo')), redoBtn = h('button', { onclick: () => jump(future, past) }, t('redo'));
     const pipeBtn = h('button', { class: 'wide', onclick: () => { if (pipe) { endPipe(false); return; } sel = null; props(); pipe = []; marks(); pipeBtn.classList.add('on'); hint.textContent = t('pipeHint'); } }, t('drawPipe'));
+    const exitBtn = h('button', { onclick: () => A.go('flow') }, t('exitEdit')), words = () => { for (const [b, k] of [[saveBtn, 'save'], [undoBtn, 'undo'], [redoBtn, 'redo'], [exitBtn, 'exitEdit'], [pipeBtn, 'drawPipe'], [partsBtn, 'partsBtn'], [hint, pipe ? 'pipeHint' : 'addHint']]) b.textContent = t(k); };
     const buttons = () => { saveBtn.disabled = !dirty || saving; undoBtn.disabled = !past.length; redoBtn.disabled = !future.length; };
     /** 自己加的部件排在最前面；开着部件库改完，回来就能用 */
     const partsBtn = h('button', { class: 'wide', onclick: () => A.parts.open(() => { if (!here()) return; fillPalette(); paint(); props(); }).catch(A.fail) }, t('partsBtn')), palette = h('div', { class: 'palette' });
     const fillPalette = () => palette.replaceChildren(pipeBtn, partsBtn, ...[...DRAW.TYPES].sort((a, b) => DRAW.isPart(b) - DRAW.isPart(a)).map(k => { const b = h('button', { onclick: () => add(k) }), [w, hh] = DRAW.size(k); b.innerHTML = `<svg viewBox="-4 -4 ${w + 8} ${hh + 8}" class="stop">${k === 'text' ? `<text x="${w / 2}" y="${hh}" text-anchor="middle" font-size="34">Aa</text>` : DRAW.shape(k, w, hh)}</svg>`; b.append(t('t_' + k)); return b; })); fillPalette();
-    v.replaceChildren(h('div', { class: 'flowBar' }, saveBtn, undoBtn, redoBtn, h('button', { onclick: async () => { A.go('flow'); } }, t('exitEdit')), hint), h('div', { class: 'flowArea' }, palette, stage, side));
+    v.replaceChildren(h('div', { class: 'flowBar' }, saveBtn, undoBtn, redoBtn, exitBtn, hint), h('div', { class: 'flowArea' }, palette, stage, side));
     const keys = e => {
       if (e.target.closest?.('input,select,dialog')) return; const o = get(), a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (e.key === 'Escape') { if (pipe) endPipe(false); else pick(null); } else if (e.key === 'Enter' && pipe) endPipe(true); else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') jump(...(e.shiftKey ? [future, past] : [past, future])); else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') jump(future, past); else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { if (dirty) save(); } else if (o && (e.key === 'Delete' || e.key === 'Backspace')) remove(); else if (o && a && o.type !== 'html') { const m = e.shiftKey ? 1 : SNAP; if (o.pts) o.pts = o.pts.map(p => [p[0] + a[0] * m, p[1] + a[1] * m]); else { o.x += a[0] * m; o.y += a[1] * m; } changed(); } else return; e.preventDefault();
@@ -460,7 +467,7 @@
     addEventListener('keydown', keys); addEventListener('beforeunload', unload);
     A.cleanup = () => { removeEventListener('keydown', keys); removeEventListener('beforeunload', unload); A.isDirty = A.relang = A.onTexts = null; };
     const leave = async () => { if (dirty && !await A.ask(t('leaveEdit'), t('discard'), true)) return false; dirty = false; return true; };
-    A.leave = leave; A.isDirty = () => dirty; A.onLive = () => { if (!drag) c.refresh(); }; A.onTexts = () => { if (!drag) paint(); renote(); }; A.relang = () => { fillPalette(); paint(); props(); }; // 换语言不能丢掉没保存的修改
+    A.leave = leave; A.isDirty = () => dirty; A.onLive = () => { if (!drag) c.refresh(); }; A.onTexts = () => { if (!drag) paint(); renote(); }; A.relang = () => { words(); fillPalette(); paint(); props(); }; // 换语言不能丢掉没保存的修改
     paint(); props(); buttons(); if (html) await showBack();
   }
 })();
