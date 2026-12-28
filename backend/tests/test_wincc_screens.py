@@ -75,6 +75,9 @@ def test_validation(api, client, admin_h):
 
 
 def test_import_order_rollback(api):
+    imports = select(AuditLog).filter_by(entity="wincc_screen", action="import")
+    with SessionLocal() as db:
+        previous = {r.id for r in db.scalars(imports)}
     a = api("POST", body=dict(sort=77, data={}))
     sid = a["id"]
     over = EMPTY | dict(target_id=sid, base_version=1, html=None)
@@ -108,7 +111,7 @@ def test_import_order_rollback(api):
     assert [(r["id"], r["sort"], r["version"]) for r in api()] == [
         (i, n, rows[i]["version"]) for n, i in enumerate(order, 1)]
     with SessionLocal() as db:
-        logs = list(db.scalars(select(AuditLog).filter_by(entity="wincc_screen", action="import")))
+        logs = [r for r in db.scalars(imports) if r.id not in previous]
         assert len(logs) == 3 and all("DEMO_" not in str(vars(r)) for r in logs)
 
 

@@ -26,11 +26,24 @@ const DRAW = (() => {
   const S = {
     pump: [90, 70, (w, h) => R(w * .04, h * .88, w * .92, h * .1, 'steel', 2) + motor(w * .52, h * .4, w * .42, h * .4) + R(w * .44, h * .55, w * .1, h * .1, 'steel')
       + P(`M${w * .22} ${h * .3}V0h${w * .16}v${h * .34}`, 'body') + C(w * .26, h * .58, Math.min(w * .24, h * .3)) + C(w * .26, h * .58, Math.min(w * .17, h * .21), 'dark') + spin(w * .26, h * .58, blades(Math.min(w * .16, h * .2), 6)), 'run'],
+    // 液下泵：电机在上面，长轴伸到池底的泵头；带着泵坑，能显示液位
+    subpump: [100, 150, (w, h) => { const t = h * .42, b = h * .97, d = `M0 ${t}V${b}H${w}V${t}`; return P(d + 'Z', 'inside') + liquid(d + 'Z', w, h, t + 4, b) + P(d, 'shell') + P(`M${w * .5} ${h * .87}H${w * .2}V${h * .06}H0`, 'riser') + P(`M${w * .5} ${h * .87}H${w * .2}V${h * .06}H0`, 'riserIn')
+      + R(w * .57, h * .26, w * .06, h * .54, 'steel') + R(w * .38, t - h * .03, w * .44, h * .035, 'steel', 2) + motor(w * .46, h * .04, w * .28, h * .22) + P(`M${w * .45} ${h * .92}V${h * .82}L${w * .53} ${h * .77}H${w * .67}L${w * .75} ${h * .82}V${h * .92}Z`, 'body') + spin(w * .6, h * .86, R(-w * .1, -h * .018, w * .2, h * .036, 'hub', 2), 'flip'); }, 'run level'],
     motor: [80, 50, (w, h) => motor(w * .18, h * .2, w * .76, h * .64) + R(0, h * .44, w * .2, h * .14, 'steel') + spin(w * .09, h * .51, R(-3, -h * .2, 6, h * .4, 'hub', 2)) + R(w * .22, h * .86, w * .68, h * .1, 'steel', 2), 'run'],
     ballmill: [200, 110, (w, h) => mill(w, h, 9), 'run'],
     sagmill: [170, 140, (w, h) => mill(w, h, 7), 'run'],
     crusher: [110, 110, (w, h) => P(`M${w * .1} 0h${w * .8}l${-w * .14} ${h * .3}h${-w * .52}z`, 'body') + R(w * .2, h * .3, w * .6, h * .42, 'body', 6) + spin(w * .38, h * .51, gear(w * .13), 'spin') + spin(w * .62, h * .51, gear(w * .13), 'spin back') + P(`M${w * .28} ${h * .72}h${w * .44}l${w * .06} ${h * .24}h${-w * .56}z`, 'steel'), 'run'],
     vscreen: [150, 80, (w, h) => `<g class="shake">` + P(`M0 ${h * .12}L${w} ${h * .4}v${h * .3}L0 ${h * .42}z`, 'body') + P(`M${w * .04} ${h * .27}L${w * .96} ${h * .55}`, 'mesh') + spin(w * .5, h * .3, C(0, 0, h * .12, 'motor') + R(-2, -h * .1, 4, h * .1, 'hub')) + `</g>` + [.15, .85].map(x => P(`M${w * x} ${h * (.5 + x * .24)}l5 4l-10 5l10 5l-10 5l5 4V${h}`, 'spring')).join(''), 'run'],
+    // 振动给料机：斜的料槽，低的一头是篦条，下面两个振动电机
+    feeder: [150, 100, (w, h) => `<g class="shake">` + P(`M${w * .3} ${h * .3}L${w * .96} ${h * .06}V${h * .42}L${w * .3} ${h * .66}Z`, 'body') + P(`M${w * .3} ${h * .3}L${w * .04} ${h * .5}V${h * .74}L${w * .3} ${h * .66}Z`, 'steel')
+      + [0, 1, 2, 3].map(i => P(`M${w * (.27 - i * .055)} ${h * (.36 + i * .043)}L${w * (.27 - i * .055)} ${h * (.63 + i * .022)}`, 'bar')).join('') + P(`M${w * .32} ${h * .36}L${w * .94} ${h * .135}`, 'mesh')
+      + `<g transform="translate(${w * .92} ${h * .07}) rotate(${-Math.atan2(h * .24, w * .66) * 180 / Math.PI}) scale(-1 1)"><g class="ore">` + [.08, .24, .4].map(x => P(`M${w * x} 0l5 -7l7 -2l6 9z`, 'rock')).join('') + `</g></g>` + [[.5, .5], [.7, .43]].map(([x, y]) => C(w * x, h * y, h * .13, 'motor') + spin(w * x, h * y, P(`M0 0L${-h * .09} ${h * .03}A${h * .095} ${h * .095} 0 0 1 ${h * .09} ${h * .03}Z`, 'hub'))).join('') + `</g>`
+      + [[.16, .72], [.88, .46]].map(([x, y]) => P(`M${w * x} ${h * y}l5 4l-10 5l10 5l-10 5l5 4V${h * .95}`, 'spring') + R(w * x - 9, h * .94, 18, h * .06, 'steel')).join(''), 'run'],
+    // 板式给料机：一块块钢板连成的履带，慢慢往低的一头走
+    apronfeeder: [200, 100, (w, h) => { const a = [w * .1, h * .28], b = [w * .9, h * .6], q = h * .15, g = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return `<g transform="translate(${a[0]} ${a[1]}) rotate(${g})">` + P(`M0 ${-q}H${len}A${q} ${q} 0 0 1 ${len} ${q}H0A${q} ${q} 0 0 1 0 ${-q}Z`, 'body') + P(`M0 ${-q}H${len}A${q} ${q} 0 0 1 ${len} ${q}H0A${q} ${q} 0 0 1 0 ${-q}Z`, 'pans slide')
+        + [.2, .4, .6, .8].map(f => C(len * f, -q * .35, q * .28, 'roller')).join('') + [0, len].map(x => spin(x, 0, gear(q * .6))).join('') + `<g class="ore">` + [.12, .3, .48, .66, .8].map(f => P(`M${len * f} ${-q - 4}l5 -8l8 -2l6 10z`, 'rock')).join('') + `</g></g>`
+        + P(`M0 0H${w * .1}L${w * .2} ${h * .14}H${w * .08}Z`, 'steel') + legs(w, h * .56, h * .44, [.24]) + legs(w, h * .74, h * .26, [.72]); }, 'run'],
     conveyor: [220, 60, (w, h) => { const r = h * .22, y = h * .5; return `<path d="M${r} ${y - r}H${w - r}A${r} ${r} 0 0 1 ${w - r} ${y + r}H${r}A${r} ${r} 0 0 1 ${r} ${y - r}Z" class="belt"/><path d="M${r} ${y - r}H${w - r}A${r} ${r} 0 0 1 ${w - r} ${y + r}H${r}A${r} ${r} 0 0 1 ${r} ${y - r}Z" class="beltmark slide"/>`
       + [r, w * .5, w - r].map(x => spin(x, y, C(0, 0, r * .72, 'roller') + R(-1.5, -r * .6, 3, r * 1.2, 'hub'))).join('') + `<g class="ore">` + Array.from({ length: Math.max(2, Math.floor(w / 26)) }, (_, i, n = Math.max(2, Math.floor(w / 26))) => P(`M${r + 6 + i * (w - 2 * r - 20) / n} ${y - r - 1}l5 -7l7 -2l6 9z`, 'rock')).join('') + `</g>` + legs(w, y + r, h * .5 - r, [.14, .86]); }, 'run'],
     cyclone: [70, 130, (w, h) => R(w * .12, h * .14, w * .76, h * .26, 'body', 4) + P(`M${w * .12} ${h * .4}h${w * .76}L${w * .58} ${h * .94}h${-w * .16}z`, 'body') + R(w * .4, 0, w * .2, h * .14, 'steel') + R(0, h * .18, w * .16, h * .1, 'steel') + P(`M${w * .24} ${h * .3}c${w * .5} ${h * .04} ${w * .5} ${h * .1} ${w * .04} ${h * .12}c${w * .42} ${h * .02} ${w * .4} ${h * .1} ${w * .06} ${h * .12}c${w * .3} ${h * .03} ${w * .26} ${h * .08} ${w * .1} ${h * .12}`, 'swirl flow') + R(w * .43, h * .94, w * .14, h * .06, 'dark'), 'run'],
@@ -51,6 +64,10 @@ const DRAW = (() => {
     compressor: [140, 80, (w, h) => R(0, h * .5, w * .7, h * .38, 'body', h * .18) + motor(w * .66, h * .16, w * .3, h * .34) + R(w * .12, h * .1, w * .34, h * .42, 'body', 5) + C(w * .29, h * .3, h * .17, 'dark') + spin(w * .29, h * .3, blades(h * .15, 5)) + legs(w, h * .86, h * .14, [.12, .58]), 'run'],
     filterpress: [220, 90, (w, h) => R(0, h * .1, w * .09, h * .74, 'body', 3) + R(w * .91, h * .1, w * .09, h * .74, 'body', 3) + R(w * .09, h * .2, w * .82, h * .06, 'steel') + `<g class="press">` + Array.from({ length: 13 }, (_, i) => R(w * (.1 + i * .058), h * .16, w * .045, h * .6, i % 2 ? 'plate alt' : 'plate', 2)).join('') + `</g>` + R(w * .855, h * .4, w * .06, h * .12, 'steel') + legs(w, h * .84, h * .16, [.05, .95]), 'run'],
     valve: [50, 50, (w, h) => P(`M0 ${h * .36}L${w} ${h * .9}V${h * .36}L0 ${h * .9}Z`, 'body indicator') + R(w * .47, h * .16, w * .06, h * .48, 'steel') + R(w * .22, h * .04, w * .56, h * .14, 'motor', 3), 'run'],
+    // 三种带执行机构的阀：电动（圆壳写 M）、气动（膜头加气管）、闸板（开了闸板升上去）
+    motorvalve: [50, 64, (w, h) => bow(w, h) + R(w * .47, h * .36, w * .06, h * .34, 'steel') + R(w * .2, h * .04, w * .6, h * .34, 'motor', h * .08) + `<text class="valveM" x="${w / 2}" y="${h * .22}" text-anchor="middle" dominant-baseline="central" style="font-size:${(h * .25).toFixed(1)}px">M</text>`, 'run'],
+    airvalve: [50, 64, (w, h) => bow(w, h) + R(w * .47, h * .3, w * .06, h * .4, 'steel') + P(`M${w * .16} ${h * .26}A${w * .34} ${h * .24} 0 0 1 ${w * .84} ${h * .26}Z`, 'motor') + R(w * .12, h * .25, w * .76, h * .07, 'steel', 2) + P(`M${w * .84} ${h * .19}H${w * .98}V${h * .4}`, 'airline'), 'run'],
+    gatevalve: [50, 84, (w, h) => R(w * .47, h * .03, w * .06, h * .3, 'steel') + R(w * .24, 0, w * .52, h * .06, 'motor', 2) + `<g class="gate" style="--up:${(-h * .27).toFixed(1)}px">` + R(w * .3, h * .56, w * .4, h * .38, 'plate alt', 2) + `</g>` + P(`M${w * .24} ${h * .54}V${h * .16}H${w * .76}V${h * .54}`, 'yoke') + R(0, h * .54, w * .16, h * .42, 'steel', 2) + R(w * .84, h * .54, w * .16, h * .42, 'steel', 2) + P(`M${w * .16} ${h * .54}H${w * .84}V${h * .62}H${w * .16}ZM${w * .16} ${h * .88}H${w * .84}V${h * .96}H${w * .16}Z`, 'body indicator'), 'run'],
     // 仪表：没有运行状态，读数写在旁边。流量计装在竖管上时转 90 度
     flowmeter: [70, 56, (w, h) => R(w * .12, h * .46, w * .76, h * .44, 'body') + R(0, h * .38, w * .13, h * .6, 'steel', 2) + R(w * .87, h * .38, w * .13, h * .6, 'steel', 2) + R(w * .44, h * .28, w * .12, h * .2, 'steel') + R(w * .28, h * .02, w * .44, h * .28, 'instr', 4) + R(w * .37, h * .08, w * .26, h * .15, 'dark', 1) + P(`M${w * .3} ${h * .68}h${w * .36}m${-w * .1} ${-h * .09}l${w * .1} ${h * .09}l${-w * .1} ${h * .09}`, 'mark'), ''],
     transmitter: [44, 70, (w, h) => { const r = Math.min(w * .42, h * .27); return R(w * .43, h * .5, w * .14, h * .24, 'steel') + P(`M${w * .3} ${h * .72}h${w * .4}l${w * .06} ${h * .06}l${-w * .06} ${h * .06}h${-w * .4}l${-w * .06} ${-h * .06}z`, 'steel') + R(w * .42, h * .84, w * .16, h * .16, 'steel') + C(w / 2, h * .29, r, 'instr') + C(w / 2, h * .29, r * .72, 'dial') + R(w / 2 - r * .46, h * .29 - r * .28, r * .92, r * .5, 'dark', 1); }, ''],
@@ -68,11 +85,19 @@ const DRAW = (() => {
       + `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="4"/></clipPath>` + R(x, y, bw, bh, 'body', 4) + `<g clip-path="url(#${id})"><g class="roll" style="--roll:${bh / 5}px">` + Array.from({ length: 7 }, (_, i) => `<line x1="${x}" x2="${x + bw}" y1="${y + (i - 1) * bh / 5}" y2="${y + (i - 1) * bh / 5}" class="liner"/>` + Array.from({ length: n }, (_, k) => C(x + bw * (k + .5) / n, y + (i - .5) * bh / 5, 1.8, 'bolt')).join('')).join('') + `</g></g>`
       + R(x + bw * .84, y - h * .05, bw * .1, bh + h * .1, 'gear', 2) + legs(w, h * .74, h * .26, [.05, .95]) + motor(w * .62, h * .8, w * .2, h * .18);
   }
+  const bow = (w, h) => P(`M0 ${h * .5}L${w} ${h * .95}V${h * .5}L0 ${h * .95}Z`, 'body indicator');
   function gear(r) { return Array.from({ length: 8 }, (_, i) => `<rect transform="rotate(${i * 45})" x="${-r * .18}" y="${-r * 1.15}" width="${r * .36}" height="${r * .4}" class="blade"/>`).join('') + C(0, 0, r * .85, 'blade') + C(0, 0, r * .3, 'hub'); }
 
-  const TYPES = Object.keys(S).filter(k => k !== 'html');
-  const can = (type, what) => S[type]?.[3].includes(what) || false;
-  const shape = (type, w, h) => (S[type] || S.frame)[2](w, h);
+  const OWN = Object.keys(S).filter(k => k !== 'html'), added = new Map(); // added：部件库里的，type → {active, open}
+  /** 部件库（parts.js）登记进来，之后和自带的一样用。库里没有的部件画一个问号，画面上不会悄悄少一台 */
+  const MISSING = [100, 80, (w, h) => R(0, 0, w, h, 'partGone', 6) + `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" class="pText" style="font-size:${h * .4}px">?</text>`, 'run level value'];
+  const of = type => S[type] || (/^part_/.test(type) ? MISSING : S.frame);
+  const addPart = (type, spec, open, active) => { S[type] = spec; added.set(type, { open, active }); }, clearParts = () => { for (const k of added.keys()) delete S[k]; added.clear(); };
+  const partLiquid = (d, top, bottom) => P(d, 'inside') + liquid(d, 4000, 0, top, bottom).replace('x="0"', 'x="-2000"') + P(d, 'shell');
+  const VALVES = ['valve', 'motorvalve', 'airvalve', 'gatevalve'], opens = type => VALVES.includes(type) || !!added.get(type)?.open; // 状态说「打开 / 关闭」，不说「运行 / 停止」
+  const LIQUID = '#5d9fd6', COLOR = /^#[0-9a-f]{6}$/i, tint = type => can(type, 'level') && type !== 'bin' && type !== 'html'; // 料仓画的是矿石，不换颜色
+  const can = (type, what) => of(type)[3].split(' ').includes(what);
+  const shape = (type, w, h) => of(type)[2](w, h);
 
   /** 一台设备的静态部分。label = 当前语言的名称 */
   function item(it, label) {
@@ -86,7 +111,7 @@ const DRAW = (() => {
       : it.type === 'transmitter' ? `<text class="cap" x="${w / 2}" y="${-size - 7}" text-anchor="middle" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size}px"></text>`
       : it.type === 'flowmeter' && Math.abs(it.rot || 0) % 180 === 90 ? `<text class="cap" x="${w / 2 + h / 2 + 6}" y="${h / 2 - 4}" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2 + h / 2 + 6}" y="${h / 2 + size + 1}" style="font-size:${size}px"></text>`
       : `<text class="cap" x="${w / 2}" y="${h + size + 3}" text-anchor="middle" style="font-size:${size}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${h + 2 * size + 6}" text-anchor="middle" style="font-size:${size}px"></text>`;
-    return `<g class="shape" transform="rotate(${it.rot || 0} ${w / 2} ${h / 2})${m}">${shape(it.type, w, h)}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
+    return `<g class="shape" ${COLOR.test(it.liquid || '') ? `style="--liq:${it.liquid}"` : ''} transform="rotate(${it.rot || 0} ${w / 2} ${h / 2})${m}">${shape(it.type, w, h)}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
   }
   /** 刷新动态部分。st = {state, level:0~1|null, text, flag} */
   function apply(g, st) {
@@ -102,5 +127,5 @@ const DRAW = (() => {
   }
   const pipePath = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join('');
   const pipe = p => `<path class="pipeBody" d="${pipePath(p.pts)}"/><path class="pipeFlow" d="${pipePath(p.pts)}"/>`;
-  return { esc, TYPES, can, size: t => [S[t][0], S[t][1]], shape, item, apply, pipe, pipePath };
+  return { esc, get TYPES() { return [...OWN, ...[...added].filter(([, p]) => p.active).map(([k]) => k)]; }, isPart: type => /^part_/.test(type), opens, addPart, clearParts, liquid: partLiquid, LIQUID, COLOR, tint, can, size: t => [of(t)[0], of(t)[1]], shape, item, apply, pipe, pipePath };
 })();
