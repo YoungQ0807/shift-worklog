@@ -36,7 +36,7 @@ def test_only_vocabulary(p, shape, want):
 
 
 @pytest.fixture
-def report(client):
+def report(client, monkeypatch):
     with SessionLocal() as db:
         p = WinccPoint(
             source="Q", item_id=SECRET[3], alias=SECRET[4], unit=SECRET[6], kind="number", hi=5,
@@ -45,10 +45,33 @@ def report(client):
         db.add(p)
         db.flush()
         rep = WinccReport(name=SECRET[5], kind="daily", lang="zh", time="07:30", point_ids=[p.id], ai=True)
-        screen = WinccScreen(name_zh=SECRET[5], name_sr="", name_en="", data={"items": [{"type": "pump", "bind": {"run": p.id}}]})
+        screen = WinccScreen(
+            name_zh=SECRET[5], name_sr="", name_en="", data={"items": [{"type": "pump", "bind": {"run": p.id}}]}
+        )
         event = WinccEvent(kind="hi", source="Q", point_id=p.id, value=6, limit=5, at=T * 1000)
         db.add_all([rep, screen, event])
         db.commit()
+
+        # 原脱敏、失败回退和试写测试需要一个有足够有效样本的窗口。
+        def samples(ids, start, end):
+            yield (
+                SimpleNamespace(
+                    pid=p.id,
+                    _mapping={"t": start},
+                    starts=0,
+                    head=1,
+                    tail=1,
+                    n=end - start,
+                    bad=0,
+                    avg=1,
+                    min=1,
+                    max=1,
+                    last=1,
+                ),
+                end - start,
+            )
+
+        monkeypatch.setattr(reports, "_rows", samples)
         yield db, rep
         for row in (rep, screen, event, p):
             db.delete(row)
@@ -69,7 +92,9 @@ def test_payload_hides_names(report):
 
 def test_answer_is_checked():
     parse = ai._parse({"P1": "一号磨"}, "zh")
-    got = parse(json.dumps({"summary": "[P1] 平稳", "items": ["[P1] 升到 99", "[P2] 异常", "P1 异常", "[P1] 可能堵塞", 3]}))
+    got = parse(
+        json.dumps({"summary": "[P1] 平稳", "items": ["[P1] 升到 99", "[P2] 异常", "P1 异常", "[P1] 可能堵塞", 3]})
+    )
     assert got == {"summary": "「一号磨」 平稳", "items": ["「一号磨」 可能堵塞"]}
     for bad in ({"summary": "升到 9"}, {"summary": "", "items": []}, {"items": ["好"]}):
         with pytest.raises((ValueError, KeyError)):
@@ -91,7 +116,9 @@ def test_send(report, monkeypatch, ok):
     monkeypatch.setattr(feishu, "post_message", lambda *a: posted.append(json.dumps(a[-1], ensure_ascii=False)))
     assert reports.send(db, rep, None, (T, T + 3600, "")) == "sent"
     assert SECRET[0] in posted[0] and (ai.TITLE["zh"] in posted[0]) == ok and (ai.FAILED["zh"] in posted[0]) != ok
-    row = db.query(AuditLog).filter_by(entity="wincc_report", entity_id=str(rep.id)).order_by(AuditLog.id.desc()).first()
+    row = (
+        db.query(AuditLog).filter_by(entity="wincc_report", entity_id=str(rep.id)).order_by(AuditLog.id.desc()).first()
+    )
     assert json.loads(row.new_value)["ai"] is ok
 
 
@@ -105,3 +132,17 @@ def test_try_out(client, admin_h, report, monkeypatch):
     got = client.post(url, headers=admin_h).json()
     assert got["summary"] == "平稳" and not [s for s in SECRET if s in json.dumps(got["sent"], ensure_ascii=False)]
     assert client.post(url).status_code == 401
+
+
+def test_all_skipped(client, admin_h, report, monkeypatch):
+    db, rep = report
+    monkeypatch.setattr(reports, "_rows", lambda *args: [])
+    monkeypatch.setattr("app.routers.wincc.llm_config.current", lambda: SimpleNamespace(configured=True))
+    monkeypatch.setattr(analysis, "call_model", lambda *a, **kw: pytest.fail("unexpected AI call"))
+    posted = []
+    monkeypatch.setattr(feishu, "config", lambda db: ("DEMO", None))
+    monkeypatch.setattr(feishu, "post_message", lambda *a: posted.append(str(a[-1])))
+    assert reports.send(db, rep, None, (T, T + 60, "")) == "sent"
+    assert "跳过 1 个测点" in posted[0] and "缺测" in posted[0]
+    got = client.post(f"/api/wincc/reports/{rep.id}/ai", headers=admin_h).json()
+    assert got["skipped"] == 1 and got["sent"] is None
