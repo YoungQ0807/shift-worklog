@@ -158,6 +158,14 @@ def test_concurrent_remember(clean):
     assert translations.values(row) == TERM and row.status == "done"
 
 
+def test_translate_phrases_omitted_source(monkeypatch):
+    def answer(messages, parse, **kwargs):
+        return parse('{"items":[{"id":0,"source_lang":"zh","sr":"Struja","en":"Current"}]}')
+
+    monkeypatch.setattr(translator, "_ask", answer)
+    assert translator.translate_phrases(["电流"], []) == [dict(zh="电流", sr="Struja", en="Current")]
+
+
 def test_partial_to_pending_and_fill_only_missing(clean, monkeypatch):
     with SessionLocal.begin() as db:
         translations.remember(db, "补水", dict(zh="补水", en="Makeup water"))
