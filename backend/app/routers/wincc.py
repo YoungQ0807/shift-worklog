@@ -6,14 +6,17 @@ import io
 import json
 import math
 import secrets
+from copy import deepcopy
 from datetime import datetime
 from ipaddress import IPv4Address
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, FiniteFloat, StrictInt, StringConstraints, field_validator, model_validator
-from sqlalchemy import select, text
+from pydantic import (
+    BaseModel, Field, FiniteFloat, StrictBool, StrictInt, StringConstraints, field_validator, model_validator,
+)
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from .. import analysis, audit, feishu, llm_config, permissions, secretbox, translation_service, translator
@@ -27,11 +30,12 @@ from ..models import (
     WinccPoint,
     WinccReport,
     WinccScreen,
+    WinccScreenCheck,
     WinccSource,
     WinccTrendGroup,
 )
 from ..security import get_current_user, require_admin
-from ..wincc import ai, reports, store
+from ..wincc import ai, reports, screens as drawings, store
 from ..wincc.receiver import millis, source_version, state
 
 router = APIRouter(prefix="/api/wincc", tags=["wincc"])
@@ -431,6 +435,12 @@ def export(db: DB, w: View, points: str, start: int, end: int, step: int = Query
 Num = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 
 
+Tag = tuple[
+    Annotated[str, StringConstraints(pattern=r"^[A-Z]$")],
+    Annotated[str, StringConstraints(min_length=1, max_length=1024, pattern=r"^[^\x00]+$")],
+]
+
+
 class Shape(BaseModel):
     """画面里的一台设备 / 一条管线。数值会拼进网页的 SVG，必须真的是数字；页面读取时按白名单再过一遍"""
 
@@ -444,7 +454,25 @@ class Shape(BaseModel):
     size: Num | None = None
     thick: Num | None = None
     pts: list[tuple[Num, Num]] = []
-    bind: dict[str, bool | Num] = {}
+    bind: dict[str, StrictBool | Num] = {}
+    wait: dict[Literal["run", "fault", "value", "level"], Tag] = {}
+
+    @field_validator("bind", mode="before")
+    @classmethod
+    def check_bind(cls, value):
+        if isinstance(value, dict):
+            for key, v in value.items():
+                if isinstance(v, float) and not math.isfinite(v):
+                    raise HTTPException(422)
+                if key in drawings.PARAMS and type(v) is not int:
+                    raise ValueError(key)
+                if key in ("runBit", "faultBit") and (type(v) is not int or not 0 <= v <= 31):
+                    raise ValueError(key)
+                if key in ("on", "min", "max", "mul") and type(v) not in (int, float):
+                    raise ValueError(key)
+                if key in ("inv", "invF") and type(v) is not bool:
+                    raise ValueError(key)
+        return value
 
 
 class Drawing(BaseModel):
@@ -471,13 +499,24 @@ class Screen(Names):
     @field_validator("data")
     @classmethod
     def drawing(cls, value):
-        Drawing.model_validate(value)  # 只检查，不改写：原样存
+        Drawing.model_validate(value)  # 保留前端扩展字段
+        for shape in drawings.shapes(value):
+            if "wait" in shape:
+                for key in shape.get("bind", {}):
+                    shape["wait"].pop(key, None)
+                if not shape["wait"]:
+                    del shape["wait"]
         return value
 
     @model_validator(mode="after")
     def size(self):
-        if len(json.dumps(self.data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()) > 1024**2:
-            raise ValueError("1 MB")
+        # 导入时同一长位号可以展开很多次，达到上限就停，避免一次拼出整个大字符串。
+        encoder = json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        remaining = 1024**2
+        for chunk in encoder.iterencode(self.data):
+            remaining -= len(chunk.encode())
+            if remaining < 0:
+                raise ValueError("1 MB")
         return self
 
 
@@ -488,7 +527,15 @@ class Update(Screen):
 @router.get("/screens")
 def screens(db: DB, w: View):
     query = select(WinccScreen, WinccScreen.html.is_not(None)).order_by(WinccScreen.sort, WinccScreen.id)
-    return [_screen(row, present) for row, present in db.execute(query)]
+    result = [_screen(row, present) for row, present in db.execute(query)]
+    points = None
+    for screen in result:
+        if any(shape.get("wait") for shape in drawings.shapes(screen["data"])):
+            if points is None:
+                points = drawings.point_ids(db)
+            screen["data"] = deepcopy(screen["data"])
+            drawings.resolve(screen["data"], points)
+    return result
 
 
 def _screen(row, present):
@@ -555,11 +602,175 @@ def create_screen(body: Screen, db: DB, uid: Edit):
     return _screen(row, bool(row.html))
 
 
+class ImportScreen(Screen):
+    html: str | None = None
+    tags: dict[Annotated[str, StringConstraints(pattern=r"^[0-9]+$")], Tag]
+    target_id: StrictInt | None = None
+    base_version: StrictInt | None = None
+
+    @field_validator("html", mode="before")
+    @classmethod
+    def check_html(cls, value):
+        return None if value is None else super().check_html(value)
+
+    @model_validator(mode="after")
+    def named(self):
+        names = (self.name_zh, self.name_sr, self.name_en)
+        if not any(name.strip() for name in names) or any(chr(0) in name for name in names):
+            raise ValueError("name")
+        return self
+
+
+class ScreenImport(BaseModel):
+    dry_run: StrictBool
+    items: list[ImportScreen] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def distinct(self):
+        ids = [item.target_id for item in self.items if item.target_id is not None]
+        if len(ids) != len(set(ids)):
+            raise ValueError("target_id")
+        return self
+
+
+def _lock_screens(db):
+    # 排序和批量追加都依赖完整集合，空表时也要防并发插入。普通读取不受影响。
+    begin_sqlite_write(db)
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("LOCK TABLE wincc_screens IN EXCLUSIVE MODE"))
+
+
+def _check_version(row, version):
+    if row.version != version:
+        raise HTTPException(409, "wincc screen was changed by someone else")
+
+
+@router.post("/screens/import")
+def import_screens(body: ScreenImport, db: DB, uid: Edit):
+    points = drawings.point_ids(db)
+    results = []
+    for item in body.items:
+        counts = drawings.resolve(item.data, points, item.tags)
+        # 一个长位号可能被多处引用，展开为 wait 后仍须满足 1 MB。
+        try:
+            item.size()
+        except ValueError:
+            raise HTTPException(422)
+        results.append(counts)
+
+    # 名称补译可能耗时，不能占着画面写锁等翻译。预览不调翻译。
+    if not body.dry_run:
+        translated = [_names(dict(name_zh=i.name_zh, name_sr=i.name_sr, name_en=i.name_en)) for i in body.items]
+        _lock_screens(db)
+    ids = [i.target_id for i in body.items if i.target_id is not None]
+    targets = {}
+    if ids:
+        targets = {r.id: r for r in db.scalars(select(WinccScreen).where(WinccScreen.id.in_(ids)))}
+        if len(targets) != len(ids):
+            raise HTTPException(404, "wincc screen not found")
+    last = db.scalar(select(func.max(WinccScreen.sort))) or 0
+    for n, (item, counts) in enumerate(zip(body.items, results)):
+        row = targets.get(item.target_id)
+        if row is not None:
+            _check_version(row, item.base_version)
+        if not body.dry_run:
+            if row is None:
+                last += 1
+                row = WinccScreen(sort=last)
+                db.add(row)
+            else:
+                row.version += 1
+                drawings.prune_checks(db, row.id, item.data)
+            for key, value in translated[n].items():
+                setattr(row, key, value)
+            row.data = item.data
+            row.html = item.html or None
+            db.flush()
+            audit.log(db, user_id=uid, action="import", entity="wincc_screen", entity_id=row.id,
+                      new=translated[n], extra=counts | {"waiting": len(counts["waiting"]), "html_bytes": len((item.html or "").encode())})
+        counts.update(id=row.id if row else None, version=row.version if row else None)
+    if not body.dry_run:
+        db.commit()
+    return {"results": results}
+
+
+class ScreenOrder(BaseModel):
+    ids: list[StrictInt]
+
+
+@router.put("/screens/order")
+def order_screens(body: ScreenOrder, db: DB, uid: Edit):
+    _lock_screens(db)
+    ids = set(db.scalars(select(WinccScreen.id)))
+    if len(body.ids) != len(ids) or set(body.ids) != ids:
+        raise HTTPException(409, "wincc screen was changed by someone else")
+    if ids:
+        db.execute(update(WinccScreen), [dict(id=i, sort=n) for n, i in enumerate(body.ids, 1)])
+    audit.log(db, user_id=uid, action="order", entity="wincc_screen", entity_id=0, extra={"count": len(ids)})
+    db.commit()
+    return {"ok": True}
+
+
+class ScreenCheck(BaseModel):
+    item_id: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00]+$")
+    version: StrictInt
+    result: Literal["ok", "bad"] | None
+    note: str = Field("", max_length=300, pattern=r"^[^\x00]*$")
+
+
+@router.get("/screens/checks")
+def screen_checks(db: DB, w: View):
+    c = WinccScreenCheck
+    rows = db.execute(
+        select(c, User.full_name, User.username).join(User, c.user_id == User.id).order_by(c.screen_id, c.item_id)
+    ).all()
+    result = []
+    if rows:
+        points = drawings.point_tags(db)
+        query = select(WinccScreen.id, WinccScreen.data).where(WinccScreen.id.in_({r.screen_id for r, _, _ in rows}))
+        shapes = {sid: drawings.indexed(data) for sid, data in db.execute(query)}
+        for check, name, username in rows:
+            shape = shapes.get(check.screen_id, {}).get(check.item_id)
+            if shape is not None:
+                result.append(dict(screen_id=check.screen_id, item_id=check.item_id, result=check.result,
+                                   note=check.note, by=name or username, at=check.at,
+                                   stale=check.sig != drawings.signature(shape, points)))
+    return result
+
+
+@router.put("/screens/{id}/checks")
+def set_screen_check(id: int, body: ScreenCheck, db: DB, uid: Edit):
+    screen = _get(db, WinccScreen, id, True)
+    _check_version(screen, body.version)
+    shape = drawings.indexed(screen.data).get(body.item_id)
+    if shape is None:
+        raise HTTPException(404)
+    check = db.get(WinccScreenCheck, (id, body.item_id))
+    old = check.result if check else None
+    if body.result is None:
+        if check:
+            db.delete(check)
+    else:
+        if not check:
+            check = WinccScreenCheck(screen_id=id, item_id=body.item_id)
+            db.add(check)
+        ids = [v for k, v in shape.get("bind", {}).items() if k in drawings.PARAMS]
+        check.sig = drawings.signature(shape, drawings.point_tags(db, ids) if ids else {})
+        check.result = body.result
+        check.note = body.note
+        check.user_id = uid
+        check.at = millis()
+    audit.log(db, user_id=uid, action="delete" if body.result is None else "update",
+              entity="wincc_screen_check", entity_id=id, old=old, new=body.result,
+              extra={"item_id": body.item_id})
+    db.commit()
+    return {"ok": True}
+
+
 @router.put("/screens/{id}")
 def update_screen(id: int, body: Update, db: DB, uid: Edit):
     row = _get(db, WinccScreen, id, True)
-    if row.version != body.base_version:
-        raise HTTPException(409, "wincc screen was changed by someone else")
+    _check_version(row, body.base_version)
     data = _names(body.model_dump(exclude={"base_version"}, exclude_unset=True), row)
     layout = data.pop("data")
     info = {}
@@ -581,6 +792,7 @@ def update_screen(id: int, body: Update, db: DB, uid: Edit):
     )
     for k, v in changed.items():
         setattr(row, k, v)
+    drawings.prune_checks(db, id, layout)
     row.data = layout
     row.version += 1
     db.commit()

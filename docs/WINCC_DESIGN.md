@@ -19,7 +19,7 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 
 - 采集端在 `collector/`（C#，.NET 10，`win-x64` 自带运行环境，不用装 .NET）。
 - 接收服务和网页共用 `backend/` 代码和 `.venv`，入口 `backend/run_wincc.py`。更新系统时会停几分钟，靠采集端的重复发送补上。
-- 配置表（来源、点名、画面、报表、事件）在 `public`，走 Alembic，随 MICA 备份；**历史数据在 `wincc` 结构里，不走 Alembic，不进每日整库备份**（`pg_dump --exclude-schema=wincc`），另备分钟 / 小时汇总，只留最近 2 份。
+- 配置表（来源、点名、画面、现场核对、报表、事件）在 `public`，走 Alembic，随 MICA 备份；**历史数据在 `wincc` 结构里，不走 Alembic，不进每日整库备份**（`pg_dump --exclude-schema=wincc`），另备分钟 / 小时汇总，只留最近 2 份。
 
 ## 2. UDP 协议 V4（加密）
 
@@ -103,6 +103,10 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 | `GET /sources/diagnostics`（管理员） | `[{code, state, last_at, packet_at, reason, detail, receiver_at}]`，`reason`：null（正常）/ `disabled` / `no_key` / `receiver`（接收服务超过 30 秒没动静）/ `key` / `old` / `code` / `ip` / `clock`（最近 60 秒内拒收过）/ `opc` / `none`（没收到任何包）。拒收原因每个来源只记最近一次，常数内存 |
 | `GET /export.csv?points=&start=&end=&step=` | CSV，UTF-8 BOM；第一列本地时间，第二列 UTC 毫秒；防公式注入 |
 | `GET /screens`、`POST /screens`、`PUT /screens/{id}`、`DELETE /screens/{id}` | 画面 `{id, version, name_zh, name_sr, name_en, sort, data, has_html}`；POST / PUT 可带底图 `html`（≤ 3 MB，超出 413；PUT 不带 = 不改，`""` = 去掉）；PUT 带 `base_version`，不是最新 → 409 `wincc screen was changed by someone else` |
+| `POST /screens/import` | `{dry_run, items:[{name_zh, name_sr, name_en, data, html?, tags, target_id?, base_version?}]}`，1～30 张，至少一种名称非空。返回 `{results:[{id, version, items, pipes, bound, waiting, lost}]}`，顺序同请求。预览时新建的 id、version 为空，覆盖的返回现有值 |
+| `PUT /screens/order` | `{ids:[…]}` 须恰好包括全部画面各一次，否则 409。按顺序写 sort = 1…n，版本不变，返回 `{ok:true}` |
+| `GET /screens/checks` | `[{screen_id, item_id, result, note, by, at, stale}]`，by 为核对人显示名，at 为 UTC 毫秒，stale 表示当前信号配置与核对时不同 |
+| `PUT /screens/{id}/checks` | `{item_id, version, result, note}`，图形编号 1～80 字，备注最多 300 字。result 为 `ok`、`bad` 或 null（取消），版本不符 409，图形不存在 404。返回 `{ok:true}` |
 | `GET /screens/{id}/html` | 底图正文 `{id, version, html}`，没有底图时 `html` 为空 |
 | `GET /events?limit=200` | `[{id, kind:"offline"|"online"|"hi"|"lo"|"normal", source, point_id, value, limit, at, duration_s}]`，`duration_s` = 报警前持续了几秒 |
 | `GET /reports`、`PUT /reports` | 报表 `[{id, name, kind:"shift"|"daily"|"weekly"|"monthly", time:"HH:MM", lang, point_ids, feishu, enabled, ai}]`，外面包一层 `{rev, items}`，整份替换；`rev` 不是最新 → 409 `wincc reports were changed by someone else` |
@@ -114,7 +118,14 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 | `POST /bots/{id}/test`（管理员） | 发一条测试 → `{ok:true}`，失败 502 `feishu: delivery failed` |
 | `POST /sources/{code}/key`（管理员） | 生成新密钥 → `{key}`，只显示这一次，加密存库 |
 
-画面 `data`（前端定义，后端只限大小 ≤ 1 MB、必须是对象）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。`bind.runBit` / `bind.faultBit`（0～31，0 = 最低位）= 这个点是状态字，只看这一位，负数按补码算，开关量的点不看；`bind.mul` = 数值显示前乘多少，只影响画面上的显示，曲线、报警、报表仍用原值。`type:"html"` 是底图上的一个元素，`el` = 底图里的 `data-w` 编号，位置按底图量，不能拖。
+画面 `data`（对象，服务端校验字段和大小，≤ 1 MB）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。`bind.runBit` / `bind.faultBit`（0～31，0 = 最低位）= 这个点是状态字，只看这一位，负数按补码算，开关量的点不看；`bind.mul` = 数值显示前乘多少，只影响画面上的显示，曲线、报警、报表仍用原值。`type:"html"` 是底图上的一个元素，`el` = 底图里的 `data-w` 编号，位置按底图量，不能拖。
+
+画面信号和现场核对（用户 2026-12-28，迁移 0080）：
+
+- 图形和管线的 `bind` 里，运行、故障、数值、液位用整数点编号。位索引必须是整数，`on/min/max/mul` 必须是有限数字，以上都不接受布尔值。`inv/invF` 必须是布尔值。未接上的信号存入 `wait`，例如 `{"run":["A","DEMO_RUN"]}`，键限 run、fault、value、level，来源限 A～Z，位号 1～1024 字。同一键优先用 bind。GET 列表在有 wait 时查一次点表，按来源和位号原样匹配，仅在返回副本中接上。停用点和已删来源的点保留身份，显示仍遵守停用、隐藏规则。
+- 文件内编号按每张图的 `tags`（如 `{"1":["A","DEMO_RUN"]}`）转换。items、pipes 是数量，bound 按接上的处数计，waiting 是去重排序的来源与位号对。缺少编号映射时按处计 lost，并去掉该信号专属参数。转换后仍限 1 MB。
+- 不指定 target_id 或传 null 就按请求顺序追加。指定时整张覆盖，保留 id 和 sort，版本加一，底图省略或传 null、空串都清空。目标重复 422，base_version 不符 409，整批回滚。预览只检查，不写库。实际导入和其他画面操作均留痕，图形和底图只记数量、大小。
+- `wincc_screen_checks` 以画面和图形编号为联合主键。摘要包含上述四路信号、位索引、判断值、反向、系数和上下限。按来源和位号识别同一信号，自动接上、移动、改名不影响核对。保存和覆盖清除消失图形的记录，删画面级联删除。
 
 报表按班次口径：夜班归属下班那天（23:00～07:00），见 `RULES.md`「排班」；`shift` 报表在每班结束后发。飞书用现有的群机器人（`feishu.py`）。
 

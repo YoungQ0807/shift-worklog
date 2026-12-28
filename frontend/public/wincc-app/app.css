@@ -59,3 +59,22 @@ svg .cap { fill:#27323c; font-weight:500; paint-order:stroke; stroke:#eef1f4; st
 .srcRow td { border-bottom:0; } .srcRow td:first-child { white-space:nowrap; } .diagRow td { padding-top:0; } .diag { height:52px; vertical-align:top; font-size:13px; color:#3b4650; } .diag div { position:sticky; left:10px; max-width:min(100%, calc(100vw - 64px)); }
 @media (max-width:700px) { .diag { height:118px; } }
 .groupPick { min-width:180px; max-width:100%; }
+/* 看画面：图例带计数，宽度先留好，数字变了不跳 */
+.leg { display:inline-flex; align-items:center; min-height:28px; padding:2px 8px; border-color:transparent; background:none; font-size:12.5px; } .legend .leg i { border:1px solid #6c7883; } .leg b { min-width:26px; margin-left:4px; text-align:right; font-variant-numeric:tabular-nums; color:var(--ink); } .leg.hot b { color:var(--bad); }
+.screenPick { width:260px; max-width:60vw; }
+.zoom { position:absolute; left:10px; bottom:10px; display:flex; flex-direction:column; gap:4px; z-index:2; } .zoom button { width:36px; height:36px; padding:0; font-size:18px; box-shadow:0 1px 4px #0002; }
+.stage .found { fill:none; stroke:#e0831a; stroke-width:4; pointer-events:none; animation:found .5s steps(2,jump-none) 6; } @keyframes found { from { opacity:0; } }
+.badge { pointer-events:none; } .badge circle { fill:#8b97a3; stroke:#fff; stroke-width:2; } .badge text { fill:#fff; font-size:14px; font-weight:700; } .badge.ok circle { fill:var(--good); } .badge.bad circle { fill:var(--bad); } .badge.stale circle { fill:#b77a00; }
+.checkBar { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; padding:6px 12px; background:#eef5fd; border-bottom:1px solid var(--line); } .checkBar progress { width:160px; }
+.checkBox { border-top:1px solid var(--line); padding:8px 0; display:grid; gap:8px; } .checkBox p { margin:0; } .checkBox small { min-height:20px; }
+.info .waiting,.waitNote { color:#8a5a00; } .waitNote { grid-column:1/-1; font-size:12.5px; background:#fff6e0; border-radius:6px; padding:6px 8px; overflow-wrap:anywhere; } .waitNote button { display:block; margin-top:4px; }
+dialog.wide { width:min(1060px,96vw); } dialog p { white-space:pre-line; }
+.imTable { max-height:56vh; overflow:auto; } .imTable input,.imTable select { width:100%; min-width:150px; } .imTable td small { display:block; overflow-wrap:anywhere; } .imTable tr.off { opacity:.5; } .imTable .err { min-height:0; } .imSum { min-height:21px; margin:10px 0 0; } .moves { white-space:nowrap; } .moves button { padding:4px 9px; margin-right:4px; }
+button.link { border:0; background:none; padding:0; color:#1757ac; text-align:left; white-space:normal; } .pill.warn { background:#fff0cc; color:#7a4d00; }
+.waitList { max-height:220px; overflow:auto; font:12.5px ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
+.findBar input { flex:1; min-width:160px; } .found-list { list-style:none; margin:10px 0 0; padding:0; height:46vh; overflow:auto; } .found-list button { display:flex; flex-wrap:wrap; gap:2px 8px; align-items:center; width:100%; height:auto; border:0; border-bottom:1px solid var(--line); border-radius:0; text-align:left; white-space:normal; }
+.st { width:11px; height:11px; border-radius:50%; border:1px solid #6c7883; background:#fff; flex:none; } .st.run { background:#7ccf8a; } .st.stop { background:#c3ccd5; } .st.fault { background:#f08a8a; } .st.na { background:#e6eaee; border-style:dashed; }
+#view.dropping { outline:3px dashed var(--blue); outline-offset:-6px; }
+@media (max-width:760px) { .screenPick { flex:1; } .checkBar progress { width:90px; } .info { top:auto; bottom:10px; max-height:60%; } }
+.imTable { margin-top:10px; }
+.st.live { background:#bcd8f5; }
