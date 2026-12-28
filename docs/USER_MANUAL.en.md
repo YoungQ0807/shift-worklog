@@ -650,6 +650,8 @@ If you chose the wrong file (password book, raw WinCC export, a file that still 
 
 **Reports to Feishu**: "Reports → New report", then choose every shift / daily / weekly / monthly, the time, language and points. "Preview" shows the latest period and "Send now" sends it at once. An administrator sets up the Feishu bot once.
 
+Preview and Feishu show the sample arrival rate and valid data rate for each point. Both use the expected sample count as the denominator. Bad samples count only toward arrivals. Valid zeros count in statistics. Below the provisional 80% valid data threshold or with no expected samples, the report shows “Insufficient data, assessment deferred”. Missing samples do not imply equipment failure. Other points are assessed as usual.
+
 **First setup (administrator)**:
 1. "Settings → Add source", enter a name and the collector's IP, tick "Enabled" and click "Save".
 2. Click "Generate key" and enter it in the program on the collector. The key is shown only once.

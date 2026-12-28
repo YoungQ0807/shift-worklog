@@ -70,7 +70,7 @@ SYSTEM = """你为选矿厂的值班人员写一段运行总结。输入是 JSON
 要求：
 - 提到某个点必须写成方括号代号，例如 [P1]，不要自己编代号或设备编号。
 - 除方括号里的代号外，不要写任何阿拉伯数字：具体数值已经在报表里，用「升高」「明显减少」「多次」这样的说法。
-- 原因只能写成「可能」，并给出现场可以检查什么。看不出原因就不写。received 低说明数据不全，不要当成设备停机。
+- 原因只能写成「可能」，并给出现场可以检查什么。看不出原因就不写。received 是到达率，valid_rate 是有效数据率，均以应收数为分母。缺测或坏质量不能推断停机或故障。没有 before 不比较上期。
 - null 表示没有数据，不是零。不要提出控制设备、修改参数的指令。
 - 文字用"""
 
@@ -102,7 +102,7 @@ def _shapes(db):
 def _stats(row):
     keys = ("run_hours", "starts", "last") if row["kind"] == "bool" else ("avg", "min", "max", "last")
     out = {k: None if row[k] is None else float(f"{row[k]:.5g}") for k in keys}
-    return out | {"received": round(row["completeness"], 3)}
+    return out | {"received": round(row["arrival_rate"], 3), "valid_rate": round(row["valid_rate"], 3)}
 
 
 def payload(db, report, body, before):
@@ -121,10 +121,13 @@ def payload(db, report, body, before):
             .group_by(WinccEvent.point_id)
         ).all()
     )
-    old = {r["point_id"]: r for r in before["rows"]}
+    old = {r["point_id"]: r for r in before["rows"] if r["analysis_allowed"]}
     i = ("zh", "sr", "en").index(report.lang)
     items, names = [], {}
-    for n, row in enumerate(body["rows"], 1):
+    for row in body["rows"]:
+        if not row["analysis_allowed"]:
+            continue
+        n = len(items) + 1
         p = points[row["point_id"]]
         device, quantity, unit = describe(p, shapes.get(p.id))
         names[f"P{n}"] = row["name"]

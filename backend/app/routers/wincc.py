@@ -1039,14 +1039,18 @@ def ai_summary(id: int, db: DB, uid: Edit):
     if not llm_config.current().configured:
         raise HTTPException(400, "AI API not configured")
     report = _get(db, WinccReport, id)
-    content, names = reports.ai_input(db, report, reports.preview(db, report))
+    body = reports.preview(db, report)
+    content, names = reports.ai_input(db, report, body)
+    skipped = len(body["rows"]) - len(names)
+    if not names:
+        return dict(summary="", items=[], sent=None, skipped=skipped)
     lang = report.lang
     db.commit()  # 等 AI 时不占着数据库连接
     try:
         result = ai.summarize(content, names, lang, attempts=1)
     except analysis.AnalysisError:
         raise HTTPException(502, "wincc: AI summary failed") from None
-    return result | dict(sent=content)
+    return result | dict(sent=content, skipped=skipped)
 
 
 @router.post("/reports/{id}/send")

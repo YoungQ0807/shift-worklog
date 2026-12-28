@@ -19,6 +19,7 @@ from .store import Summary, expected, history, periods
 
 log = logging.getLogger("wincc")
 LANGS = ("zh", "sr", "en")
+MIN_VALID_PERCENT = 80  # 暂定，待工艺确认
 LABELS = {
     "night": ("夜班", "Noćna smena", "Night shift"),
     "day": ("白班", "Dnevna smena", "Day shift"),
@@ -34,7 +35,21 @@ LABELS = {
     "last": ("最后状态", "Poslednje stanje", "Last state"),
     "on": ("开", "Uključeno", "On"),
     "off": ("关", "Isključeno", "Off"),
-    "received": ("完整率", "Potpunost", "Completeness"),
+    "arrival": ("到达率", "Procenat primljenih uzoraka", "Sample arrival rate"),
+    "valid": ("有效数据率", "Procenat važećih uzoraka", "Valid data rate"),
+    "missing": ("缺测", "Nedostaju uzorci", "Missing samples"),
+    "bad": ("质量异常", "Loš kvalitet podataka", "Bad data quality"),
+    "none": ("无应收样本", "Nema očekivanih uzoraka", "No expected samples"),
+    "insufficient": (
+        "数据不足，暂不判断",
+        "Nedovoljno podataka, procena je odložena",
+        "Insufficient data, assessment deferred",
+    ),
+    "skipped": (
+        "AI 总结因数据不足跳过 {n} 个测点",
+        "AI rezime — broj preskočenih tačaka zbog nedovoljno podataka: {n}",
+        "AI summary — points skipped due to insufficient data: {n}",
+    ),
 }
 
 
@@ -64,6 +79,27 @@ def _rows(ids, start, end):
         if a < b:
             for r in history().rows(name, ids, a, b):
                 yield r, step
+
+
+def _quality(total, good, bad):
+    received = good + bad
+    missing = max(0, total - received)
+    status = "none" if not total else "ok"
+    if total and (missing or bad):
+        status = "mixed" if missing and bad else "missing" if missing else "bad"
+    arrival = min(1.0, received / total) if total else None
+    return dict(
+        expected_count=total,
+        received_count=received,
+        valid_count=good,
+        bad_count=bad,
+        missing_count=missing,
+        completeness=arrival or 0.0,
+        arrival_rate=arrival,
+        valid_rate=min(1.0, good / total) if total else None,
+        analysis_allowed=total > 0 and good * 100 >= total * MIN_VALID_PERCENT,
+        quality_status=status,
+    )
 
 
 def preview(db, report, window=None):
@@ -101,8 +137,8 @@ def preview(db, report, window=None):
                 max=stats.high,
                 last=stats.last,
                 run_hours=stats.on_seconds / 3600 if switch and avg is not None else None,
-                starts=stats.starts if switch else None,
-                completeness=min(1.0, (stats.n + stats.bad) / max(1, totals[p.source])),
+                starts=stats.starts if switch and stats.n else None,
+                **_quality(totals[p.source], stats.n, stats.bad),
             )
         )
     return dict(title=f"{report.name} · {label}", start=start * 1000, end=end * 1000, rows=rows)
@@ -135,10 +171,23 @@ def _line(row, digits, lang):
         last = "—" if row["last"] is None else LABELS["on" if row["last"] else "off"][i]
         hours = _number(row["run_hours"], 3, lang)
         starts = _number(row["starts"], 0, lang)
-        return f"{row['name']}   {LABELS['run'][i]} {hours} / {starts}   {LABELS['last'][i]} {last}"
-    values = " / ".join(_number(row[k], digits, lang) for k in ("avg", "min", "max", "last"))
-    received = _number(100 * row["completeness"], 1, lang)
-    return f"{row['name']} {row['unit']}   {LABELS['stats'][i]} {values}   {LABELS['received'][i]} {received}%"
+        line = f"{row['name']}   {LABELS['run'][i]} {hours} / {starts}   {LABELS['last'][i]} {last}"
+    else:
+        values = " / ".join(_number(row[k], digits, lang) for k in ("avg", "min", "max", "last"))
+        line = f"{row['name']} {row['unit']}   {LABELS['stats'][i]} {values}"
+    if "quality_status" not in row:  # 兼容旧格式的报表行
+        return line
+    for key in ("arrival", "valid"):
+        rate = row[key + "_rate"]
+        value = "—" if rate is None else _number(int(rate * 1000) / 10, 1, lang) + "%"
+        line += f"   {LABELS[key][i]} {value}"
+    if not row["analysis_allowed"]:
+        line += "   " + LABELS["insufficient"][i]
+    status = row["quality_status"]
+    if status != "ok":
+        for reason in ("missing", "bad") if status == "mixed" else (status,):
+            line += " · " + LABELS[reason][i]
+    return line
 
 
 def ai_input(db, report, body):
@@ -163,8 +212,11 @@ def send(db, report, user_id, window=None):
             content, names = ai_input(db, report, body)
             lang = report.lang
             db.commit()  # 等 AI 时不占着数据库连接
-            extra, ai_ok = ai.scheduled(content, names, lang)
-            texts += extra
+            skipped = len(body["rows"]) - len(names)
+            if names:
+                extra, ai_ok = ai.scheduled(content, names, lang)
+                texts += extra
+            texts.append(LABELS["skipped"][LANGS.index(lang)].format(n=skipped))
         try:
             _post(config, body["title"], texts)
             result = "sent"
