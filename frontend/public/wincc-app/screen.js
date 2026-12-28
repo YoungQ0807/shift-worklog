@@ -21,10 +21,10 @@
     const used = new Set(), id = v => { let k = typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : newId(); while (used.has(k)) k = newId(); used.add(k); return k; };
     const bind = b => { const o = {}; for (const k of ['run', 'fault', 'value', 'level']) if (Number.isInteger(b?.[k])) o[k] = b[k]; for (const k of ['on', 'min', 'max', 'mul']) if (Number.isFinite(b?.[k])) o[k] = b[k]; for (const k of ['runBit', 'faultBit']) if (Number.isInteger(b?.[k]) && b[k] >= 0 && b[k] <= 31) o[k] = b[k]; if (b?.runBit != null && o.runBit == null) delete o.run; if (b?.faultBit != null && o.faultBit == null) delete o.fault; if (b?.mul != null && o.mul == null) delete o.value; /* 位号、系数不对就不绑，不按整个数判断 */ for (const k of ['inv', 'invF']) if (b?.[k] === true) o[k] = true; return o; };
     const wait = (b, w) => { const o = {}; for (const k of SIG) { const g = w?.[k]; if (!Number.isInteger(b?.[k]) && Array.isArray(g) && g.length === 2 && /^[A-Z]$/.test(g[0]) && typeof g[1] === 'string' && g[1] && g[1].length <= 1024) o[k] = [g[0], g[1]]; } const ok = bind({ ...b, run: 1, fault: 1, value: 1, level: 1 }); for (const k of SIG) if (ok[k] == null) delete o[k]; return Object.keys(o).length ? { wait: o } : {}; };
-    const okItem = i => DRAW.TYPES.includes(i.type) || (i.type === 'html' && typeof i.el === 'string' && BACK.WID.test(i.el));
+    const okItem = i => DRAW.TYPES.includes(i.type) || A.parts.is(i.type) /* 停用、库里没有的部件也留着 */ || (i.type === 'html' && typeof i.el === 'string' && BACK.WID.test(i.el));
     const arr = a => Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : [];
     return { w: num(d?.w, 1500, 300, 6000), h: num(d?.h, 800, 200, 6000),
-      items: arr(d?.items).filter(okItem).map(i => { const [w, hh] = DRAW.size(i.type), min = i.type === 'html' ? 1 : 20, max = i.type === 'html' ? 6000 : 3000, o = { id: id(i.id), type: i.type, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, w, min, max), h: num(i.h, hh, min, max), bind: bind(i.bind), ...wait(i.bind, i.wait) }; if (i.type === 'html') o.el = i.el; for (const c of ['zh', 'sr', 'en']) if (typeof i['label_' + c] === 'string') o['label_' + c] = i['label_' + c].slice(0, 80); if (num(i.rot)) o.rot = num(i.rot, 0, -360, 360); if (num(i.size)) o.size = num(i.size, 13, 8, 80); if (i.flip === true) o.flip = true; return o; }),
+      items: arr(d?.items).filter(okItem).map(i => { const [w, hh] = DRAW.size(i.type), min = i.type === 'html' ? 1 : 20, max = i.type === 'html' ? 6000 : 3000, o = { id: id(i.id), type: i.type, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, w, min, max), h: num(i.h, hh, min, max), bind: bind(i.bind), ...wait(i.bind, i.wait) }; if (i.type === 'html') o.el = i.el; for (const c of ['zh', 'sr', 'en']) if (typeof i['label_' + c] === 'string') o['label_' + c] = i['label_' + c].slice(0, 80); if (num(i.rot)) o.rot = num(i.rot, 0, -360, 360); if (num(i.size)) o.size = num(i.size, 13, 8, 80); if (i.flip === true) o.flip = true; if (DRAW.COLOR.test(i.liquid || '') && typeof i.liquid === 'string') o.liquid = i.liquid.toLowerCase(); return o; }),
       pipes: arr(d?.pipes).map(p => ({ id: id(p.id), pts: arr(p.pts).filter(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)).map(q => [num(q[0]), num(q[1])]), medium: MEDIA.includes(p.medium) ? p.medium : 'slurry', thick: num(p.thick, 8, 2, 40), bind: bind(p.bind), ...wait(p.bind, p.wait) })).filter(p => p.pts.length > 1) };
   }
 
@@ -57,7 +57,7 @@
     ], pipes: [pp('solid', [110, 210], [110, 272]), pp('solid', [280, 290], [340, 290]), pp('slurry', [490, 290], [595, 290], [595, 420]), pp('slurry', [555, 460], [520, 460], [520, 630], [570, 630]), pp('slurry', [582, 592], [582, 582], [660, 582], [660, 120], [675, 120]), pp('slurry', [705, 90], [705, 60], [890, 60], [890, 95]), pp('slurry', [705, 220], [705, 560], [470, 560], [470, 545]), pp('slurry', [940, 180], [1030, 180]), pp('slurry', [1180, 180], [1220, 180]), pp('slurry', [1295, 225], [1295, 330], [1210, 330], [1210, 395]), pp('slurry', [1210, 500], [1210, 640], [1070, 640]), pp('air', [935, 420], [1000, 420], [1000, 260], [1105, 260], [1105, 225])] };
   }
 
-  async function load(here) { const got = A.offline ? A.offline.screens : await A.call('/screens'); if (!here()) return; list = got.map(s => ({ ...s, data: clean(s.data) })); list.sort((a, b) => a.sort - b.sort || a.id - b.id); if (!list.some(s => s.id === cur)) cur = list[0]?.id ?? null; }
+  async function load(here) { const [got] = await Promise.all([A.offline ? A.offline.screens : A.call('/screens'), A.parts.load()]); if (!here()) return; list = got.map(s => ({ ...s, data: clean(s.data) })); list.sort((a, b) => a.sort - b.sort || a.id - b.id); if (!list.some(s => s.id === cur)) cur = list[0]?.id ?? null; }
 
   /** arg：{screen, item} = 打开哪张、定位哪台；keep = 只是换一张看，不重新取全部画面 */
   A.pages.flow = async (v, arg, here) => {
@@ -154,18 +154,23 @@
   const LEG = [['run', '#7ccf8a'], ['stop', '#c3ccd5'], ['fault', '#f08a8a'], ['na', '#e6eaee']];
   /** 这台设备有哪些信号：[文案, 点编号 或 null, 第几位, 还没接上的 [来源, 位号]] */
   const sigs = it => [['bRun', 'run', it.bind?.runBit], ['bFault', 'fault', it.bind?.faultBit], ['bValue', 'value'], ['bLevel', 'level']].map(([k, s, bit]) => [k, A.byId.has(it.bind?.[s]) ? it.bind[s] : null, bit, it.wait?.[s]]).filter(r => r[1] != null || r[3]);
+  const kindOf = it => t(it.pts ? 'pipe' : A.parts.is(it.type) && !A.parts.of(it.type) ? 'partGone' : 't_' + it.type);
   /** 设备怎么称呼：有名称用名称；转换来的画面名称常常写在旁边的文字上，找最近的一段（单位不算），写明是「附近」 */
   function title(s, it) {
-    const kind = t(it.pts ? 'pipe' : 't_' + it.type), own = label(it); if (own) return own; if (it.pts) return kind; let best = null, far = 120;
+    const kind = kindOf(it), own = label(it); if (own) return own; if (it.pts) return kind; let best = null, far = 120;
     for (const x of s.data.items) { if (x.type !== 'text') continue; const w = label(x); if (w.length < 3 || !(/\d/.test(w) || w.length > 3) || (w.includes('/') && w.length < 7)) continue; const d = Math.hypot(Math.max(0, x.x - it.x - it.w, it.x - x.x - x.w), Math.max(0, x.y - it.y - it.h, it.y - x.y - x.h)); if (d < far) { far = d; best = w; } }
     return best ? t('near', { x: kind, y: best }) : kind;
   }
+  /** 状态怎么说：阀说打开 / 关闭 */
+  const word = it => { const st = shown(it); return t(DRAW.opens(it.type) && (st === 'run' || st === 'stop') ? 'v_' + st : 's_' + st); };
   /** 要到现场核对的：有运行、故障、液位的设备；只显示数值的不算，想核对也能点开记 */
   const toCheck = it => sigs(it).some(r => r[0] !== 'bValue');
   /** 一张画面里各状态有几台（只有数值、没有运行故障信号的不算；收不到数的算「没有数据」） */
   const parts = s => [...s.data.items, ...s.data.pipes];
   const shown = it => { const st = stateOf(it); return st.state !== 'free' ? st.state : st.noValue || st.noLevel ? 'na' : st.text || st.level != null ? 'live' : 'free'; };
   const count = s => { const n = { run: 0, stop: 0, fault: 0, na: 0, live: 0, free: 0 }; for (const it of parts(s)) n[shown(it)]++; return n; };
+  /** 液面现在画在几成高 */
+  const full = it => { const l = stateOf(it).level; return l == null ? '—' : Math.round(Math.min(1, Math.max(0, l)) * 100) + '%'; };
   function view(v, here = () => true, focus = null) {
     const all = list, s = all.find(x => x.id === cur), c = canvas(s.data), stage = h('div', { class: 'stage' }, c.svg), edits = A.meta.can_edit && !A.offline;
     const goto = id => A.go('flow', { screen: id, keep: true }), at = all.indexOf(s), hop = d => goto(all[(at + d + all.length) % all.length].id);
@@ -190,7 +195,7 @@
 
     function facts(it) {
       const b = it.bind || {}, rows = sigs(it);
-      return h('dl', {}, h('dt', {}, '●'), h('dd', {}, t('s_' + shown(it))), rows.map(([k, id, bit, wt]) => { if (id == null) return [h('dt', {}, t(k)), h('dd', { class: 'waiting' }, t('waiting'), h('br'), h('small', {}, wt.join(':')))]; const n = A.now(id), num = n.p.kind !== 'bool'; if (num && bit != null) { n.v = +bitOf(n.v, bit); n.p = { ...n.p, kind: 'bool' }; } else if (num && k === 'bValue') n.v *= b.mul ?? 1; /* 和图上显示的一样 */ return [h('dt', {}, t(k)), h('dd', { title: n.p.item_id }, (n.fresh ? A.fmt(n.v, n.p) : '— ' + t('s_na')), h('br'), h('small', { class: 'muted' }, A.name(n.p)))]; }).flat());
+      return h('dl', {}, h('dt', {}, '●'), h('dd', {}, word(it)), rows.map(([k, id, bit, wt]) => { if (id == null) return [h('dt', {}, t(k)), h('dd', { class: 'waiting' }, t('waiting'), h('br'), h('small', {}, wt.join(':')))]; const n = A.now(id), num = n.p.kind !== 'bool'; if (num && bit != null) { n.v = +bitOf(n.v, bit); n.p = { ...n.p, kind: 'bool' }; } else if (num && k === 'bValue') n.v *= b.mul ?? 1; /* 和图上显示的一样 */ return [h('dt', {}, t(k)), h('dd', { title: n.p.item_id }, (n.fresh ? A.fmt(n.v, n.p) + (k === 'bLevel' ? ` · ${full(it)}` : '') : '— ' + t('s_na')), h('br'), h('small', { class: 'muted' }, A.name(n.p)))]; }).flat());
     }
     function show(it) {
       open = it; info?.remove(); info = sync = null; if (!it) return;
@@ -219,12 +224,12 @@
       if (notes.has(it.id)) note.value = notes.get(it.id);
       const ask = h('p'), okBtn = h('button', { class: r?.result === 'ok' && !r.stale ? 'on' : '', onclick: () => put('ok', true) }, t('ckOk'));
       const put = async (res, go) => {
-        const now = shown(it); if (res === 'ok' && now !== st) { A.toast(t('ckMoved', { x: t('s_' + now) }), 6000); show(it); return; } // 点的时候状态已经变了
+        const now = shown(it); if (res === 'ok' && now !== st) { A.toast(t('ckMoved', { x: word(it) }), 6000); show(it); return; } // 点的时候状态已经变了
         try { await A.call(`/screens/${s.id}/checks`, { method: 'PUT', body: { item_id: it.id, version: s.version, result: res, note: note.value.trim() } }); notes.delete(it.id); await loadChecks(); }
         catch (e) { A.fail(e); return; }
         if (!here()) return; badges(); v.querySelector('.checkBar')?.replaceWith(checkBar()); if (go) next(); else show(it);
       };
-      sync = () => { st = shown(it); ask.textContent = t('ckAsk', { x: t('s_' + st) }); const blind = st === 'na' || st === 'free'; okBtn.disabled = blind; says.textContent = blind ? t('ckBlind') : r ? (r.stale ? t('ckChanged') : t('ckBy', { x: r.by, y: A.time(r.at) })) : t('ckNever'); info?.querySelector('dl')?.replaceWith(facts(it)); }; sync();
+      sync = () => { st = shown(it); ask.textContent = t('ckAsk', { x: word(it) }); const blind = st === 'na' || st === 'free'; okBtn.disabled = blind; says.textContent = blind ? t('ckBlind') : r ? (r.stale ? t('ckChanged') : t('ckBy', { x: r.by, y: A.time(r.at) })) : t('ckNever'); info?.querySelector('dl')?.replaceWith(facts(it)); }; sync();
       return h('div', { class: 'checkBox' }, ask, h('div', { class: 'row' }, okBtn, h('button', { class: r?.result === 'bad' && !r.stale ? 'on' : 'danger', onclick: () => put('bad', false) }, t('ckNo'))), note,
         says, r && h('button', { onclick: () => put(null, false) }, t('ckClear')));
     }
@@ -243,8 +248,8 @@
   async function saveHtml() {
     const all = list; for (const s of all) await backOf(s); // 等的时候切换画面会换掉 list
     const get = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return r.text(); });
-    const [css, ...js] = await Promise.all(['app.css', 'i18n.js', 'draw.js', 'backdrop.js', 'chart.js', 'app.js', 'screen.js', 'manage.js', 'pages.js'].map(get)), safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
-    const data = JSON.stringify({ lang: A.lang, meta: { sources: A.meta.sources }, points: A.points, screens: all, live: A.live, lost: A.lost }).replace(/</g, '\\u003c');
+    const [css, ...js] = await Promise.all(['app.css', 'i18n.js', 'draw.js', 'backdrop.js', 'chart.js', 'app.js', 'parts.js', 'screen.js', 'manage.js', 'pages.js'].map(get)), safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+    const data = JSON.stringify({ lang: A.lang, meta: { sources: A.meta.sources }, points: A.points, screens: all, parts: A.parts.used(all.flatMap(s => s.data.items)), live: A.live, lost: A.lost }).replace(/</g, '\\u003c');
     const page = `<!doctype html><html lang="${A.locale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WinCC</title><style>${css}</style></head><body><header id="bar"><nav id="tabs" role="tablist"></nav><div id="sources"></div></header><p id="notice" hidden></p><main id="view"></main><div id="toast"></div><datalist id="pointList"></datalist><datalist id="pointListAll"></datalist><script id="offlineData" type="application/json">${data}<\/script>${js.map(x => `<script>${safe(x)}<\/script>`).join('')}<script>APP.start()<\/script></body></html>`;
     A.download(`WinCC_${A.stamp()}.html`, page, 'text/html');
   }
@@ -255,14 +260,14 @@
     const d = structuredClone(data), tags = {}, ids = new Map(); let n = 0;
     const put = (src, tag) => { const key = src + ':' + tag; if (!ids.has(key)) { ids.set(key, ++n); tags[n] = [src, tag]; } return ids.get(key); };
     for (const o of [...d.items, ...d.pipes]) { o.bind ||= {}; for (const k of SIG) { const p = A.byId.get(o.bind[k]); if (o.bind[k] != null && !p) throw Error(t('noTag')); /* 宁可不导出，也不能悄悄少一个信号 */ const g = p ? [p.source, p.item_id] : o.wait?.[k]; if (g) o.bind[k] = put(...g); else delete o.bind[k]; } delete o.wait; }
-    return { wincc_screen: 1, name_zh, name_sr, name_en, data: d, ...(html ? { html } : {}), tags };
+    return { wincc_screen: 1, name_zh, name_sr, name_en, data: d, ...(html ? { html } : {}), tags, ...((p => p.length ? { parts: p } : {})(A.parts.used(d.items))) };
   }
   /** 画面用到的点，浏览器里的点表还没有（刚接上的），先重新取一次 */
   const known = async all => { if (all.some(s => parts(s).some(o => SIG.some(k => o.bind?.[k] != null && !A.byId.has(o.bind[k]))))) await A.loadPoints(); };
   /** 点表里出现了等着的信号：正在看的画面马上接上，和服务器读取时一样 */
   function adopt(now) { const m = new Map(A.points.map(p => [p.source + ':' + p.item_id, p.id])); let n = 0; for (const s of new Set([...list, now])) for (const o of parts(s)) for (const k of Object.keys(o.wait || {})) { const id = m.get(o.wait[k].join(':')); if (id == null) continue; o.bind[k] = id; delete o.wait[k]; if (!Object.keys(o.wait).length) delete o.wait; n++; } return n; }
   // manage.js 用
-  A.flow = { all: () => list || [], load: async () => { await load(() => true); await known(list); }, known, clean, label, backOf, toFile, fileName, sigs, shown, parts, title, toCheck, loadChecks, blank: () => create({ w: 1500, h: 800, items: [], pipes: [] }), importBack: () => importNew(), saveHtml };
+  A.flow = { all: () => list || [], load: async () => { await load(() => true); await known(list); }, known, clean, label, backOf, toFile, fileName, sigs, shown, parts, title, word, kindOf, toCheck, loadChecks, blank: () => create({ w: 1500, h: 800, items: [], pipes: [] }), importBack: () => importNew(), saveHtml };
 
   // ---- 编辑 ----
   async function edit(v, s, here = () => true) {
@@ -351,16 +356,28 @@
         side.replaceChildren(h('h3', {}, t('t_html')), h('p', { class: 'muted' }, t(o === cand ? 'elHint' : 'elBound')), f(field('nZh', text(o, 'label_zh')), field('nSr', text(o, 'label_sr')), field('nEn', text(o, 'label_en')), valueBox, runBox, faultBox, bind(o, 'level', 'bLevel'), o.bind.level != null && h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100)))),
           h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { disabled: !up, onclick: () => pickEl(up) }, t('elUp')), h('button', { class: 'danger', disabled: o === cand, onclick: remove }, t('elClear')))); return;
       }
-      side.replaceChildren(h('h3', {}, t('t_' + o.type)), f(field('nZh', text(o, 'label_zh')), field('nSr', text(o, 'label_sr')), field('nEn', text(o, 'label_en')),
-        DRAW.can(o.type, 'run') && [runBox, faultBox],
-        DRAW.can(o.type, 'level') && [bind(o, 'level', 'bLevel'), o.bind.level != null && h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100)))],
-        !['text', 'frame', 'lamp'].includes(o.type) && valueBox,
+      const kinds = DRAW.TYPES.filter(k => !['value', 'text', 'frame'].includes(k)); if (DRAW.isPart(o.type) && !kinds.includes(o.type)) kinds.push(o.type); // 换图形：位置、名称、信号都留着，新图形用不上的信号才去掉
+      const has = (...ks) => ks.some(k => o.bind[k] != null || o.wait?.[k]);
+      const swap = k => { const [dw, dh] = DRAW.size(k), z = Math.sqrt(o.w * o.h / (dw * dh)), w = Math.max(20, Math.round(dw * z)), hh = Math.max(20, Math.round(dh * z)); /* 中心不动，占地差不多，按新图形的比例 */ o.x = Math.round(o.x + (o.w - w) / 2); o.y = Math.round(o.y + (o.h - hh) / 2); o.w = w; o.h = hh; o.type = k; for (const [what, ks] of [['run', ['run', 'on', 'inv', 'runBit', 'fault', 'invF', 'faultBit']], ['level', ['level', 'min', 'max']]]) if (!DRAW.can(k, what)) for (const x of ks) { delete o.bind[x]; unwait(o, x); } if (!DRAW.tint(k)) delete o.liquid; if (k === 'lamp') { delete o.bind.value; delete o.bind.mul; unwait(o, 'value'); } changed(); props(); };
+      side.replaceChildren(h('h3', {}, kindOf(o)), f(kinds.includes(o.type) && field('swap', sel_(kinds.map(k => [k, kindOf({ type: k })]), o.type, swap)), field('nZh', text(o, 'label_zh')), field('nSr', text(o, 'label_sr')), field('nEn', text(o, 'label_en')),
+        (DRAW.can(o.type, 'run') || has('run', 'fault')) && [runBox, faultBox], /* 部件改过、不再有这种信号，已经绑的还要能解开 */
+        (DRAW.can(o.type, 'level') || has('level')) && [bind(o, 'level', 'bLevel'), o.bind.level != null && [h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100))), h('p', { class: 'muted' }, t('lvHow'), h('br'), t('lvNow', { x: A.now(o.bind.level).fresh ? A.fmt(A.now(o.bind.level).v, A.byId.get(o.bind.level)) : '—', y: full(o) }))]],
+        DRAW.tint(o.type) && colors(o),
+        (DRAW.isPart(o.type) ? DRAW.can(o.type, 'value') || has('value') : !['text', 'frame', 'lamp'].includes(o.type)) && valueBox,
         h('div', { class: 'two' }, field('width', num(o, 'w', 0, { min: 20, max: 3000 })), field('height', num(o, 'h', 0, { min: 20, max: 3000 })), field('rot', num(o, 'rot', 0, { min: -360, max: 360 })), field('fontSize', num(o, 'size', o.type === 'text' ? 18 : 13, { min: 8, max: 80 }))), !['text', 'frame', 'value'].includes(o.type) && check(o, 'flip', 'flip')), tools);
+    }
+    /** 液体颜色：常用的几种点一下，也能自己挑；这张画面里别的槽罐可以一起改 */
+    const LIQUIDS = [['q_water', DRAW.LIQUID], ['q_slurry', '#a58a68'], ['q_conc', '#4a4f57'], ['q_tail', '#a9a294'], ['q_reagent', '#b9a3ee'], ['q_froth', '#d9c9a3']];
+    function colors(o) {
+      const now = o.liquid || DRAW.LIQUID, set = c => { if (c === DRAW.LIQUID) delete o.liquid; else o.liquid = c; changed(); props(); };
+      const all = () => { for (const i of data.items) if (DRAW.tint(i.type)) { if (o.liquid) i.liquid = o.liquid; else delete i.liquid; } changed(); A.toast(t('liqDone')); };
+      return h('div', {}, h('label', {}, t('liquid')), h('div', { class: 'colors', style: 'margin:4px 0 8px' }, LIQUIDS.map(([k, c]) => h('button', { class: c === now ? 'on' : '', style: 'background:' + c, title: t(k), 'aria-label': t(k), 'aria-pressed': String(c === now), onclick: () => set(c) })), h('input', { type: 'color', value: now, title: t('q_own'), 'aria-label': t('q_own'), onchange: e => set(e.target.value) })), h('button', { onclick: all }, t('liqAll')));
     }
     const sel_ = (opts, val, fn) => h('select', { onchange: e => fn(e.target.value) }, opts.map(([k, l]) => h('option', { value: k, selected: k === val }, l)));
     const exportFile = async () => { try { await known([{ data }]); A.download(fileName(names), JSON.stringify(toFile({ ...names, data, html })), 'application/json'); } catch (e) { A.fail(e); } };
     function importFile() { const f = h('input', { type: 'file', accept: '.json', onchange: async () => { try {
       const got = A.manage.parse(await f.files[0].text()); if (got.error || got.screens.length !== 1) { A.toast(t(got.error || 'imOne'), 9000); return; } const d = got.screens[0];
+      if (got.parts.length) { await A.parts.send(got.parts, false); fillPalette(); }
       for (const o of [...d.data.items, ...d.data.pipes]) for (const k of SIG) if (o.bind?.[k] != null) { const g = d.tags?.[o.bind[k]], p = g && A.points.find(x => x.source === g[0] && x.item_id === g[1]); if (p) o.bind[k] = p.id; else { delete o.bind[k]; if (g) (o.wait ||= {})[k] = [g[0], g[1]]; } } // 点按位号重新对上，别的服务器编号不同
       for (const k of Object.keys(data)) delete data[k]; Object.assign(data, d.data); html = typeof d.html === 'string' && BACK.bytes(d.html) <= BACK.MAX ? d.html : ''; if (!backs.includes(html)) backs.push(html); const my = ++impSeq; await c.setBack(stage, html); if (my !== impSeq || !here()) return; sel = cand = null; changed(); props(); c.fit(); } catch { A.toast(t('badFile'), 5000); } } }); f.click(); }
     async function delScreen() { if (await A.ask(t('delScreen', { x: A.name(names) }), t('del'), true)) try { await A.manage.backup([s]); await A.call('/screens/' + s.id, { method: 'DELETE' }); dirty = false; A.go('flow'); } catch (e) { A.fail(e); } }
@@ -369,7 +386,9 @@
     const hint = h('span', { class: 'muted' }, t('addHint')), saveBtn = h('button', { class: 'primary', onclick: save }, t('save')), undoBtn = h('button', { onclick: () => jump(past, future) }, t('undo')), redoBtn = h('button', { onclick: () => jump(future, past) }, t('redo'));
     const pipeBtn = h('button', { class: 'wide', onclick: () => { if (pipe) { endPipe(false); return; } sel = null; props(); pipe = []; marks(); pipeBtn.classList.add('on'); hint.textContent = t('pipeHint'); } }, t('drawPipe'));
     const buttons = () => { saveBtn.disabled = !dirty || saving; undoBtn.disabled = !past.length; redoBtn.disabled = !future.length; };
-    const palette = h('div', { class: 'palette' }, pipeBtn, DRAW.TYPES.map(k => { const b = h('button', { onclick: () => add(k) }), [w, hh] = DRAW.size(k); b.innerHTML = `<svg viewBox="-4 -4 ${w + 8} ${hh + 8}">${k === 'text' ? `<text x="${w / 2}" y="${hh}" text-anchor="middle" font-size="34">Aa</text>` : DRAW.shape(k, w, hh)}</svg>`; b.append(t('t_' + k)); return b; }));
+    /** 自己加的部件排在最前面；开着部件库改完，回来就能用 */
+    const partsBtn = h('button', { class: 'wide', onclick: () => A.parts.open(() => { if (!here()) return; fillPalette(); paint(); props(); }).catch(A.fail) }, t('partsBtn')), palette = h('div', { class: 'palette' });
+    const fillPalette = () => palette.replaceChildren(pipeBtn, partsBtn, ...[...DRAW.TYPES].sort((a, b) => DRAW.isPart(b) - DRAW.isPart(a)).map(k => { const b = h('button', { onclick: () => add(k) }), [w, hh] = DRAW.size(k); b.innerHTML = `<svg viewBox="-4 -4 ${w + 8} ${hh + 8}" class="stop">${k === 'text' ? `<text x="${w / 2}" y="${hh}" text-anchor="middle" font-size="34">Aa</text>` : DRAW.shape(k, w, hh)}</svg>`; b.append(t('t_' + k)); return b; })); fillPalette();
     v.replaceChildren(h('div', { class: 'flowBar' }, saveBtn, undoBtn, redoBtn, h('button', { onclick: async () => { A.go('flow'); } }, t('exitEdit')), hint), h('div', { class: 'flowArea' }, palette, stage, side));
     const keys = e => {
       if (e.target.closest?.('input,select,dialog')) return; const o = get(), a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -379,7 +398,7 @@
     addEventListener('keydown', keys); addEventListener('beforeunload', unload);
     A.cleanup = () => { removeEventListener('keydown', keys); removeEventListener('beforeunload', unload); A.isDirty = A.relang = null; };
     const leave = async () => { if (dirty && !await A.ask(t('leaveEdit'), t('discard'), true)) return false; dirty = false; return true; };
-    A.leave = leave; A.isDirty = () => dirty; A.onLive = () => { if (!drag) c.refresh(); }; A.relang = () => { paint(); props(); }; // 换语言不能丢掉没保存的修改
+    A.leave = leave; A.isDirty = () => dirty; A.onLive = () => { if (!drag) c.refresh(); }; A.relang = () => { fillPalette(); paint(); props(); }; // 换语言不能丢掉没保存的修改
     paint(); props(); buttons(); if (html) await showBack();
   }
 })();

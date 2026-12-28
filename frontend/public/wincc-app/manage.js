@@ -12,13 +12,14 @@
   /** 一段 JSON 文字 → {screens:[…]} 或 {error: 文案键}。拿错文件时说清楚是什么文件、该用哪个 */
   M.parse = text => {
     let d; try { d = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { return { error: 'fBroken' }; }
-    if (d?.wincc_book) return { error: 'fBook' }; if (d?.wincc_masked || d?.wincc_real) return { error: 'fMasked' };
+    if (d?.wincc_parts === 1) return { error: 'pIsPart' }; if (d?.wincc_book) return { error: 'fBook' }; if (d?.wincc_masked || d?.wincc_real) return { error: 'fMasked' };
     if (d && !d.wincc_screen && !d.wincc_screens && (Array.isArray(d.objects) || d.picture)) return { error: 'fRaw' };
     const all = d?.wincc_screens === 1 && Array.isArray(d.screens) ? d.screens : [d];
     if (!all.length || all.some(x => x?.wincc_screen !== 1 || !Array.isArray(x.data?.items) || !Array.isArray(x.data.pipes))) return { error: 'badFile' };
     const parts = x => [...x.data.items, ...x.data.pipes];
     if (all.some(x => parts(x).some(o => SIG.some(k => typeof o?.bind?.[k] === 'string')))) return { error: 'fCodes' }; // 信号还是 V0001 这样的代号
-    return { screens: all.map(x => { const data = A.flow.clean(x.data), tags = {}; for (const [k, g] of Object.entries(x.tags || {})) if (/^\d+$/.test(k) && Array.isArray(g) && g.length === 2 && /^[A-Z]$/.test(g[0]) && typeof g[1] === 'string' && g[1]) tags[k] = g; return { ...names(x), data, tags, html: typeof x.html === 'string' ? x.html : '', dropped: parts(x).length - data.items.length - data.pipes.length }; }) };
+    let own; try { own = A.parts.read([...(Array.isArray(d.parts) ? d.parts : []), ...(d === all[0] ? [] : all.flatMap(x => Array.isArray(x.parts) ? x.parts : []))]); } catch { return { error: 'pBad' }; } own = [...new Map(own.map(p => [p.uid, p])).values()];
+    return { parts: own, screens: all.map(x => { const data = A.flow.clean(x.data), tags = {}; for (const [k, g] of Object.entries(x.tags || {})) if (/^\d+$/.test(k) && Array.isArray(g) && g.length === 2 && /^[A-Z]$/.test(g[0]) && typeof g[1] === 'string' && g[1]) tags[k] = g; return { ...names(x), data, tags, html: typeof x.html === 'string' ? x.html : '', dropped: parts(x).length - data.items.length - data.pipes.length }; }) };
   };
 
   // ---- 批量导入 ----
@@ -35,7 +36,7 @@
     for (const f of files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
       if (!/\.json$/i.test(f.name)) { rows.push({ file: f.name, error: /\.csv$/i.test(f.name) ? 'fCsv' : /\.pdl$/i.test(f.name) ? 'bgPdl' : /\.(html?|svg|png|jpe?g|webp|bmp|gif)$/i.test(f.name) ? 'fPicture' : 'badFile' }); continue; }
       const got = M.parse(await f.text()); if (got.error) { rows.push({ file: f.name, error: got.error }); continue; }
-      for (const s of got.screens) { const own = f.name.replace(/(\.wincc)?\.json$/i, ''); if (!s.name_zh && !s.name_sr && !s.name_en) s.name_zh = s.name_sr = s.name_en = own.slice(0, 80); rows.push({ file: f.name, s }); }
+      for (const s of got.screens) { s.parts = got.parts.filter(p => s.data.items.some(i => i.type === 'part_' + p.uid)); const own = f.name.replace(/(\.wincc)?\.json$/i, ''); if (!s.name_zh && !s.name_sr && !s.name_en) s.name_zh = s.name_sr = s.name_en = own.slice(0, 80); rows.push({ file: f.name, s }); }
     }
     await A.flow.load();
     // 库里有同名的，先当成「换掉它」；同一次选了两张同名的，后面的当新的
@@ -74,6 +75,7 @@
       if (unsure) await settle(use());
       const u = use(), over = u.filter(r => r.to !== 'new').map(r => A.flow.all().find(s => s.id === r.to));
       if (over.length) { if (!await A.ask(t('imAsk', { x: over.map(s => '· ' + A.name(s)).join('\n') }), t('imReplace'), true)) return false; await M.backup(over); } // 先把要换掉的存一份到本机
+      const own = [...new Map(u.flatMap(r => r.s.parts || []).map(p => [p.uid, p])).values()]; if (own.length) await A.parts.send(own, false); // 先放部件，库里已有的不动
       // 服务器一次收 30 张，每批一起成功或一起不改；中途失败时，已经导入的不会再导一次
       try { for (let i = 0; i < u.length; i += MAX) { const a = u.slice(i, i + MAX), res = await send(a, false); a.forEach((r, k) => finish(r, res[k])); } }
       catch (e) {
@@ -91,14 +93,14 @@
   }
 
   // ---- 备份 ----
-  const backup = M.backup = async list => { await A.flow.known(list); const out = []; for (const s of list) out.push(A.flow.toFile({ ...s, html: await A.flow.backOf(s) })); A.download(`WinCC_${t('bkFile')}_${A.stamp()}.json`, JSON.stringify({ wincc_screens: 1, screens: out }), 'application/json'); };
+  const backup = M.backup = async list => { await A.flow.known(list); const out = []; for (const s of list) out.push(A.flow.toFile({ ...s, html: await A.flow.backOf(s) })); const own = [...new Map(out.flatMap(s => s.parts || []).map(p => [p.uid, p])).values()]; for (const s of out) delete s.parts; A.download(`WinCC_${t('bkFile')}_${A.stamp()}.json`, JSON.stringify({ wincc_screens: 1, screens: out, ...(own.length ? { parts: own } : {}) }), 'application/json'); };
   /** 表格软件会把 = + - @ 开头的格子当公式，前面加一个单引号 */
   const toCsv = rows => '\uFEFF' + rows.map(r => r.map(x => { let v = String(x ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",;\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(',')).join('\r\n');
 
   // ---- 管理画面 ----
   M.open = async () => {
     await A.flow.load(); let checks = await A.flow.loadChecks(), busy = false; const bodyEl = h('tbody');
-    const d = wide(A.dialog(t('manage'), h('div', {}, h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: () => { d.close(); M.pick(); } }, t('importData')), h('button', { onclick: () => { d.close(); A.flow.blank(); } }, t('newScreen')), h('button', { title: t('bgHint'), onclick: () => { d.close(); A.flow.importBack().catch(A.fail); } }, t('bgImport')), h('button', { title: t('bkTip'), onclick: run(() => backup(A.flow.all())) }, t('bkAll')), h('button', { onclick: run(A.flow.saveHtml) }, t('saveHtml')), h('button', { onclick: run(M.checksCsv) }, t('ckCsv'))),
+    const d = wide(A.dialog(t('manage'), h('div', {}, h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: () => { d.close(); M.pick(); } }, t('importData')), h('button', { onclick: () => { d.close(); A.flow.blank(); } }, t('newScreen')), h('button', { title: t('bgHint'), onclick: () => { d.close(); A.flow.importBack().catch(A.fail); } }, t('bgImport')), h('button', { onclick: () => { d.close(); A.parts.open(() => { if (A.tab === 'flow') A.go('flow'); }).catch(A.fail); } }, t('parts')), h('button', { title: t('bkTip'), onclick: run(() => backup(A.flow.all())) }, t('bkAll')), h('button', { onclick: run(A.flow.saveHtml) }, t('saveHtml')), h('button', { onclick: run(M.checksCsv) }, t('ckCsv'))),
       h('div', { class: 'scroll imTable' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('order')), h('th', {}, t('name')), h('th', { class: 'num' }, t('imDevs')), h('th', {}, t('waiting')), h('th', {}, t('ck')), h('th', {}))), bodyEl))), [[t('close'), '', null]]));
     d.addEventListener('close', () => { if (A.tab === 'flow') A.go('flow', { keep: true }); });
     function run(fn) { return () => Promise.resolve(fn()).catch(A.fail); }
@@ -128,7 +130,7 @@
   // ---- 找设备 ----
   const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
   M.find = () => {
-    const all = A.flow.all().flatMap(s => A.flow.parts(s).filter(it => A.flow.label(it) || A.flow.sigs(it).length).map(it => ({ s, it, name: A.flow.label(it), key: fold([it.label_zh, it.label_sr, it.label_en, t(it.pts ? 'pipe' : 't_' + it.type), ...A.flow.sigs(it).flatMap(([, id, , w]) => w || [A.byId.get(id).item_id, A.name(A.byId.get(id))])].filter(Boolean).join(' ')) })));
+    const all = A.flow.all().flatMap(s => A.flow.parts(s).filter(it => A.flow.label(it) || A.flow.sigs(it).length).map(it => ({ s, it, name: A.flow.label(it), key: fold([it.label_zh, it.label_sr, it.label_en, A.flow.kindOf(it), ...A.flow.sigs(it).flatMap(([, id, , w]) => w || [A.byId.get(id).item_id, A.name(A.byId.get(id))])].filter(Boolean).join(' ')) })));
     const out = h('ul', { class: 'found-list' }), more = h('p', { class: 'muted imSum' }), box = h('input', { type: 'search', placeholder: t('findHint'), 'aria-label': t('find'), oninput: draw, onkeydown: e => { if (e.key === 'Enter') out.querySelector('button')?.click(); else if (e.key === 'ArrowDown') { e.preventDefault(); out.querySelector('button')?.focus(); } } });
     const only = h('select', { 'aria-label': t('state'), onchange: draw }, [['', 'all'], ['fault', 's_fault'], ['na', 's_na'], ['run', 's_run'], ['stop', 's_stop'], ['wait', 'waiting']].map(([k, l]) => h('option', { value: k }, t(l))));
     const d = A.dialog(t('find'), h('div', {}, h('div', { class: 'row findBar' }, box, only), out, more), [[t('close'), '', null]]);
@@ -136,7 +138,7 @@
     function draw() {
       const words = fold(box.value).split(/\s+/).filter(Boolean), f = only.value, hit = all.filter(x => words.every(w => x.key.includes(w)) && (!f || (f === 'wait' ? x.it.wait : A.flow.shown(x.it) === f)));
       const q = words.join(' '), rank = x => { const n = fold(x.name); return !q || n === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 2 : 3; }; hit.sort((a, b) => rank(a) - rank(b));
-      out.replaceChildren(...hit.slice(0, 100).map(x => { const st = A.flow.shown(x.it); return h('li', {}, h('button', { onclick: () => { A.go('flow', { screen: x.s.id, item: x.it.id, keep: true }); d.close(); } }, h('i', { class: 'st ' + st }), h('b', {}, x.name || A.flow.title(x.s, x.it)), h('span', { class: 'muted' }, A.name(x.s) + (A.flow.sigs(x.it).length ? ` · ${t('s_' + st)}` : '')))); }));
+      out.replaceChildren(...hit.slice(0, 100).map(x => { const st = A.flow.shown(x.it); return h('li', {}, h('button', { onclick: () => { A.go('flow', { screen: x.s.id, item: x.it.id, keep: true }); d.close(); } }, h('i', { class: 'st ' + st }), h('b', {}, x.name || A.flow.title(x.s, x.it)), h('span', { class: 'muted' }, A.name(x.s) + (A.flow.sigs(x.it).length ? ` · ${A.flow.word(x.it)}` : '')))); }));
       more.textContent = hit.length ? t('findN', { x: hit.length }) : t('findNone');
     }
     draw(); box.focus();

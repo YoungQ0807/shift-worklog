@@ -1351,6 +1351,40 @@ class WinccPointTable(Base):
     mapping: Mapped[dict] = mapped_column(JSON)
 
 
+class WinccPartContent:
+    version: Mapped[int] = mapped_column(Integer)
+    name_zh: Mapped[str] = mapped_column(Text)
+    name_sr: Mapped[str] = mapped_column(Text)
+    name_en: Mapped[str] = mapped_column(Text)
+    definition: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[int] = mapped_column(BigInteger)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+
+
+class WinccPart(WinccPartContent, Base):
+    __tablename__ = "wincc_parts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    uid: Mapped[str] = mapped_column(String(12), unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=true())
+
+
+class WinccPartVersion(WinccPartContent, Base):
+    __tablename__ = "wincc_part_versions"
+    __table_args__ = (UniqueConstraint("part_id", "version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    part_id: Mapped[int] = mapped_column(ForeignKey("wincc_parts.id", ondelete="CASCADE"))
+
+
+class WinccPartImage(Base):
+    __tablename__ = "wincc_part_images"
+
+    sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    mime: Mapped[str] = mapped_column(String(16))
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+
+
 class WinccScreen(Base):
     __tablename__ = "wincc_screens"
 

@@ -1,0 +1,1158 @@
+{
+ "wincc_parts": 1,
+ "parts": [
+  {
+   "uid": "magnetsep001",
+   "name_zh": "除铁器",
+   "name_sr": "Magnetni izdvajač gvožđa",
+   "name_en": "Tramp iron magnet",
+   "def": {
+    "w": 130,
+    "h": 80,
+    "can": [
+     "run",
+     "value"
+    ],
+    "words": "run",
+    "kind": "shape",
+    "shapes": [
+     {
+      "t": "line",
+      "pts": [
+       [
+        35,
+        0
+       ],
+       [
+        35,
+        20
+       ]
+      ],
+      "stroke": "#39444e",
+      "sw": 2
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        95,
+        0
+       ],
+       [
+        95,
+        20
+       ]
+      ],
+      "stroke": "#39444e",
+      "sw": 2
+     },
+     {
+      "t": "rect",
+      "x": 15,
+      "y": 18,
+      "w": 100,
+      "h": 34,
+      "r": 17,
+      "role": "body"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "path",
+        "d": "M32 18H98A17 17 0 0 1 98 52H32A17 17 0 0 1 32 18Z",
+        "role": "shell",
+        "stroke": "#39444e",
+        "sw": 5
+       }
+      ],
+      "anim": "slide"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "circle",
+        "x": 32,
+        "y": 35,
+        "r": 11,
+        "role": "roller"
+       },
+       {
+        "t": "rect",
+        "x": 30.5,
+        "y": 25,
+        "w": 3,
+        "h": 20,
+        "r": 0,
+        "role": "hub"
+       }
+      ],
+      "anim": "spin",
+      "cx": 32,
+      "cy": 35
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "circle",
+        "x": 98,
+        "y": 35,
+        "r": 11,
+        "role": "roller"
+       },
+       {
+        "t": "rect",
+        "x": 96.5,
+        "y": 25,
+        "w": 3,
+        "h": 20,
+        "r": 0,
+        "role": "hub"
+       }
+      ],
+      "anim": "spin",
+      "cx": 98,
+      "cy": 35
+     },
+     {
+      "t": "rect",
+      "x": 50,
+      "y": 27,
+      "w": 30,
+      "h": 16,
+      "r": 2,
+      "role": "motor"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "line",
+        "pts": [
+         [
+          45,
+          60
+         ],
+         [
+          45,
+          74
+         ]
+        ],
+        "stroke": "#2f7fd0",
+        "sw": 2
+       },
+       {
+        "t": "line",
+        "pts": [
+         [
+          65,
+          60
+         ],
+         [
+          65,
+          76
+         ]
+        ],
+        "stroke": "#2f7fd0",
+        "sw": 2
+       },
+       {
+        "t": "line",
+        "pts": [
+         [
+          85,
+          60
+         ],
+         [
+          85,
+          74
+         ]
+        ],
+        "stroke": "#2f7fd0",
+        "sw": 2
+       }
+      ],
+      "show": "run",
+      "anim": "blink",
+      "dur": 1.2
+     }
+    ]
+   }
+  },
+  {
+   "uid": "metaldetect1",
+   "name_zh": "金属探测器",
+   "name_sr": "Detektor metala",
+   "name_en": "Metal detector",
+   "def": {
+    "w": 110,
+    "h": 90,
+    "can": [
+     "run",
+     "value"
+    ],
+    "words": "run",
+    "kind": "shape",
+    "shapes": [
+     {
+      "t": "rect",
+      "x": 8,
+      "y": 8,
+      "w": 94,
+      "h": 14,
+      "r": 3,
+      "role": "body"
+     },
+     {
+      "t": "rect",
+      "x": 8,
+      "y": 8,
+      "w": 14,
+      "h": 74,
+      "r": 3,
+      "role": "body"
+     },
+     {
+      "t": "rect",
+      "x": 88,
+      "y": 8,
+      "w": 14,
+      "h": 74,
+      "r": 3,
+      "role": "body"
+     },
+     {
+      "t": "rect",
+      "x": 0,
+      "y": 80,
+      "w": 30,
+      "h": 8,
+      "r": 2,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 80,
+      "y": 80,
+      "w": 30,
+      "h": 8,
+      "r": 2,
+      "role": "steel"
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        22,
+        58
+       ],
+       [
+        88,
+        58
+       ]
+      ],
+      "stroke": "#39444e",
+      "sw": 5
+     },
+     {
+      "t": "circle",
+      "x": 55,
+      "y": 15,
+      "r": 5,
+      "role": "indicator"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "line",
+        "pts": [
+         [
+          30,
+          32
+         ],
+         [
+          80,
+          32
+         ]
+        ],
+        "stroke": "#2f7fd0",
+        "sw": 1.5
+       },
+       {
+        "t": "line",
+        "pts": [
+         [
+          30,
+          42
+         ],
+         [
+          80,
+          42
+         ]
+        ],
+        "stroke": "#2f7fd0",
+        "sw": 1.5
+       }
+      ],
+      "show": "run",
+      "anim": "blink"
+     }
+    ]
+   }
+  },
+  {
+   "uid": "beltscale001",
+   "name_zh": "皮带秤",
+   "name_sr": "Tračna vaga",
+   "name_en": "Belt scale",
+   "def": {
+    "w": 130,
+    "h": 80,
+    "can": [
+     "run",
+     "value"
+    ],
+    "words": "run",
+    "kind": "shape",
+    "shapes": [
+     {
+      "t": "line",
+      "pts": [
+       [
+        0,
+        14
+       ],
+       [
+        130,
+        14
+       ]
+      ],
+      "stroke": "#39444e",
+      "sw": 5
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "circle",
+        "x": 40,
+        "y": 24,
+        "r": 8,
+        "role": "roller"
+       },
+       {
+        "t": "rect",
+        "x": 38.5,
+        "y": 17,
+        "w": 3,
+        "h": 14,
+        "r": 0,
+        "role": "hub"
+       }
+      ],
+      "anim": "spin",
+      "cx": 40,
+      "cy": 24
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "circle",
+        "x": 90,
+        "y": 24,
+        "r": 8,
+        "role": "roller"
+       },
+       {
+        "t": "rect",
+        "x": 88.5,
+        "y": 17,
+        "w": 3,
+        "h": 14,
+        "r": 0,
+        "role": "hub"
+       }
+      ],
+      "anim": "spin",
+      "cx": 90,
+      "cy": 24
+     },
+     {
+      "t": "rect",
+      "x": 26,
+      "y": 34,
+      "w": 78,
+      "h": 7,
+      "r": 2,
+      "role": "steel"
+     },
+     {
+      "t": "path",
+      "d": "M57 41H73L78 54H52Z",
+      "role": "body"
+     },
+     {
+      "t": "rect",
+      "x": 30,
+      "y": 54,
+      "w": 70,
+      "h": 22,
+      "r": 4,
+      "role": "motor"
+     },
+     {
+      "t": "rect",
+      "x": 38,
+      "y": 59,
+      "w": 54,
+      "h": 12,
+      "r": 2,
+      "role": "dark"
+     },
+     {
+      "t": "text",
+      "x": 65,
+      "y": 65.5,
+      "text": "kg",
+      "size": 11,
+      "fill": "#ffffff"
+     }
+    ]
+   }
+  },
+  {
+   "uid": "dustfilter01",
+   "name_zh": "除尘器",
+   "name_sr": "Otprašivač",
+   "name_en": "Dust collector",
+   "def": {
+    "w": 120,
+    "h": 150,
+    "can": [
+     "run",
+     "value"
+    ],
+    "words": "run",
+    "kind": "shape",
+    "shapes": [
+     {
+      "t": "rect",
+      "x": 10,
+      "y": 14,
+      "w": 100,
+      "h": 76,
+      "r": 3,
+      "role": "body"
+     },
+     {
+      "t": "rect",
+      "x": 20,
+      "y": 22,
+      "w": 11,
+      "h": 60,
+      "r": 5,
+      "role": "plate"
+     },
+     {
+      "t": "rect",
+      "x": 37,
+      "y": 22,
+      "w": 11,
+      "h": 60,
+      "r": 5,
+      "role": "plate"
+     },
+     {
+      "t": "rect",
+      "x": 54,
+      "y": 22,
+      "w": 11,
+      "h": 60,
+      "r": 5,
+      "role": "plate"
+     },
+     {
+      "t": "rect",
+      "x": 71,
+      "y": 22,
+      "w": 11,
+      "h": 60,
+      "r": 5,
+      "role": "plate"
+     },
+     {
+      "t": "rect",
+      "x": 88,
+      "y": 22,
+      "w": 11,
+      "h": 60,
+      "r": 5,
+      "role": "plate"
+     },
+     {
+      "t": "path",
+      "d": "M10 90H110L70 128H50Z",
+      "role": "body"
+     },
+     {
+      "t": "rect",
+      "x": 50,
+      "y": 128,
+      "w": 20,
+      "h": 10,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "rect",
+        "x": 48,
+        "y": 134,
+        "w": 24,
+        "h": 5,
+        "r": 2,
+        "role": "hub"
+       }
+      ],
+      "anim": "flip",
+      "cx": 60,
+      "cy": 136
+     },
+     {
+      "t": "rect",
+      "x": 0,
+      "y": 62,
+      "w": 12,
+      "h": 18,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "path",
+      "d": "M84 14V4H118V18H98V14Z",
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 14,
+      "y": 90,
+      "w": 6,
+      "h": 58,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 100,
+      "y": 90,
+      "w": 6,
+      "h": 58,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "circle",
+        "x": 4,
+        "y": 71,
+        "r": 2.5,
+        "role": "rock"
+       },
+       {
+        "t": "circle",
+        "x": -6,
+        "y": 67,
+        "r": 2,
+        "role": "rock"
+       },
+       {
+        "t": "circle",
+        "x": -14,
+        "y": 73,
+        "r": 2.5,
+        "role": "rock"
+       }
+      ],
+      "anim": "move",
+      "dx": 14,
+      "dy": 0,
+      "show": "run"
+     }
+    ]
+   }
+  },
+  {
+   "uid": "dosingunit01",
+   "name_zh": "加药装置",
+   "name_sr": "Dozirni uređaj",
+   "name_en": "Dosing unit",
+   "def": {
+    "w": 130,
+    "h": 130,
+    "can": [
+     "run",
+     "level",
+     "value"
+    ],
+    "words": "run",
+    "kind": "shape",
+    "shapes": [
+     {
+      "t": "liquid",
+      "d": "M12 24H82V92H12Z",
+      "top": 28,
+      "bottom": 92
+     },
+     {
+      "t": "rect",
+      "x": 41,
+      "y": 14,
+      "w": 6,
+      "h": 60,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "rect",
+        "x": 28,
+        "y": 72,
+        "w": 32,
+        "h": 5,
+        "r": 2,
+        "role": "hub"
+       }
+      ],
+      "anim": "flip",
+      "cx": 44,
+      "cy": 74
+     },
+     {
+      "t": "rect",
+      "x": 33,
+      "y": 0,
+      "w": 22,
+      "h": 18,
+      "r": 3,
+      "role": "motor"
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        82,
+        84
+       ],
+       [
+        100,
+        84
+       ],
+       [
+        100,
+        96
+       ]
+      ],
+      "stroke": "#66727d",
+      "sw": 5
+     },
+     {
+      "t": "rect",
+      "x": 86,
+      "y": 96,
+      "w": 28,
+      "h": 20,
+      "r": 4,
+      "role": "body"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "circle",
+        "x": 100,
+        "y": 106,
+        "r": 8,
+        "role": "dark"
+       },
+       {
+        "t": "rect",
+        "x": 98.5,
+        "y": 99,
+        "w": 3,
+        "h": 14,
+        "r": 0,
+        "role": "blade"
+       }
+      ],
+      "anim": "spin",
+      "cx": 100,
+      "cy": 106
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        114,
+        106
+       ],
+       [
+        130,
+        106
+       ]
+      ],
+      "stroke": "#66727d",
+      "sw": 5
+     },
+     {
+      "t": "rect",
+      "x": 4,
+      "y": 118,
+      "w": 122,
+      "h": 8,
+      "r": 2,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 16,
+      "y": 92,
+      "w": 6,
+      "h": 26,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 72,
+      "y": 92,
+      "w": 6,
+      "h": 26,
+      "r": 0,
+      "role": "steel"
+     }
+    ]
+   }
+  },
+  {
+   "uid": "autosampler1",
+   "name_zh": "取样机",
+   "name_sr": "Uzorkivač",
+   "name_en": "Sampler",
+   "def": {
+    "w": 110,
+    "h": 110,
+    "can": [
+     "run",
+     "value"
+    ],
+    "words": "run",
+    "kind": "shape",
+    "shapes": [
+     {
+      "t": "rect",
+      "x": 0,
+      "y": 14,
+      "w": 110,
+      "h": 8,
+      "r": 2,
+      "role": "steel"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "rect",
+        "x": 18,
+        "y": 6,
+        "w": 26,
+        "h": 24,
+        "r": 3,
+        "role": "motor"
+       },
+       {
+        "t": "rect",
+        "x": 27,
+        "y": 30,
+        "w": 8,
+        "h": 34,
+        "r": 0,
+        "role": "steel"
+       },
+       {
+        "t": "path",
+        "d": "M20 64H42L38 82H24Z",
+        "role": "body"
+       }
+      ],
+      "show": [
+       "stop",
+       "fault",
+       "na"
+      ]
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "rect",
+        "x": 18,
+        "y": 6,
+        "w": 26,
+        "h": 24,
+        "r": 3,
+        "role": "motor"
+       },
+       {
+        "t": "rect",
+        "x": 27,
+        "y": 30,
+        "w": 8,
+        "h": 34,
+        "r": 0,
+        "role": "steel"
+       },
+       {
+        "t": "path",
+        "d": "M20 64H42L38 82H24Z",
+        "role": "body"
+       }
+      ],
+      "show": "run",
+      "anim": "move",
+      "dx": 50,
+      "dy": 0,
+      "dur": 2.5
+     },
+     {
+      "t": "path",
+      "d": "M8 92H102L96 108H14Z",
+      "role": "inside",
+      "stroke": "#66727d",
+      "sw": 2
+     }
+    ]
+   }
+  },
+  {
+   "uid": "drummagsep01",
+   "name_zh": "磁选机",
+   "name_sr": "Bubnjasti magnetni separator",
+   "name_en": "Drum magnetic separator",
+   "def": {
+    "w": 160,
+    "h": 120,
+    "can": [
+     "run",
+     "value"
+    ],
+    "words": "run",
+    "kind": "shape",
+    "shapes": [
+     {
+      "t": "path",
+      "d": "M10 62H150V88Q80 122 10 88Z",
+      "role": "inside",
+      "stroke": "#66727d",
+      "sw": 3
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "circle",
+        "x": 80,
+        "y": 56,
+        "r": 42,
+        "role": "body"
+       },
+       {
+        "t": "rect",
+        "x": 78,
+        "y": 18,
+        "w": 4,
+        "h": 12,
+        "r": 0,
+        "role": "steel"
+       },
+       {
+        "t": "circle",
+        "x": 108,
+        "y": 72,
+        "r": 3,
+        "role": "hub"
+       },
+       {
+        "t": "circle",
+        "x": 52,
+        "y": 72,
+        "r": 3,
+        "role": "hub"
+       }
+      ],
+      "anim": "spin",
+      "cx": 80,
+      "cy": 56,
+      "dur": 4
+     },
+     {
+      "t": "path",
+      "d": "M54 76A33 33 0 0 0 106 76L98 70A23 23 0 0 1 62 70Z",
+      "role": "dark"
+     },
+     {
+      "t": "circle",
+      "x": 80,
+      "y": 56,
+      "r": 8,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 0,
+      "y": 40,
+      "w": 22,
+      "h": 12,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 138,
+      "y": 52,
+      "w": 22,
+      "h": 10,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 14,
+      "y": 96,
+      "w": 8,
+      "h": 24,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 138,
+      "y": 96,
+      "w": 8,
+      "h": 24,
+      "r": 0,
+      "role": "steel"
+     }
+    ]
+   }
+  },
+  {
+   "uid": "hydrostation",
+   "name_zh": "液压站 / 油站",
+   "name_sr": "Hidraulična stanica",
+   "name_en": "Hydraulic / lube unit",
+   "def": {
+    "w": 150,
+    "h": 110,
+    "can": [
+     "run",
+     "level",
+     "value"
+    ],
+    "words": "run",
+    "kind": "shape",
+    "shapes": [
+     {
+      "t": "liquid",
+      "d": "M8 56H142V100H8Z",
+      "top": 60,
+      "bottom": 100
+     },
+     {
+      "t": "rect",
+      "x": 4,
+      "y": 50,
+      "w": 142,
+      "h": 8,
+      "r": 2,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 18,
+      "y": 20,
+      "w": 44,
+      "h": 28,
+      "r": 4,
+      "role": "motor"
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        28,
+        24
+       ],
+       [
+        28,
+        44
+       ]
+      ],
+      "stroke": "#55687a",
+      "sw": 1.5
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        36,
+        24
+       ],
+       [
+        36,
+        44
+       ]
+      ],
+      "stroke": "#55687a",
+      "sw": 1.5
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        44,
+        24
+       ],
+       [
+        44,
+        44
+       ]
+      ],
+      "stroke": "#55687a",
+      "sw": 1.5
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        52,
+        24
+       ],
+       [
+        52,
+        44
+       ]
+      ],
+      "stroke": "#55687a",
+      "sw": 1.5
+     },
+     {
+      "t": "rect",
+      "x": 62,
+      "y": 30,
+      "w": 10,
+      "h": 8,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "circle",
+      "x": 82,
+      "y": 34,
+      "r": 12,
+      "role": "body"
+     },
+     {
+      "t": "group",
+      "shapes": [
+       {
+        "t": "rect",
+        "x": 80.5,
+        "y": 25,
+        "w": 3,
+        "h": 18,
+        "r": 0,
+        "role": "hub"
+       }
+      ],
+      "anim": "spin",
+      "cx": 82,
+      "cy": 34
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        94,
+        34
+       ],
+       [
+        122,
+        34
+       ],
+       [
+        122,
+        8
+       ],
+       [
+        150,
+        8
+       ]
+      ],
+      "stroke": "#66727d",
+      "sw": 5
+     },
+     {
+      "t": "circle",
+      "x": 122,
+      "y": 22,
+      "r": 8,
+      "role": "roller"
+     },
+     {
+      "t": "line",
+      "pts": [
+       [
+        122,
+        22
+       ],
+       [
+        126,
+        18
+       ]
+      ],
+      "stroke": "#dc3c3d",
+      "sw": 1.5
+     },
+     {
+      "t": "rect",
+      "x": 14,
+      "y": 100,
+      "w": 12,
+      "h": 8,
+      "r": 0,
+      "role": "steel"
+     },
+     {
+      "t": "rect",
+      "x": 124,
+      "y": 100,
+      "w": 12,
+      "h": 8,
+      "r": 0,
+      "role": "steel"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -118,7 +118,7 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 | `POST /bots/{id}/test`（管理员） | 发一条测试 → `{ok:true}`，失败 502 `feishu: delivery failed` |
 | `POST /sources/{code}/key`（管理员） | 生成新密钥 → `{key}`，只显示这一次，加密存库 |
 
-画面 `data`（对象，服务端校验字段和大小，≤ 1 MB）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。`bind.runBit` / `bind.faultBit`（0～31，0 = 最低位）= 这个点是状态字，只看这一位，负数按补码算，开关量的点不看；`bind.mul` = 数值显示前乘多少，只影响画面上的显示，曲线、报警、报表仍用原值。`type:"html"` 是底图上的一个元素，`el` = 底图里的 `data-w` 编号，位置按底图量，不能拖。
+画面 `data`（对象，服务端校验字段和大小，≤ 1 MB）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。`bind.runBit` / `bind.faultBit`（0～31，0 = 最低位）= 这个点是状态字，只看这一位，负数按补码算，开关量的点不看；`bind.mul` = 数值显示前乘多少，只影响画面上的显示，曲线、报警、报表仍用原值。`liquid` = 液体颜色（`#rrggbb`，没有就是蓝色）。`type:"html"` 是底图上的一个元素，`el` = 底图里的 `data-w` 编号，位置按底图量，不能拖。
 
 画面信号和现场核对（用户 2026-12-28，迁移 0080）：
 
@@ -128,6 +128,72 @@ WinCC B ─┴→ MicaCollector（采集机，Windows 服务，x64）
 - `wincc_screen_checks` 以画面和图形编号为联合主键。摘要包含上述四路信号、位索引、判断值、反向、系数和上下限。按来源和位号识别同一信号，自动接上、移动、改名不影响核对。保存和覆盖清除消失图形的记录，删画面级联删除。
 
 报表按班次口径：夜班归属下班那天（23:00～07:00），见 `RULES.md`「排班」；`shift` 报表在每班结束后发。飞书用现有的群机器人（`feishu.py`）。
+
+### 4.1 流程图部件库（用户 2026-12-28，迁移 0081）
+
+画面里的设备用 `"type":"part_a1234567890z"` 引用部件，前缀后是 12 位小写英文字母或数字。画面自己保存位置、大小、文字、信号绑定，部件只定义图形。所有画面共用当前版，找不到部件仍保留引用、显示占位。停用保留引用。不要把现场位号、脚本或外链写进部件。
+
+#### 画一个部件
+
+下面是一份可以直接 POST 到 `/api/wincc/parts` 的示例。坐标原点在左上角，向右、向下为正。外圈使用系统颜色，横条在运行时绕中心旋转。
+
+```json
+{
+  "name_zh": "示例转轮",
+  "name_sr": "Primer rotora",
+  "name_en": "Demo rotor",
+  "def": {
+    "kind": "shape", "w": 100, "h": 100, "can": ["run"], "words": "run",
+    "shapes": [
+      {"t": "circle", "x": 50, "y": 50, "r": 46, "role": "motor"},
+      {"t": "group", "anim": "spin", "cx": 50, "cy": 50, "dur": 2, "shapes": [
+        {"t": "rect", "x": 14, "y": 46, "w": 72, "h": 8, "r": 4, "fill": "#ffffff"}
+      ]}
+    ]
+  }
+}
+```
+
+`def` 是 JSON 对象。未列出的字段会被拒绝。数字须为有限数，不能用字符串或布尔值代替。下列范围均含端点，带 `?` 的字段可省略。图片换成哈希后，紧凑 UTF-8 JSON 最多 200 KiB。
+
+- `w`、`h` 是设计宽高，各 20～2000。两类部件都要填 `kind`、`w`、`h`、`can`。
+- `can` 是不重复的数组，可为空。可选 `run`（含故障）、`level`（液位）、`value`（数值）。`words?` 默认 `run`（运行 / 停止），阀门可用 `open`（打开 / 关闭）。
+- `kind:"image"` 还要填 `images`、`frame`。例如 `"images":{"base":"…","run":"…"}`，必填底图 base，可加 run、stop、fault 三张状态图。`frame` 是布尔值，表示是否用色框表示状态。`level?` 是液面矩形 `{"x":10,"y":5,"w":80,"h":90}`，左上角和右下角都要在设计范围内，宽高非负。
+- 图片每个值可填库内已有的 SHA-256（64 位小写十六进制），或填 `data:image/png;base64,…`，也可将 png 换成 jpeg 或 webp。格式须与实际内容一致，单张解码后文件最多 512 KiB，长宽各最多 2000 像素。不支持 SVG、GIF。服务端只返回哈希，跨库导入时要把目标库没有的图片换成带数据的形式。
+- `kind:"shape"` 还要填 `shapes`，按绘制顺序排列。每组非空，全图共 1～400 项（组自身也计数），最外层图形为第 1 层，最深第 4 层。坐标、位移 −4000～4000，尺寸和半径 0～4000。
+
+| t | 其余字段 | 用法 |
+|---|---|---|
+| rect | x, y, w, h, r? | 左上角、宽高、圆角半径 |
+| circle | x, y, r | 圆心和半径 |
+| ellipse | x, y, rx, ry | 中心、横纵半径 |
+| line | pts | 折线，2～200 个 `[x,y]` |
+| poly | pts | 多边形，3～200 个 `[x,y]` |
+| path | d | SVG 路径数据，1～4000 字，只能用 `MmLlHhVvCcSsQqTtAaZz`、数字、逗号、点、正负号、e、E 和空白 |
+| text | x, y, text, size | 纯文字 1～40 字，字号 4～200，显示时必须转义 |
+| group | shapes, anim?, cx?, cy?, dx?, dy?, dur?, show? | 组合、动画或按状态显示 |
+| liquid | d, top, bottom | 容器轮廓（同 path）、满液位和空液位的 y 坐标。全图最多一个，can 必须含 level |
+
+前七种图形可加样式。用 `role` 选系统颜色（body、motor、steel、dark、indicator、hub、blade、inside、shell、rock、roller、mesh、plate，其中 body、motor 和 indicator 随状态变色），用 `fill`、`stroke` 自定填充、描边，两样可以一起用，自定的优先（六位十六进制颜色如 `#3366ff` 或 `none`）。可加 `sw` 线宽 0～40、`opacity` 不透明度 0～1。group 和 liquid 不带这些样式。
+
+组的 `anim` 可选 spin、spinback、flip、shake、slide、blink、move。`cx,cy` 是旋转中心，`dx,dy` 是 move 的位移，`dur` 是周期秒数 0.1～60。`show` 可填 run、stop、fault、na（无数据）之一或它们的数组，例如 `"show":["stop","fault"]` 只在停止或故障时显示。
+
+#### 保存和交换
+
+读需要查看或编辑权限，写需要编辑权限。三语名称每项最多 80 字，至少一项非空，缺项按中、塞、英顺序取首个已有名称，塞语转拉丁字母，不调用翻译服务。全库最多 300 个，含停用；图片连旧版一起最多 200 MB。
+
+| 接口 | 输入和返回 |
+|---|---|
+| `GET /parts` | 按 id 排列的 `{uid,version,name_zh,name_sr,name_en,active,def,used,updated_at}` 数组。used 按所有画面的图形个数计，同一画面可多次引用 |
+| `GET /parts/images/{sha256}` | 原始图片，允许浏览器私有缓存一年 |
+| `POST /parts` | 上例格式，返回列表中的一项，新建为第 1 版、启用 |
+| `PUT /parts/{uid}` | 同新建，另带 base_version、active，返回新版 |
+| `GET /parts/{uid}/versions` | 最新在前，含当前版，最多 20 版。每项 `{version,name_zh,name_sr,name_en,def,at,by}`，by 为显示名，时间均为 UTC 毫秒 |
+| `POST /parts/{uid}/restore` | `{version,base_version}`，把指定版的名称和定义存为新版，保留启用状态，返回新版 |
+| `DELETE /parts/{uid}?base_version=` | 删除部件及其历史，返回 `{"ok":true}`。仍有引用时 409 `wincc part is in use` |
+| `POST /parts/import` | `{replace,items}`，replace 为布尔，1～50 项，每项同新建并带原 uid，可带 base_version（覆盖时不符就 409），批内不能重复。按输入顺序返回 `{results:[{uid,result,version}]}` |
+
+修改和恢复时 base_version 不符返回 409 `wincc part was changed by someone else`。导入整批提交或回滚。不存在就新增（new），名称和定义相同就跳过（same），不同时 replace 为真才覆盖并加一版（updated，保留启用状态），否则保留（kept）。图片按内容去重，保存或删除时清理当前和历史均未使用的图片。三张表都随主库备份。
 
 ## 5. 权限以外的安全
 

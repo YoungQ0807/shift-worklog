@@ -122,6 +122,7 @@ backend/app/experience.py  维修经验卡：每分钟 schedule（单工作线�
 backend/app/routers/experience.py  /api/experience-cards：?task_id=（items 本链、related 同设备确认过的、can_draft）、/pending、POST 起草、PUT /{id}（save / confirm / dismiss / restore）、/{id}/redraft、/settings；rev 只有人操作和重开、移交才加，后台起草和翻译不加
 frontend/src/snapshotPlot.js  快照曲线的坐标、分段、刻度（纯计算；夏令时那天的刻度也在这里处理）
 backend/app/wincc/            WinCC 接收和存储：protocol（V4 加密编解码）、receiver（独立进程 run_wincc.py）、store（wincc 结构，不走 Alembic）、reports；tools/wincc_sim.py 模拟采集机
+backend/app/wincc/parts.py    部件定义白名单、Pillow 图片校验、版本和回收（0081，用户 2026-12-28）。wincc_parts、wincc_part_versions、wincc_part_images 随主库备份。写先锁部件集合，删除再锁画面集合查引用，提交前不释放。历史含当前共 20 版，回收图片必须同时查两张表。名称本地补齐，不调翻译。
 backend/app/wincc/screens.py  画面导入、等待接点、核对摘要。wincc_screen_checks（0080）随主库备份，账号引用由 usage.user_refs 自动统计。图形和管线共用信号规则，自动接点只改返回副本；普通保存和导入覆盖都要清理已删图形的核对记录
 frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、backdrop（导入的 HTML / 图片底图：清洗、隔离、绑定）、chart（曲线）、pages（列表、报表、设置）、i18n
 frontend/public/camera-app/  监控视频拓扑图：原生 JS 静态程序，由 views/CameraTopology.vue 用 iframe 嵌入（地址 /camera-topology）
@@ -307,6 +308,7 @@ npm run build    # 输出到 backend/static
 
 | 领域 | 接口 |
 |---|---|
+| WinCC 部件库 | `/wincc/parts` 列表、新建、按 uid 改删，`/images/{sha256}`、`/{uid}/versions`、`/{uid}/restore`、`/import`。权限同画面，写操作只留定义大小和图片数等摘要。画面 type = `part_` + 12 位小写字母数字，缺失保留占位。格式见 [WINCC_DESIGN.md §4.1](WINCC_DESIGN.md)。 |
 | WinCC 画面 | `/wincc/screens` 下批量导入 `POST /import`（预览不写库）、排序 `PUT /order`、现场核对 `GET /checks` 和 `PUT /{id}/checks`。读和整页一样（`wincc.view` 或 `wincc.edit`），写和预览要 `wincc.edit`。见 [接口表](WINCC_DESIGN.md#4-网页接口-apiwincc) |
 | 车间 | `GET /departments`（导航页，不需要登录，含此刻在班班组、`default_fault_category`）、`POST/PUT/DELETE /departments/{id}`（系统管理员；`default_fault_category` 不传 = 不改，null = 清空） |
 | 登录 | `POST /auth/login`（表单）、`GET /auth/teams?department_id=`、`GET /auth/teams/{id}/people`、`POST /auth/pin`、`GET/PATCH /auth/me`（还没改默认密码时也能 PATCH，第一次登录存登录页的语言）、`POST /auth/change-password`、`GET /auth/login-hint`（不用登录：`{default_password}`，关了是 null） |
