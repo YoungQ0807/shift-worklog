@@ -88,11 +88,16 @@ const DRAW = (() => {
   const bow = (w, h) => P(`M0 ${h * .5}L${w} ${h * .95}V${h * .5}L0 ${h * .95}Z`, 'body indicator');
   function gear(r) { return Array.from({ length: 8 }, (_, i) => `<rect transform="rotate(${i * 45})" x="${-r * .18}" y="${-r * 1.15}" width="${r * .36}" height="${r * .4}" class="blade"/>`).join('') + C(0, 0, r * .85, 'blade') + C(0, 0, r * .3, 'hub'); }
 
-  const TYPES = Object.keys(S).filter(k => k !== 'html');
-  const VALVES = ['valve', 'motorvalve', 'airvalve', 'gatevalve']; // 状态说「打开 / 关闭」，不说「运行 / 停止」
+  const OWN = Object.keys(S).filter(k => k !== 'html'), added = new Map(); // added：部件库里的，type → {active, open}
+  /** 部件库（parts.js）登记进来，之后和自带的一样用。库里没有的部件画一个问号，画面上不会悄悄少一台 */
+  const MISSING = [100, 80, (w, h) => R(0, 0, w, h, 'partGone', 6) + `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" class="pText" style="font-size:${h * .4}px">?</text>`, 'run level value'];
+  const of = type => S[type] || (/^part_/.test(type) ? MISSING : S.frame);
+  const addPart = (type, spec, open, active) => { S[type] = spec; added.set(type, { open, active }); }, clearParts = () => { for (const k of added.keys()) delete S[k]; added.clear(); };
+  const partLiquid = (d, top, bottom) => P(d, 'inside') + liquid(d, 4000, 0, top, bottom).replace('x="0"', 'x="-2000"') + P(d, 'shell');
+  const VALVES = ['valve', 'motorvalve', 'airvalve', 'gatevalve'], opens = type => VALVES.includes(type) || !!added.get(type)?.open; // 状态说「打开 / 关闭」，不说「运行 / 停止」
   const LIQUID = '#5d9fd6', COLOR = /^#[0-9a-f]{6}$/i, tint = type => can(type, 'level') && type !== 'bin' && type !== 'html'; // 料仓画的是矿石，不换颜色
-  const can = (type, what) => S[type]?.[3].includes(what) || false;
-  const shape = (type, w, h) => (S[type] || S.frame)[2](w, h);
+  const can = (type, what) => of(type)[3].split(' ').includes(what);
+  const shape = (type, w, h) => of(type)[2](w, h);
 
   /** 一台设备的静态部分。label = 当前语言的名称 */
   function item(it, label) {
@@ -122,5 +127,5 @@ const DRAW = (() => {
   }
   const pipePath = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join('');
   const pipe = p => `<path class="pipeBody" d="${pipePath(p.pts)}"/><path class="pipeFlow" d="${pipePath(p.pts)}"/>`;
-  return { esc, TYPES, VALVES, LIQUID, COLOR, tint, can, size: t => [S[t][0], S[t][1]], shape, item, apply, pipe, pipePath };
+  return { esc, get TYPES() { return [...OWN, ...[...added].filter(([, p]) => p.active).map(([k]) => k)]; }, isPart: type => /^part_/.test(type), opens, addPart, clearParts, liquid: partLiquid, LIQUID, COLOR, tint, can, size: t => [of(t)[0], of(t)[1]], shape, item, apply, pipe, pipePath };
 })();

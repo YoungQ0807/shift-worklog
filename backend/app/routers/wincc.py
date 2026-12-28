@@ -27,6 +27,9 @@ from ..models import (
     User,
     WinccBot,
     WinccEvent,
+    WinccPart,
+    WinccPartImage,
+    WinccPartVersion,
     WinccPoint,
     WinccReport,
     WinccScreen,
@@ -35,7 +38,7 @@ from ..models import (
     WinccTrendGroup,
 )
 from ..security import get_current_user, require_admin
-from ..wincc import ai, reports, screens as drawings, store
+from ..wincc import ai, parts, reports, screens as drawings, store
 from ..wincc.receiver import millis, source_version, state
 
 router = APIRouter(prefix="/api/wincc", tags=["wincc"])
@@ -522,6 +525,136 @@ class Screen(Names):
 
 class Update(Screen):
     base_version: int
+
+
+@router.get("/parts")
+def list_parts(db: DB, w: View):
+    used = parts.usage(db)
+    return [parts.present(row, used) for row in db.scalars(select(WinccPart).order_by(WinccPart.id))]
+
+
+@router.get("/parts/images/{sha256}")
+def part_image(sha256: str, db: DB, w: View):
+    image = db.get(WinccPartImage, sha256) if parts.HASH.fullmatch(sha256) else None
+    if not image:
+        raise HTTPException(404, "wincc part not found")
+    return Response(image.content, media_type=image.mime, headers={
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+    })
+
+
+@router.post("/parts")
+def create_part(body: dict, db: DB, user_id: Edit):
+    parts.fields(body, "def", "name_zh name_sr name_en")
+    uploads, refs = {}, set()
+    data = parts.content(body, uploads, refs)
+    parts.lock(db)
+    existing = set(db.scalars(select(WinccPart.uid)))
+    parts.capacity(len(existing) + 1)
+    uid = secrets.token_hex(6)
+    while uid in existing:
+        uid = secrets.token_hex(6)
+    parts.images(db, uploads, refs, [data["definition"]])
+    row = WinccPart(uid=uid, active=True)
+    parts.save(db, row, data, user_id, "create")
+    parts.finish(db)
+    return parts.present(row, parts.usage(db))
+
+
+@router.put("/parts/{uid}")
+def update_part(uid: str, body: dict, db: DB, user_id: Edit):
+    parts.fields(body, "def base_version active", "name_zh name_sr name_en")
+    parts.check(type(body["active"]) is bool and type(body["base_version"]) is int)
+    uploads, refs = {}, set()
+    data = parts.content(body, uploads, refs)
+    parts.lock(db)
+    row = parts.get(db, uid, body["base_version"])
+    parts.images(db, uploads, refs, [data["definition"]])
+    row.active = body["active"]
+    parts.save(db, row, data, user_id, "update")
+    parts.finish(db)
+    return parts.present(row, parts.usage(db))
+
+
+@router.get("/parts/{uid}/versions")
+def part_versions(uid: str, db: DB, w: View):
+    row = parts.get(db, uid)
+    v = WinccPartVersion
+    query = (select(v, User.full_name, User.username).join(User, User.id == v.user_id)
+             .where(v.part_id == row.id).order_by(v.version.desc()))
+    return [dict(**parts.describe(item), at=item.updated_at, by=name or username)
+            for item, name, username in db.execute(query)]
+
+
+@router.post("/parts/{uid}/restore")
+def restore_part(uid: str, body: dict, db: DB, user_id: Edit):
+    parts.fields(body, "version base_version")
+    parts.check(type(body["base_version"]) is int and type(body["version"]) is int
+                and 1 <= body["version"] <= 2147483647)
+    parts.lock(db)
+    row = parts.get(db, uid, body["base_version"])
+    old = db.scalar(select(WinccPartVersion).filter_by(part_id=row.id, version=body["version"]))
+    if not old:
+        raise HTTPException(404, "wincc part not found")
+    data = {k: getattr(old, k) for k in (*parts.NAMES, "definition")}
+    parts.save(db, row, data, user_id, "update", restored=old.version)
+    parts.finish(db)
+    return parts.present(row, parts.usage(db))
+
+
+@router.delete("/parts/{uid}")
+def delete_part(uid: str, db: DB, user_id: Edit, base_version: int | None = None):
+    parts.lock(db)
+    row = parts.get(db, uid, base_version)
+    # 与 INSERT、SELECT FOR UPDATE 和整批画面导入互斥，持锁到删除提交。
+    _lock_screens(db)
+    if parts.usage(db)[uid]:
+        raise HTTPException(409, "wincc part is in use")
+    parts.record(db, row, user_id, "delete")
+    db.delete(row)
+    parts.finish(db)
+    return {"ok": True}
+
+
+@router.post("/parts/import")
+def import_parts(body: dict, db: DB, user_id: Edit):
+    parts.fields(body, "items replace")
+    items = body["items"]
+    parts.check(type(body["replace"]) is bool and isinstance(items, list) and 1 <= len(items) <= 50)
+    uploads, refs, incoming = {}, set(), {}
+    for item in items:
+        parts.fields(item, "uid def", "name_zh name_sr name_en base_version")
+        parts.check(type(item.get("base_version", 1)) is int)
+        uid = item["uid"]
+        parts.check(isinstance(uid, str) and parts.UID.fullmatch(uid) and uid not in incoming)
+        incoming[uid] = parts.content(item, uploads, refs)
+
+    parts.lock(db)
+    existing = set(db.scalars(select(WinccPart.uid)))
+    parts.capacity(len(existing | incoming.keys()))
+    definitions = []
+    rows = {r.uid: r for r in db.scalars(select(WinccPart).where(WinccPart.uid.in_(list(incoming))))}
+    results = []
+    for uid, data in incoming.items():
+        row = rows.get(uid)
+        if row is None:
+            row = WinccPart(uid=uid, active=True)
+            result = "new"
+        elif all(getattr(row, k) == v for k, v in data.items()):
+            result = "same"
+        else:
+            result = "updated" if body["replace"] else "kept"
+            if result == "updated":
+                parts.get(db, uid, next(i for i in items if i["uid"] == uid).get("base_version"))
+        if result in ("new", "updated"):
+            definitions.append(data["definition"])
+            parts.save(db, row, data, user_id, "import", result=result)
+        results.append(dict(uid=uid, result=result, version=row.version))
+    parts.images(db, uploads, refs, definitions)
+    parts.finish(db)
+    return {"results": results}
 
 
 @router.get("/screens")

@@ -83,3 +83,12 @@ button.link { border:0; background:none; padding:0; color:#1757ac; text-align:le
 .valveM { fill:#fff; font-weight:700; } .airline { fill:none; stroke:#3fa9b5; stroke-width:2; } .yoke { fill:none; stroke:#66727d; stroke-width:3; }
 .gate { transition:transform .8s; } .run .gate { transform:translateY(var(--up)); } .na .gate,.free .gate { opacity:.35; }
 .colors { display:flex; flex-wrap:wrap; gap:6px; align-items:center; } .colors button { width:30px; height:30px; min-height:0; padding:0; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px #9aa4ae; } .colors button.on { box-shadow:0 0 0 3px var(--blue); } .colors input { width:44px; height:32px; padding:2px; }
+/* 部件库 */
+svg .show { display:none; } .run .show.s-run,.stop .show.s-stop,.fault .show.s-fault,.na .show.s-na,.free .show.s-free { display:inline; }
+.pPlain { stroke:none; } .pText { fill:#27323c; font-weight:600; } .partGone { fill:#f4f6f8; stroke:#8b97a3; stroke-width:2; stroke-dasharray:6 5; }
+.pFrame { fill:none; stroke:#8b97a3; stroke-width:4; } .run .pFrame { stroke:#26b83c; } .fault .pFrame { stroke:#dc3c3d; } .na .pFrame { stroke-dasharray:6 5; }
+.pSlide { stroke-dasharray:10 10; } .run .pBlink { animation:blink 1s steps(2,jump-none) infinite; } .run .pMove { animation:pmove 1s linear infinite; } @keyframes pmove { to { transform:translate(var(--dx),var(--dy)); } }
+.pLevel .shell { stroke-width:1; } .pLevel .liq { opacity:.8; }
+.partGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; max-height:58vh; overflow:auto; } .partCard { display:flex; flex-direction:column; gap:4px; border:1px solid var(--line); border-radius:10px; padding:10px; } .partCard svg { height:100px; width:100%; } .partCard.off svg { opacity:.4; } .partCard .row { gap:4px; margin-top:auto; } .partCard .row button { padding:2px 8px; min-height:28px; font-size:13px; }
+.partEdit { display:grid; grid-template-columns:1.2fr 1fr; gap:18px; } .partLook svg { width:100%; height:300px; margin-top:10px; background:#eef1f4; border-radius:8px; } .partLook svg.drags { cursor:crosshair; touch-action:none; } .partSlots { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .partSlot { display:grid; gap:4px; font-size:13px; } .partSlot .pic { height:96px; padding:4px; white-space:normal; background:#eef1f4; } .partSlot img { max-width:100%; max-height:86px; } .partOpts { display:grid; gap:8px; margin-top:12px; }
+@media (max-width:760px) { .partEdit { grid-template-columns:1fr; } }
