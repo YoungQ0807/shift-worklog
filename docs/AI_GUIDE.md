@@ -122,6 +122,7 @@ backend/app/experience.py  维修经验卡：每分钟 schedule（单工作线�
 backend/app/routers/experience.py  /api/experience-cards：?task_id=（items 本链、related 同设备确认过的、can_draft）、/pending、POST 起草、PUT /{id}（save / confirm / dismiss / restore）、/{id}/redraft、/settings；rev 只有人操作和重开、移交才加，后台起草和翻译不加
 frontend/src/snapshotPlot.js  快照曲线的坐标、分段、刻度（纯计算；夏令时那天的刻度也在这里处理）
 backend/app/wincc/            WinCC 接收和存储：protocol（V4 加密编解码）、receiver（独立进程 run_wincc.py）、store（wincc 结构，不走 Alembic）、reports；tools/wincc_sim.py 模拟采集机
+backend/app/wincc/screens.py  画面导入、等待接点、核对摘要。wincc_screen_checks（0080）随主库备份，账号引用由 usage.user_refs 自动统计。图形和管线共用信号规则，自动接点只改返回副本；普通保存和导入覆盖都要清理已删图形的核对记录
 frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、backdrop（导入的 HTML / 图片底图：清洗、隔离、绑定）、chart（曲线）、pages（列表、报表、设置）、i18n
 frontend/public/camera-app/  监控视频拓扑图：原生 JS 静态程序，由 views/CameraTopology.vue 用 iframe 嵌入（地址 /camera-topology）
   host.js                 和系统的连接（/api/camera-topology、照片、语言、冲突提示、历史、导入 JSON 或单机版 HTML）
@@ -306,6 +307,7 @@ npm run build    # 输出到 backend/static
 
 | 领域 | 接口 |
 |---|---|
+| WinCC 画面 | `/wincc/screens` 下批量导入 `POST /import`（预览不写库）、排序 `PUT /order`、现场核对 `GET /checks` 和 `PUT /{id}/checks`。读和整页一样（`wincc.view` 或 `wincc.edit`），写和预览要 `wincc.edit`。见 [接口表](WINCC_DESIGN.md#4-网页接口-apiwincc) |
 | 车间 | `GET /departments`（导航页，不需要登录，含此刻在班班组、`default_fault_category`）、`POST/PUT/DELETE /departments/{id}`（系统管理员；`default_fault_category` 不传 = 不改，null = 清空） |
 | 登录 | `POST /auth/login`（表单）、`GET /auth/teams?department_id=`、`GET /auth/teams/{id}/people`、`POST /auth/pin`、`GET/PATCH /auth/me`（还没改默认密码时也能 PATCH，第一次登录存登录页的语言）、`POST /auth/change-password`、`GET /auth/login-hint`（不用登录：`{default_password}`，关了是 null） |
 | 任务 | `GET/POST /tasks`、`GET/PATCH /tasks/{id}`、`PUT /tasks/{id}/devices`（`{devices: [{equipment_id, result?, part_id?, fault_category?}]}`，只填已关联设备的结果，权限 = 能开始 / 完成或修改）、`POST /tasks/{id}/status`（可带 `end_at`：完成时的结束时间）、`POST /tasks/{id}/pause`（`{action: pause|resume, end_at?}`，今天先到这 / 取消暂停）、`POST /tasks/{id}/continue`（`{end_at?, team_id?}`，接着干：kind=continue 的移交，返回新段）、`POST /tasks/{id}/attachments`、`DELETE /attachments/{id}`、`GET /files/{id}/{thumb\|view\|original}?t=`、`GET /tasks/{id}/history`、`GET /tasks/{id}/segments`（与任务详情共用可见性规则；返回按顺序排列的 `segments`，含班次、班组、带队人、参与人、起止时间、时长 `hours`、`person_hours`、`workers`（每人 `periods` / `hours`，`periods` 为空 = 整段）、`can_edit` 和状态，以及 `total_hours` / `total_person_hours`）、`PUT /tasks/{id}/segment`（`SegmentEdit`：起止时间、带队人、参与人员、`periods` {员工 id: [{start_at, end_at|null}]}；已移交 / 已完成要 `task.edit_done`；返回同 GET）、`GET /assignable`（预订可传 `at` / `team_id`；返回 `team_id` = 任务会放进的班组）；`GET /tasks/plan-preview?at=&team_id=`（省略班组则预览当时在班的主班组）；`TaskCreate` / `TaskUpdate` 增 `planned_at`、`lead_minutes`、`plan_auto`，PATCH 显式传 `planned_at: null` 取消预订 |

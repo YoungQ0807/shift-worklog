@@ -1365,6 +1365,19 @@ class WinccScreen(Base):
     data: Mapped[dict] = mapped_column(JSON)
 
 
+class WinccScreenCheck(Base):
+    __tablename__ = "wincc_screen_checks"
+    __table_args__ = (CheckConstraint("result IN ('ok', 'bad')", name="result"),)
+
+    screen_id: Mapped[int] = mapped_column(ForeignKey("wincc_screens.id", ondelete="CASCADE"), primary_key=True)
+    item_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    sig: Mapped[str] = mapped_column(String(64))
+    result: Mapped[str] = mapped_column(String(3))
+    note: Mapped[str] = mapped_column(String(300), server_default="")
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    at: Mapped[int] = mapped_column(BigInteger)  # UTC 毫秒，同 WinccEvent
+
+
 class WinccTrendGroup(Base):
     __tablename__ = "wincc_trend_groups"
     __table_args__ = (UniqueConstraint("user_id", "name"),)
