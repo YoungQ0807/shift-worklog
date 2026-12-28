@@ -29,6 +29,13 @@
 
 **工作方式**：一个对话做一件事（一个分支、一个 PR）；用户定下的规则写进文档（标「用户 日期」），不要只留在对话里。
 
+**前后端分工**（用户 2026-12-28）：**Codex 写后端，Claude 写前端，互相审核**。
+- Codex 一律用 `gpt-6.3-astra`、推理强度 `high`（`--model gpt-6.3-astra --effort high`）。
+- 后端 = `backend/`（含迁移、后端测试）；前端 = `frontend/`。两边都要改时，Claude 先定好接口再分头写；其他目录（`collector/`、`mobile/`、`deploy/`、文档）没有指定，由 Claude 写、Codex 审核。
+- 交付前 Codex 审核 Claude 写的，Claude 审核 Codex 写的；审出的问题由写的一方改，改完再看一遍。两边意见不一致的告诉用户。
+- 给 Codex 的任务里写明：先读 `CLAUDE.md` 和 `docs/RULES.md` 对应一节。
+- 云端新会话里 Codex 要重新安装、登录（`/codex:setup`）。Codex 用不了时先告诉用户，不要自己把后端写了。
+
 **CI**（GitHub Actions）每个 PR 跑后端测试（SQLite + PostgreSQL）、前端构建、Windows 脚本格式；合并前看一眼是不是绿的。
 
 **会加重服务器负担的改动要先告诉用户**（用户 2026-12-14）：新增定时任务、每条记录都写的大表、存大文件、频繁调用 AI、轮询等，交付时说明大概增加多少（CPU / 内存 / 硬盘 / 每天调用次数）。服务器：Dell OptiPlex 7020，i7-12700、16 GB 内存、477 GB 硬盘（2026-12-14 已用 112 GB）。
