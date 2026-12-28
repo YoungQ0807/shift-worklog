@@ -89,10 +89,14 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .wincc-page iframe { display: block; width: 100%; height: 100%; border: 0; background: #f3f5f7; }
-.wincc-page.full { position: fixed; inset: 0; z-index: 1999; background: #f3f5f7; }
+.wincc-page.full { position: fixed; inset: 0; z-index: 1999; background: #f3f5f7; box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); /* 让开手机状态栏 */ }
 /* 手机竖着、锁不了横屏时：整个画面转 90°（里面的点按、拖动由浏览器换算好） */
 @media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) {
-  .wincc-page.full.turn iframe { position: absolute; top: 0; left: 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg); }
+  .wincc-page.full.turn iframe { position: absolute; transform-origin: 0 0; transform: rotate(90deg);
+    top: env(safe-area-inset-top); left: calc(100% - env(safe-area-inset-right));
+    width: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)); }
 }
 </style>
 
