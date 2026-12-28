@@ -118,6 +118,8 @@ backend/app/equipment_point_match.py  按设备编号找测点（只给建议；
 backend/app/routers/equipment_points.py  设备关联 WinCC 测点（equipment_points，GET / PUT /api/equipment/{id}/wincc-points，整份替换、带 rev 防覆盖；加锁顺序 设备 → WinCC 设置版本 → 点 → 来源 → 部件，别改）
 backend/app/fault_snapshots.py  故障快照：每分钟 run_due（分页找故障、推测时刻、截取、合并、补全），单工作线程；读历史、写文件时不持有业务库写锁，提交时核对 rev + fault_at，过期结果丢弃；文件 = zip，每点每精度一块定长记录，写新文件再改指向，旧文件不删
 backend/app/routers/fault_snapshots.py  GET /api/fault-snapshots（task_id 或 equipment_id，可带 roots）、GET /{id}/data（抽稀，时间是服务器时钟的 UTC 毫秒，gap = 采样周期，两格相差超过它才算断开）、PUT /{id}（改时刻）、POST /{id}/recapture；rev 只有人操作才加
+backend/app/experience.py  维修经验卡：每分钟 schedule（单工作线程，不占调度线程）→ 找刚完成的故障任务（按 `tasks.experience_at` = 服务器收到完成的时间）→ materials（脱敏、限长）→ 模型 → validate（依据、数字编号校验，对不上清空那一栏）；写回前核对 rev；任务重开走 `reopen()`，移交走 `move_cards()`
+backend/app/routers/experience.py  /api/experience-cards：?task_id=（items 本链、related 同设备确认过的、can_draft）、/pending、POST 起草、PUT /{id}（save / confirm / dismiss / restore）、/{id}/redraft、/settings；rev 只有人操作和重开、移交才加，后台起草和翻译不加
 frontend/src/snapshotPlot.js  快照曲线的坐标、分段、刻度（纯计算；夏令时那天的刻度也在这里处理）
 backend/app/wincc/            WinCC 接收和存储：protocol（V4 加密编解码）、receiver（独立进程 run_wincc.py）、store（wincc 结构，不走 Alembic）、reports；tools/wincc_sim.py 模拟采集机
 frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、backdrop（导入的 HTML / 图片底图：清洗、隔离、绑定）、chart（曲线）、pages（列表、报表、设置）、i18n

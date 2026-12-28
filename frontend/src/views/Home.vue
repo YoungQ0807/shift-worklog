@@ -17,6 +17,7 @@ import TaskForm from '../components/TaskForm.vue'
 import HandoverBoard from '../components/HandoverBoard.vue'
 import DutyDrawer from '../components/DutyDrawer.vue'
 import HomeSection from '../components/HomeSection.vue'
+import RepairCardsDialog from '../components/RepairCardsDialog.vue'
 
 const { t } = useI18n()
 const auth = useAuth()
@@ -60,13 +61,27 @@ async function loadExams() {
   try { exams.value = (await api.get('/exams/mine/summary', { silent: true })).data.open } catch { /* 离线时不显示 */ }
 }
 
+const cardsWaiting = ref(0) // 等我确认的维修经验卡
+const cardsOpen = ref(false)
+const cardsRef = ref()
+let cardsRequest = 0
+async function loadCards() {
+  if (!auth.can('experience.confirm')) return
+  const mine = ++cardsRequest
+  try {
+    const { data } = await api.get('/experience-cards/pending', { params: { limit: 1 }, silent: true })
+    if (mine === cardsRequest) cardsWaiting.value = data.count
+  } catch { /* 离线时不显示 */ }
+}
+
 let timer
-onNetworkRecovery(() => { refreshAll(); loadExams(); return loadAlerts() })
+onNetworkRecovery(() => { refreshAll(); loadExams(); loadCards(); return loadAlerts() })
 onMounted(() => {
   load()
   loadAlerts()
   loadExams()
-  timer = setInterval(() => { refreshAll(); loadAlerts() }, 60_000)
+  loadCards()
+  timer = setInterval(() => { refreshAll(); loadAlerts(); loadCards() }, 60_000)
 })
 onUnmounted(() => clearInterval(timer))
 
@@ -111,6 +126,7 @@ function refreshAll() {
   if (dutyOpen.value) drawerRef.value?.load()
 }
 const afterAdd = refreshAll
+function detailChanged() { refreshAll(); loadCards(); cardsRef.value?.load() }
 
 const detailOpen = ref(false)
 const detailId = ref(null)
@@ -131,6 +147,9 @@ function open(id) {
     </HomeSection>
     <el-alert v-if="exams" type="warning" show-icon :closable="false" class="sys-alert" :title="t('exam.homeOpen', { n: exams })">
       <router-link :to="{ name: 'exams', query: { tab: 'mine' } }">{{ t('exam.homeGo') }} →</router-link>
+    </el-alert>
+    <el-alert v-if="cardsWaiting || cardsOpen" type="info" show-icon :closable="false" class="sys-alert" :title="t('rcard.home', { n: cardsWaiting })">
+      <el-button link type="primary" @click="cardsOpen = true">{{ t('rcard.homeGo') }} →</el-button>
     </el-alert>
     <!-- 未闭环警示：标红置顶 -->
     <HomeSection v-if="overdue.length" section="overdue" :title="t('overdue.title')" :count="overdue.length" class="overdue">
@@ -193,7 +212,8 @@ function open(id) {
     <DutyDrawer ref="drawerRef" v-model="dutyOpen" :which="dutyWhich" @add="quickAdd" @open-task="open"
                 @loaded="(w, d) => (duty[w] = d)" />
     <TaskForm v-model="formOpen" :preset="preset" @saved="afterAdd" />
-    <TaskDetail v-model="detailOpen" :task-id="detailId" @changed="refreshAll" />
+    <RepairCardsDialog ref="cardsRef" v-model="cardsOpen" @changed="loadCards" @open-task="open" />
+    <TaskDetail v-model="detailOpen" :task-id="detailId" @changed="detailChanged" />
   </div>
 </template>
 

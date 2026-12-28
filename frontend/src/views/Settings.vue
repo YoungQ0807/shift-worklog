@@ -9,6 +9,7 @@ import {
 } from 'element-plus'
 import api from '../api'
 import TriNames from '../components/TriNames.vue'
+import RepairCardSetting from '../components/RepairCardSetting.vue'
 import StorageCard from '../components/StorageCard.vue'
 import ServerAddressCard from '../components/ServerAddressCard.vue'
 import SystemUpdateCard from '../components/SystemUpdateCard.vue'
@@ -141,6 +142,8 @@ onMounted(async () => {
     </el-card>
 
     <DepartmentsCard />
+
+    <RepairCardSetting :ai="cur" />
 
     <!-- 新员工默认密码 -->
     <el-card shadow="never" class="mb">

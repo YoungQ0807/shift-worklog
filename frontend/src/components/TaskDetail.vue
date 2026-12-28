@@ -32,6 +32,7 @@ import TaskLogs from './TaskLogs.vue'
 import TaskSpareParts from './TaskSpareParts.vue'
 import TaskDevices from './TaskDevices.vue'
 import FaultSnapshots from './FaultSnapshots.vue'
+import RepairCards from './RepairCards.vue'
 import TranslationEditor from './TranslationEditor.vue'
 import { confirmBox } from '../confirm'
 
@@ -571,6 +572,7 @@ function histText(h) {
                      :default-category="auth.defaultFaultCategory(task.team_id)" @change="saveDevice" />
       </section>
       <FaultSnapshots v-if="task.devices?.length && auth.can('wincc.snapshot')" :task-id="task.id" :version="task.updated_at" />
+      <RepairCards v-if="task.devices?.length" :task-id="task.id" :version="task.updated_at" @open-task="goTo" @changed="emit('changed')" />
 
       <h4>{{ t('photo.title') }} ({{ task.attachments.length }})</h4>
       <TaskPhotos :photos="task.attachments" :can-delete="(p) => p.can_delete" @delete="deletePhoto" />

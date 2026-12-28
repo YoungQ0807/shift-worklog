@@ -360,6 +360,8 @@ TASK_STATUSES = ("not_started", "in_progress", "done", "handed_over", "discarded
 class Task(Base):
     __tablename__ = "tasks"
 
+    # 服务端收到完成的时刻（离线补传时区别于实际点按时间），迁移前任务留空。
+    experience_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     work_plan_id: Mapped[int | None] = mapped_column(ForeignKey("work_plans.id"), nullable=True, index=True)
     work_plan: Mapped[WorkPlan | None] = relationship(lazy="selectin")
@@ -1428,4 +1430,38 @@ class FaultSnapshot(Base):
     path: Mapped[str | None] = mapped_column(Text)
     size: Mapped[int] = mapped_column(default=0, server_default="0")
     attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ExperienceCard(Base):
+    """每条链、每台设备至多一张。部件和类别随末段读取，不另建引用。"""
+
+    __tablename__ = "experience_cards"
+    __table_args__ = (
+        UniqueConstraint("task_id", "equipment_id"),
+        Index("ix_experience_due", "status", "next_at"),
+        Index("ix_experience_related", "equipment_id", "status"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"))
+    last_task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"), index=True)
+    equipment_id: Mapped[int] = mapped_column(ForeignKey("equipment.id"))
+    rev: Mapped[int] = mapped_column(server_default="1")
+    status: Mapped[str] = mapped_column(String(12), server_default="queued")
+    reopened: Mapped[bool] = mapped_column(server_default=false())
+    edited: Mapped[bool] = mapped_column(server_default=false())
+    # 重开后待自动起草，或已排队仍须等待任务和日志静默。
+    needs_draft: Mapped[bool] = mapped_column(server_default=false())
+    source_lang: Mapped[str] = mapped_column(String(5), server_default="zh")
+    fields: Mapped[dict] = mapped_column(JSON, server_default="{}")
+    evidence: Mapped[dict] = mapped_column(JSON, server_default="{}")
+    # 翻译完成后仍需按栏目取原文写审计
+    field_langs: Mapped[dict] = mapped_column(JSON, server_default="{}")
+    # 待译栏目 → 各自的原文语言
+    pending: Mapped[dict] = mapped_column(JSON, server_default="{}")
+    translation_status: Mapped[str] = mapped_column(String(10), server_default="done", index=True)
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    confirmed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
