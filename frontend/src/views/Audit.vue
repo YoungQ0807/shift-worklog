@@ -52,7 +52,7 @@ async function load(append = false) {
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
 onMounted(() => { loadUsers(); load() })
 
-const ENTITIES = ['task', 'equipment', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'fault_snapshot', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
+const ENTITIES = ['task', 'equipment', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'fault_snapshot', 'experience_card', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
 
 // ---- 把同一次操作（同一人、同一对象、同一动作、2 秒内）的多条字段改动合成一句 ----
 const entries = computed(() => {
@@ -73,11 +73,12 @@ function parse(v) {
   if (v == null) return null
   try { return JSON.parse(v) } catch { return v }
 }
-function fieldLabel(f) {
+function fieldLabel(f, entity) {
   const m = /^(content|leftover|discard_reason)_(zh|sr|en)$/.exec(f)
   if (m) return `${t('tr.fields.' + m[1])} (${m[2]})`
   if (DEVICE_FIELDS.includes(f)) return t('log.field.devices')
   if (f?.startsWith('perm:')) return t('rp.perms.' + f.slice(5).replace('.', '_')) // 角色权限的某一项
+  if (['card_status', 'phenomenon', 'cause', 'action', 'result'].includes(f) && entity === 'experience_card') return t(f === 'card_status' ? 'rcard.status' : 'rcard.' + f)
   return te(`log.field.${f}`) ? t(`log.field.${f}`) : te(`topo.cf.${f}`) ? t(`topo.cf.${f}`) : f
 }
 function fmtVal(f, v) {
@@ -104,6 +105,7 @@ function fmtVal(f, v) {
   if (f === 'status' && te(`status.${v}`)) return t(`status.${v}`)
   if (f === 'status' && te(`att.st.${v}`)) return t(`att.st.${v}`)
   if (f === 'status' && te(`fb.status.${v}`)) return t(`fb.status.${v}`)
+  if (f === 'card_status') return te(`rcard.st.${v}`) ? t(`rcard.st.${v}`) : String(v)
   if (f === 'fault_source') return te(`snap.src.${v}`) ? t(`snap.src.${v}`) : String(v)
   if (f === 'role') return t(`users.${v}`)
   if (f === 'avatar') return '🖼'
@@ -120,6 +122,7 @@ function who(e) {
   return e.user_id == null ? t('log.system') : (personName(e.user_name) || '#' + e.user_id)
 }
 function verb(e) {
+  if (e.entity === 'experience_card' && te(`rcard.log.${e.action}`)) return t(`rcard.log.${e.action}`)
   return te(`log.verb.${e.action}`) ? t(`log.verb.${e.action}`) : e.action
 }
 function target(e) {
@@ -131,6 +134,7 @@ function target(e) {
     const dept = auth.multiDept ? auth.departments.find((d) => d.code === code) : null
     return `${noun} ${Q.value[0]}${MENU_NAMES[key] ? defaultMenuName(key) : key}${Q.value[1]}${dept ? `（${localName(dept)}）` : ''}`
   }
+  if (e.entity === 'setting' && e.entity_id === 'experience_enabled') return `${noun} ${Q.value[0]}${t('rcard.setLabel')}${Q.value[1]}`
   const name = e.label ? `${Q.value[0]}${e.label}${Q.value[1]}` : ''
   const id = /^\d+$/.test(e.entity_id) && e.entity !== 'holiday' ? ` #${e.entity_id}` : (e.label ? '' : ` ${e.entity_id}`)
   return `${noun}${id} ${name}`.trim()
@@ -152,7 +156,7 @@ function details(e) {
     if (!c.field) continue
     if (c.action === 'discard') { out.push(`${t('ho.discardReason')}: ${fmtVal('', c.new_value)}`); continue }
     if (c.field === 'to_team') { out.push(`→ ${fmtVal('to_team', c.new_value)}`); continue }
-    out.push(`${fieldLabel(c.field)}: ${fmtVal(c.field, c.old_value)} → ${fmtVal(c.field, c.new_value)}`)
+    out.push(`${fieldLabel(c.field, e.entity)}: ${fmtVal(c.field, c.old_value)} → ${fmtVal(c.field, c.new_value)}`)
   }
   return out
 }

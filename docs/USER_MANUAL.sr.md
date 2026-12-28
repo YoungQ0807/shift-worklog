@@ -141,6 +141,13 @@ Ispod detalja zadatka je **„Dnevnik smene"**. Tokom rada upišite belešku, na
 - Na završenim i predatim zadacima više se ne može pisati. Posle predaje nastavite na novom zadatku.
 - Pri izvozu u Excel beleške su na posebnom listu „Dnevnik smene".
 
+**Kartica popravke**: oko 5 minuta posle završetka zadatka sa kvarom na opremi, AI na osnovu sadržaja zadatka i dnevnika sastavlja karticu: pojava, uzrok, postupak, ishod. **Ništa se ne klikće.** Što je dnevnik jasniji, kartica je tačnija.
+1. Na početnoj strani se pojavi „Kartice popravke koje čekaju vašu potvrdu”. Kliknite **„Potvrdi”**. To vide samo oni koji smeju da potvrde (na početku šef smene i zamenik za svoju smenu, administrator pogona za svoj pogon). Može i u detaljima zadatka.
+2. Proverite sadržaj. **„Na osnovu čega”** pokazuje iz kog zapisa je svako polje. Uzrok koji nije naveden ostaje prazan.
+3. Ako je tačno, kliknite **„Potvrdi”**; ako nije, **„Izmeni”** pa potvrdite; ako ne treba, **„Nije potrebno”**.
+4. Potvrđene kartice se vide u detaljima drugih zadataka iste opreme, pod **„Ranije popravke ove opreme”**. Klik na red otvara karticu.
+5. Ako je zadatak ponovo otvaran, kartica se potvrđuje ponovo. Za stare zadatke bez kartice kliknite **„Sastavi za …”**.
+
 ### 5.5 Ne razumete druge jezike?
 Veliki tekst zadatka je na jeziku koji trenutno koristite u sistemu. Ispod je sitniji tekst na druga dva jezika. Oznaka „Original" pokazuje šta je osoba upisala.
 
@@ -714,6 +721,8 @@ Otvorite „Upravljanje" → „Nalozi i prava" → „Nalozi". Ovde su svi nalo
   Sistem automatski pravi rezervnu kopiju svakog dana u 03:40. Jednom nedeljno proverite da li je poslednja kopija uspela.
 
 - **Upozorenja.** Ako kopiranje ne uspe, ako više od jednog dana nema uspešne kopije ili ako disk ima manje od 5 GB ili 10% slobodnog prostora, administratori vide **crveno upozorenje na vrhu početne strane**. Ako se servis zaustavi, strana se ne otvara. Nadzorni program ga proverava na svakih 5 minuta. Ako je stao, automatski ga pokreće i prikazuje poruku na serverskom računaru (vidi vodič za instalaciju 9.5).
+
+**Kartice popravke**: „AI sam sastavlja karticu kad se zadatak završi” je na početku uključeno. Ako isključite, nove kartice se ne sastavljaju, a postojeće i dalje mogu da se gledaju i potvrđuju. Zadaci završeni dok je isključeno ne dopunjuju se kasnije.
 
 ### 11.5 Rečnik
 Rečnik sadrži stručne izraze kao što su kuglični mlin, flotaciona mašina i transportna traka na sva tri jezika. Za prevod se koriste izrazi iz rečnika. Unose možete da dodate, izmenite ili obrišete. Koristite „Uvezi CSV" ili „Izvezi CSV" da ih kolege iz Srbije provere. Za zadatke čiji prevod nije uspeo upotrebite „Ponovi neuspešne".

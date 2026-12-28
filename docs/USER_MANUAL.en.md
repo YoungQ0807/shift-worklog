@@ -141,6 +141,13 @@ Below the task details, use **"Shift log"** to write notes while you work. Examp
 - You cannot write entries on finished or handed-over tasks. After handover, continue writing on the new task.
 - In an Excel export, the entries are on a separate sheet, "Shift log".
 
+**Repair card**: about 5 minutes after a task with an equipment fault is done, AI drafts a card from the task text and logs: symptom, cause, action, outcome. **You do not click anything.** The clearer the log, the better the card.
+1. Home shows “Repair cards waiting for you to confirm”. Click **“Confirm”**. Only people who may confirm see it (at first the team leader and deputy for their team, the workshop administrator for the workshop). You can also confirm in the task details.
+2. Check the text. **“Based on”** shows which log each field comes from. A cause that is not stated stays blank.
+3. If it is right, click **“Confirm”**; if not, **“Edit”** and then confirm; if it is no use, **“Not needed”**.
+4. Confirmed cards appear in the details of other tasks for the same equipment, under **“Earlier repairs of this equipment”**. Click a line to open it.
+5. If the task was reopened, confirm the card again. For an old task without a card, click **“Draft for …”**.
+
 ### 5.5 Can't read the other languages?
 The large text on each task is in your current interface language. The smaller text below is in the other two. "Original" shows what the person entered.
 
@@ -714,6 +721,8 @@ Open "Admin" → "Accounts & permissions" → "Accounts". This page lists all si
   The system backs up automatically every day at 03:40. Check once a week that the latest backup succeeded.
 
 - **Alerts.** Administrators see a **red warning at the top of the home page** if a backup fails, there has been no successful backup for more than a day, or the disk has less than 5 GB or 10% free. If the service stops, the page will not open. The server watchdog checks every 5 minutes, restarts a stopped service automatically and shows a pop-up on the server computer (see deployment guide 9.5).
+
+**Repair cards**: “Let AI draft a card when a task is done” is on at first. If turned off, no new cards are drafted; existing ones can still be viewed and confirmed. Tasks done while it is off are not drafted later.
 
 ### 11.5 Glossary
 The glossary lists technical terms such as ball mill, flotation machine and conveyor in all three languages. Translations use the terms in this list. You can add, edit or delete entries, and use "Import CSV" / "Export CSV" so Serbian colleagues can check them. Use "Retry failed" for tasks whose translations failed.
