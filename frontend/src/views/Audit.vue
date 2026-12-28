@@ -30,6 +30,7 @@ async function loadUsers() {
 }
 let loadSeq = 0 // 换了筛选或语言后，先发的请求（含「加载更多」）晚回来就不要了
 async function load(append = false) {
+  if (append && loading.value) return // 正在换筛选或语言：等新的第一页
   const seq = ++loadSeq
   loading.value = true
   try {

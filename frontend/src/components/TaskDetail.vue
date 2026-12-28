@@ -154,9 +154,9 @@ const periodText = (ps) => ps.map((p) => `${hm(p.start_at)}–${p.end_at ? hm(p.
 
 let historySeq = 0 // 跳到别的任务、切换语言后，先发的请求晚回来不能盖掉新的
 async function loadHistory() {
-  const seq = ++historySeq
-  const { data } = await api.get(`/tasks/${currentId.value}/history`, { params: { lang: locale.value } })
-  if (seq === historySeq) history.value = data
+  const seq = ++historySeq, id = currentId.value
+  const { data } = await api.get(`/tasks/${id}/history`, { params: { lang: locale.value } })
+  if (seq === historySeq && id === currentId.value) history.value = data
 }
 watch(() => [visible.value, props.taskId], ([v]) => {
   if (v) goTo(props.taskId)
