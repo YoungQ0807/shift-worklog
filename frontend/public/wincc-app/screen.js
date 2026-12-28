@@ -115,13 +115,21 @@
   }
 
   // ---- 画布：平移、缩放（鼠标滚轮 / 两指） ----
-  function canvas(data) {
+  // bound：看画面时只能看画面自己的宽高以内（缩小到整张为止，拖不出去）；编辑时照旧可以拖到外面
+  function canvas(data, bound) {
     const svg = document.createElementNS(NS, 'svg'), root = document.createElementNS(NS, 'g'); svg.append(root);
     const c = { svg, root, data, box: null, els: new Map(), back: null }, pts = new Map(); let pinch = 0;
-    c.fit = () => { c.box = [-20, -20, data.w + 40, data.h + 40]; set(); };
+    c.fit = () => { c.room = null; c.whole = true; c.box = bound ? [0, 0, data.w, data.h] : [-20, -20, data.w + 40, data.h + 40]; set(); };
+    /** 把视野限在画面里：比画面宽（高）的那个方向居中；room = 定位设备时右边 / 下边给小窗让出的像素 */
+    function limit() {
+      const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+      const [x, y, w, h] = c.box, min = Math.min(W / data.w, H / data.h), k = c.whole ? min : Math.max(min, Math.min(W / w, H / h)), vw = W / k, vh = H / k;
+      const at = (from, all, vis, room) => vis >= all && !room ? (all - vis) / 2 : Math.min(Math.max(0, all - vis) + room / k, Math.max(Math.min(0, (all - vis) / 2), from));
+      c.box = [at(x + w / 2 - vw / 2, data.w, vw, c.room?.r || 0), at(y + h / 2 - vh / 2, data.h, vh, c.room?.b || 0), vw, vh]; c.whole = k <= min * 1.001;
+    }
     const place = () => { const m = svg.getScreenCTM(), r = svg.getBoundingClientRect(); if (m) c.back?.place([m.a, 0, 0, m.d, m.e - r.x, m.f - r.y]); };
-    const set = () => { svg.setAttribute('viewBox', c.box.join(' ')); place(); };
-    const ro = new ResizeObserver(place); ro.observe(svg);
+    const set = c.set = () => { if (bound) limit(); svg.setAttribute('viewBox', c.box.join(' ')); place(); };
+    const ro = new ResizeObserver(bound ? set : place); ro.observe(svg);
     /** 换底图；元素的位置按这份底图重新量，找不到的元素返回出来 */
     c.setBack = async (stage, html) => {
       c.back?.remove(); c.back = null; const gone = [], my = c.backSeq = (c.backSeq || 0) + 1; if (!html) return gone;
@@ -129,9 +137,9 @@
       c.back = b; place(); for (const it of data.items) if (it.type === 'html') { const q = b.box(it.el); if (q) Object.assign(it, q); else gone.push(it); } return gone;
     };
     c.at = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };
-    c.zoom = (f, x, y) => { const w = Math.min(data.w * 4, Math.max(120, c.box[2] * f)); f = w / c.box[2]; c.box = [x - (x - c.box[0]) * f, y - (y - c.box[1]) * f, w, c.box[3] * f]; set(); };
+    c.zoom = (f, x, y) => { const w = Math.min(data.w * 4, Math.max(120, c.box[2] * f)); f = w / c.box[2]; c.box = [x - (x - c.box[0]) * f, y - (y - c.box[1]) * f, w, c.box[3] * f]; c.whole = false; set(); };
     /** 转到一台设备：放大到看得清，闪几下 */
-    c.goto = it => { const r = c.rect(it), slim = innerWidth <= 760, k = svg.clientHeight / (svg.clientWidth || 1) || .6, w = slim ? Math.max(r.w * 1.7, r.h * 5 / k, 200) : Math.max(r.w * 5, Math.min(data.w, 520)); c.box = [r.x + r.w / 2 - w / 2, r.y + r.h / 2 - w * k * (slim ? .2 : .5), w, w * k]; /* 手机上小窗占下半边，设备放在上面 */ set(); root.querySelector('.found')?.remove(); const e = document.createElementNS(NS, 'rect'); e.setAttribute('class', 'found'); for (const [a, b] of [['x', r.x - 8], ['y', r.y - 8], ['width', r.w + 16], ['height', r.h + 16], ['rx', 8]]) e.setAttribute(a, b); root.append(e); };
+    c.goto = it => { const r = c.rect(it), slim = innerWidth <= 760, k = svg.clientHeight / (svg.clientWidth || 1) || .6, w = slim ? Math.max(r.w * 1.7, r.h * 5 / k, 200) : Math.max(r.w * 5, Math.min(data.w, 520)); c.box = [r.x + r.w / 2 - w / 2, r.y + r.h / 2 - w * k * (slim ? .2 : .5), w, w * k]; /* 手机上小窗占下半边，设备放在上面 */ c.whole = false; c.room = slim ? { b: svg.clientHeight * .6 } : { r: 320 }; set(); root.querySelector('.found')?.remove(); const e = document.createElementNS(NS, 'rect'); e.setAttribute('class', 'found'); for (const [a, b] of [['x', r.x - 8], ['y', r.y - 8], ['width', r.w + 16], ['height', r.h + 16], ['rx', 8]]) e.setAttribute(a, b); root.append(e); };
     c.rect = it => { if (!it.pts) return it; const x = it.pts.map(p => p[0]), y = it.pts.map(p => p[1]), a = Math.min(...x), b = Math.min(...y); return { x: a, y: b, w: Math.max(...x) - a, h: Math.max(...y) - b }; };
     c.step = f => c.zoom(f, c.box[0] + c.box[2] / 2, c.box[1] + c.box[3] / 2);
     svg.addEventListener('wheel', e => { e.preventDefault(); c.zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, ...c.at(e)); }, { passive: false });
@@ -157,6 +165,29 @@
     c.fit(); return c;
   }
 
+  // ---- 全屏 ----
+  // 能用浏览器的真全屏就用（手机顺便锁横屏）。iPhone 网页和安卓 App 外壳不支持，改成铺满页面：
+  // 嵌在系统里时由外层 Wincc.vue 铺满，手机竖着拿时它把画面转 90°
+  const root = document.documentElement, IN_APP = /WorkRecordApp\//.test(navigator.userAgent);
+  let isFull = false, real = false, fsWide = true, fullBtn = null;
+  const tell = () => { if (parent !== window) parent.postMessage({ type: 'wincc-full', on: isFull, wide: fsWide }, location.origin); };
+  function setFull(on) {
+    isFull = on; root.classList.toggle('full', on); if (fullBtn) fullBtn.textContent = t(on ? 'fullExit' : 'full'); tell();
+  }
+  async function enterFull() {
+    setFull(true); if (IN_APP || !document.fullscreenEnabled) return;
+    try { await root.requestFullscreen(); real = true; await orient(); } catch { /* 浏览器不给：保持铺满页面 */ }
+  }
+  /** 手机真全屏时横竖跟着画面走；宽画面锁不了横屏就退回铺满页面，由外层把画面转过来 */
+  async function orient() {
+    if (!real || !matchMedia('(pointer:coarse)').matches || Math.min(screen.width, screen.height) >= 600) return;
+    try { await screen.orientation.lock(fsWide ? 'landscape' : 'portrait'); }
+    catch { if (fsWide && parent !== window) { real = false; document.exitFullscreen().catch(() => {}); } }
+  }
+  function leaveFull() { if (!isFull) return; real = false; setFull(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+  document.addEventListener('fullscreenchange', () => { if (real && !document.fullscreenElement) leaveFull(); }); // 按 Esc 或手机返回退出的
+  A.leaveFull = leaveFull;
+
   // ---- 看 ----
   const LEG = [['run', '#7ccf8a'], ['stop', '#c3ccd5'], ['fault', '#f08a8a'], ['na', '#e6eaee']];
   /** 这台设备有哪些信号：[文案, 点编号 或 null, 第几位, 还没接上的 [来源, 位号]] */
@@ -179,19 +210,20 @@
   /** 液面现在画在几成高 */
   const full = it => { const l = stateOf(it).level; return l == null ? '—' : Math.round(Math.min(1, Math.max(0, l)) * 100) + '%'; };
   function view(v, here = () => true, focus = null) {
-    const all = list, s = all.find(x => x.id === cur), c = canvas(s.data), stage = h('div', { class: 'stage' }, c.svg), edits = A.meta.can_edit && !A.offline;
+    const all = list, s = all.find(x => x.id === cur), c = canvas(s.data, true), stage = h('div', { class: 'stage' }, c.svg), edits = A.meta.can_edit && !A.offline;
     const goto = id => A.go('flow', { screen: id, keep: true }), at = all.indexOf(s), hop = d => goto(all[(at + d + all.length) % all.length].id);
     const optText = x => { const n = count(x).fault; return A.name(x) + (n ? `  ⚠ ${n}` : ''); }, opts = all.map(x => h('option', { value: x.id, selected: x.id === cur }, optText(x)));
     const pick = h('select', { class: 'screenPick', 'aria-label': t('flow'), onchange: e => goto(+e.target.value) }, opts), many = all.length > 1;
     // 图例就是计数，点一下在这种状态的设备之间一台台跳
     const turn = {}, nums = {}, legend = h('div', { class: 'legend' }, LEG.map(([k, col]) => h('button', { class: 'leg', title: t('legTip'), onclick: () => { const a = parts(s).filter(i => shown(i) === k); if (!a.length) return; const it = a[turn[k] = ((turn[k] ?? -1) + 1) % a.length]; c.goto(it); show(it); } }, h('i', { style: `background:${col}` }), t('s_' + k), nums[k] = h('b', {}, '0'))));
     const tally = () => { const n = count(s); for (const k in nums) { nums[k].textContent = n[k]; nums[k].parentElement.classList.toggle('hot', k === 'fault' && n[k] > 0); } if (document.activeElement !== pick) all.forEach((x, i) => { const w = optText(x); if (opts[i].textContent !== w) opts[i].textContent = w; }); };
-    const checkBtn = edits && h('button', { class: checking ? 'on' : '', title: t('ckTip'), onclick: () => { checking = !checking; A.go('flow', { screen: cur, keep: true }); } }, t('ck'));
+    const checkBtn = edits && h('button', { class: checking ? 'on ckBtn' : 'ckBtn', title: t('ckTip'), onclick: () => { checking = !checking; A.go('flow', { screen: cur, keep: true }); } }, t('ck'));
     const bar = h('div', { class: 'flowBar' }, many && h('button', { title: t('prevScreen'), 'aria-label': t('prevScreen'), onclick: () => hop(-1) }, '‹'), pick, many && h('button', { title: t('nextScreen'), 'aria-label': t('nextScreen'), onclick: () => hop(1) }, '›'), legend, h('span', { class: 'grow' }),
-      h('button', { onclick: () => A.manage.find() }, t('find')), checkBtn,
+      h('button', { class: 'findBtn', onclick: () => A.manage.find() }, t('find')), checkBtn,
       edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))],
       !edits && !A.offline && h('button', { class: 'hideS', onclick: () => saveHtml().catch(A.fail) }, t('saveHtml')),
-      document.fullscreenEnabled && h('button', { onclick: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen() }, t('full')));
+      fullBtn = h('button', { class: 'fullBtn', onclick: () => isFull ? leaveFull() : enterFull() }, t(isFull ? 'fullExit' : 'full')));
+    fsWide = s.data.w > s.data.h; if (isFull) { tell(); orient(); } // 全屏时换画面，横竖跟着画面走
     const zoom = h('div', { class: 'zoom' }, [['+', 'zoomIn', () => c.step(1 / 1.3)], ['−', 'zoomOut', () => c.step(1.3)], ['⤢', 'zoomAll', () => c.fit()]].map(([x, k, fn]) => h('button', { title: t(k), 'aria-label': t(k), onclick: fn }, x))); stage.append(zoom);
     v.replaceChildren(bar, checking && edits ? checkBar() : '', h('div', { class: 'flowArea' }, stage));
     let info = null, open = null, sync = null; const notes = new Map(); // 写了一半的说明
@@ -205,7 +237,7 @@
       return h('dl', {}, h('dt', {}, '●'), h('dd', {}, word(it)), rows.map(([k, id, bit, wt]) => { if (id == null) return [h('dt', {}, t(k)), h('dd', { class: 'waiting' }, t('waiting'), h('br'), h('small', {}, wt.join(':')))]; const n = A.now(id), num = n.p.kind !== 'bool'; if (num && bit != null) { n.v = +bitOf(n.v, bit); n.p = { ...n.p, kind: 'bool' }; } else if (num && k === 'bValue') n.v *= b.mul ?? 1; /* 和图上显示的一样 */ return [h('dt', {}, t(k)), h('dd', { title: n.p.item_id }, (n.fresh ? A.fmt(n.v, n.p) + (k === 'bLevel' ? ` · ${full(it)}` : '') : '— ' + t('s_na')), h('br'), h('small', { class: 'muted' }, A.name(n.p)))]; }).flat());
     }
     function show(it) {
-      open = it; info?.remove(); info = sync = null; if (!it) return;
+      open = it; info?.remove(); info = sync = null; if (!it) { if (c.room) { c.room = null; c.set(); } return; }
       const rows = sigs(it), st = shown(it), ids = [...new Set(rows.map(r => r[1]).filter(x => x != null))];
       info = h('div', { class: 'info' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, title(s, it)), h('button', { onclick: () => show(null) }, t('close'))),
         facts(it),
@@ -245,7 +277,7 @@
     c.svg.onpointerup = e => { const click = !c.moved; c.up(e); if (!click) return; const id = e.target.closest('[data-id]')?.dataset.id, it = parts(s).find(i => i.id === id); show(it && sigs(it).length ? it : null); };
     const keys = e => {
       if (e.target.closest?.('input,select,dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === '/') A.manage.find(); else if (e.key === 'Escape' && open) show(null); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else if (e.key === '+') c.step(1 / 1.3); else if (e.key === '-') c.step(1.3); else if (e.key === '0') c.fit(); else return; e.preventDefault();
+      if (e.key === '/') A.manage.find(); else if (e.key === 'Escape' && open) show(null); else if (e.key === 'Escape' && isFull) leaveFull(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else if (e.key === '+') c.step(1 / 1.3); else if (e.key === '-') c.step(1.3); else if (e.key === '0') c.fit(); else return; e.preventDefault();
     };
     addEventListener('keydown', keys); A.cleanup = () => removeEventListener('keydown', keys);
     let seen = A.pointsAt; // 点表重新取过，看看等着的信号有没有来
