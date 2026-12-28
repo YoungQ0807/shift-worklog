@@ -657,7 +657,7 @@ Preview and Feishu show the sample arrival rate and valid data rate for each poi
 **First setup (administrator)**:
 1. "Settings → Add source", enter a name and the collector's IP, tick "Enabled" and click "Save".
 2. Click "Generate key" and enter it in the program on the collector. The key is shown only once.
-3. Install the collector program (64-bit, OPC DA and OPC UA, starts with Windows). See `collector/README.md`.
+3. Install the collector program (64-bit, OPC DA and OPC UA, starts with Windows). See `collector/README.md`. If the collector cannot read WinCC, an operator station can read it and the collector only forwards the data; that is described there too.
 4. When the top right says "Online", fill in names, units and limits for the points in "List".
 
 **When no data arrives**: "Settings" shows the reason under each source, for example a wrong key, an old collector version, or no packets from that IP. Follow the hint.

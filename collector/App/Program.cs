@@ -18,12 +18,16 @@ internal static class Program
     internal static IReader Reader(Source source, Func<ServerIdentity, bool>? confirm = null) =>
         source.Protocol == "da" ? new DaReader(source) : new UaReader(source, Pki(source.Code), confirm);
 
-    internal static WorkerStatus? ReadStatus(char code)
+    internal static readonly string RelayStatusPath = Path.Combine(Settings.Root, "relay.status.json");
+    internal static WorkerStatus? ReadStatus(char code) => ReadStatus<WorkerStatus>(Status(code));
+    internal static RelayStatus? ReadRelay() => ReadStatus<RelayStatus>(RelayStatusPath);
+
+    static T? ReadStatus<T>(string path) where T : class
     {
         try
         {
-            using var file = new FileStream(Status(code), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return JsonSerializer.Deserialize<WorkerStatus>(file);
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return JsonSerializer.Deserialize<T>(file);
         }
         catch (Exception) { return null; }
     }
@@ -91,6 +95,23 @@ internal static class Program
                     Task.Run(() => Worker.RunAsync(source)).GetAwaiter().GetResult();
                     break;
                 }
+                case ["--relay"]:
+                {
+                    using var parent = ObserveService();
+                    using var mutex = new Mutex(true, @"Global\MicaCollector.Relay", out bool owner);
+                    if (!owner)
+                    {
+                        Log("service", "已有转发子进程，拒绝重复启动");
+                        return 3;
+                    }
+                    Task.Run(() => Worker.RelayAsync(Config.CheckedRelay())).GetAwaiter().GetResult();
+                    break;
+                }
+                // CI 用：确认发布的就是这种位数，结构布局和 COM 初始化都正常。
+                case ["--selftest", var bits]:
+                    if (bits != (IntPtr.Size * 8).ToString()) return 4;
+                    DaReader.Initialize();
+                    break;
                 default: return 2;
             }
             return 0;
@@ -108,6 +129,21 @@ internal static class Worker
 {
     [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
     [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
+
+    public static async Task RelayAsync(RelaySettings settings)
+    {
+        using var output = new UdpOutput(settings.Target, settings.TargetPort);
+        var relay = new Relay(settings, output.Send, m => Program.Log("relay", m));
+        Program.Log("relay", "转发子进程已启动");
+        var running = relay.RunAsync(CancellationToken.None);
+        while (!running.IsCompleted)
+        {
+            try { Settings.AtomicJson(Program.RelayStatusPath, relay.Status()); }
+            catch (Exception ex) { Program.Log("relay", "状态更新失败 " + ex.Message); }
+            await Task.WhenAny(running, Task.Delay(2000));
+        }
+        await running;
+    }
 
     public static async Task RunAsync(Source s)
     {
@@ -179,12 +215,21 @@ internal sealed class CollectorService : ServiceBase
     protected override void OnStart(string[] args)
     {
         var sources = Program.Config.EnabledCodes();
-        if (sources.Length == 0) Program.Log("service", "没有启用的来源，服务空闲。启用后请重启服务。");
-        foreach (var code in sources) tasks.Add(Task.Run(() => Watch(code, stop.Token)));
+        bool relay = Program.Config.LoadRelay().Enabled;
+        // 上次运行留下的状态会让界面误以为还在转发。
+        try { File.Delete(Program.RelayStatusPath); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Program.Log("service", "清除旧转发状态失败 " + e.Message); }
+        if (sources.Length == 0 && !relay) Program.Log("service", "没有启用的来源，服务空闲。启用后请重启服务。");
+        foreach (var code in sources)
+            tasks.Add(Task.Run(() => Watch(code.ToString(), ["--worker", code.ToString()], () =>
+                Program.ReadStatus(code) is { } s ? (s.Pid, s.Progress.Sequence) : null, stop.Token)));
+        if (relay)
+            tasks.Add(Task.Run(() => Watch("转发", ["--relay"], () =>
+                Program.ReadRelay() is { } s ? (s.Pid, s.Sequence) : null, stop.Token)));
         Program.Log("service", "服务启动");
     }
 
-    static async Task Watch(char code, CancellationToken token)
+    static async Task Watch(string code, string[] arguments, Func<(int Pid, long Sequence)?> progress, CancellationToken token)
     {
         int rapidFailures = 0;
         while (!token.IsCancellationRequested)
@@ -196,8 +241,7 @@ internal sealed class CollectorService : ServiceBase
                 using var self = Process.GetCurrentProcess();
                 info.Environment["MICA_SERVICE_PID"] = self.Id.ToString();
                 info.Environment["MICA_SERVICE_START"] = self.StartTime.ToUniversalTime().Ticks.ToString();
-                info.ArgumentList.Add("--worker");
-                info.ArgumentList.Add(code.ToString());
+                foreach (var argument in arguments) info.ArgumentList.Add(argument);
                 using var child = Process.Start(info)!;
                 Program.Log("service", $"{code} 已启动，进程号 {child.Id}");
                 var timer = Stopwatch.StartNew();
@@ -207,10 +251,10 @@ internal sealed class CollectorService : ServiceBase
                     while (!child.HasExited)
                     {
                         await Task.Delay(1000, token);
-                        var state = Program.ReadStatus(code);
-                        if (watchdog.TimedOut(timer.ElapsedMilliseconds, state?.Pid, state?.Progress.Sequence))
+                        var state = progress();
+                        if (watchdog.TimedOut(timer.ElapsedMilliseconds, state?.Pid, state?.Sequence))
                         {
-                            Program.Log("service", $"{code} 采集心跳超过 60 秒未更新，结束并重启");
+                            Program.Log("service", $"{code} 心跳超过 60 秒未更新，结束并重启");
                             break;
                         }
                     }

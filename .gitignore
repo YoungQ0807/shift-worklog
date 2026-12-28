@@ -10,3 +10,4 @@ frontend/dist/
 
 # Hypothesis 性质测试的本地缓存
 .hypothesis/
+publish-x86/

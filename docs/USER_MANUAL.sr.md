@@ -657,7 +657,7 @@ Pregled i Feishu prikazuju procenat primljenih uzoraka i procenat važećih uzor
 **Prvo podešavanje (administrator)**:
 1. „Podešavanja → Dodaj izvor”, unesite naziv i IP kolektora, označite „Uključeno” i kliknite „Sačuvaj”.
 2. Kliknite „Napravi ključ” i unesite ga u program na kolektoru. Ključ se prikazuje samo jednom.
-3. Na kolektoru instalirajte program (64-bitni, OPC DA i OPC UA, pokreće se sa Windowsom). Koraci su u `collector/README.md`.
+3. Na kolektoru instalirajte program (64-bitni, OPC DA i OPC UA, pokreće se sa Windowsom). Koraci su u `collector/README.md`. Ako kolektor ne može da čita WinCC, podatke može da čita operaterska stanica, a kolektor ih samo prosleđuje; i to je tamo opisano.
 4. Kad gore desno piše „Na vezi”, u „Listi” upišite nazive, jedinice i granice tačaka.
 
 **Kad podaci ne stižu**: u „Podešavanjima” ispod svakog izvora piše razlog, na primer pogrešan ključ, stara verzija kolektora ili nijedan paket sa te IP adrese. Postupite po uputstvu.

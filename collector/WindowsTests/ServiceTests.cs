@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.ServiceProcess;
 using Microsoft.Win32;
@@ -31,6 +32,42 @@ internal static class ServiceTests
 
     static IEnumerable<Control> Children(Control parent) =>
         parent.Controls.Cast<Control>().SelectMany(c => Children(c).Prepend(c));
+
+    /// <summary>只启用转发时，服务能收到操作员站的包并原样发出</summary>
+    static void TestRelay(Source source, string exe)
+    {
+        ServiceSetup.Control("停止");
+        using var mica = new UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.3"), 0));
+        mica.Client.ReceiveTimeout = 500;
+        var relay = new RelaySettings
+        {
+            Enabled = true, ListenIp = "127.0.0.1", ListenPort = 15100, Target = "127.0.0.3",
+            TargetPort = ((IPEndPoint)mica.Client.LocalEndPoint!).Port, Stations = [new('A', "127.0.0.2")]
+        };
+        using (var panel = new RelayPanel(relay))
+            Check(panel.Current() is { ListenIp: "127.0.0.1", Stations: [{ Code: 'A', Ip: "127.0.0.2" }] }, "转发页读写配置");
+        Program.Config.Save([source with { Enabled = false }], relay);
+        ServiceSetup.Control("启动", exe);
+        WaitUntil(() => Program.ReadRelay() is { Listening: true }, "只启用转发时服务拉起转发子进程");
+        using var station = new UdpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+        var packet = new Sealer(Convert.FromBase64String(source.Key), 'A').Seal(new byte[60]);
+        byte[]? got = null;
+        WaitUntil(() =>
+        {
+            station.Send(packet, new IPEndPoint(IPAddress.Loopback, 15100));
+            var from = new IPEndPoint(IPAddress.Any, 0);
+            try { got = mica.Receive(ref from); } catch (SocketException) { }
+            return got != null;
+        }, "转发子进程发出数据");
+        Check(got!.SequenceEqual(packet) && station.Available == 0, "转发内容不变，也不回包");
+        Program.Config.Save([source with { Enabled = false }], relay with { Enabled = false });
+        ServiceSetup.Control("停止");
+        ServiceSetup.Control("启动", exe);
+        WaitUntil(() => !File.Exists(Program.RelayStatusPath), "停用转发后清除旧状态");
+        using var manual = Process.Start(exe, "--relay")!;
+        try { Check(manual.WaitForExit(10000) && manual.ExitCode != 0, "停用后不能再启动转发"); }
+        finally { if (!manual.HasExited) manual.Kill(); }
+    }
 
     [STAThread]
     static void Main(string[] args)
@@ -103,6 +140,7 @@ internal static class ServiceTests
             Check(worker.WaitForExit(15000), "服务异常退出后原子进程自行结束");
             WaitUntil(() => Program.ReadStatus('A') is { } s && s.Pid != worker.Id, "系统自动重启服务并拉起新子进程");
             Check(Process.GetProcessesByName(Program.ServiceName).Length == 2, "只有一个服务和一个子进程");
+            TestRelay(source, exe);
         }
         catch
         {

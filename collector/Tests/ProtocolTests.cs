@@ -7,7 +7,7 @@ namespace MicaCollector;
 public class ProtocolTests
 {
     [Fact]
-    public void X64DaLayout() => DaLayout.AssertX64();
+    public void NativeDaLayout() => DaLayout.Assert();
 
     [Fact]
     public void MatchesBackendVectorsByteForByte()

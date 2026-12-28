@@ -27,11 +27,17 @@ jobs:
         run: dotnet build MicaCollector.slnx -c Release
       - name: 运行协议、x64 结构、存档和 OPC UA 测试
         run: dotnet test Tests/Tests.csproj -c Release --no-build
-      - name: 发布独立的 Windows x64 单文件
+      - name: 发布独立的 Windows 单文件（64 位和 32 位）
         run: |
-          dotnet publish App/App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true --no-restore -o publish
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ((Get-ChildItem publish -File -Recurse).Count -ne 1) { throw '发布目录应只有一个文件' }
+          foreach ($bits in '64', '32') {
+            $rid = if ($bits -eq '64') { 'win-x64' } else { 'win-x86' }
+            $out = if ($bits -eq '64') { 'publish' } else { 'publish-x86' }
+            dotnet publish App/App.csproj -c Release -r $rid --self-contained true -p:PublishSingleFile=true -o $out
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ((Get-ChildItem $out -File -Recurse).Count -ne 1) { throw '发布目录应只有一个文件' }
+            $p = Start-Process "$out/MicaCollector.exe" '--selftest', $bits -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "$rid 自检失败，退出码 $($p.ExitCode)" }
+          }
       - name: 检查 Windows 服务安装、失败恢复、进程互斥和原地升级
         env:
           MICA_CI_RUNNER: ${{ runner.environment }}
@@ -40,4 +46,9 @@ jobs:
         with:
           name: MicaCollector-win-x64
           path: collector/publish/MicaCollector.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MicaCollector-win-x86
+          path: collector/publish-x86/MicaCollector.exe
           if-no-files-found: error
