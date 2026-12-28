@@ -216,6 +216,9 @@ internal sealed class CollectorService : ServiceBase
     {
         var sources = Program.Config.EnabledCodes();
         bool relay = Program.Config.LoadRelay().Enabled;
+        // 上次运行留下的状态会让界面误以为还在转发。
+        try { File.Delete(Program.RelayStatusPath); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Program.Log("service", "清除旧转发状态失败 " + e.Message); }
         if (sources.Length == 0 && !relay) Program.Log("service", "没有启用的来源，服务空闲。启用后请重启服务。");
         foreach (var code in sources)
             tasks.Add(Task.Run(() => Watch(code.ToString(), ["--worker", code.ToString()], () =>

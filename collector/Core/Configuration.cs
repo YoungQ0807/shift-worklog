@@ -144,6 +144,7 @@ public sealed class Settings(string path, ISecrets secrets)
     public RelaySettings CheckedRelay()
     {
         var config = Read();
+        if (!config.Relay.Enabled) throw new InvalidOperationException("转发没有启用");
         config.Relay.Validate(config.Sources);
         return config.Relay;
     }

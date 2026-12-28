@@ -60,6 +60,13 @@ internal static class ServiceTests
             return got != null;
         }, "转发子进程发出数据");
         Check(got!.SequenceEqual(packet) && station.Available == 0, "转发内容不变，也不回包");
+        Program.Config.Save([source with { Enabled = false }], relay with { Enabled = false });
+        ServiceSetup.Control("停止");
+        ServiceSetup.Control("启动", exe);
+        WaitUntil(() => !File.Exists(Program.RelayStatusPath), "停用转发后清除旧状态");
+        using var manual = Process.Start(exe, "--relay")!;
+        try { Check(manual.WaitForExit(10000) && manual.ExitCode != 0, "停用后不能再启动转发"); }
+        finally { if (!manual.HasExited) manual.Kill(); }
     }
 
     [STAThread]

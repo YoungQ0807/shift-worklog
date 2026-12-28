@@ -89,7 +89,7 @@ public class RelayTests
     public async Task RebindAndForwardOverUdp()
     {
         int port = FreePort();
-        using var stop = new CancellationTokenSource();
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30)); // 收不到时报失败，不会一直等
         using var mica = new UdpClient(new IPEndPoint(IPAddress.Parse(Mica), 0));
         using var output = new UdpOutput(Mica, ((IPEndPoint)mica.Client.LocalEndPoint!).Port);
         // 先占住端口，确认会一直重试，放开后自动恢复。
@@ -152,6 +152,9 @@ public class RelayTests
         config.Save([source with { Enabled = false }], Demo);
         Assert.Equal(Demo.Stations, config.CheckedRelay().Stations);
         Assert.Empty(config.EnabledCodes());
+        config.Save([source with { Enabled = false, Key = "" }], Demo with { Enabled = false });
+        Assert.Throws<InvalidOperationException>(() => config.CheckedRelay()); // 停用后不能再被拉起
+        config.Save([source with { Enabled = false }], Demo);
         config.Save([source with { Enabled = false }]); // 只存来源不丢转发
         Assert.True(config.LoadRelay().Enabled);
     }
