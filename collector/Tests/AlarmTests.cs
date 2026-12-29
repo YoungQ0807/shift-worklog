@@ -208,6 +208,34 @@ public sealed class AlarmTests : IDisposable
         Assert.Equal(1000, Assert.Single(tracker.Current).at);
     }
 
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(0)] // 服务器不填出现时间
+    public void IdenticalAlarmsAreCountedSeparately(long since)
+    {
+        var tracker = new AlarmTracker();
+        tracker.Handle(Raw("DEMO_A", 1, 3, 1000, since, attributes: ("MSG_NR", "1")));
+        tracker.Handle(Raw("DEMO_A", 1, 3, 1000, since, attributes: ("MSG_NR", "2")));
+        for (int round = 0; round < 3; round++)
+        {
+            tracker.BeginRefresh();
+            tracker.Handle(Raw("DEMO_A", 0, 3, 1000, since, true));
+            tracker.Handle(Raw("DEMO_A", 0, 3, 1000, since, true));
+            tracker.EndRefresh();
+            Assert.Equal(2, tracker.Count);
+        }
+        // 一条恢复了还没确认，Refresh 仍会列它：不能清掉另一条，先后顺序都一样
+        tracker.Handle(Raw("DEMO_A", 1, 1, 2000, since, attributes: ("MSG_NR", "2")));
+        foreach (int first in new[] { 1, 3, 1 })
+        {
+            tracker.BeginRefresh();
+            tracker.Handle(Raw("DEMO_A", 0, first, 1000, since, true));
+            tracker.Handle(Raw("DEMO_A", 0, 4 - first, 1000, since, true));
+            tracker.EndRefresh();
+            Assert.Equal(1, tracker.Count);
+        }
+    }
+
     [Fact]
     public void HurrySendsNewPacketsBeforeResends()
     {
