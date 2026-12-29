@@ -133,13 +133,16 @@ public sealed class AlarmTracker
         string? key = number == "" ? null : known.Find(k => tracks[k].Number == number);
         if (key == null)
         {
-            var rows = known.Where(k => number == "" || tracks[k].Number == "").ToArray();
+            // 一次 Refresh 里已经列过的，再来一条出现时间不同的就是另一个。
+            var rows = known.Where(k => (number == "" || tracks[k].Number == "") &&
+                !(raw.Refresh && tracks[k].Listed && tracks[k].ActiveMs != raw.ActiveMs)).ToArray();
             key = rows.Where(k => tracks[k].Text == text).OrderByDescending(k => raw.ActiveMs > 0 && tracks[k].ActiveMs == raw.ActiveMs)
                 .ThenByDescending(k => tracks[k].Now != null).ThenByDescending(k => tracks[k].Used).FirstOrDefault();
             // 联锁停机时几条故障会同一毫秒出现，所以新出现的只认文字，不能只凭时间当成同一条。
             // 恢复、确认、更新说的是已有的报警：文字里的数值变了，而未恢复的只有一个对得上，就是它。
             bool fresh = !raw.Refresh && (raw.NewState & Active) != 0 && (raw.ChangeMask == 0 || (raw.ChangeMask & ActiveChanged) != 0);
-            if (key == null && !fresh)
+            // Refresh 没收完时，对得上的那一个可能还没列出来，实时消息不能放宽。
+            if (key == null && !fresh && (raw.Refresh || !refreshing))
             {
                 var open = rows.Where(k => tracks[k] is { Now: not null } t && !(raw.Refresh && t.Listed) &&
                     (raw.ActiveMs == 0 || t.ActiveMs == 0 || t.ActiveMs == raw.ActiveMs)).ToArray();
@@ -151,7 +154,7 @@ public sealed class AlarmTracker
         {
             if (tracks.Count >= MaxTracks) Prune();
             key = number != "" ? Hash("key", group, number) : Hash("text", group, text);
-            while (tracks.ContainsKey(key)) key = Hash("next", key);
+            while (tracks.ContainsKey(key)) key = Hash("next", key, raw.ActiveMs);
             tracks[key] = new(group) { Number = number };
             if (!groups.TryGetValue(group, out known)) groups[group] = known = [];
             known.Add(key);

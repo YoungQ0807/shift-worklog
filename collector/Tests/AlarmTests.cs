@@ -178,6 +178,34 @@ public sealed class AlarmTests : IDisposable
         again.EndRefresh();
         Assert.Equal(b.key, again.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "乙"))!.key);
         Assert.Equal(a.key, Assert.Single(again.Keys));
+        // Refresh 才列了甲，乙就恢复了：不能把甲清掉
+        var half = new AlarmTracker();
+        half.BeginRefresh();
+        half.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"));
+        half.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "乙"));
+        Assert.True(half.EndRefresh());
+        Assert.Equal(a.key, Assert.Single(half.Keys));
+    }
+
+    [Fact]
+    public void SameTextDifferentNumbersSurviveRefreshWithoutNumbers()
+    {
+        var tracker = new AlarmTracker();
+        void Refresh()
+        {
+            tracker.BeginRefresh();
+            tracker.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true));
+            tracker.Handle(Raw("DEMO_A", 0, 3, 1500, 1500, true));
+            tracker.EndRefresh();
+        }
+        Refresh(); // 刚启动，只有 Refresh
+        var keys = tracker.Keys.Order().ToArray();
+        Assert.Equal(2, keys.Length);
+        Refresh();
+        Assert.Equal(keys, tracker.Keys.Order());
+        // 带编号的恢复，只去掉出现时间对得上的那一条
+        tracker.Handle(Raw("DEMO_A", 1, 1, 2000, 1500, false, attributes: ("MSG_NR", "2")));
+        Assert.Equal(1000, Assert.Single(tracker.Current).at);
     }
 
     [Fact]
