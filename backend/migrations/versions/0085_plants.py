@@ -1,7 +1,8 @@
 """车间归属到厂；现有内容归 EMM 车间，选矿厂另建四个空车间。
 
 数据部分只在「正在使用的单车间系统」上做（正好一个车间，并且已经有班组）：新装的系统、
-已经分了多个车间的系统一律不动。降级只删字段，不撤销改名和新车间。
+已经分了多个车间的系统一律不动。
+降级只删字段，不撤销改名、归属和新车间：**要退回升级前的状态，用升级前的备份恢复**。
 """
 
 import json
@@ -50,7 +51,8 @@ def upgrade():
         t = sa.Table(name, meta, autoload_with=conn)
         ids = [r.id for r in conn.execute(sa.select(t.c.id).where(t.c.department_id.is_(None)))]
         if ids:
-            conn.execute(t.update().where(t.c.id.in_(ids)).values(department_id=old.id))
+            # 直接按“空”更新：不把 id 当参数传回去，数据再多也不超过数据库的参数上限
+            conn.execute(t.update().where(t.c.department_id.is_(None)).values(department_id=old.id))
             log("update", "department", old.id, after={f"assigned_{name}": ids})
 
     codes = set(conn.scalars(sa.select(deps.c.code)))

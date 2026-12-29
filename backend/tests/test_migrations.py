@@ -360,6 +360,23 @@ def test_0085_leaves_new_or_split_systems_alone(engine, departments, teams):
         assert {r[0] for r in c.execute(text("SELECT plant FROM departments"))} == {"concentrator"}
 
 
+def test_0085_assigns_shared_rows_to_emm(engine):
+    """0085：没指定车间的员工归 EMM。行数超过数据库的参数上限（SQLite 32766、PostgreSQL 65535）也能升级。"""
+    cfg = migrate.alembic_config()
+    with engine.begin() as c:
+        cfg.attributes["connection"] = c
+        command.upgrade(cfg, "0084")
+        c.execute(text("INSERT INTO teams (id, code, name_zh, name_sr, name_en, kind, pattern, cycle_start, "
+                       "holiday_off, is_main, sort_order, department_id) VALUES (1, 'T1', '1班', 'S1', 'T1', 'cycle', "
+                       "'[\"day\"]', '2026-11-01', false, true, 0, 1)"))
+        c.execute(text("INSERT INTO workers (id, name, is_active, created_at, extra) "
+                       "VALUES (:id, 'x', true, CURRENT_TIMESTAMP, '{}')"), [{"id": i} for i in range(1, 70001)])
+    migrate.upgrade(engine)
+    with engine.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM workers WHERE department_id = 1")).scalar() == 70000
+        assert c.execute(text("SELECT count(*) FROM departments")).scalar() == 5
+
+
 def test_0022_night_on_end_day(engine):
     """0022：夜班改为记在下班那天。按旧规则和新规则算出的实际上班时间完全一样；夜班的出勤、加班挪到下一天；
     前一晚上了夜班、休息日记的请假去掉（新规则下这天就是那个夜班）。"""
