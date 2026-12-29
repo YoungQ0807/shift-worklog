@@ -28,6 +28,7 @@ public sealed class Delivery
     readonly Action<string> log;
     readonly Sealer seal;
     readonly ulong session;
+    readonly int batch, replayBatch;
     readonly TimeProvider clock;
     ulong sequence;
     long failures;
@@ -42,6 +43,18 @@ public sealed class Delivery
         this.clock = clock ?? TimeProvider.System;
         seal = new Sealer(Convert.FromBase64String(source.Key), source.Code);
         session = (ulong)this.clock.GetUtcNow().ToUnixTimeMilliseconds();
+        (batch, replayBatch) = Pace(source);
+    }
+
+    /// <summary>
+    /// 每次醒来最多连发几个包。计时器标 5 毫秒，实际按 8 毫秒算，再留一半余量。
+    /// 1000 点以内仍是一次一个，5000 点每秒采一次时是 5 个。补发每 25 毫秒一批，保持约两倍于实时的速度。
+    /// </summary>
+    internal static (int Live, int Replay) Pace(Source source)
+    {
+        double data = Math.Ceiling(source.Tags.Length / (double)V4.MaxValues) * (1 + source.RepeatSeconds.Length) / source.PeriodSeconds;
+        double table = source.Tags.Length / 10.0 / 30; // 点表每 30 秒一遍，位号长时每包只放得下十来个
+        return (Math.Max(1, (int)Math.Ceiling((data + table) * 1.5 * 0.008)), Math.Max(1, (source.Tags.Length + 999) / 1000));
     }
 
     void Failed(string message)
@@ -85,7 +98,7 @@ public sealed class Delivery
         Emit(job.Packet, job.Sequence, (ushort)(job.Next == 0 ? 0 : 1));
         if (job.Packet.Type == 1 && job.Next < source.RepeatSeconds.Length)
         {
-            if (queue.Count >= 100_000) Failed("重发队列已满");
+            if (queue.Count >= 350_000) Failed("重发队列已满");
             else queue.Enqueue(job with { Next = job.Next + 1 },
                 (job.First + source.RepeatSeconds[job.Next] * 1000L, job.Sequence));
         }
@@ -97,12 +110,12 @@ public sealed class Delivery
         var start = clock.GetTimestamp();
         while (!token.IsCancellationRequested)
         {
-            Step((long)clock.GetElapsedTime(start).TotalMilliseconds);
+            for (int i = 0; i < batch && Step((long)clock.GetElapsedTime(start).TotalMilliseconds); i++) { }
             await Task.Delay(TimeSpan.FromMilliseconds(5), clock, token);
         }
     }
 
-    // 界面补发使用独立会话和独立限速器，每包至少间隔 25 毫秒。
+    // 界面补发使用独立会话和独立限速器，每批至少间隔 25 毫秒。
     public async Task<int> ReplayAsync(IEnumerable<Packet> packets, CancellationToken token)
     {
         // 只用命名对象的生存期互斥，await 后可能换线程，不取得线程所有权。
@@ -112,7 +125,7 @@ public sealed class Delivery
         foreach (var p in packets)
         {
             token.ThrowIfCancellationRequested();
-            if (count > 0) await Task.Delay(TimeSpan.FromMilliseconds(25), clock, token);
+            if (count > 0 && count % replayBatch == 0) await Task.Delay(TimeSpan.FromMilliseconds(25), clock, token);
             Emit(p, ++sequence, 2);
             count++;
         }

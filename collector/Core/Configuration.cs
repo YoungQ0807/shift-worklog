@@ -198,11 +198,13 @@ public sealed class Settings(string path, ISecrets secrets)
 
 public static class PointFile
 {
+    /// <summary>每路点数上限。发送、补发速度和转发限速都按它留了余量，要再加大得一起核对</summary>
+    public const int MaxPoints = 5000;
     const string Prefix = "=+-@'";
     public static void Validate(Tag[] tags)
     {
-        if (tags.Length > 1000 || tags.DistinctBy(t => t.ItemID).Count() != tags.Length)
-            throw new ArgumentException("每路最多 1000 点，ItemID 不得重复");
+        if (tags.Length > MaxPoints || tags.DistinctBy(t => t.ItemID).Count() != tags.Length)
+            throw new ArgumentException($"每路最多 {MaxPoints} 点，ItemID 不得重复");
         foreach (var t in tags)
             if (string.IsNullOrWhiteSpace(t.ItemID) || t.Kind is not (1 or 2) ||
                 (t.ItemID + t.Alias + t.Unit).Any(char.IsControl))
@@ -212,7 +214,7 @@ public static class PointFile
 
     public static Tag[] Load(string path)
     {
-        if (new FileInfo(path).Length > 2097152) throw new ArgumentException("CSV 文件超过 2 MB");
+        if (new FileInfo(path).Length > 8 << 20) throw new ArgumentException("CSV 文件超过 8 MB");
         using var parser = new TextFieldParser(path, new UTF8Encoding(false, true));
         parser.SetDelimiters(",");
         var tags = new List<Tag>();

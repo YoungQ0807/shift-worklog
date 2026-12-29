@@ -27,6 +27,25 @@ internal sealed class BrowseForm : Form
             if (match == null) MessageBox.Show("已加载的列表中没有符合项");
             else { tree.SelectedNode = match; match.EnsureVisible(); }
             return Task.CompletedTask;
+        }), Ui.Button("勾选全部符合项", () =>
+        {
+            // 查找框留空就是已加载的全部变量。到上限就停，不会超出。
+            tree.BeginUpdate();
+            try
+            {
+                foreach (var node in Flatten(tree.Nodes).Where(n => !n.Checked && n.Tag is BrowseItem { Variable: true } item &&
+                    !existing.Contains(item.Id) && n.Text.Contains(search.Text, StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (selected.Count + existing.Count >= PointFile.MaxPoints)
+                    {
+                        MessageBox.Show($"已到每路 {PointFile.MaxPoints} 点的上限，其余的没有勾选。");
+                        break;
+                    }
+                    node.Checked = true;
+                }
+            }
+            finally { tree.EndUpdate(); }
+            return Task.CompletedTask;
         }), accept));
         layout.Add(tree, true);
         Controls.Add(layout);
@@ -37,8 +56,8 @@ internal sealed class BrowseForm : Form
             if (e.Node?.Tag is not BrowseItem item) return;
             if (e.Node.Checked) selected[item.Id] = item;
             else selected.Remove(item.Id);
-            accept.Enabled = selected.Count + existing.Count <= 1000;
-            Text = $"已选 {selected.Count} 个新变量，已有 {existing.Count} 个，上限 1000 个";
+            accept.Enabled = selected.Count + existing.Count <= PointFile.MaxPoints;
+            Text = $"已选 {selected.Count} 个新变量，已有 {existing.Count} 个，上限 {PointFile.MaxPoints} 个";
         };
         Shown += async (_, _) => await LoadItems(null);
         tree.BeforeExpand += async (_, e) =>

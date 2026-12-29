@@ -16,8 +16,8 @@ public sealed class Relay(RelaySettings settings, Action<byte[]> send, Action<st
 {
     // 外层 32 + 内层包头 40 + 校验 16，见 docs/WINCC_DESIGN.md 第 2 节。
     public const int MinPacket = 88, MaxPacket = 1200;
-    // 1000 点每秒 19 个数据包，各发 4 次，加补发 40 包/秒和心跳，约 120 包/秒。留 4 倍余量，网络恢复时的突发也放得下。
-    public const int Rate = 500, Burst = 1000;
+    // 5000 点每秒 91 个数据包，各发 4 次，加补发 200 包/秒、点表和心跳，约 600 包/秒。留一倍多余量，网络恢复时的突发也放得下。
+    public const int Rate = 1500, Burst = 3000;
 
     sealed class Counter(Station station)
     {
