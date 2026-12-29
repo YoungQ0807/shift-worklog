@@ -4,12 +4,13 @@
 # 在装有 WinCC 项目的电脑上，用能打开这个项目的 Windows 账号运行。只查询，不改 WinCC 的任何东西。
 # 会先让你选一张表（MICA「导出变量」的 CSV，或采集程序导出的 CSV），第一列是变量名，只取表里有的变量；
 # 不选表 = 导出全部变量的备注。
-#   powershell -ExecutionPolicy Bypass -File wincc-comments.ps1
+#   powershell -STA -ExecutionPolicy Bypass -File wincc-comments.ps1
 #   powershell -ExecutionPolicy Bypass -File wincc-comments.ps1 -Table C:\tmp\variables.csv -Out C:\tmp\comments.csv
 # 老电脑上可能是 PowerShell 2.0，不要用更新的写法。
 param(
     [string]$Table = '',
     [string]$Out = '',
+    [string]$Source = '',
     [string]$Server = '.\WINCC',
     [string]$Database = '',
     [switch]$All
@@ -24,9 +25,9 @@ function Get-BareName([string]$name) {
     return ($n -replace '^.*::', '').Trim()
 }
 
+# 变量名原样保留，连续空格也是名字的一部分；备注里的换行、连续空白并成一个空格。
 # 表格软件会把 = + - @ 开头的当公式，前面加一个单引号；读的时候去掉
-function Protect-Cell([string]$text) {
-    $t = ($text -replace '\s+', ' ').Trim()
+function Protect-Cell([string]$t) {
     if ($t -match "^[=+\-@']") { $t = "'" + $t }
     return '"' + $t.Replace('"', '""') + '"'
 }
@@ -47,6 +48,7 @@ function Read-Table([string]$path) {
     $parser = New-Object Microsoft.VisualBasic.FileIO.TextFieldParser((New-Object System.IO.StringReader($text)))
     $parser.SetDelimiters([string[]]@($sep))
     $parser.HasFieldsEnclosedInQuotes = $true
+    $parser.TrimWhiteSpace = $false
     $heads = 'itemid', 'name', 'tag', 'tagname', 'variable', 'variablename', 'varname', '名称', '变量', '变量名', '变量名称', '位号'
     $source = -1; $line = 0
     while (-not $parser.EndOfData) {
@@ -109,7 +111,7 @@ function Get-Comments {
         throw
     }
     try {
-        # 不加锁，不影响正在运行的 WinCC
+        # 只查一次，不等也不加行锁，尽量不影响正在运行的 WinCC
         $command = $connection.CreateCommand(); $command.CommandText = 'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED'; [void]$command.ExecuteNonQuery()
         $found = @(Find-TagTable $connection)
         if (-not $found.Length) { throw '没有找到带变量备注的 WinCC 项目，请先打开项目 / No WinCC project with tag comments found. Open the project first.' }
@@ -123,17 +125,20 @@ function Get-Comments {
         }
         Say "项目：$($pick.Database)" "Project: $($pick.Database)"
         $data = Invoke-Query $connection ("SELECT " + (Get-Quoted $pick.Name) + " AS tag, " + (Get-Quoted $pick.Comment) + " AS comment FROM " + $pick.From + " ORDER BY 1")
-        foreach ($row in $data.Rows) { New-Object PSObject -Property @{ Tag = ([string]$row['tag']).Trim(); Comment = ([string]$row['comment']).Trim() } }
+        foreach ($row in $data.Rows) { New-Object PSObject -Property @{ Tag = [string]$row['tag']; Comment = ([string]$row['comment'] -replace '\s+', ' ').Trim() } }
     }
     finally { $connection.Close() }
 }
 
 if (-not $Table -and -not $All) {
     Say '选变量表（第一列是变量名）。点「取消」= 导出全部变量。' 'Choose the variable table (variable name in the first column). Cancel = export all tags.'
-    Add-Type -AssemblyName System.Windows.Forms
-    $dialog = New-Object System.Windows.Forms.OpenFileDialog
-    $dialog.Filter = 'CSV (*.csv)|*.csv|*.*|*.*'
-    if ($dialog.ShowDialog() -eq 'OK') { $Table = $dialog.FileName }
+    if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -eq 'STA') {
+        Add-Type -AssemblyName System.Windows.Forms
+        $dialog = New-Object System.Windows.Forms.OpenFileDialog
+        $dialog.Filter = 'CSV (*.csv)|*.csv|*.*|*.*'
+        if ($dialog.ShowDialog() -eq 'OK') { $Table = $dialog.FileName }
+    }
+    else { $Table = (Read-Host '输入 CSV 的完整路径，直接回车 = 全部 / Full path of the CSV, Enter = all').Trim().Trim('"') }   # PowerShell 2.0 默认开不了选文件窗口
 }
 if ($Table) { $Table = (Resolve-Path -LiteralPath $Table).ProviderPath }
 if (-not $Out) {
@@ -144,6 +149,18 @@ if (-not $Out) {
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 if (Test-Path -LiteralPath $Out) { throw "文件已经存在 / File already exists: $Out" }
 
+$rows = @()
+if ($Table) {
+    $rows = @(Read-Table $Table)
+    # 两套 WinCC 可能有同名变量：这台电脑只对应一个来源，别的来源不能填
+    $codes = @($rows | ForEach-Object { $_.Source } | Where-Object { $_ } | Sort-Object -Unique)
+    if ($Source -and $codes -notcontains $Source) { throw "表里没有来源 $Source / Source $Source is not in the table" }
+    if (-not $Source -and $codes.Length -gt 1) {
+        Say '表里有几个来源，这台电脑的 WinCC 是哪一个？只填这一个来源的备注。' 'The table has several sources. Which one is the WinCC on this computer? Only that source is filled.'
+        while ($codes -notcontains $Source) { $Source = (Read-Host ('来源 / Source (' + ($codes -join ', ') + ')')).Trim() }
+    }
+    if ($Source) { $rows = @($rows | Where-Object { $_.Source -eq $Source }) }
+}
 $comments = @(Get-Comments)
 $lines = New-Object System.Collections.ArrayList
 $filled = 0; $empty = 0; $missing = 0
@@ -151,7 +168,7 @@ if ($Table) {
     [void]$lines.Add('ItemID,Source,Comment')
     $byName = @{}   # PowerShell 的 @{} 不分大小写，和 WinCC 一致
     foreach ($c in $comments) { $byName[$c.Tag] = $c.Comment }
-    foreach ($row in @(Read-Table $Table)) {
+    foreach ($row in $rows) {
         $key = $row.Tag
         if (-not $byName.ContainsKey($key)) { $key = Get-BareName $row.Tag }
         $text = ''

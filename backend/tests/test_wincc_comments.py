@@ -132,6 +132,26 @@ def test_put_unavailable(ids, client, admin_h, monkeypatch):
     with SessionLocal() as db:
         row = db.scalars(select(Translation)).one()
         assert row.text == "Struja pumpe" and row.status == "pending" and not row.wincc
+    body = [dict(id=ids[1], name_zh="球磨机", name_sr="球磨机", name_en="球磨机")]
+    r = client.put(POINTS, headers=admin_h, json=body)
+    assert r.json()[0]["name_en"] == names(ids[1])[2] == "ball mill"
+
+
+def test_registration_rollback(ids, post, monkeypatch):
+    register = translations.register_wincc
+
+    def fail(db, *args, **kwargs):
+        register(db, *args, **kwargs)
+        db.flush()
+        raise RuntimeError("rollback")
+
+    monkeypatch.setattr(translations, "register_wincc", fail)
+    with pytest.raises(RuntimeError, match="rollback"):
+        post(dict(id=ids[0], text=ZH, unit="A"))
+    with SessionLocal() as db:
+        point = db.get(WinccPoint, ids[0])
+        assert not point.name_zh and not point.unit and not db.scalar(select(Translation.id))
+        assert not db.scalar(select(AuditLog.id).filter_by(entity="wincc_point", entity_id=str(point.id)))
 
 
 def test_fields_and_rollback(ids, post, client, admin_h, leader_h):
@@ -186,8 +206,13 @@ def test_large_import_and_queue_continues(ids, post, monkeypatch):
         assert len(queries) < 60
     finally:
         event.remove(conn, "before_cursor_execute", count)
-    queued = []
+    queued, batches = [], []
+
+    def fail(batch, *args):
+        batches.append(batch)
+        raise RuntimeError("回填失败")
+
     monkeypatch.setattr(service, "enqueue_translations", queued.append)
-    monkeypatch.setattr(texts, "fill_points", lambda *args: 1 / 0)
+    monkeypatch.setattr(texts, "fill_points", fail)
     service.translate_translations()
-    assert len(queued) == 1
+    assert len(queued) == len(batches) == 1 and len(batches[0]) == 40

@@ -116,4 +116,4 @@ svg .show { display:none; } .run .show.s-run,.stop .show.s-stop,.fault .show.s-f
 .pn table { font-size:13.5px; } .pn th { position:static; } .pn th:first-child { position:sticky; left:0; } .pn td { font-weight:400; } .pnFound { outline:3px solid #e0831a; outline-offset:1px; border-radius:4px; }
 dialog.pnBox { background:var(--plane); height:min(760px,92vh); } dialog.pnBox[open] { display:flex; flex-direction:column; overflow:hidden; } .pnBox .pn { flex:1; min-height:0; overflow:auto; } .pnLink { display:grid; gap:10px; }
 .pnNum.out { background:#fff0cc; color:#6f4d00; }
-.varTable { height:46vh; } .varTable + .imSum { min-height:42px; }
+.varTable { height:46vh; } .varTable + .imSum { min-height:42px; } .varTable + .imSum span { flex:1; }

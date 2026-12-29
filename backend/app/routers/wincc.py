@@ -258,9 +258,13 @@ def put_points(body: list[PointPatch], db: DB, uid: Edit):
                 del changes[key]  # 等翻译期间有人填过了
         old = texts.point_names(row)
         _update_point(db, uid, row, changes)
-        if row.name_zh == row.name_sr == row.name_en and old != texts.point_names(row):
+        if row.name_zh and row.name_zh == row.name_sr == row.name_en and old != texts.point_names(row):
             retry.append(row)
     _save_points(db, retry)
+    if retry:
+        # 命中已有译文时，回填在另一个事务里完成，返回前一起刷新。
+        query = select(WinccPoint).where(WinccPoint.id.in_([p.id for p in retry]))
+        db.scalars(query.execution_options(populate_existing=True)).all()
     return [_point(rows[p.id], retired) for p in body]
 
 
