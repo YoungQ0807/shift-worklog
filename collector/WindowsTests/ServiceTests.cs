@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.ServiceProcess;
 using Microsoft.Win32;
@@ -16,8 +17,8 @@ internal static class ServiceTests
         Console.WriteLine("通过  " + message);
     }
 
-    static void WaitUntil(Func<bool> ready, string message) =>
-        Check(SpinWait.SpinUntil(ready, TimeSpan.FromSeconds(35)), message);
+    static void WaitUntil(Func<bool> ready, string message, int seconds = 35) =>
+        Check(SpinWait.SpinUntil(ready, TimeSpan.FromSeconds(seconds)), message);
 
     static void CheckStartBlocked(string expected)
     {
@@ -32,6 +33,54 @@ internal static class ServiceTests
 
     static IEnumerable<Control> Children(Control parent) =>
         parent.Controls.Cast<Control>().SelectMany(c => Children(c).Prepend(c));
+
+    static void TestMainForm()
+    {
+        using var form = new MainForm();
+        form.Show();
+        Check(Children(form).OfType<Label>().Any(c => c.Visible && c.Text.Contains("开机自动启动")),
+            "安装后界面显示开机自动启动");
+        form.Close();
+        Check(!form.Visible && !form.IsDisposed, "关闭只隐藏窗口");
+        form.ShowWindow();
+        Check(form.Visible, "重新显示隐藏的窗口");
+        form.ExitProgram();
+        Check(form.IsDisposed, "退出程序真正关闭窗口");
+    }
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    static void TestTray(string exe)
+    {
+        using var first = Process.Start(exe)!;
+        try
+        {
+            IntPtr MainWindow()
+            {
+                first.Refresh(); // MainWindowHandle 会缓存上次找到的可见窗口。
+                if (first.HasExited)
+                    throw new InvalidOperationException($"原界面进程意外退出，退出码 {first.ExitCode}");
+                return first.MainWindowHandle;
+            }
+
+            WaitUntil(() => MainWindow() != IntPtr.Zero, "无参数启动显示主窗口");
+            var window = first.MainWindowHandle;
+            // 和点关闭按钮一样发 WM_SYSCOMMAND / SC_CLOSE。CloseMainWindow 发 WM_CLOSE，会被当成任务管理器结束，程序照常退出。
+            Check(PostMessage(window, 0x112, 0xF060, 0), "点主窗口的关闭按钮");
+            WaitUntil(() => MainWindow() == IntPtr.Zero, "关闭后界面进程仍在，主窗口隐藏");
+
+            using var second = Process.Start(exe)!;
+            try
+            {
+                WaitUntil(() => second.HasExited, "第二个界面进程在 5 秒内退出", seconds: 5);
+                Check(second.ExitCode == 0, "第二个界面进程退出码为 0");
+                WaitUntil(() => MainWindow() == window, "原进程重新显示同一主窗口");
+            }
+            finally { if (!second.HasExited) second.Kill(); second.WaitForExit(); }
+        }
+        finally { if (!first.HasExited) first.Kill(); first.WaitForExit(); }
+    }
 
     /// <summary>只启用转发时，服务能收到操作员站的包并原样发出</summary>
     static void TestRelay(Source source, string exe)
@@ -148,6 +197,9 @@ internal static class ServiceTests
             WaitUntil(() => Program.ReadStatus('A') is { } s && s.Pid != worker.Id, "系统自动重启服务并拉起新子进程");
             Check(Process.GetProcessesByName(Program.ServiceName).Length == 2, "只有一个服务和一个子进程");
             TestRelay(source, exe);
+            // 所有进程数断言和 exe 覆盖都已完成，服务尚未卸载。
+            TestMainForm();
+            TestTray(exe);
         }
         catch
         {
