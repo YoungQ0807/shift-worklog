@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import app_settings, audit, departments, permissions, worker_history
 from ..departments import get_dept
 from ..schedule_service import check_cycle, local_now, night_start
-from ..db import get_db
+from ..db import begin_sqlite_write, get_db
 from ..models import Department, Role, Team, User, Worker, WorkerField, WorkerSchedule, utcnow
 from ..schemas import WorkerBulkCreate, WorkerCreate, WorkerOut, WorkerUpdate
 from ..config import get_settings
@@ -56,13 +56,19 @@ def _team_dept(db: Session, team_id: int | None, fallback: int | None) -> int | 
     return fallback
 
 
-def _role_ok(db: Session, who: "permissions.Who", role_id: int | None) -> None:
-    """车间管理员不能给人设「全厂」范围的角色（只有系统管理员 / 全厂范围的人能设）。"""
-    if role_id is None or who.scope("worker.assign_role") == "all":
+def _role_ok(db: Session, who: "permissions.Who", role_id: int | None, dept: int | None) -> None:
+    """先看角色适不适用于员工所在车间，再看分配人能否授予全厂权限。"""
+    if role_id is None:
         return
-    r = db.get(Role, role_id)
+    r = db.get(Role, role_id, with_for_update={"read": True}, populate_existing=True)
+    if r is None:
+        raise HTTPException(400, "role not found")
+    if r.department_id is not None and r.department_id != dept:
+        raise HTTPException(400, "role belongs to another department")
+    if who.scope("worker.assign_role") == "all":
+        return
     # 能改拓扑图的角色也只有他们能设（看是人人都有的）；已经是这个角色的人，车间管理员照样能管
-    if r is not None and permissions.factory_wide(r.permissions, {"topology.view", "camera.view", "wincc.view"}):
+    if permissions.factory_wide(r.permissions, {"topology.view", "camera.view", "wincc.view"}):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot assign a factory-wide role")
 
 
@@ -260,7 +266,8 @@ def delete_worker(worker_id: int, db: Session = Depends(get_db), admin: User = D
 @router.patch("/{worker_id}", response_model=WorkerOut)
 def update_worker(worker_id: int, body: WorkerUpdate, db: Session = Depends(get_db),
                   admin: User = Depends(get_current_user)):
-    w = db.get(Worker, worker_id)
+    begin_sqlite_write(db)
+    w = db.get(Worker, worker_id, with_for_update=True)
     if w is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     changes = body.model_dump(exclude_unset=True)
@@ -288,15 +295,14 @@ def update_worker(worker_id: int, body: WorkerUpdate, db: Session = Depends(get_
     if "name" in changes:
         changes["name"] = changes["name"].strip()
     extra = changes.pop("extra", None)
-    if role_changed:
-        if changes["role_id"] is not None and db.get(Role, changes["role_id"]) is None:
-            raise HTTPException(400, "role not found")
-        _role_ok(db, who, changes["role_id"])
+    if role_changed or ("role_id" in changes and "department_id" in changes):
+        _role_ok(db, who, changes["role_id"], changes.get("department_id", w.department_id))
     _check(db, changes.get("team_id", w.team_id), changes.get("employee_no"), exclude_id=w.id)
     new_team = changes.pop("team_id", w.team_id)
-    audit.log_changes(db, w, changes, user_id=admin.id, entity="worker", entity_id=w.id)
     if new_team != w.team_id:  # 换班组：从今天起生效，以前的出勤还按原班组算
         worker_history.change_team(db, w, w.team_id, new_team, admin.id, local_now().date())
+    # change_team 内部先 flush 排班再换班组，新角色要和新班组一起写入。
+    audit.log_changes(db, w, changes, user_id=admin.id, entity="worker", entity_id=w.id)
     if extra is not None:
         _set_extra(db, w, _clean_extra(db, extra, w.extra), admin.id)
     worker_history.sync_account(db, w)

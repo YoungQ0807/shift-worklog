@@ -94,7 +94,8 @@ class Role(Base):
     login_mode: Mapped[str] = mapped_column(String(10), default="pin")  # password（个人账号）/ pin（班组公共账号 + 个人密码）
     show_on_top: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # 首页人员状态里单独列在上面
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
-    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    is_builtin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # 标准角色，不能删除
+    department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True)  # 空 = 全厂共用
 
 
 class User(Base):

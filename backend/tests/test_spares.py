@@ -360,7 +360,7 @@ def test_spare_photo_preserves_the_module_shape(client, spare_workshop):
 def test_explicit_team_request_permission_works_without_task_edit_or_status(client, spare_workshop, admin_h):
     w = spare_workshop
     suffix = uuid4().hex[:10]
-    role_response = client.post("/api/roles", headers=admin_h, json={
+    role_response = client.post("/api/roles", headers=w["h"], json={
         "name_en": "Material requester " + suffix, "login_mode": "password",
         "permissions": {"task.view": "team", "task.edit": "none", "task.status": "none",
                         "spare.view": "dept", "spare.request": "team"},

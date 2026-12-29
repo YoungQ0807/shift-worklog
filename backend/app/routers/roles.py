@@ -1,20 +1,22 @@
 """角色权限页（管理员）：增删改角色，勾选每个角色能做什么、范围、登录方式、首页是否单独显示。"""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit, translation_service
 from ..db import get_db
-from ..models import Role, User, Worker
-from ..permissions import GROUPS, LEADER_PERMS, MEMBER_PERMS, PERMS, normalize
+from ..departments import get_dept
+from ..models import Department, Role, User, Worker
+from ..permissions import GROUPS, LEADER_PERMS, MEMBER_PERMS, PERMS, normalize, who
 from ..security import get_current_user, require_admin
 
 router = APIRouter(prefix="/api/roles", tags=["roles"])
 
 
 class RoleIn(BaseModel):
+    department_id: int | None = None
     name_zh: str = Field(default="", max_length=50)
     name_sr: str = Field(default="", max_length=50)
     name_en: str = Field(default="", max_length=50)
@@ -44,6 +46,7 @@ class RoleOut(BaseModel):
     show_on_top: bool
     sort_order: int
     is_builtin: bool
+    department_id: int | None
     people: int  # 名册里有多少人是这个角色
 
 
@@ -55,14 +58,15 @@ class PermDef(BaseModel):
     needs: list[str]
 
 
-def _out(db: Session, r: Role) -> RoleOut:
+def _out(db: Session, r: Role, show_permissions: bool = True) -> RoleOut:
     q = select(func.count()).select_from(Worker).where(Worker.is_active.is_(True))
     if r.code == "member":
         q = q.where((Worker.role_id == r.id) | Worker.role_id.is_(None))
     else:
         q = q.where(Worker.role_id == r.id)
     return RoleOut(revision=r.revision, id=r.id, code=r.code, name_zh=r.name_zh, name_sr=r.name_sr, name_en=r.name_en,
-                   permissions=normalize(r.permissions or {}), login_mode=r.login_mode, show_on_top=r.show_on_top,
+                   permissions=normalize(r.permissions or {}) if show_permissions else {},
+                   department_id=r.department_id, login_mode=r.login_mode, show_on_top=r.show_on_top,
                    sort_order=r.sort_order, is_builtin=r.is_builtin, people=db.scalar(q) or 0)
 
 
@@ -109,8 +113,19 @@ def presets(_: User = Depends(get_current_user)):
 
 
 @router.get("", response_model=list[RoleOut])
-def list_roles(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
-    return [_out(db, r) for r in db.scalars(select(Role).order_by(Role.sort_order, Role.id))]
+def list_roles(include_all: bool = Query(False, alias="all"), db: Session = Depends(get_db),
+               user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
+    q = select(Role).order_by(Role.sort_order, Role.id)
+    if not include_all:
+        q = q.where(Role.department_id.is_(None) | (Role.department_id == dept))
+    # 借调时需要其他车间的角色名，权限只给系统管理员看。
+    admin = include_all and who(db, user).is_admin
+    return [_out(db, r, admin or r.department_id in (None, dept)) for r in db.scalars(q)]
+
+
+def _check_department(db: Session, dept: int | None) -> None:
+    if dept is not None and db.get(Department, dept) is None:
+        raise HTTPException(400, "department not found")
 
 
 def _names(names: dict[str, str]) -> dict[str, str]:
@@ -128,13 +143,16 @@ def _fields(body: RoleIn) -> dict:
 
 
 @router.post("", response_model=RoleOut, status_code=201)
-def create_role(body: RoleCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def create_role(body: RoleCreate, db: Session = Depends(get_db), admin: User = Depends(require_admin),
+                dept: int | None = Depends(get_dept)):
+    department_id = body.department_id if "department_id" in body.model_fields_set else dept
+    _check_department(db, department_id)
     if body.copy_from_role_id is not None:
         source = db.get(Role, body.copy_from_role_id)
         if source is None:
             raise HTTPException(404, "role not found")
         body.permissions = (source.permissions or {}) | body.permissions
-    d = _fields(body)
+    d = _fields(body) | {"department_id": department_id}
     n = (db.scalar(select(func.max(Role.id))) or 0) + 1
     r = Role(code=f"r{n}", sort_order=(db.scalar(select(func.max(Role.sort_order))) or 0) + 1, is_builtin=False, **d)
     db.add(r)
@@ -161,6 +179,10 @@ def update_role(role_id: int, body: RolePatch, db: Session = Depends(get_db), ad
     old_perms = normalize(r.permissions or {})
     perms = old_perms | body.permissions
     d = body.model_dump(exclude_unset=True, exclude={"permissions", "revision"})
+    if body.department_id is not None:
+        _check_department(db, body.department_id)
+        if r.code == "member":
+            raise HTTPException(400, "member role must stay shared")
     names = ("name_zh", "name_sr", "name_en")
     if any(k in d for k in names):
         values = {k: d.get(k, getattr(r, k)).strip() for k in names}
@@ -171,6 +193,11 @@ def update_role(role_id: int, body: RolePatch, db: Session = Depends(get_db), ad
                          .values(revision=body.revision + 1))
     if not changed.rowcount:
         raise HTTPException(409, "role changed by someone else")
+    # 更新版本号已锁住角色，再查是否有人使用（含停用、无车间），与名册分配角色互斥。
+    if body.department_id is not None and body.department_id != r.department_id:
+        other = select(Worker.id).where(Worker.role_id == r.id, Worker.department_id.is_distinct_from(body.department_id))
+        if db.scalar(other.limit(1)) is not None:
+            raise HTTPException(409, "role used by another department")
     audit.log_changes(db, r, d, user_id=admin.id, entity="role", entity_id=r.id)
     for k in PERMS:  # 权限逐项留痕：「班长 task.edit: team → self」
         if old_perms.get(k) != perms.get(k):
