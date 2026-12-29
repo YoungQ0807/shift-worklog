@@ -186,7 +186,7 @@
   let isFull = false, real = false, fsWide = true, fullBtn = null;
   const tell = () => { if (parent !== window) parent.postMessage({ type: 'wincc-full', on: isFull, wide: fsWide }, location.origin); };
   function setFull(on) {
-    isFull = on; root.classList.toggle('full', on); if (fullBtn) fullBtn.textContent = t(on ? 'fullExit' : 'full'); tell();
+    isFull = on; root.classList.toggle('full', on); if (fullBtn) fullBtn.textContent = t(on ? 'fullExit' : 'full'); if (on) document.querySelector('.screenNav .on')?.scrollIntoView({ block: 'nearest' }); tell();
   }
   async function enterFull() {
     setFull(true); if (IN_APP || !document.fullscreenEnabled) return;
@@ -201,6 +201,9 @@
   function leaveFull() { if (!isFull) return; real = false; setFull(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
   document.addEventListener('fullscreenchange', () => { if (real && !document.fullscreenElement) leaveFull(); }); // 按 Esc 或手机返回退出的
   A.leaveFull = leaveFull;
+  // 折叠手机全屏时展开了：里面的大屏横竖都放得下，放开锁住的方向；合上时再按手机处理
+  let small = Math.min(screen.width, screen.height) < 600;
+  addEventListener('resize', () => { const now = Math.min(screen.width, screen.height) < 600; if (now === small) return; small = now; if (!real) return; if (small) orient(); else try { screen.orientation.unlock(); } catch { /* 不支持锁方向 */ } });
 
   // ---- 看 ----
   const LEG = [['run', '#7ccf8a'], ['stop', '#c3ccd5'], ['fault', '#f08a8a'], ['na', '#e6eaee']];
@@ -229,6 +232,14 @@
     const pick = h('select', { class: 'screenPick', 'aria-label': t('flow'), onchange: e => A.go('flow', { screen: +e.target.value, keep: true }) }, b.length ? [a.length > 0 && h('optgroup', { label: t('flow') }, a.map(make)), h('optgroup', { label: t('panels') }, b.map(make))] : a.map(make));
     return [pick, opts];
   }
+  let navTop = 0, navFocus = false; // 从按钮换过来的，焦点还给现在这一张； 换画面后保持原来滚到的位置
+  /** 大屏全屏时把所有画面摊开成一排排按钮（什么时候显示由 app.css 决定）。数据面板弹出来看，不退出全屏。返回 [元素, 刷新名称和故障数] */
+  function screenNav(goto) {
+    const cells = [...list.filter(x => !x.data.panel), ...list.filter(x => x.data.panel)].map(x => { const n = h('span', { class: 'navName' }), f = h('b', { class: 'navFault' }); return { x, n, f, e: h('button', { class: 'navBtn' + (x.data.panel ? ' navPanel' : '') + (x.id === cur ? ' on' : ''), 'aria-current': x.id === cur ? 'page' : null, onclick: () => x.data.panel ? A.panel.open(x.data.panel) : (navFocus = true, goto(x.id)) }, n, f) }; });
+    const e = h('nav', { class: 'screenNav', 'aria-label': t('flow'), onscroll: () => { navTop = e.scrollTop; }, onkeydown: ev => { // 方向键只移动焦点，回车才换画面
+      const all = cells.map(c => c.e), i = all.indexOf(document.activeElement), cols = all.filter(b => b.offsetTop === all[0].offsetTop).length, to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + cols, ArrowUp: i - cols, Home: 0, End: all.length - 1 }[ev.key]; if (i < 0 || to == null) return; ev.preventDefault(); all[to]?.focus(); } }, cells.map(c => c.e));
+    return [e, faults => { for (const { x, n, f, e } of cells) { const name = A.name(x), bad = x.data.panel ? (A.panel.bad(x.data.panel) ? '!' : '') : String(faults.get(x) || ''); if (n.textContent !== name) n.textContent = name; if (f.textContent !== bad) f.textContent = bad; e.classList.toggle('hot', !!bad); const tip = (x.data.panel ? t('panels') + ' · ' : '') + name + (bad ? ` · ${t('s_fault')} ${bad}` : ''); if (e.title !== tip) { e.title = tip; e.setAttribute('aria-label', tip); } } }];
+  }
   /** 数据面板当一张画面看 */
   function viewPanel(v, here, focus) {
     if (isFull) leaveFull(); const s = list.find(x => x.id === cur), edits = A.meta.can_edit && !A.offline, box = h('div', { class: 'pn' }), at = list.indexOf(s), hop = d => A.go('flow', { screen: list[(at + d + list.length) % list.length].id, keep: true });
@@ -242,24 +253,26 @@
   }
   function view(v, here = () => true, focus = null) {
     const all = list, s = all.find(x => x.id === cur), c = canvas(s.data, true), stage = h('div', { class: 'stage' }, c.svg), edits = A.meta.can_edit && !A.offline;
-    const goto = id => A.go('flow', { screen: id, keep: true }), at = all.indexOf(s), hop = d => goto(all[(at + d + all.length) % all.length].id);
-    const optText = x => { const n = count(x).fault; return A.name(x) + (n ? `  ⚠ ${n}` : ''); }, [pick, opts] = picker(optText);
-    const many = all.length > 1;
+    const goto = id => A.go('flow', { screen: id, keep: true }), many = all.length > 1, [nav, renav] = many ? screenNav(goto) : [];
+    const hop = d => { const a = nav?.offsetParent ? all.filter(x => !x.data.panel) : all /* 画面摊开时翻页跳过数据面板，不然会退出全屏 */; navFocus = !!document.activeElement?.closest?.('.screenNav'); goto(a[(a.indexOf(s) + d + a.length) % a.length].id); };
+    const faults = new Map(), optText = x => { const n = count(x).fault; faults.set(x, n); return A.name(x) + (n ? `  ⚠ ${n}` : ''); }, [pick, opts] = picker(optText);
     // 图例就是计数，点一下在这种状态的设备之间一台台跳
     const turn = {}, nums = {}, legend = h('div', { class: 'legend' }, LEG.map(([k, col]) => h('button', { class: 'leg', title: t('legTip'), onclick: () => { const a = parts(s).filter(i => shown(i) === k); if (!a.length) return; const it = a[turn[k] = ((turn[k] ?? -1) + 1) % a.length]; c.goto(it); show(it); } }, h('i', { style: `background:${col}` }), t('s_' + k), nums[k] = h('b', {}, '0'))));
-    const tally = () => { const n = count(s); for (const k in nums) { nums[k].textContent = n[k]; nums[k].parentElement.classList.toggle('hot', k === 'fault' && n[k] > 0); } if (document.activeElement !== pick) opts.forEach((o, x) => { const w = optText(x); if (o.textContent !== w) o.textContent = w; }); };
+    const tally = () => { const n = count(s); for (const k in nums) { nums[k].textContent = n[k]; nums[k].parentElement.classList.toggle('hot', k === 'fault' && n[k] > 0); } opts.forEach((o, x) => { const w = optText(x); if (document.activeElement !== pick && o.textContent !== w) o.textContent = w; }); renav?.(faults); };
     const checkBtn = edits && h('button', { class: checking ? 'on ckBtn' : 'ckBtn', title: t('ckTip'), onclick: () => { checking = !checking; A.go('flow', { screen: cur, keep: true }); } }, t('ck'));
-    const bar = h('div', { class: 'flowBar' }, many && h('button', { title: t('prevScreen'), 'aria-label': t('prevScreen'), onclick: () => hop(-1) }, '‹'), pick, many && h('button', { title: t('nextScreen'), 'aria-label': t('nextScreen'), onclick: () => hop(1) }, '›'), legend, h('span', { class: 'grow' }),
+    const bar = h('div', { class: many ? 'flowBar hasNav' : 'flowBar' }, many && h('button', { class: 'hop', title: t('prevScreen'), 'aria-label': t('prevScreen'), onclick: () => hop(-1) }, '‹'), pick, many && h('button', { class: 'hop', title: t('nextScreen'), 'aria-label': t('nextScreen'), onclick: () => hop(1) }, '›'), legend, h('span', { class: 'grow' }),
       h('button', { class: 'findBtn', onclick: () => A.manage.find() }, t('find')), checkBtn,
       edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))],
       !edits && !A.offline && h('button', { class: 'hideS', onclick: () => saveHtml().catch(A.fail) }, t('saveHtml')),
       fullBtn = h('button', { class: 'fullBtn', onclick: () => isFull ? leaveFull() : enterFull() }, t(isFull ? 'fullExit' : 'full')));
     fsWide = s.data.w > s.data.h; if (isFull) { tell(); orient(); } // 全屏时换画面，横竖跟着画面走
     const zoom = h('div', { class: 'zoom' }, [['+', 'zoomIn', () => c.step(1 / 1.3)], ['−', 'zoomOut', () => c.step(1.3)], ['⤢', 'zoomAll', () => c.fit()]].map(([x, k, fn]) => h('button', { title: t(k), 'aria-label': t(k), onclick: fn }, x))); stage.append(zoom);
-    v.replaceChildren(bar, checking && edits ? checkBar() : '', h('div', { class: 'flowArea' }, stage));
+    v.replaceChildren(bar, nav || '', checking && edits ? checkBar() : '', h('div', { class: 'flowArea' }, stage));
     let info = null, open = null, sync = null; const notes = new Map(); // 写了一半的说明
     const redraw = () => { c.draw(); badges(); tally(); };
-    redraw(); A.onTexts = () => { redraw(); A.panel.redraw(); }; if (edits) A.manage.drop(v);
+    const top = navTop; redraw();
+    if (nav) { nav.scrollTop = top; const on = nav.querySelector('.on'); on.scrollIntoView({ block: 'nearest' }); if (navFocus) on.focus({ preventScroll: true }); } navFocus = false; // 名称填好、行高定了再滚
+    A.onTexts = () => { redraw(); nav?.querySelector('.on').scrollIntoView({ block: 'nearest' }); /* 译文后到，行高会变 */ A.panel.redraw(); }; if (edits) A.manage.drop(v);
     const first = focus && parts(s).find(i => i.id === focus); if (first) { const win = sigs(first).length > 0; c.goto(first, win); if (win) show(first); }
     backOf(s).then(x => x && here() && c.setBack(stage, x)).then(() => { if (!here()) return; redraw(); if (first) c.goto(first, !!open); }).catch(e => { if (here()) A.fail(e); });
 
