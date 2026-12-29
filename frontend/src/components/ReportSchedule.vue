@@ -1,4 +1,5 @@
 <script setup>
+import SharedNote from './SharedNote.vue'
 import {
   ElAlert, ElButton, ElCheckbox, ElCollapse, ElCollapseItem, ElInput, ElMessage,
   ElOption, ElSelect, ElSwitch, ElTimeSelect,
@@ -72,6 +73,7 @@ async function test() {
         </template>
         <template v-if="cfg.reports">
           <p class="rsched-hint">{{ t('rs.hint') }}</p>
+          <SharedNote />
           <div v-for="k in KINDS" :key="k" class="rsched-row">
             <el-switch v-model="cfg.reports[k].enabled" />
             <b class="rsched-name">{{ t(`rs.kind.${k}`) }}</b>

@@ -4,6 +4,7 @@ import { onMounted, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElButton, ElForm, ElFormItem, ElMessage, ElTimeSelect } from 'element-plus'
 import api from '../api'
+import SharedNote from '../components/SharedNote.vue'
 import ScheduleBack from '../components/ScheduleBack.vue'
 import { useAuth } from '../stores/auth'
 
@@ -25,6 +26,7 @@ onMounted(loadConfig)
 <template>
   <div class="page">
     <ScheduleBack :title="t('schedule.config')" />
+    <SharedNote />
     <el-form label-width="auto" style="max-width: 520px">
       <el-form-item :label="t('schedule.dayStart')"><el-time-select v-model="cfg.day_start" start="00:00" step="00:30" end="23:30" format="HH:mm" /></el-form-item>
       <el-form-item :label="t('schedule.middleStart')"><el-time-select v-model="cfg.middle_start" start="00:00" step="00:30" end="23:30" format="HH:mm" /></el-form-item>

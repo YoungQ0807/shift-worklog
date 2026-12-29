@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, contains_eager
 
 from . import attendance_service as att
-from . import audit, planning_service, translation_service
+from . import audit, departments, planning_service, translation_service
 from .db import SessionLocal
 from .models import Project, Task, Worker, utcnow
 from .schedule_service import load_schedule, local_now
@@ -124,6 +124,8 @@ def create_sub(db: Session, project: Project, content: str, lang: str, user_id: 
         else:
             slot = next_slot_of_worker(db, sched, worker, now_local) or slot
     team = sched.team(team_id)
+    if team:
+        departments.require_active(db, team.dept)
     if slot is None:
         try:
             slot = sched.receiving_slot(team, now_local) if team else sched.shift_at(now_local)
