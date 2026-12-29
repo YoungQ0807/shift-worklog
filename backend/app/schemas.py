@@ -175,11 +175,9 @@ class AuditOut(ORM):
 class WorkerOut(ORM):
     id: int
     name: str
-    employee_no: str | None
     team_id: int | None
     is_active: bool
     avatar_url: str | None = None  # 没有头像时为空，前端显示名字
-    extra: dict[str, str] = {}  # 自定义列 {列 id: 值}
     role_id: int | None = None  # 空 = 成员
     department_id: int | None = None
 
@@ -189,11 +187,23 @@ class WorkerOut(ORM):
         if hasattr(v, "avatar_path"):  # 数据库对象：头像路径 → 带签名的地址
             from .security import avatar_url
 
-            return {"id": v.id, "name": v.name, "employee_no": v.employee_no, "team_id": v.team_id,
-                    "is_active": v.is_active, "extra": {str(k): str(x) for k, x in (v.extra or {}).items()},
+            return {"id": v.id, "name": v.name, "team_id": v.team_id, "is_active": v.is_active,
                     "role_id": v.role_id, "department_id": v.department_id,
                     "avatar_url": avatar_url(v.id, v.avatar_path) if v.avatar_path else None}
         return v
+
+
+class RosterWorkerOut(WorkerOut):
+    employee_no: str | None = None
+    extra: dict[str, str] = {}  # 自定义列 {列 id: 值}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_orm_with_avatar(cls, v):
+        row = super()._from_orm_with_avatar(v)
+        if hasattr(v, "avatar_path"):
+            row.update(employee_no=v.employee_no, extra={str(k): str(x) for k, x in (v.extra or {}).items()})
+        return row
 
 
 class WorkerCreate(BaseModel):

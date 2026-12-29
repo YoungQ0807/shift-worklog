@@ -36,3 +36,20 @@ def admin_h(client):
 @pytest.fixture(scope="session")
 def leader_h(client):
     return login(client, "t1_leader1", "t1_leader1")
+
+
+@pytest.fixture
+def rollback_case(client, admin_h, leader_h, monkeypatch):
+    """整个用例（包括接口内的 commit、排班和留痕）回滚，不污染其他文件共用的名册。"""
+    from app.db import SessionLocal
+
+    with SessionLocal.kw["bind"].connect() as conn:
+        tx = conn.begin()
+        if conn.dialect.name == "sqlite":
+            conn.exec_driver_sql("BEGIN")
+        monkeypatch.setitem(SessionLocal.kw, "bind", conn)
+        monkeypatch.setitem(SessionLocal.kw, "join_transaction_mode", "create_savepoint")
+        try:
+            yield
+        finally:
+            tx.rollback()

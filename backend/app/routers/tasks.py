@@ -321,7 +321,10 @@ def plan_preview(at: datetime, team_id: int | None = None, db: Session = Depends
 
 @router.get("/tasks/{task_id}", response_model=TaskOut)
 def get_task(task_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    task = task_service.get_task_or_404(db, task_id)
+    return _detail(db, task_service.get_task_or_404(db, task_id), user)
+
+
+def _detail(db: Session, task: Task, user: User) -> TaskOut:
     w = permissions.who(db, user)
     now = utcnow()
     sched = task_service.require_detail(db, task, w, now)
@@ -483,6 +486,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
         team_id, shift_date, shift_kind, _ = _entry_slot(
             db, sched, w, local, body.team_id, body.team_chosen, body.shift_date, body.shift_kind, creating=True)
 
+    departments.require_active(db, sched.team(team_id).dept)
     _check_times(body.start_at, body.end_at)
     start_at, end_at = task_service.to_utc(body.start_at), _end_not_future(body.end_at, now)
     if body.status in ("in_progress", "done") and start_at is None:
@@ -793,7 +797,7 @@ def change_status(task_id: int, body: TaskStatusChange, db: Session = Depends(ge
     task = task_service.get_task_or_404(db, task_id, lock=True)
     new = body.status
     if new == task.status and body.expect is not None:
-        return task_service.one_out(db, task, user)  # 离线发件箱重发（上次其实已经成功，只是没收到回应）
+        return _detail(db, task, user)  # 离线发件箱重发（上次其实已经成功，只是没收到回应）
     w = task_service.require(db, task, user, "status")
     if new == task.status:
         return task_service.one_out(db, task, user)
