@@ -52,7 +52,7 @@
 
 ## 3. Prijava
 
-**Ako fabrika ima više pogona**, adresa prvo otvara „Pogoni fabrike". Svaki pogon ima karticu na kojoj piše koja ekipa trenutno radi. Dodirnite svoj pogon → „Uđi" da otvorite stranu za prijavu. Naziv pogona je iznad prijave. Opcija „Promeni pogon" vraća na pregled. Telefon pamti poslednji pogon i sledeći put otvara njegovu prijavu. Ako postoji samo jedan pogon, ovaj korak se preskače.
+**Ako fabrika ima više pogona**, adresa odmah otvara stranu za prijavu prvog pogona (Pogon EMM); naziv pogona je iznad prijave. Ekipni nalozi drugih pogona biraju „Promeni pogon” i svoj pogon u „Pogoni fabrike”; telefon to pamti. Ko se prijavljuje korisničkim imenom ili brojem ne bira ništa i posle prijave ulazi u svoj pogon.
 
 Postoje dva načina prijave.
 
@@ -644,6 +644,8 @@ Ako je izabrana pogrešna datoteka (knjiga šifara, izvoz iz WinCC-a, datoteka s
 
 **Upravljanje šemama**: redosled, naziv, izvoz jedne šeme i brisanje (prvo se preuzima kopija). „Rezervna kopija svih” čuva sve u jednoj datoteci, koja se vraća preko „Uvezi datoteke šema”. Ovde su i „Nova šema” i „Uvezi HTML / sliku”.
 
+**Paneli podataka i dugme za parametre**: šema koja ima samo vrednosti, bez crteža, zove se panel podataka. Izaberite je u padajućoj listi šema, pod „Paneli podataka”; vrednosti su složene po karticama i grupama. Plava tačka i 1 = signal je 1, siva tačka i 0 = signal je 0, „—” = nema podataka. Da se panel otvara sa šeme: „Izmeni šemu” → levo „Dugme za parametre” → prevucite ga pored uređaja → desno izaberite „Koji panel otvara” → sačuvajte. Ako u panelu ima alarma ili kvara, na dugmetu stoji „!”. Za drugu veb-stranicu: otvorite panel, kliknite „Ugradi drugde” i kopirajte adresu ili kod. Korisnik mora biti prijavljen i imati pravo pregleda WinCC nadzora.
+
 **Uvoz gotove slike**: kliknite „Upravljanje šemama → Uvezi HTML / sliku” i izaberite HTML, SVG ili sliku; čuva se kao nova šema. Kliknite tekst ili oblik na podlozi i desno izaberite signal: vrednost zamenjuje tekst, a rad i kvar menjaju boju. Ako je izabran premali deo, kliknite „Izaberi grupu oko njega”. Skripte i spoljne slike se uklanjaju; ako nešto nedostaje, sačuvajte stranicu iz pregledača kao jednu datoteku pa je uvezite. WinCC datoteke (.pdl) ne mogu da se otvore: uvezite snimak ekrana, pa sleva dodajte „Vrednost” i uređaje.
 
 **Alarmi**: u „Listi” kliknite „Izmeni”, unesite donju i gornju granicu, za svaku „duže od … s”, i označite „Alarm van granica”. Na primer, donja granica 20 i 10 s znači: alarm kad je vrednost ispod 20 punih 10 sekundi. Kad se vrednost vrati, vreme kreće ispočetka; 0 = odmah. Žuto u listi znači da je granica upravo pređena, crveno da je alarm potvrđen.
@@ -822,7 +824,7 @@ Cela fabrika koristi jedan sistem. Svaki pogon, na primer elektroodržavanje, pr
 
 ### 12.1 Upravljanje pogonima (administratori sistema)
 Otvorite „Podešavanja" → „Pogoni". Dodajte pogon (unesite naziv na jednom jeziku i sistem će ga prevesti), preimenujte ga, isključite ili obrišite.
-- Ako ima samo jedan pogon, nazivi i komande za pogone se ne prikazuju, kao ranije. Kad dodate drugi pogon, početna strana za ulaz postaje „Pogoni fabrike".
+- Ako ima samo jedan pogon, nazivi i komande za pogone se ne prikazuju, kao ranije. Kad dodate drugi pogon, iznad prijave se pojavljuju naziv pogona i „Promeni pogon”.
 - Postojeće ekipe, radnici i oprema ostaju u prvobitnom pogonu. Posle nadogradnje zove se „Podrazumevani pogon". Preimenujte ga u stvarni naziv.
 - Isključeni pogoni se ne vide u pregledu. Možete obrisati samo prazan pogon (bez ekipa, radnika, opreme i slično).
 - **„Podrazumevana kategorija kvara"** (neobavezno): kategorija koja se unapred bira kad ljudi iz ovog pogona popunjavaju rezultat provere, na primer „Električni" za elektro pogon, „Mehanički" za mašinsku radionicu. Samo je predizbor i može se promeniti; prazno = bez predizbora.

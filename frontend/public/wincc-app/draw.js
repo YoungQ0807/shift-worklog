@@ -74,6 +74,8 @@ const DRAW = (() => {
     lamp: [30, 30, (w, h) => C(w / 2, h / 2, Math.min(w, h) * .46, 'steel') + C(w / 2, h / 2, Math.min(w, h) * .36, 'indicator bulb'), 'run'],
     value: [110, 34, (w, h) => R(0, 0, w, h, 'readout', 5), ''],
     text: [140, 30, () => '', ''],
+    // 参数按钮：点了弹出数据面板（panel.js）
+    button: [110, 34, (w, h) => R(0, 0, w, h, 'pbtn', 6), ''],
     frame: [320, 220, (w, h) => R(0, 0, w, h, 'frame', 8), ''],
     // 导入底图上的元素：图形在底图里，这里只画液位和写不进去的数值
     html: [60, 30, (w, h) => `<rect class="liq htmlLiq" x="0" y="${h}" width="${w}" height="0" data-top="0" data-bottom="${h}"/>`, 'run level'],
@@ -106,6 +108,7 @@ const DRAW = (() => {
     const cap = it.type === 'text' ? `<text class="cap free" x="0" y="${h / 2}" dominant-baseline="central" style="font-size:${(size) * k}px">${esc(label)}</text>`
       : it.type === 'frame' ? `<text class="cap frameCap" x="12" y="22" style="font-size:${(size + 1) * k}px">${esc(label)}</text>`
       : it.type === 'html' ? `<text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.max(10, Math.min(18, h * .6))}px"></text>`
+      : it.type === 'button' ? `<text class="cap btnCap" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${size * k}px">${esc(label)}</text>`
       : it.type === 'value' ? `<text class="cap" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${(size - 1) * k}px">${esc(label)}</text><text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.min(18, h * .55)}px"></text>`
       // 仪表装在管道上，文字让开管道：变送器写在上面，竖管上的流量计写在右边
       : it.type === 'transmitter' ? `<text class="cap" x="${w / 2}" y="${-size - 7}" text-anchor="middle" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size}px"></text>`

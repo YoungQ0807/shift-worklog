@@ -52,7 +52,7 @@
 
 ## 3. Sign in
 
-**If the factory has more than one workshop**, the address opens "Plant overview". Each workshop has a card showing which team is on shift. Tap your workshop → "Enter" to go to the sign-in page. The workshop name appears at the top. Tap "Switch workshop" to return to the overview. Your phone remembers the last workshop and goes straight to its sign-in page next time. With one workshop, this step is skipped.
+**If the factory has more than one workshop**, the address opens the sign-in page of the first workshop (EMM workshop) directly; the workshop name is shown above the form. Team accounts of other workshops tap “Switch workshop” and pick theirs in “Plant overview”; the phone remembers it. People who sign in with a username or worker number choose nothing and land in their own workshop.
 
 There are two ways to sign in.
 
@@ -644,6 +644,8 @@ If you chose the wrong file (password book, raw WinCC export, a file that still 
 
 **Manage diagrams**: order, rename, export one, delete (a backup is downloaded first). "Back up all" saves everything in one file that "Import diagram files" can restore. "New diagram" and "Import HTML / image" are here too.
 
+**Data panels and the parameter button**: a diagram with readings only and no drawing is a data panel. Choose it in the diagram list under "Data panels"; readings are arranged by tab and group. A blue dot and 1 = the signal is 1, a grey dot and 0 = the signal is 0, "—" = no data. To open a panel from a diagram: "Edit diagram" → "Parameter button" on the left → drag it next to the device → choose "Panel to open" on the right → save. If the panel has an alarm or a fault, the button shows "!". To use it in another web page, open the panel, click "Embed elsewhere" and copy the address or the code. Viewers must be signed in and allowed to view WinCC monitoring.
+
 **Importing an existing picture**: click "Manage diagrams → Import HTML / image" and choose an HTML, SVG or image file; it is saved as a new diagram. Click a text or shape on it and choose a signal on the right: the value replaces the text, and running and fault change the colour. If the selection is too small, click "Select the group around it". Scripts and external images are removed; if something is missing, save the page from your browser as a single file and import that. WinCC picture files (.pdl) cannot be opened: import a screenshot, then add "Value box" and equipment from the left.
 
 **Alarms**: in "List" click "Edit", enter the low and high limits, "for … s" for each, and tick "Alarm outside limits". For example, low limit 20 for 10 s means the alarm comes after the value has been below 20 for 10 seconds. If the value comes back, the count restarts; 0 = at once. Yellow in the list means the limit has just been passed, red means the alarm is confirmed.
@@ -822,7 +824,7 @@ The whole factory uses one system. Each workshop (for example, electrical, miner
 
 ### 12.1 Workshops (system administrators)
 Open "Settings" → "Workshops". Add a workshop (enter its name in one language and the system translates it), rename, disable or delete it.
-- With one workshop, workshop names and controls stay hidden, just as before. After you add a second workshop, the entry page becomes "Plant overview".
+- With one workshop, workshop names and controls stay hidden, just as before. After you add a second workshop, the sign-in page shows the workshop name and “Switch workshop”.
 - Existing teams, workers and equipment stay in the original workshop. After an upgrade it is called "Default workshop". Rename it to its actual name.
 - Disabled workshops are hidden from the overview. Only empty workshops can be deleted (no teams, workers, equipment and so on).
 - **"Default fault category"** (optional): the category preselected when people in this workshop fill in check results, for example "Electrical" for the electrical workshop, "Mechanical" for the mechanical workshop. It is only a preselection and can be changed; empty = no preselection.

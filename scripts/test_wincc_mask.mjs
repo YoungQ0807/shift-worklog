@@ -93,10 +93,20 @@ assert.ok(!MASK.sameShape(base, look(i => i >= 40, stripe))); assert.ok(!MASK.sa
 const ib = MASK.newBook('gggggggg11'); ib.icons.set('G0001', 'valve'); assert.equal(MASK.newBook('gggggggg11', plain(ib.json())).icons.get('G0001'), 'valve'); assert.equal(MASK.newBook('gggggggg11', { icons: [['G0001', '<b>']] }).icons.size, 0);
 MASK.text(gm.masked, new Map([[gm.pics[0].code, { icon: 'pump', color: '红', same: 'G0002' }]])); assert.throws(() => MASK.text(gm.masked, new Map([[gm.pics[0].code, { color: '机密' }]])));
 
+// 数据面板：分组、表格位置原样留着；单位、说明文字也换回真名；没有名称的格子用行名和列名说明；参数按钮不能被去掉
+const pbk = MASK.newBook('pppppppp11', null, 'revpanel1'); for (const [c, x] of [['T', '矿浆 T'], ['T', '铜'], ['T', 'g/t'], ['T', '长'.repeat(150)], ['V', 'X.CU']]) pbk.code(c, x);
+const pf = (id, type, more) => ({ id, type, x: 0, y: 0, w: 50, h: 20, bind: {}, ...more });
+const pr = plain(MASK.restore({ wincc_screen: 1, book: 'pppppppp11', rev: 'revpanel1', name_zh: 'a', data: { panel: 'assay', w: 500, h: 400, pipes: [], items: [pf('g', 'frame', { label_zh: '化验', tab: true }), pf('c', 'text', { g: 'g', row: 0, col: 1, label_zh: 'T0001' }), pf('r', 'text', { g: 'g', row: 1, col: 0, label_zh: 'T0002' }), pf('v', 'value', { g: 'g', row: 1, col: 1, unit: 'T0003', dec: 2, bind: { value: 'V0001' } }), pf('n', 'text', { g: 'g', label_zh: 'T0004' }), pf('b', 'button', { open: 'assay' })] } }, plain(pbk.json()), 'A'));
+assert.deepEqual(pr.problems, []); assert.equal(pr.rows[0][0], '铜 · 矿浆 T'); assert.equal(pr.screen.data.panel, 'assay'); assert.deepEqual([pr.screen.data.items[3].unit, pr.screen.data.items[3].dec, pr.screen.data.items[3].g, pr.screen.data.items[4].label_zh.length, pr.screen.data.items[5].open], ['g/t', 2, 'g', 150, 'assay']);
+
+// 文件自带的 wait 会绕过密码本直接绑信号；反向只认 true / false；面板可以不写坐标
+const pw = plain(MASK.restore({ wincc_screen: 1, book: 'pppppppp11', rev: 'revpanel1', name_zh: 'a', data: { panel: 'x', w: 500, h: 400, pipes: [], items: [{ id: 'a', type: 'value', bind: { value: 'V0001', mul: 'K9999' }, wait: { value: ['B', 'T2'] } }, { id: 'b', type: 'lamp', bind: { run: 'V0001', inv: 1 } }] } }, plain(pbk.json()), 'A'));
+assert.equal(pw.screen.data.items.length, 2); assert.deepEqual(pw.screen.data.items.map(i => [i.bind, i.wait]), [[{}, undefined], [{}, undefined]]); assert.equal(pw.rows.length, 0); assert.equal(pw.problems.length, 2);
+
 // 图形类型：系统的 draw.js、这个工具、给 AI 的指令三处一致（漏了的，系统导入时会悄悄丢掉）
 const DRAW = vm.runInNewContext(read('../frontend/public/wincc-app/draw.js') + ';DRAW', {}), prompt = read('./wincc-ai-prompt.md');
-assert.deepEqual([...MASK.ICONS.map(i => i[0]).filter(k => k && !['pipe', 'background', 'other'].includes(k)), 'value', 'text', 'frame'].sort(), [...DRAW.TYPES].sort());
-for (const k of DRAW.TYPES) { const [w, h] = DRAW.size(k); if (k !== 'frame') assert.ok(new RegExp(`${k} [^(]+\\(${w}×${h}\\)`).test(prompt), `指令里的 ${k} 应是 ${w}×${h}`); }
+assert.deepEqual([...MASK.ICONS.map(i => i[0]).filter(k => k && !['pipe', 'background', 'other'].includes(k)), 'value', 'text', 'frame', 'button'].sort(), [...DRAW.TYPES].sort());
+for (const k of DRAW.TYPES) { const [w, h] = DRAW.size(k); if (k !== 'frame' && k !== 'button' /* 参数按钮在系统里加，不让 AI 画 */) assert.ok(new RegExp(`${k} [^(]+\\(${w}×${h}\\)`).test(prompt), `指令里的 ${k} 应是 ${w}×${h}`); }
 
 // 两个工具的词表要一致；不许联网
 const chk = read('./wincc-json-check.html'), list = (h, k) => new RegExp(`const ${k} = words\\(([^)]*)\\)`).exec(h)[1]; for (const k of ['TYPES', 'PROPS', 'KINDS']) assert.equal(list(html, k), list(chk, k));
