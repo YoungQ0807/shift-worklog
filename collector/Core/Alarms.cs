@@ -123,35 +123,34 @@ public sealed class AlarmTracker
     static string Number(RawAlarm raw) => Pick(raw, "MSGNR", "MSGNUMBER", "MESSAGENUMBER", "ALARMNUMBER", "ALARMID", "NR");
 
     /// <summary>
-    /// 规范里（源，条件）唯一。有的服务器几条消息共用一个源，所以有消息编号时按编号分开。
-    /// 同一个报警有时带编号、有时不带（Refresh 允许不带附加属性）：按文字对上，对上后记住编号。
+    /// 规范里（源，条件）唯一，但有的服务器几条消息共用一个源，所以再按消息编号分开，没有编号的按文字分开。
+    /// 编号只由内容决定，和收到的先后无关，重启后不变。同一个报警有时带编号、有时不带，对上后记住编号。
     /// </summary>
     (string Key, Track Track) Find(RawAlarm raw, string text)
     {
         string number = Number(raw), group = Hash("group", raw.Source, raw.Condition, raw.Category);
         if (!groups.TryGetValue(group, out var known)) known = [];
-        // 先看出现时间，再看文字；对上不止一个就不认，宁可分开。
-        string? Same(Func<Track, bool> usable)
+        string? key = number == "" ? null : known.Find(k => tracks[k].Number == number);
+        if (key == null)
         {
-            var rows = known.Where(k => usable(tracks[k])).ToArray();
-            var timed = rows.Where(k => raw.ActiveMs > 0 && tracks[k].ActiveMs == raw.ActiveMs).ToArray();
-            if (timed.Length == 1) return timed[0];
-            return (timed.Length > 1 ? timed : rows).Where(k => tracks[k].Text == text)
-                .OrderByDescending(k => tracks[k].Now != null).ThenByDescending(k => tracks[k].Used).FirstOrDefault();
+            var rows = known.Where(k => number == "" || tracks[k].Number == "").ToArray();
+            key = rows.Where(k => tracks[k].Text == text).OrderByDescending(k => raw.ActiveMs > 0 && tracks[k].ActiveMs == raw.ActiveMs)
+                .ThenByDescending(k => tracks[k].Now != null).ThenByDescending(k => tracks[k].Used).FirstOrDefault();
+            // 联锁停机时几条故障会同一毫秒出现，所以新出现的只认文字，不能只凭时间当成同一条。
+            // 恢复、确认、更新说的是已有的报警：文字里的数值变了，而未恢复的只有一个对得上，就是它。
+            bool fresh = !raw.Refresh && (raw.NewState & Active) != 0 && (raw.ChangeMask == 0 || (raw.ChangeMask & ActiveChanged) != 0);
+            if (key == null && !fresh)
+            {
+                var open = rows.Where(k => tracks[k] is { Now: not null } t && !(raw.Refresh && t.Listed) &&
+                    (raw.ActiveMs == 0 || t.ActiveMs == 0 || t.ActiveMs == raw.ActiveMs)).ToArray();
+                if (open.Length == 1) key = open[0];
+            }
+            if (key != null && number != "") tracks[key].Number = number;
         }
-        string? key;
-        if (number != "")
-        {
-            key = known.Find(k => tracks[k].Number == number);
-            if (key == null && (key = Same(t => t.Number == "")) != null) tracks[key].Number = number;
-        }
-        // 从不带编号的服务器，文字变了也是同一个。但一次 Refresh 里列了两条不同的，就是两个。
-        else if (known.Count == 1 && tracks[known[0]] is { Number: "" } only && !(raw.Refresh && refreshing && only.Listed && only.Text != text)) key = known[0];
-        else key = Same(_ => true); // 已恢复的也要对：迟到的旧状态得认出是谁的
         if (key == null)
         {
             if (tracks.Count >= MaxTracks) Prune();
-            key = number != "" ? Hash("key", group, number) : known.Count == 0 ? group : Hash("text", group, text);
+            key = number != "" ? Hash("key", group, number) : Hash("text", group, text);
             while (tracks.ContainsKey(key)) key = Hash("next", key);
             tracks[key] = new(group) { Number = number };
             if (!groups.TryGetValue(group, out known)) groups[group] = known = [];
@@ -185,12 +184,14 @@ public sealed class AlarmTracker
     public void CancelRefresh() => refreshing = false;
 
     /// <summary>Refresh 全部收完：没列出来的就是断线期间恢复了的。不补造恢复事件，由快照告诉 MICA</summary>
-    public void EndRefresh()
+    /// <returns>期间有没有实时变化。有的话新旧可能交错，应该早点再核对一次</returns>
+    public bool EndRefresh()
     {
-        if (!refreshing) return;
+        if (!refreshing) return false;
         foreach (var track in tracks.Values)
             if (track is { Now: not null, Listed: false, Touched: false }) Set(track, null);
         refreshing = false;
+        return tracks.Values.Any(t => t.Touched);
     }
 
     /// <summary>上一条事件之前要先补的「出现」：没见过它出现，先来了确认</summary>
@@ -312,7 +313,7 @@ public sealed class AlarmLog(string directory, int days = 30, long maxFile = 64 
 public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Packet>> post, AlarmLog store,
     Action<AlarmStatus> report, Action<string> log, TimeProvider? time = null)
 {
-    public const int PulseMs = 10_000, SnapshotMs = 60_000, RefreshMs = 300_000, RefreshWaitMs = 60_000;
+    public const int PulseMs = 10_000, SnapshotMs = 60_000, RefreshMs = 300_000, RecheckMs = 60_000, RefreshWaitMs = 60_000;
     readonly record struct Batch(RawAlarm[] Rows, bool Refresh, bool Last);
     readonly TimeProvider clock = time ?? TimeProvider.System;
     readonly AlarmTracker tracker = new();
@@ -448,7 +449,7 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
                 Process(batch);
                 if (batch is { Refresh: true, Last: true } && waiting != null)
                 {
-                    tracker.EndRefresh();
+                    if (tracker.EndRefresh()) refreshAt = Elapsed() - RefreshMs + RecheckMs;
                     (waiting, refreshed, state, error) = (null, true, "running", "");
                     healthy();
                     // 当前报警整份重发一遍（编号不变），丢过的包、没存上的都由此补上。

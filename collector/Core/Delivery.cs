@@ -78,7 +78,7 @@ public sealed class Delivery
             if (!(p.Type == 2 ? tables : incoming).Writer.TryWrite(p)) Failed("发送队列已满");
     }
 
-    /// <summary>要退出了：先发没发过的，每秒最多 3000 包</summary>
+    /// <summary>要退出了：先发没发过的，每秒 1000 包，低于转发端的限速</summary>
     public void Hurry() => hurry = true;
 
     /// <summary>还没首发的包都发完了没有</summary>
@@ -135,7 +135,7 @@ public sealed class Delivery
         {
             // 按实际经过的时间算能发几个，计时器精度变差也不减速。最多攒 50 毫秒，休眠后不追赶。
             long now = clock.GetTimestamp();
-            double rate = hurry ? 3000 : this.rate;
+            double rate = hurry ? Math.Max(1000, this.rate) : this.rate;
             credit = Math.Min(credit + clock.GetElapsedTime(last, now).TotalSeconds * rate, Math.Max(1, rate * 0.05));
             last = now;
             while (credit >= 1 && !token.IsCancellationRequested && Step((long)clock.GetElapsedTime(start).TotalMilliseconds)) credit--;

@@ -150,8 +150,34 @@ public sealed class AlarmTests : IDisposable
         b.BeginRefresh();
         b.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "压力 4.9", attributes: ("MSG_NR", "1")));
         b.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "压力 5.1"));
-        b.EndRefresh();
+        Assert.True(b.EndRefresh()); // 期间有变化，要早点再核对
+        b.BeginRefresh();
+        Assert.False(b.EndRefresh());
         Assert.Empty(b.Keys);
+        // 文字里的数一直在变，仍是同一条
+        var c = new AlarmTracker();
+        var came = c.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "压力 5.1"))!;
+        c.BeginRefresh();
+        Assert.Equal(came.eid, c.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "压力 5.3"))!.eid);
+        c.EndRefresh();
+        Assert.Single(c.Keys);
+    }
+
+    [Fact]
+    public void AlarmsInTheSameMillisecondStaySeparate()
+    {
+        var live = new AlarmTracker();
+        var a = live.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "甲"))!;
+        var b = live.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "乙"))!;
+        Assert.Equal(2, live.Count);
+        // 重启后 Refresh 的顺序反过来，编号不变
+        var again = new AlarmTracker();
+        again.BeginRefresh();
+        Assert.Equal(b.eid, again.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "乙"))!.eid);
+        Assert.Equal(a.eid, again.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"))!.eid);
+        again.EndRefresh();
+        Assert.Equal(b.key, again.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "乙"))!.key);
+        Assert.Equal(a.key, Assert.Single(again.Keys));
     }
 
     [Fact]
