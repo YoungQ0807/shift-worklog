@@ -159,7 +159,7 @@ deploy/Caddyfile, deploy/install/install.html
 ### 3.2 员工、账号、角色
 - **账号以名册为准**：`workers` 是人；`users.worker_id` 一对一关联；`users.role` 只有 `admin` 和 `staff`。
 - 员工属于哪个班组、跟班组排班还是个人循环，按**变更记录** `worker_schedules` 的生效日期算（`worker_history.Timelines`），所以换班组不影响历史出勤。
-- **角色** `roles`：权限表 `{权限: none/self/team/dept/all}`（dept = 本车间，all = 全厂）+ 登录方式（`password` 管理账号 / `pin` 个人账号点头像）+「首页单独显示」。
+- **角色** `roles`：权限表 `{权限: none/self/team/dept/all}`（dept = 本车间，all = 全厂）+ 登录方式（`password` 管理账号 / `pin` 个人账号点头像）+「首页单独显示」。`department_id` 空 = 全厂共用（页面叫「内置」），否则只属于那个车间；`GET /api/roles` 只给全厂共用的和当前车间的，`?all=true` 给全部（只为显示借调人员的角色名）。
 - 新员工自动开账号、默认密码、第一次登录强制改密码（`must_change_password`，后端拦截）。
 - 内置角色：班长、副班长、成员、**车间管理员**（`dept_admin`，`DEPT_ADMIN_PERMS` = 每项都是 dept）。按车间的权限 `worker.manage`（名册资料）、`worker.assign_role`（分配角色）、`worker.account`（账号）、`worker.schedule`（个人长期排班）、`team.manage`（班组管理）、`menu.manage`（菜单设置）、`analysis`（AI 分析）用 `who.dept_ok(perm, dept_id)` 判断。范围不是 all 的人不能给别人设含 all 的角色、不能改含 all 角色的人（防止越权）。
 

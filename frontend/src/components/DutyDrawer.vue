@@ -34,7 +34,7 @@ let requestId = 0
 async function load() {
   const id = ++requestId
   const which = props.which
-  if (!roles.value.length) api.get('/roles', { silent: true }).then((r) => { roles.value = r.data }).catch(() => {})
+  if (!roles.value.length) api.get('/roles', { params: { all: true }, silent: true }).then((r) => { roles.value = r.data }).catch(() => {})
   loading.value = true
   try {
     const response = await api.get('/duty', { params: { which } })
