@@ -818,6 +818,8 @@ Ako je na zadatku radilo više ljudi, svakom se računa vreme kada je učestvova
 
 Cela fabrika koristi jedan sistem. Svaki pogon, na primer elektroodržavanje, priprema rude ili mašinsko održavanje, koristi ga kao svoj sistem. Pogoni mogu da predaju zadatke i pozajmljuju radnike jedni drugima.
 
+**Delovi preduzeća**: ko može da menja pogon ili ima pravo na „Pregled poslovanja” vidi ispod gornje trake red „Pregled poslovanja / Rudnik / Flotacija / Prodaja”. Klik na deo preduzeća otvara njegov pogon, a lista pogona prikazuje samo pogone tog dela. Kom delu pripada pogon menja se u „Sistemska podešavanja → Pogoni”, polje „Deo preduzeća”. „Pregled poslovanja” vide samo uloge kojima je to dozvoljeno; dnevni podaci o proizvodnji su još u izradi.
+
 ### 12.1 Upravljanje pogonima (administratori sistema)
 Otvorite „Podešavanja" → „Pogoni". Dodajte pogon (unesite naziv na jednom jeziku i sistem će ga prevesti), preimenujte ga, isključite ili obrišite.
 - Ako ima samo jedan pogon, nazivi i komande za pogone se ne prikazuju, kao ranije. Kad dodate drugi pogon, početna strana za ulaz postaje „Pogoni fabrike".

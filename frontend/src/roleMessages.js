@@ -40,12 +40,12 @@ const ui = {
     changed: '改了 {n} 项', noChange: '没有改动', undo: '撤销', review: '查看并保存', reviewTitle: '保存「{n}」的改动', affects: '{n} 人在用这个角色，保存后马上生效。',
     warn: '「{a}」要同时有「{b}」才能用', settingsChanged: '名称、登录方式或首页显示', yes: '是', no: '否',
     leave: '「{n}」还有没保存的改动，要放弃吗？', discard: '放弃改动', stay: '继续编辑', base: '权限从哪里开始', baseMin: '最少权限（只能看本班组任务）', reload: '别人刚改过这个角色，已重新读取，请再改一次。',
-    groups: { task: '任务', project: '项目与巡查', equipment: '设备', spare: '备件', attendance: '出勤与排班', people: '人员与班组', ai: 'AI', topology: '拓扑图', wincc: 'WinCC 监控' },
+    groups: { task: '任务', project: '项目与巡查', equipment: '设备', spare: '备件', attendance: '出勤与排班', people: '人员与班组', ai: 'AI', topology: '拓扑图', overview: '运营总览', wincc: 'WinCC 监控' },
     presets: {
       task: { member: '普通成员', leader: '班长常用', full: '本车间全部' }, project: { off: '不能', leader: '班长常用', full: '本车间全部' },
       equipment: { off: '只能看', daily: '日常维护', full: '全部管理' }, spare: { view: '只能看', request: '申请用料', stock: '仓库收发', full: '全部管理' },
       attendance: { off: '不能', leader: '班长常用', full: '本车间全部' }, people: { off: '不能', leader: '班长常用', full: '全部管理' },
-      ai: { off: '不能', ask: '只用问答', full: '全部' }, topology: { off: '不能', view: '只能看', edit: '可以修改' }, wincc: { off: '不能', view: '只能看', edit: '可以修改' },
+      ai: { off: '不能', ask: '只用问答', full: '全部' }, topology: { off: '不能', view: '只能看', edit: '可以修改' }, overview: { off: '不能', view: '可以看' }, wincc: { off: '不能', view: '只能看', edit: '可以修改' },
     },
   },
   sr: {
@@ -60,12 +60,12 @@ const ui = {
     changed: 'Izmena: {n}', noChange: 'Nema izmena', undo: 'Poništi', review: 'Pregledaj i sačuvaj', reviewTitle: 'Čuvanje izmena uloge „{n}”', affects: 'Broj ljudi sa ovom ulogom: {n}. Izmene važe odmah.',
     warn: '„{a}” radi samo ako je dozvoljeno i „{b}”', settingsChanged: 'Naziv, način prijave ili prikaz na početnoj', yes: 'da', no: 'ne',
     leave: 'Uloga „{n}” ima nesačuvane izmene. Odbaciti ih?', discard: 'Odbaci', stay: 'Nastavi izmenu', base: 'Početna prava', baseMin: 'Najmanja prava (samo zadaci svoje ekipe)', reload: 'Neko je upravo izmenio ovu ulogu. Podaci su ponovo učitani, unesite izmene ponovo.',
-    groups: { task: 'Zadaci', project: 'Projekti i obilasci', equipment: 'Oprema', spare: 'Rezervni delovi', attendance: 'Prisustvo i raspored', people: 'Ljudi i ekipe', ai: 'AI', topology: 'Topologija', wincc: 'WinCC nadzor' },
+    groups: { task: 'Zadaci', project: 'Projekti i obilasci', equipment: 'Oprema', spare: 'Rezervni delovi', attendance: 'Prisustvo i raspored', people: 'Ljudi i ekipe', ai: 'AI', topology: 'Topologija', overview: 'Pregled poslovanja', wincc: 'WinCC nadzor' },
     presets: {
       task: { member: 'Član ekipe', leader: 'Šef smene', full: 'Sve u pogonu' }, project: { off: 'Ne', leader: 'Šef smene', full: 'Sve u pogonu' },
       equipment: { off: 'Samo pregled', daily: 'Održavanje', full: 'Sve' }, spare: { view: 'Samo pregled', request: 'Zahtevi', stock: 'Magacin', full: 'Sve' },
       attendance: { off: 'Ne', leader: 'Šef smene', full: 'Sve u pogonu' }, people: { off: 'Ne', leader: 'Šef smene', full: 'Sve' },
-      ai: { off: 'Ne', ask: 'Samo pitanja', full: 'Sve' }, topology: { off: 'Ne', view: 'Samo pregled', edit: 'Izmena' }, wincc: { off: 'Ne', view: 'Samo pregled', edit: 'Izmena' },
+      ai: { off: 'Ne', ask: 'Samo pitanja', full: 'Sve' }, topology: { off: 'Ne', view: 'Samo pregled', edit: 'Izmena' }, overview: { off: 'Ne', view: 'Pregled' }, wincc: { off: 'Ne', view: 'Samo pregled', edit: 'Izmena' },
     },
   },
   en: {
@@ -80,12 +80,12 @@ const ui = {
     changed: '{n} changed', noChange: 'No changes', undo: 'Undo', review: 'Review & save', reviewTitle: 'Save changes to “{n}”', affects: '{n} people have this role. Changes apply immediately.',
     warn: '“{a}” only works together with “{b}”', settingsChanged: 'Name, sign-in method or home page display', yes: 'yes', no: 'no',
     leave: '“{n}” has unsaved changes. Discard them?', discard: 'Discard', stay: 'Keep editing', base: 'Starting permissions', baseMin: 'Minimum (view own team’s tasks only)', reload: 'Someone else just changed this role. It has been reloaded; please make your changes again.',
-    groups: { task: 'Tasks', project: 'Projects & inspections', equipment: 'Equipment', spare: 'Spare parts', attendance: 'Attendance & schedule', people: 'People & teams', ai: 'AI', topology: 'Topology', wincc: 'WinCC monitoring' },
+    groups: { task: 'Tasks', project: 'Projects & inspections', equipment: 'Equipment', spare: 'Spare parts', attendance: 'Attendance & schedule', people: 'People & teams', ai: 'AI', topology: 'Topology', overview: 'Operations overview', wincc: 'WinCC monitoring' },
     presets: {
       task: { member: 'Member', leader: 'Team leader', full: 'Whole workshop' }, project: { off: 'No', leader: 'Team leader', full: 'Whole workshop' },
       equipment: { off: 'View only', daily: 'Daily upkeep', full: 'Full control' }, spare: { view: 'View only', request: 'Request', stock: 'Storekeeper', full: 'Full control' },
       attendance: { off: 'No', leader: 'Team leader', full: 'Whole workshop' }, people: { off: 'No', leader: 'Team leader', full: 'Full control' },
-      ai: { off: 'No', ask: 'Questions only', full: 'All' }, topology: { off: 'No', view: 'View only', edit: 'Can edit' }, wincc: { off: 'No', view: 'View only', edit: 'Can edit' },
+      ai: { off: 'No', ask: 'Questions only', full: 'All' }, topology: { off: 'No', view: 'View only', edit: 'Can edit' }, overview: { off: 'No', view: 'Can view' }, wincc: { off: 'No', view: 'View only', edit: 'Can edit' },
     },
   },
 }

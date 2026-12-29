@@ -818,6 +818,8 @@ Open "Manage" → "Training & exams" → "Exams". It is visible to system admini
 
 The whole factory uses one system. Each workshop (for example, electrical, mineral processing or mechanical repair) uses it like its own system. Workshops can hand over tasks and lend staff to one another.
 
+**Divisions**: people who can switch workshops, or may see the operations overview, get a second bar under the top menu: “Operations overview / Mine / Concentrator / Marketing”. Clicking a division opens its workshop, and the workshop list shows only that division’s workshops. A workshop’s division is set under “System settings → Workshops”, field “Division”. Only roles allowed “Operations overview: view” see the overview; daily production data is still under development.
+
 ### 12.1 Workshops (system administrators)
 Open "Settings" → "Workshops". Add a workshop (enter its name in one language and the system translates it), rename, disable or delete it.
 - With one workshop, workshop names and controls stay hidden, just as before. After you add a second workshop, the entry page becomes "Plant overview".

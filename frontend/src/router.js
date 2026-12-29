@@ -22,6 +22,8 @@ const routes = [
     children: [
       { path: '', name: 'home', component: () => import('./views/Home.vue') },
       { path: 'board', redirect: '/' }, // 交接班已合并到首页
+      { path: 'overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view' } }, // 运营总览（全公司）
+      { path: 'plant/:plant(mining|concentrator|market)', name: 'plant', component: () => import('./views/Plant.vue') }, // 厂：车间列表
       { path: 'tasks', name: 'tasks', component: () => import('./views/Tasks.vue') },
       { path: 'projects', name: 'projects', component: () => import('./views/Projects.vue') },
       { path: 'equipment', name: 'equipment', component: () => import('./views/Equipment.vue') },

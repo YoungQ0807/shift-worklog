@@ -26,6 +26,8 @@ export const useAuth = defineStore('auth', {
       return s.departments.find((d) => d.id === dept)?.default_fault_category || null
     },
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
+    // 厂级导航栏（运营总览 / 采矿厂 / 选矿厂 / 市场处）：能看运营总览或能切换车间的人才有，其他人的界面不变
+    showPlants() { return !!this.user && (this.can('overview.view') || (this.multiDept && this.canSwitchDept)) },
     canSwitchDept: (s) => !!s.user?.can_switch_dept,
     isAdmin: (s) => s.user?.role === 'admin',
     // 角色权限：scope('task.edit') → none / self / team / all；can('export') → 有没有（不是 none）

@@ -1,5 +1,7 @@
 """车间：导航页的列表（不需要登录）、新增 / 修改 / 删除（系统管理员）。"""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -59,6 +61,7 @@ class DepartmentIn(BaseModel):
     is_active: bool = True
     sort_order: int | None = None
     default_fault_category: FaultCategory | None = None  # 不传不改，传 null 清空
+    plant: Literal["mining", "concentrator", "market"] | None = None  # 不传不改（新建默认选矿厂）
 
 
 def _fields(body: DepartmentIn) -> dict:
@@ -72,6 +75,8 @@ def _fields(body: DepartmentIn) -> dict:
         out["sort_order"] = body.sort_order
     if "default_fault_category" in body.model_fields_set:
         out["default_fault_category"] = body.default_fault_category
+    if body.plant is not None:
+        out["plant"] = body.plant
     return out
 
 

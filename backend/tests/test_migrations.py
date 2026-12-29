@@ -322,7 +322,8 @@ def test_0017_departments(engine):
                        "VALUES (2, 'Ana', NULL, true, CURRENT_TIMESTAMP, '{}')"))
     migrate.upgrade(engine)
     with engine.connect() as c:
-        assert c.execute(text("SELECT id, code FROM departments")).all() == [(1, "D1")]
+        # 0085：正在使用的单车间系统，原车间改为 EMM，另建四个空车间
+        assert c.execute(text("SELECT id, code FROM departments ORDER BY id")).all() == [(i, f"D{i}") for i in range(1, 6)]
         assert c.execute(text("SELECT department_id FROM teams")).scalar() == 1
         assert {r[0] for r in c.execute(text("SELECT department_id FROM workers"))} == {1}
         perms = c.execute(text("SELECT permissions FROM roles WHERE code = 'leader'")).scalar()
@@ -336,6 +337,27 @@ def test_0017_departments(engine):
         perms = json.loads(perms) if isinstance(perms, str) else perms
         assert perms["task.view"] == "all" and "worker.manage" not in perms
         assert "department_id" not in {x["name"] for x in inspect(c).get_columns("teams")}
+
+
+@pytest.mark.parametrize("departments, teams", [(1, 0), (2, 1)])
+def test_0085_leaves_new_or_split_systems_alone(engine, departments, teams):
+    """0085：新装的系统（没有班组）和已经分了车间的系统，不改名、不加车间。"""
+    cfg = migrate.alembic_config()
+    with engine.begin() as c:
+        cfg.attributes["connection"] = c
+        command.upgrade(cfg, "0084")
+        if departments == 2:
+            c.execute(text("INSERT INTO departments (id, code, name_zh, name_sr, name_en, sort_order, is_active, created_at) "
+                           "VALUES (2, 'D2', '二', 'Dva', 'Two', 1, true, CURRENT_TIMESTAMP)"))
+        if teams:
+            c.execute(text("INSERT INTO teams (id, code, name_zh, name_sr, name_en, kind, pattern, cycle_start, "
+                           "holiday_off, is_main, sort_order, department_id) VALUES (1, 'T1', '1班', 'S1', 'T1', 'cycle', "
+                           "'[\"day\"]', '2026-11-01', false, true, 0, 1)"))
+        before = c.execute(text("SELECT id, name_zh FROM departments ORDER BY id")).all()
+    migrate.upgrade(engine)
+    with engine.connect() as c:
+        assert c.execute(text("SELECT id, name_zh FROM departments ORDER BY id")).all() == before
+        assert {r[0] for r in c.execute(text("SELECT plant FROM departments"))} == {"concentrator"}
 
 
 def test_0022_night_on_end_day(engine):

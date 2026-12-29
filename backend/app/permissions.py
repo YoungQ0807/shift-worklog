@@ -88,6 +88,7 @@ GROUPS = {
         "camera.view": ("none", "all"),  # 监控视频拓扑图：看（全厂一份）
         "camera.edit": ("none", "all"),  # 监控视频拓扑图：修改、导入
     },
+    "overview": {"overview.view": ("none", "all")},  # 看运营总览（全公司的数字，只给领导和指定人员）
     "wincc": {  # WinCC 相关的权限都放这一组（用户 2026-12-27）
         "wincc.view": ("none", "all"),  # WinCC 监控：看
         "wincc.edit": ("none", "all"),  # WinCC 监控：改点名、画面、报表
@@ -98,8 +99,8 @@ GROUPS = {
 }
 PERMS = {key: scopes for group in GROUPS.values() for key, scopes in group.items()}
 
-# 拓扑图和 WinCC 全厂一份、和车间无关：有它不算「全厂范围的角色」，否则车间管理员管不了本车间的人
-NO_DEPT = {*GROUPS["wincc"], "topology.view", "topology.edit", "camera.view", "camera.edit"}
+# 运营总览、拓扑图和 WinCC 全厂一份、和车间无关：有它不算「全厂范围的角色」，否则车间管理员管不了本车间的人
+NO_DEPT = {*GROUPS["wincc"], "overview.view", "topology.view", "topology.edit", "camera.view", "camera.edit"}
 
 
 def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
@@ -123,6 +124,7 @@ LEADER_PERMS = {
     "planning.manage": "none", "worker.assign_role": "none", "worker.account": "none", "worker.schedule": "none", "worker.manage": "none", "team.manage": "none", "menu.manage": "none",
     "analysis": "none", "ai.ask": "dept", "ai.import": "none",
     "topology.view": "all", "topology.edit": "none", "camera.view": "all", "camera.edit": "none",
+    "overview.view": "none",
 }
 MEMBER_PERMS = {k: ("team" if k == "task.view" else "self" if k in ("task.status", "photo.upload", "photo.delete")
                     else "none") for k in PERMS}
@@ -132,6 +134,7 @@ MEMBER_PERMS.update({"spare.view": "dept", "spare.request": "self", "topology.vi
 # 车间管理员：本车间里什么都能做（相当于本车间的管理员）
 DEPT_ADMIN_PERMS = {k: ("dept" if "dept" in v else [s for s in v if s != "all"][-1]) for k, v in PERMS.items()}
 
+DEPT_ADMIN_PERMS["overview.view"] = "none"  # 看运营总览须单独授权
 DEPT_ADMIN_PERMS["ai.import"] = "none"  # 允许外部识别须单独授权
 DEPT_ADMIN_PERMS["topology.view"] = DEPT_ADMIN_PERMS["camera.view"] = "all"  # 修改拓扑图须单独授权（全厂一份）
 
