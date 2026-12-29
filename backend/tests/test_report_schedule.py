@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
@@ -95,18 +95,18 @@ def test_default_off_and_switch(client, admin_h, net, schedule, task_day):
     s = client.get("/api/analysis/schedule", headers=admin_h).json()
     assert not any(v["enabled"] for v in s["reports"].values()) and not s["feishu"]["configured"]
     now = datetime.combine(task_day, datetime.min.time()).replace(hour=23)  # 当天还没到第二天 07:30
-    assert report_schedule.run_due(now.replace(day=now.day + 1, hour=9)) == 0  # 都关着：不生成
+    assert report_schedule.run_due((now + timedelta(days=1)).replace(hour=9)) == 0  # 都关着：不生成
     # 打开日报（不发飞书）
     assert schedule(daily={"enabled": True}).status_code == 200
-    assert report_schedule.run_due(now.replace(day=now.day + 1, hour=9)) >= 1
+    assert report_schedule.run_due((now + timedelta(days=1)).replace(hour=9)) >= 1
     with SessionLocal() as db:
         rows = db.scalars(select(AiReport).where(AiReport.kind == "daily", AiReport.start == task_day)).all()
     assert rows and all(r.status == "done" and r.end == task_day and r.created_by is None
                         and r.feishu_status is None for r in rows)
-    assert report_schedule.run_due(now.replace(day=now.day + 1, hour=10)) == 0  # 同一期不重复
+    assert report_schedule.run_due((now + timedelta(days=1)).replace(hour=10)) == 0  # 同一期不重复
     # 关掉就不再生成
     schedule(daily={"enabled": False})
-    assert report_schedule.run_due(now.replace(day=now.day + 2, hour=9)) == 0
+    assert report_schedule.run_due((now + timedelta(days=2)).replace(hour=9)) == 0
     listed = client.get("/api/analysis", headers=admin_h).json()
     assert any(r["kind"] == "daily" and r["created_by_name"] == "" for r in listed)
 

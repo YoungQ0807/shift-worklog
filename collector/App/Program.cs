@@ -81,6 +81,9 @@ internal static class Program
                     break;
                 case ["--worker", { Length: 1 } code] when code[0] is >= 'A' and <= 'Z':
                 {
+                    // 必须最先做：后面读配置、查网卡时 Windows 可能已经用默认设置初始化 COM 安全，再设就报 0x80010119。
+                    // 这时还不知道协议，OPC UA 也一起设，不受影响。
+                    DaReader.Initialize();
                     using var parent = ObserveService();
                     // 跨 Windows 会话互斥，锁的生命周期覆盖整个子进程的采集工作。
                     using var mutex = new Mutex(true, @$"Global\MicaCollector.Worker.{code}", out bool owner);
@@ -91,7 +94,6 @@ internal static class Program
                     }
                     var source = Config.Load(code[0]).Single(s => s.Enabled);
                     source.Validate();
-                    if (source.Protocol == "da") DaReader.Initialize();
                     Task.Run(() => Worker.RunAsync(source)).GetAwaiter().GetResult();
                     break;
                 }
