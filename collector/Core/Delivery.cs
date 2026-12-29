@@ -23,7 +23,7 @@ public sealed class Delivery
     record Retry(Packet Packet, ulong Sequence, long First, int Next);
     readonly PriorityQueue<Retry, (long Due, ulong Sequence)> queue = new();
     // 点表单独排队，和实时数据、心跳交替发。点多时点表有几百包，排在前面会让报警判定迟到。
-    readonly Channel<Packet> incoming = Channel.CreateBounded<Packet>(4096);
+    readonly Channel<Packet> incoming = Channel.CreateBounded<Packet>(16384);
     readonly Channel<Packet> tables;
     readonly Source source;
     readonly Action<byte[]> send;
@@ -109,7 +109,7 @@ public sealed class Delivery
         else return false;
 
         Emit(job.Packet, job.Sequence, (ushort)(job.Next == 0 ? 0 : 1));
-        if (job.Packet.Type == 1 && job.Next < source.RepeatSeconds.Length)
+        if (job.Packet.Type is 1 or 4 && job.Next < source.RepeatSeconds.Length)
         {
             if (queue.Count >= 350_000) Failed("重发队列已满");
             else queue.Enqueue(job with { Next = job.Next + 1 },

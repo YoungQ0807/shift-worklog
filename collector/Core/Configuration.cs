@@ -17,6 +17,9 @@ public sealed record Source
     public string Protocol { get; init; } = "ua";
     public string Address { get; init; } = "";
     public string ProgId { get; init; } = "OPCServer.WinCC";
+    /// <summary>另开一个子进程，用 OPC A&amp;E 收 WinCC 自己的故障消息。只支持 DA 来源</summary>
+    public bool Alarms { get; init; }
+    public string AlarmProgId { get; init; } = "";
     public string Policy { get; init; } = "Basic256Sha256";
     public string SecurityMode { get; init; } = "SignAndEncrypt";
     public string TrustedSha256 { get; init; } = "";
@@ -91,6 +94,8 @@ public sealed record Source
         if (!Enabled) return;
         if (string.IsNullOrWhiteSpace(Address) || Tags.Length == 0)
             throw new ArgumentException("启用来源前请填写地址和点表");
+        if (Protocol == "da" && Alarms && string.IsNullOrWhiteSpace(AlarmProgId))
+            throw new ArgumentException("请先查找或填写报警服务器 ProgID");
         Destination(Target);
         if (Port is < 1 or > 65535) throw new ArgumentException("目标端口必须在 1 到 65535 之间");
         if (!Convert.TryFromBase64String(Key, new byte[32], out int n) || n != 32)
@@ -151,6 +156,9 @@ public sealed class Settings(string path, ISecrets secrets)
 
     // 服务只枚举已启用的代码，子进程仅解密自己的凭据。
     public char[] EnabledCodes() => Read().Sources.Where(s => s.Enabled && s.Code is >= 'A' and <= 'Z')
+        .Select(s => s.Code).Distinct().ToArray();
+
+    public char[] AlarmCodes() => Read().Sources.Where(s => s is { Enabled: true, Alarms: true, Protocol: "da", Code: >= 'A' and <= 'Z' })
         .Select(s => s.Code).Distinct().ToArray();
 
     public Source[] Load(char? code = null)

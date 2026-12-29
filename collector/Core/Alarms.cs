@@ -1,0 +1,339 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace MicaCollector;
+
+/// <summary>OPC A&amp;E 的一条原始事件。属性按服务器报的名称存，不写死编号</summary>
+public sealed record RawAlarm(string Source, string Condition, string Message, int Type, int Category, int Severity,
+    long TimeMs, long ActiveMs, int ChangeMask, int NewState, bool Refresh, IReadOnlyDictionary<string, string> Attributes);
+
+/// <summary>发给 MICA 的一条故障消息，字段见 docs/WINCC_DESIGN.md 4.2</summary>
+public sealed record AlarmEvent(string eid, string key, string kind, bool active, bool acked, long at, long since,
+    int sev, string text, string src, string cond, string cls, string typ, string area);
+
+public sealed record AlarmStatus(int Pid, long Sequence, long Updated, string State, string Error, int Active,
+    long Received, long LastMs, long SendFailures);
+
+public interface IAlarmSource : IDisposable
+{
+    /// <summary>连接并订阅。之后事件从任意线程来，回调里只排队，不做别的</summary>
+    void Connect(Action<RawAlarm[], bool, bool> onEvents);
+    /// <summary>要一份当前全部报警。结果也走回调，最后一批带 last</summary>
+    void Refresh();
+    /// <summary>问一下服务器还在不在，不在就抛异常</summary>
+    void Ping();
+}
+
+public static class AlarmPacket
+{
+    static readonly JsonSerializerOptions Json = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    public const int KeysPerPacket = 50;
+
+    static string Cut(string s, int max)
+    {
+        if (s.Length <= max) return s;
+        return s[..(char.IsHighSurrogate(s[max - 1]) ? max - 1 : max)];
+    }
+
+    /// <summary>去掉控制字符和不成对的代理字符，它们存不进数据库</summary>
+    static string Clean(string s)
+    {
+        var text = new StringBuilder(s.Length);
+        foreach (var rune in s.EnumerateRunes())
+            text.Append(Rune.IsControl(rune) ? " " : rune.ToString());
+        return text.ToString().Trim();
+    }
+
+    static AlarmEvent Limit(AlarmEvent e, int text, int other) => e with
+    {
+        text = Cut(e.text, text), src = Cut(e.src, other), cond = Cut(e.cond, other),
+        cls = Cut(e.cls, other), typ = Cut(e.typ, other), area = Cut(e.area, other)
+    };
+
+    /// <summary>中文一个字占 3 个字节，超出一包时先缩短次要文字，再缩短正文</summary>
+    public static AlarmEvent Fit(AlarmEvent e)
+    {
+        e = e with { text = Clean(e.text), src = Clean(e.src), cond = Clean(e.cond), cls = Clean(e.cls), typ = Clean(e.typ), area = Clean(e.area) };
+        foreach (var (text, other) in new[] { (300, 80), (300, 40), (200, 30), (100, 20), (60, 10) })
+        {
+            var cut = Limit(e, text, other);
+            if (JsonSerializer.SerializeToUtf8Bytes(cut, Json).Length <= V4.MaxBody) return cut;
+        }
+        return Limit(e, 30, 5);
+    }
+
+    public static Packet Event(AlarmEvent e) => new(4, 0, 1, JsonSerializer.SerializeToUtf8Bytes(e, Json));
+
+    static Packet State(string state, string error, int active, int snap, int part, int total, string[] keys) =>
+        new(5, 0, 1, JsonSerializer.SerializeToUtf8Bytes(new { state, error = Cut(Clean(error), 120), active, snap, part, total, keys }, Json));
+
+    public static Packet Pulse(string state, string error, int active) => State(state, error, active, 0, 0, 0, []);
+
+    public static IEnumerable<Packet> Snapshot(int snap, string error, string[] keys)
+    {
+        var parts = keys.Length == 0 ? [[]] : keys.Chunk(KeysPerPacket).ToArray();
+        return parts.Select((p, i) => State("running", error, keys.Length, snap, i + 1, parts.Length, p));
+    }
+
+    public static string Line(AlarmEvent e) => JsonSerializer.Serialize(e, Json);
+}
+
+/// <summary>由原始事件推出出现、恢复、确认，并记住当前全部未恢复的报警。只在一个线程里用</summary>
+public sealed class AlarmTracker
+{
+    const int ActiveChanged = 1, AckChanged = 2, Active = 2, Acked = 4;
+    readonly Dictionary<string, AlarmEvent> current = [];
+    HashSet<string>? refreshing;
+    public IReadOnlyCollection<AlarmEvent> Current => current.Values;
+    public string[] Keys => current.Keys.ToArray();
+
+    static string Hash(params object[] parts) => Convert.ToHexStringLower(
+        SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', parts))).AsSpan(0, 8));
+
+    static string Pick(RawAlarm raw, params string[] names)
+    {
+        foreach (var name in names)
+            foreach (var (key, value) in raw.Attributes)
+                if (key.Replace(" ", "").Replace("_", "").Equals(name, StringComparison.OrdinalIgnoreCase) && value != "") return value;
+        return "";
+    }
+
+    public void BeginRefresh() => refreshing = [];
+    public void CancelRefresh() => refreshing = null;
+
+    /// <summary>Refresh 全部收完：没列出来的就是断线期间恢复了的。不补造恢复事件，由快照告诉 MICA</summary>
+    public void EndRefresh()
+    {
+        if (refreshing == null) return;
+        foreach (var key in current.Keys.Where(k => !refreshing.Contains(k)).ToArray()) current.Remove(key);
+        refreshing = null;
+    }
+
+    public AlarmEvent? Handle(RawAlarm raw)
+    {
+        string text = string.IsNullOrWhiteSpace(raw.Message) ? Pick(raw, "TEXT01", "TEXT1") : raw.Message;
+        AlarmEvent Make(string eid, string key, string kind, bool active, bool acked, long since) => AlarmPacket.Fit(new(
+            eid, key, kind, active, acked, raw.TimeMs, since, Math.Clamp(raw.Severity, 1, 1000), text, raw.Source, raw.Condition,
+            Pick(raw, "CLASSNAME", "CLASS"), Pick(raw, "TYPENAME", "TYPE"), Pick(raw, "AREANAME", "AREA")));
+
+        if (raw.Type != 4)
+            return Make(Hash("event", raw.Source, raw.Category, raw.Message, raw.TimeMs), "", "event", false, false, 0);
+
+        // 规范里（源，条件）唯一。有的服务器几条消息共用一个源，带消息编号时一起算进去。
+        string key = Hash("key", raw.Source, raw.Condition, raw.Category, Pick(raw, "MSGNR", "MSGNUMBER", "MESSAGENUMBER", "ALARMNUMBER", "ALARMID", "NR"));
+        bool active = (raw.NewState & Active) != 0, acked = (raw.NewState & Acked) != 0;
+        long since = raw.ActiveMs > 0 ? raw.ActiveMs : raw.TimeMs;
+        current.TryGetValue(key, out var old);
+        if (active) refreshing?.Add(key);
+
+        string kind;
+        if (raw.Refresh) kind = active ? "in" : "";                   // 已恢复、只是还没确认的不算当前故障
+        else if ((raw.ChangeMask & ActiveChanged) != 0) kind = active ? "in" : "out";
+        else if ((raw.ChangeMask & AckChanged) != 0) kind = acked ? "ack" : "";
+        else if (active) kind = "in";                                 // 文字、等级变了：同一个编号再发一次，更新当前状态
+        else kind = old != null ? "out" : "";                         // 有的服务器不填变化标志
+
+        if (!active) current.Remove(key);
+        if (kind == "") return null;
+        // 出现按出现时间编号，这样 Refresh 再列一次也是同一条。
+        var result = Make(Hash(kind, key, kind == "in" ? since : raw.TimeMs), key, kind, active, acked, since);
+        // 重连后 Refresh 给的是同一条时，沿用第一次的时间。
+        if (kind == "in") result = result with { at = since };
+        if (active) current[key] = kind == "in" ? result : result with { eid = Hash("in", key, since), kind = "in", at = since };
+        return result;
+    }
+}
+
+/// <summary>故障消息的本机存档，一天一个文件，一行一条，供手动补发。重连后重复列出的不再写</summary>
+public sealed class AlarmLog(string directory, int days = 30, long maxFile = 64 << 20)
+{
+    readonly HashSet<string> seen = [];
+    bool loaded;
+
+    string PathOf(long ms) => Path.Combine(directory, Day(ms) + ".jsonl");
+    static string Day(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+    IEnumerable<FileInfo> Files() => Directory.Exists(directory)
+        ? new DirectoryInfo(directory).EnumerateFiles("????????.jsonl").OrderBy(f => f.Name, StringComparer.Ordinal) : [];
+
+    static IEnumerable<AlarmEvent> Read(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(file, new UTF8Encoding(false));
+        while (reader.ReadLine() is { } line)
+        {
+            AlarmEvent? e = null;
+            try { e = JsonSerializer.Deserialize<AlarmEvent>(line); } catch (JsonException) { /* 断电时没写完的一行 */ }
+            if (e is { eid.Length: 16, text: not null, src: not null }) yield return e;
+        }
+    }
+
+    // 按收到的日期分文件：很久以前出现、现在才列出来的报警，也写在今天的文件里。
+    public void Append(IEnumerable<AlarmEvent> events, long now)
+    {
+        Directory.CreateDirectory(directory);
+        if (!loaded || seen.Count > 200_000)
+        {
+            seen.Clear();
+            foreach (var file in Files().TakeLast(3)) foreach (var e in Read(file.FullName)) seen.Add(e.eid);
+            loaded = true;
+        }
+        var lines = events.Where(e => seen.Add(e.eid)).Select(AlarmPacket.Line).ToArray();
+        if (lines.Length == 0) return;
+        string path = PathOf(now);
+        if (!File.Exists(path))
+        {
+            string cutoff = Day(now - days * 86400000L) + ".jsonl";
+            foreach (var old in Files().Where(f => string.CompareOrdinal(f.Name, cutoff) < 0).ToArray()) old.Delete();
+        }
+        else if (new FileInfo(path).Length > maxFile) throw new IOException("今天的故障消息存档已满，新消息只发送、不存档");
+        // 前面先换行：上次断电留下的半行不会和新的一行连在一起。
+        using var writer = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
+        writer.Write(Encoding.UTF8.GetBytes((writer.Position > 0 ? "\n" : "") + string.Join('\n', lines)));
+        writer.Flush(true);
+    }
+
+    /// <summary>左闭右开，按事件时间挑</summary>
+    public IEnumerable<Packet> Replay(long start, long end) =>
+        Files().SelectMany(f => Read(f.FullName)).Where(e => e.at >= start && e.at < end).Select(AlarmPacket.Event);
+}
+
+/// <summary>连接、重连、定时快照。所有判断都在这一个循环里，COM 回调只负责排队</summary>
+public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Packet>> post, AlarmLog store,
+    Action<AlarmStatus> report, Action<string> log, TimeProvider? time = null)
+{
+    public const int PulseMs = 10_000, SnapshotMs = 60_000, AnnounceMs = 300_000, RefreshMs = 1_800_000, RefreshWaitMs = 60_000;
+    readonly record struct Batch(RawAlarm[] Rows, bool Refresh, bool Last);
+    readonly TimeProvider clock = time ?? TimeProvider.System;
+    readonly AlarmTracker tracker = new();
+    int snap;
+    long sequence, received, lastMs;
+    string state = "connecting", error = "";
+    long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
+
+    void Report() => report(new(Environment.ProcessId, ++sequence, Now, state, error, tracker.Current.Count, received, lastMs, 0));
+
+    void Pulse()
+    {
+        post([AlarmPacket.Pulse(state, error, tracker.Current.Count)]);
+        Report();
+    }
+
+    void Snapshot() => post(AlarmPacket.Snapshot(++snap, error, tracker.Keys));
+
+    void Process(Batch batch)
+    {
+        var events = new List<AlarmEvent>();
+        foreach (var raw in batch.Rows)
+            if (tracker.Handle(raw) is { } e) events.Add(e);
+        if (events.Count == 0) return;
+        received += events.Count;
+        lastMs = Now;
+        post(events.Select(AlarmPacket.Event));
+        try { store.Append(events, Now); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail("故障消息存档失败 " + e.Message); }
+    }
+
+    readonly Dictionary<string, long> logged = [];
+    void Fail(string message)
+    {
+        if (logged.TryGetValue(message, out long at) && clock.GetElapsedTime(at) < TimeSpan.FromMinutes(10)) return;
+        if (logged.Count > 100) logged.Clear();
+        logged[message] = clock.GetTimestamp();
+        log(message);
+    }
+
+    public void Run(CancellationToken token)
+    {
+        int failures = 0;
+        while (!token.IsCancellationRequested)
+        {
+            var queue = new BlockingCollection<Batch>(100_000);
+            bool overflow = false;
+            IAlarmSource? source = null;
+            try
+            {
+                (state, error) = ("connecting", "");
+                Pulse();
+                source = factory();
+                source.Connect((rows, refresh, last) => { if (!queue.TryAdd(new(rows, refresh, last))) Volatile.Write(ref overflow, true); });
+                (state, error) = ("running", "");
+                Pulse();
+                Listen(source, queue, () => Volatile.Read(ref overflow), () => failures = 0, token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception e)
+            {
+                (state, error) = ("error", e.Message);
+                Fail("故障消息读取失败 " + e.Message);
+            }
+            tracker.CancelRefresh();
+            try { source?.Dispose(); } catch (Exception e) { Fail("断开报警服务器失败 " + e.Message); }
+            for (int left = Supervisor.Backoff(failures++); left > 0 && !token.IsCancellationRequested; left -= 5)
+            {
+                Pulse();
+                token.WaitHandle.WaitOne(TimeSpan.FromSeconds(Math.Min(left, 5)));
+            }
+        }
+    }
+
+    void Listen(IAlarmSource source, BlockingCollection<Batch> queue, Func<bool> overflow, Action healthy, CancellationToken token)
+    {
+        // 五个计时都从连上开始算；refreshed 之前当前列表不完整，不能发快照。
+        long start = clock.GetTimestamp(), pulse = 0, snapshot = 0, announce = 0, refreshAt = 0;
+        long? waiting = null;
+        bool refreshed = false;
+        long Elapsed() => (long)clock.GetElapsedTime(start).TotalMilliseconds;
+        void Refresh()
+        {
+            tracker.BeginRefresh();
+            source.Refresh();
+            waiting = refreshAt = Elapsed();
+        }
+        Refresh();
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (queue.TryTake(out var batch, 200))
+            {
+                Process(batch);
+                if (batch is { Refresh: true, Last: true } && waiting != null)
+                {
+                    tracker.EndRefresh();
+                    (waiting, refreshed, error) = (null, true, "");
+                    healthy();
+                    Snapshot();
+                    snapshot = Elapsed();
+                }
+            }
+            if (overflow()) throw new InvalidOperationException("报警来得太快，排队已满，重新连接");
+            long now = Elapsed();
+            if (waiting is long since && now - since > RefreshWaitMs)
+                throw new TimeoutException("已连上报警服务器，但收不到它回传的消息。请检查本机防火墙和 DCOM 是否允许 WinCC 服务器回连，以及两边的 Windows 账户");
+            if (now - pulse >= PulseMs)
+            {
+                source.Ping();
+                Pulse();
+                pulse = now;
+            }
+            if (refreshed && waiting == null)
+            {
+                if (now - announce >= AnnounceMs)
+                {
+                    post(tracker.Current.Select(AlarmPacket.Event).ToArray());
+                    announce = now;
+                }
+                if (now - snapshot >= SnapshotMs)
+                {
+                    Snapshot();
+                    snapshot = now;
+                }
+                if (now - refreshAt >= RefreshMs) Refresh();
+            }
+        }
+    }
+}

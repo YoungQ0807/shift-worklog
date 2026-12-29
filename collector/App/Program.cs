@@ -19,6 +19,9 @@ internal static class Program
         source.Protocol == "da" ? new DaReader(source) : new UaReader(source, Pki(source.Code), confirm);
 
     internal static readonly string RelayStatusPath = Path.Combine(Settings.Root, "relay.status.json");
+    internal static string AlarmStatusPath(char code) => Path.Combine(Settings.Root, $"{code}.alarms.status.json");
+    internal static AlarmStatus? ReadAlarms(char code) => ReadStatus<AlarmStatus>(AlarmStatusPath(code));
+    internal static AlarmLog AlarmStore(char code) => new(Path.Combine(Store(code), "alarms"));
     internal static WorkerStatus? ReadStatus(char code) => ReadStatus<WorkerStatus>(Status(code));
     internal static RelayStatus? ReadRelay() => ReadStatus<RelayStatus>(RelayStatusPath);
 
@@ -110,6 +113,21 @@ internal static class Program
                     Task.Run(() => Worker.RunAsync(source)).GetAwaiter().GetResult();
                     break;
                 }
+                case ["--alarms", { Length: 1 } code] when code[0] is >= 'A' and <= 'Z':
+                {
+                    DaReader.Initialize(); // 同上，必须最先做
+                    using var parent = ObserveService();
+                    using var mutex = new Mutex(true, @$"Global\MicaCollector.Alarms.{code}", out bool owner);
+                    if (!owner)
+                    {
+                        Log("service", $"{code} 已有故障消息子进程，拒绝重复启动");
+                        return 3;
+                    }
+                    var source = Config.Load(code[0]).Single(s => s is { Enabled: true, Alarms: true, Protocol: "da" });
+                    source.Validate();
+                    Task.Run(() => Worker.AlarmsAsync(source)).GetAwaiter().GetResult();
+                    break;
+                }
                 case ["--relay"]:
                 {
                     using var parent = ObserveService();
@@ -158,6 +176,25 @@ internal static class Worker
             await Task.WhenAny(running, Task.Delay(2000));
         }
         await running;
+    }
+
+    /// <summary>故障消息单独一个进程：它卡住或崩溃，数值照常采集</summary>
+    public static async Task AlarmsAsync(Source s)
+    {
+        string name = s.Code + ".alarms";
+        void Log(string message) => Program.Log(name, message);
+        using var output = new UdpOutput(s.Target, s.Port);
+        // 不带点表，发送速度按最低档。
+        var sender = new Delivery(s with { Tags = [] }, output.Send, Log);
+        var loop = new AlarmLoop(() => new AeReader(s.Address, s.AlarmProgId), sender.Post, Program.AlarmStore(s.Code), status =>
+        {
+            try { Settings.AtomicJson(Program.AlarmStatusPath(s.Code), status with { SendFailures = sender.Failures }); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("状态更新失败 " + e.Message); }
+        }, Log);
+        Log("故障消息子进程已启动");
+        var sending = sender.RunAsync(CancellationToken.None);
+        var reading = Task.Factory.StartNew(() => loop.Run(CancellationToken.None), TaskCreationOptions.LongRunning);
+        await await Task.WhenAny(sending, reading);
     }
 
     public static async Task RunAsync(Source s)
@@ -238,6 +275,9 @@ internal sealed class CollectorService : ServiceBase
         foreach (var code in sources)
             tasks.Add(Task.Run(() => Watch(code.ToString(), ["--worker", code.ToString()], () =>
                 Program.ReadStatus(code) is { } s ? (s.Pid, s.Progress.Sequence) : null, stop.Token)));
+        foreach (var code in Program.Config.AlarmCodes())
+            tasks.Add(Task.Run(() => Watch(code + " 故障消息", ["--alarms", code.ToString()], () =>
+                Program.ReadAlarms(code) is { } s ? (s.Pid, s.Sequence) : null, stop.Token)));
         if (relay)
             tasks.Add(Task.Run(() => Watch("转发", ["--relay"], () =>
                 Program.ReadRelay() is { } s ? (s.Pid, s.Sequence) : null, stop.Token)));

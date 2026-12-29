@@ -61,6 +61,42 @@ internal static class ServiceTests
         Check(Children(form).OfType<Button>().Single(b => b.Text == "添加勾选项").Enabled, "正好到上限可以添加");
     }
 
+    /// <summary>按 Windows 的内存布局造一条事件，经真正的 COM 接口回调</summary>
+    static void TestAlarmSink()
+    {
+        var strings = new List<IntPtr>();
+        IntPtr Text(string s) { var p = System.Runtime.InteropServices.Marshal.StringToCoTaskMemUni(s); strings.Add(p); return p; }
+        int variant = Marshal.SizeOf<NativeVariant>();
+        IntPtr values = Marshal.AllocCoTaskMem(2 * variant), row = Marshal.AllocCoTaskMem(Marshal.SizeOf<NativeEvent>());
+        Marshal.GetNativeVariantForObject("故障", values);
+        Marshal.GetNativeVariantForObject(1207, values + variant);
+        long time = new DateTime(2026, 12, 29, 8, 0, 0, 250, DateTimeKind.Utc).ToFileTimeUtc();
+        Marshal.StructureToPtr(new NativeEvent
+        {
+            ChangeMask = 1, NewState = 3, Source = Text("DEMO_PUMP"), Message = Text("DEMO 泵过载"), Condition = Text("ALARM"),
+            LowTime = (uint)time, HighTime = (uint)(time >> 32), Type = 4, Category = 7, Severity = 800, AttributeCount = 2, Attributes = values
+        }, row, false);
+        RawAlarm? got = null;
+        var sink = new AeSink((rows, _, _) => got = rows.Single(), new Dictionary<int, string[]> { [7] = ["CLASSNAME", "MSGNR"] });
+        var unknown = Marshal.GetComInterfaceForObject(sink, typeof(IAeSink));
+        try
+        {
+            // 虚表第 4 项就是 OnEvent。直接按函数指针调用，和报警服务器调用时一样。
+            var call = Marshal.GetDelegateForFunctionPointer<OnEventCall>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(unknown), 3 * IntPtr.Size));
+            Check(call(unknown, 1, 0, 0, 1, row) == 0, "报警回调返回成功");
+        }
+        finally { Marshal.Release(unknown); }
+        Check(got is { Source: "DEMO_PUMP", Message: "DEMO 泵过载", Condition: "ALARM", Severity: 800, NewState: 3, ActiveMs: 0 } &&
+            got.TimeMs == new DateTimeOffset(DateTime.FromFileTimeUtc(time)).ToUnixTimeMilliseconds() &&
+            got.Attributes["CLASSNAME"] == "故障" && got.Attributes["MSGNR"] == "1207", "解析报警的文字、时间和属性");
+        foreach (var p in strings) Marshal.FreeCoTaskMem(p);
+        Marshal.FreeCoTaskMem(values);
+        Marshal.FreeCoTaskMem(row);
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    delegate int OnEventCall(IntPtr self, int client, int refresh, int last, int count, IntPtr events);
+
     static void TestMainForm()
     {
         using var form = new MainForm();
@@ -213,6 +249,13 @@ internal static class ServiceTests
             ServiceSetup.Control("启动", exe);
             WaitUntil(() => Program.ReadStatus('A') != null, "服务能启动 OPC DA 采集子进程");
             ServiceSetup.Control("停止");
+            // 没有报警服务器：故障消息子进程不能退出，要报错并一直重试，数值采集不受影响。
+            File.Delete(Program.Status('A'));
+            Program.Config.Save([source with { Protocol = "da", Address = "127.0.0.1", ProgId = "DEMO.Missing", Alarms = true, AlarmProgId = "DEMO.Missing.AE" }]);
+            ServiceSetup.Control("启动", exe);
+            WaitUntil(() => Program.ReadAlarms('A') is { State: "error", Error.Length: > 0 }, "故障消息子进程报告连不上");
+            WaitUntil(() => Program.ReadStatus('A') is { } worker && worker.Pid != Program.ReadAlarms('A')!.Pid, "故障消息和数值采集是两个进程");
+            ServiceSetup.Control("停止");
             Program.Config.Save([source]);
             File.Delete(Program.Status('A'));
             ServiceSetup.Control("启动", exe);
@@ -226,6 +269,7 @@ internal static class ServiceTests
             TestRelay(source, exe);
             // 所有进程数断言和 exe 覆盖都已完成，服务尚未卸载。
             TestBrowse();
+            TestAlarmSink();
             TestMainForm();
             TestTray(exe);
         }
