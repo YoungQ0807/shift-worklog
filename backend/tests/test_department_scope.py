@@ -10,7 +10,7 @@ from sqlalchemy import event, select
 
 from app import inspection_service, project_service, report_schedule, schedule_service
 from app.db import SessionLocal
-from app.models import Department, Equipment, InspectionRun, InspectionTemplate, Role, Task, Worker
+from app.models import Department, Equipment, InspectionRun, InspectionTemplate, Role, Task, User, Worker
 from app.routers import duty
 
 DAY = "2026-11-21"
@@ -298,3 +298,14 @@ def test_delete_last_active(client, admin_h, rollback_case):
             dep.is_active = False
         db.commit()
     error(client.delete(f"/api/departments/{last}", headers=admin_h), 409, "keep at least one active department")
+
+
+def test_export_team_scope_without_team(client, admin_h, leader_h, site):
+    """「导出」是本班组、自己又没有班组：拒绝，不能变成导出整个车间。"""
+    grant(site, export="team")
+    assert client.get("/api/export/tasks", headers=leader_h, params=DATES).status_code == 200
+    with SessionLocal() as db:
+        db.get(Worker, site.leader).team_id = None
+        db.scalar(select(User).where(User.worker_id == site.leader)).team_id = None
+        db.commit()
+    error(client.get("/api/export/tasks", headers=leader_h, params=DATES), detail="own team only")

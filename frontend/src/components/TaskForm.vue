@@ -118,7 +118,7 @@ const slotLabel = (s) => `${s.shift_date.slice(5)} ${t('shift.' + s.shift_kind)}
 const teamOptions = computed(() => auth.teams.filter((tm) => auth.teamOk('task.create', tm.id)))
 const defaultTeam = () => (auth.hasOwnTeamHere ? auth.user.team_id : teamOptions.value[0]?.id)
 // 看别的车间、又没有那里的建任务权限：不能保存
-const noTeam = computed(() => !props.task && chooseTeam.value && !canAutoTeam.value && !teamOptions.value.length)
+const noTeam = computed(() => !props.task && chooseTeam.value && !auth.isHere(auth.user) && !teamOptions.value.length)
 const suggestion = ref(null) // 「自动」这一项后面写的建议班组
 const autoLabel = computed(() => (suggestion.value
   ? t('assign.autoTeam', { team: localName(auth.teamById(suggestion.value)) }) : t('assign.auto')))

@@ -321,6 +321,7 @@ def export_tasks(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "own team only")
     if scope == "team":  # 只能导出本班组（含合并显示的班组）
         team_id = team_id or user.team_id
+        permissions.require(team_id is not None, "own team only")  # 没有班组的人：不能变成导出整个车间
     elif scope == "dept":
         dept = who.dept_id
     if worker_id is not None:

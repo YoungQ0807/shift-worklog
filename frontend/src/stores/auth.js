@@ -31,9 +31,9 @@ export const useAuth = defineStore('auth', {
     deptName: (s) => (id) => localName(s.departments.find((d) => d.id === id)),
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
     // 能不能导出当前车间的（范围不是「全厂」的人看别的车间时不能导）
-    canExportHere() { return this.can('export') && (this.scope('export') === 'all' || this.isHere(this.user)) },
+    canExportHere() { return this.can('export') && (this.scope('export') === 'all' || (this.scope('export') === 'team' ? this.hasOwnTeamHere : this.isHere(this.user))) },
     // 能不能在当前车间建任务
-    canCreateHere() { return this.can('task.create') && (this.hasOwnTeamHere || this.teams.some((tm) => this.teamOk('task.create', tm.id))) },
+    canCreateHere() { return this.can('task.create') && (this.isHere(this.user) || this.teams.some((tm) => this.teamOk('task.create', tm.id))) },
     canSwitchDept: (s) => !!s.user?.can_switch_dept,
     isAdmin: (s) => s.user?.role === 'admin',
     // 角色权限：scope('task.edit') → none / self / team / all；can('export') → 有没有（不是 none）
@@ -53,7 +53,7 @@ export const useAuth = defineStore('auth', {
     wide: (s) => (perm) => s.user?.role === 'admin' || ['dept', 'all'].includes(s.user?.perms?.[perm] || 'none'),
     // 自己的班组在当前车间里（车间管理员没有班组；能切换车间的人看别的车间时也不是）
     hasOwnTeamHere: (s) => !!s.user?.team_id && s.user?.role !== 'admin'
-      && (s.departments.length <= 1 || s.allTeams.find((t) => t.id === s.user.team_id)?.department_id === s.dept),
+      && (s.departments.length === 1 || !s.dept || s.allTeams.find((t) => t.id === s.user.team_id)?.department_id === s.dept),
     // 默认选哪个班组：自己的；看别的车间时用那个车间的第一个
     defaultTeam() { return this.hasOwnTeamHere ? this.user.team_id : this.teams[0]?.id },
     // 按车间的权限（员工名册、班组管理、AI 分析……）能不能管当前车间
