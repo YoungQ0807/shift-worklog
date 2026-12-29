@@ -207,9 +207,14 @@ public class CollectorTests : IDisposable
     {
         var source = Demo with { Tags = Many(PointFile.MaxPoints), PeriodSeconds = 1 };
         source.Validate();
-        Assert.Equal((5, 5), Delivery.Pace(source));
-        Assert.Equal((1, 1), Delivery.Pace(source with { Tags = Many(1000) }));
-        Assert.Equal((2, 5), Delivery.Pace(source with { PeriodSeconds = 5 }));
+        Assert.InRange(Delivery.Pace(source).Rate, 546, 600);
+        Assert.Equal((200, 1), Delivery.Pace(source with { Tags = Many(1000) }));
+        Assert.Equal((200, 5), Delivery.Pace(source with { PeriodSeconds = 5 }));
+        // 位号很长时点表也要一次放得下
+        var wide = source with { Tags = Many(PointFile.MaxPoints).Select(t => t with { Alias = new string('A', 600) }).ToArray() };
+        var sender = new Delivery(wide, _ => { }, _ => { });
+        sender.Post(V4.Table(wide.Tags));
+        Assert.Equal(0, sender.Failures);
     }
 
     [Fact]
@@ -251,6 +256,19 @@ public class CollectorTests : IDisposable
     }
 
     [Fact]
+    public async Task ReplaySpeedFollowsArchivedPoints()
+    {
+        // 存档时 5000 点，现在只剩 1 点：第一轮按现在的点数，之后按存档的点数。
+        var rows = Enumerable.Range(1, PointFile.MaxPoints).Select(i => ((ushort)i, new Reading(1.5, 192))).ToArray();
+        var packets = V4.Data(1, 1000, rows).Take(1).Concat(V4.Data(1, 2000, rows)).Concat(V4.Data(1, 3000, rows)).ToArray();
+        var watch = Stopwatch.StartNew();
+        var sent = new List<long>();
+        var sender = new Delivery(Demo, _ => sent.Add(watch.ElapsedMilliseconds), _ => { });
+        Assert.Equal(183, await sender.ReplayAsync(packets, default));
+        Assert.True(sent[91] - sent[1] > 3 * (sent[182] - sent[92]));
+    }
+
+    [Fact]
     public async Task WarnWhenARoundTakesLongerThanThePeriod()
     {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -282,6 +300,23 @@ public class CollectorTests : IDisposable
         using var next = new Archive(root.FullName, 7, 100000);
         next.Append(3600000, Table, Data(3600000));
         Assert.Equal(3000, next.Oldest);
+    }
+
+    [Fact]
+    public void OldestIgnoresFrameWithBadContent()
+    {
+        using (var first = new Archive(root.FullName, 7, 100000))
+        {
+            first.Append(3000, Table, Data(3000));
+            first.Append(5000, Table, Data(5000));
+        }
+        var path = root.GetFiles().Single().FullName;
+        var raw = File.ReadAllBytes(path);
+        raw[12 + BitConverter.ToInt32(raw, 4) - 1] ^= 255; // 第一帧的最后一个字节
+        File.WriteAllBytes(path, raw);
+        using var next = new Archive(root.FullName, 7, 100000);
+        next.Append(3600000, Table, Data(3600000));
+        Assert.Equal(5000, next.Oldest);
     }
 
     sealed class FakeReader(bool broken) : IReader

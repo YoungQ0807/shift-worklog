@@ -33,7 +33,8 @@ public sealed class Supervisor(Source source, Func<IReader> factory, Action<long
                 Report(new("connecting", "", Now, 0));
                 await using var reader = factory();
                 await reader.ConnectAsync(token);
-                bool first = true;
+                long began = 0;
+                int rounds = 0;
                 while (true)
                 {
                     // 下一整周期开始采样。读取变慢时跳过错过的时隙，绝不补造读数。
@@ -48,7 +49,10 @@ public sealed class Supervisor(Source source, Func<IReader> factory, Action<long
                         if (now <= before) break;
                     } while (now < target);
                     long aligned = now - now % period;
-                    long began = clock.GetTimestamp();
+                    // 两次开始读之间隔了一个半周期以上，就是跳过了采样时刻。第一轮要登记全部点，慢是正常的。
+                    long starting = clock.GetTimestamp();
+                    if (++rounds > 2 && clock.GetElapsedTime(began, starting).TotalMilliseconds > period * 1.5) slowAt = starting;
+                    began = starting;
                     var values = await reader.ReadAsync(source.Tags, token);
                     failures = 0;
                     int good = values.Count(r => r.Good);
@@ -60,9 +64,6 @@ public sealed class Supervisor(Source source, Func<IReader> factory, Action<long
                         slow ? "采一轮的时间超过采集周期，会漏采，请加大周期或减少点数" : ""
                     }.Where(x => x != "")), Now, good));
                     sample(aligned, values);
-                    // 刚连上的第一轮要登记全部点，慢是正常的。
-                    if (!first && clock.GetElapsedTime(began).TotalMilliseconds > period) slowAt = clock.GetTimestamp();
-                    first = false;
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { break; }

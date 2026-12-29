@@ -78,9 +78,10 @@ public sealed class Archive(string directory, int days, long capacity) : IDispos
     {
         using var file = OpenRead(path);
         using var r = new BinaryReader(file);
-        long end = file.Length, oldest = 0;
+        long end = file.Length, oldest = 0, found = 0;
         while (file.Position + Header <= end)
         {
+            long start = file.Position;
             uint magic = r.ReadUInt32();
             int length = r.ReadInt32();
             r.ReadUInt32();
@@ -94,12 +95,17 @@ public sealed class Archive(string directory, int days, long capacity) : IDispos
                 if (type != 1) { file.Position += size; continue; }
                 if (size < 8 || file.Position + size > next) return Full();
                 long sample = r.ReadInt64();
-                if (oldest == 0 || sample < oldest) oldest = sample;
+                if (oldest == 0 || sample < oldest) (oldest, found) = (sample, start);
                 break;
             }
             file.Position = next;
         }
-        return oldest;
+        if (oldest == 0) return 0;
+        // 只核对选中的这一帧，内容坏了就退回整份核对。
+        file.Position = found + 4;
+        int size0 = r.ReadInt32();
+        uint crc = r.ReadUInt32();
+        return Crc32.HashToUInt32(r.ReadBytes(size0)) == crc ? oldest : Full();
 
         // 回拨后同一小时内的追加顺序不一定等于时间顺序。每帧只查第一个数据包。
         long Full()

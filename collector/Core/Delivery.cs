@@ -22,13 +22,14 @@ public sealed class Delivery
 {
     record Retry(Packet Packet, ulong Sequence, long First, int Next);
     readonly PriorityQueue<Retry, (long Due, ulong Sequence)> queue = new();
-    readonly Channel<Packet> incoming = Channel.CreateBounded<Packet>(4096);
+    readonly Channel<Packet> incoming;
     readonly Source source;
     readonly Action<byte[]> send;
     readonly Action<string> log;
     readonly Sealer seal;
     readonly ulong session;
-    readonly int batch, replayBatch;
+    readonly double rate;
+    readonly int replayBatch;
     readonly TimeProvider clock;
     ulong sequence;
     long failures;
@@ -43,18 +44,20 @@ public sealed class Delivery
         this.clock = clock ?? TimeProvider.System;
         seal = new Sealer(Convert.FromBase64String(source.Key), source.Code);
         session = (ulong)this.clock.GetUtcNow().ToUnixTimeMilliseconds();
-        (batch, replayBatch) = Pace(source);
+        (rate, replayBatch) = Pace(source);
+        // 位号很长时一个点就占一个点表包，整份点表要一次放得下。
+        incoming = Channel.CreateBounded<Packet>(4096 + 2 * Math.Max(0, source.Tags.Length - 1000));
     }
 
     /// <summary>
-    /// 每次醒来最多连发几个包。计时器标 5 毫秒，实际按 8 毫秒算，再留一半余量。
-    /// 1000 点以内仍是一次一个，5000 点每秒采一次时是 5 个。补发每 25 毫秒一批，保持约两倍于实时的速度。
+    /// 正常发送每秒最多几个包，补发每 25 毫秒几个包。按点表和重发次数算出需要的量，再留一半余量。
+    /// 1000 点以内仍是每秒 200 包。补发约为实时的两倍。
     /// </summary>
-    internal static (int Live, int Replay) Pace(Source source)
+    internal static (double Rate, int Replay) Pace(Source source)
     {
         double data = Math.Ceiling(source.Tags.Length / (double)V4.MaxValues) * (1 + source.RepeatSeconds.Length) / source.PeriodSeconds;
-        double table = source.Tags.Length / 10.0 / 30; // 点表每 30 秒一遍，位号长时每包只放得下十来个
-        return (Math.Max(1, (int)Math.Ceiling((data + table) * 1.5 * 0.008)), Math.Max(1, (source.Tags.Length + 999) / 1000));
+        double table = V4.Table(source.Tags).Length / 30.0; // 点表每 30 秒一遍
+        return (Math.Max(200, (data + table) * 1.5), Math.Max(1, (source.Tags.Length + 999) / 1000));
     }
 
     void Failed(string message)
@@ -107,10 +110,15 @@ public sealed class Delivery
 
     public async Task RunAsync(CancellationToken token)
     {
-        var start = clock.GetTimestamp();
+        long start = clock.GetTimestamp(), last = start;
+        double credit = 1;
         while (!token.IsCancellationRequested)
         {
-            for (int i = 0; i < batch && Step((long)clock.GetElapsedTime(start).TotalMilliseconds); i++) { }
+            // 按实际经过的时间算能发几个，计时器精度变差也不减速。最多攒 50 毫秒，休眠后不追赶。
+            long now = clock.GetTimestamp();
+            credit = Math.Min(credit + clock.GetElapsedTime(last, now).TotalSeconds * rate, Math.Max(1, rate * 0.05));
+            last = now;
+            while (credit >= 1 && Step((long)clock.GetElapsedTime(start).TotalMilliseconds)) credit--;
             await Task.Delay(TimeSpan.FromMilliseconds(5), clock, token);
         }
     }
@@ -121,11 +129,23 @@ public sealed class Delivery
         // 只用命名对象的生存期互斥，await 后可能换线程，不取得线程所有权。
         using var guard = new Mutex(false, @$"Global\MicaCollector.Replay.{source.Code}", out bool created);
         if (!created) throw new InvalidOperationException($"来源 {source.Code} 正在补发，请等待完成");
-        int count = 0;
+        int count = 0, batch = replayBatch, round = 0;
+        long stamp = 0;
         foreach (var p in packets)
         {
             token.ThrowIfCancellationRequested();
-            if (count > 0 && count % replayBatch == 0) await Task.Delay(TimeSpan.FromMilliseconds(25), clock, token);
+            // 存档时的点数可能比现在多，按每一轮实际有几个数据包定速度。
+            if (p.Type == 1)
+            {
+                long sample = BitConverter.ToInt64(p.Body);
+                if (sample != stamp)
+                {
+                    batch = Math.Max(replayBatch, (round + 18) / 19);
+                    (stamp, round) = (sample, 0);
+                }
+                round++;
+            }
+            if (count > 0 && count % batch == 0) await Task.Delay(TimeSpan.FromMilliseconds(25), clock, token);
             Emit(p, ++sequence, 2);
             count++;
         }
