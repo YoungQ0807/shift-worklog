@@ -210,11 +210,10 @@ public class CollectorTests : IDisposable
         Assert.InRange(Delivery.Pace(source).Rate, 546, 600);
         Assert.Equal((200, 1), Delivery.Pace(source with { Tags = Many(1000) }));
         Assert.Equal((200, 5), Delivery.Pace(source with { PeriodSeconds = 5 }));
-        // 位号很长时点表也要一次放得下
-        var wide = source with { Tags = Many(PointFile.MaxPoints).Select(t => t with { Alias = new string('A', 600) }).ToArray() };
-        var sender = new Delivery(wide, _ => { }, _ => { });
-        sender.Post(V4.Table(wide.Tags));
-        Assert.Equal(0, sender.Failures);
+        // 文字太多时整份点表会堵住实时数据；1000 点以内不受影响
+        Tag[] Wide(int n) => Many(n).Select(t => t with { Alias = new string('A', 600) }).ToArray();
+        PointFile.Validate(Wide(1000));
+        Assert.Throws<ArgumentException>(() => PointFile.Validate(Wide(PointFile.MaxPoints)));
     }
 
     [Fact]

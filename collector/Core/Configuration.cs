@@ -209,7 +209,9 @@ public static class PointFile
             if (string.IsNullOrWhiteSpace(t.ItemID) || t.Kind is not (1 or 2) ||
                 (t.ItemID + t.Alias + t.Unit).Any(char.IsControl))
                 throw new ArgumentException("位号为空、类型错误或含控制字符");
-        V4.Table(tags);
+        // 点表每 30 秒整份重发一遍，文字太多会堵住实时数据。1000 点以内最多 1000 包，不受影响。
+        if (V4.Table(tags).Length > 1000)
+            throw new ArgumentException("位号、别名、单位的文字太多，请缩短别名或减少点数");
     }
 
     public static Tag[] Load(string path)

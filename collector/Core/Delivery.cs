@@ -45,7 +45,7 @@ public sealed class Delivery
         seal = new Sealer(Convert.FromBase64String(source.Key), source.Code);
         session = (ulong)this.clock.GetUtcNow().ToUnixTimeMilliseconds();
         (rate, replayBatch) = Pace(source);
-        // 位号很长时一个点就占一个点表包，整份点表要一次放得下。
+        // 开头几轮陆续识别出新类型时，会连着排进几份点表。
         incoming = Channel.CreateBounded<Packet>(4096 + 2 * Math.Max(0, source.Tags.Length - 1000));
     }
 
@@ -118,7 +118,7 @@ public sealed class Delivery
             long now = clock.GetTimestamp();
             credit = Math.Min(credit + clock.GetElapsedTime(last, now).TotalSeconds * rate, Math.Max(1, rate * 0.05));
             last = now;
-            while (credit >= 1 && Step((long)clock.GetElapsedTime(start).TotalMilliseconds)) credit--;
+            while (credit >= 1 && !token.IsCancellationRequested && Step((long)clock.GetElapsedTime(start).TotalMilliseconds)) credit--;
             await Task.Delay(TimeSpan.FromMilliseconds(5), clock, token);
         }
     }

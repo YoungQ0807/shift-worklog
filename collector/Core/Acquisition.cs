@@ -33,7 +33,7 @@ public sealed class Supervisor(Source source, Func<IReader> factory, Action<long
                 Report(new("connecting", "", Now, 0));
                 await using var reader = factory();
                 await reader.ConnectAsync(token);
-                long began = 0;
+                long began = 0, previous = 0;
                 int rounds = 0;
                 while (true)
                 {
@@ -49,10 +49,11 @@ public sealed class Supervisor(Source source, Func<IReader> factory, Action<long
                         if (now <= before) break;
                     } while (now < target);
                     long aligned = now - now % period;
-                    // 两次开始读之间隔了一个半周期以上，就是跳过了采样时刻。第一轮要登记全部点，慢是正常的。
+                    // 跳过了采样时刻，而且真的过了这么久（不是系统改了时间）。第一轮要登记全部点，慢是正常的。
                     long starting = clock.GetTimestamp();
-                    if (++rounds > 2 && clock.GetElapsedTime(began, starting).TotalMilliseconds > period * 1.5) slowAt = starting;
-                    began = starting;
+                    if (++rounds > 2 && aligned - previous > period &&
+                        clock.GetElapsedTime(began, starting).TotalMilliseconds > period * 1.05) slowAt = starting;
+                    (began, previous) = (starting, aligned);
                     var values = await reader.ReadAsync(source.Tags, token);
                     failures = 0;
                     int good = values.Count(r => r.Good);
