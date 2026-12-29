@@ -40,7 +40,17 @@ internal static class ServiceTests
         form.Show();
         Check(Children(form).OfType<Label>().Any(c => c.Visible && c.Text.Contains("开机自动启动")),
             "安装后界面显示开机自动启动");
-        Application.DoEvents(); using (var bmp = new Bitmap(form.Width, form.Height)) { form.DrawToBitmap(bmp, new Rectangle(0, 0, form.Width, form.Height)); bmp.Save("shot.png"); }
+        foreach (int w in new[] { 1090, 970 })
+        {
+            form.Width = w; Application.DoEvents();
+            foreach (var c in Children(form).Where(c => c is Button or Label or TextBox && c.Visible && c.Parent is FlowLayoutPanel))
+            {
+                var b = form.RectangleToClient(c.Parent!.RectangleToScreen(c.Bounds));
+                if (b.Y < 110) Console.WriteLine($"LAY {w} client={form.ClientSize.Width} x={b.X}-{b.Right} y={b.Y} [{c.Text}]");
+            }
+            foreach (var t in new[] { "服务已停止，开机不会自动启动", "服务运行中，开机自动启动", "未安装或无法查询服务" })
+                Console.WriteLine($"LAY text {TextRenderer.MeasureText(t, form.Font).Width}");
+        }
         form.Close();
         Check(!form.Visible && !form.IsDisposed, "关闭只隐藏窗口");
         form.ShowWindow();
