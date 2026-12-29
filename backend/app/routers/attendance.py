@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from .. import attendance_service as att, permissions, task_service, worker_history
-from .. import audit
+from .. import audit, departments
 from ..db import get_db
 from ..schedule_service import load_schedule
 from ..shifts import check_hours, parse_hours
@@ -107,9 +107,11 @@ def _workers(db: Session, team_id: int | None, include_inactive: bool = False, d
 
 @router.get("/attendance", response_model=AttendanceGrid)
 def grid(start: date, end: date, team_id: int | None = None, db: Session = Depends(get_db),
-         _: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
+         user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     if end < start or (end - start).days >= MAX_DAYS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"range must be 1..{MAX_DAYS} days")
+    if team_id:
+        departments.require_team_visible(db, user, team_id)
     # 指定班组时：这段时间里属于过这个班组的人（换过班组的按变更记录，以前的出勤不变）；不指定 = 当前车间的人
     workers = worker_history.members(db, team_id, start, end) if team_id else _workers(db, None, dept=dept)
     guests: list[Worker] = []
@@ -306,6 +308,8 @@ def swap(body: AttendanceSwap, db: Session = Depends(get_db), user: User = Depen
     a, b = db.get(Worker, body.worker_a), db.get(Worker, body.worker_b)
     if a is None or b is None or a.id == b.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "need two different workers")
+    if a.department_id != b.department_id:
+        raise HTTPException(400, "swap across departments")
     who = permissions.who(db, user)
     if not (who.team_ok("attendance.edit", a.team_id) or who.team_ok("attendance.edit", b.team_id)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "neither worker is in your team")
@@ -343,7 +347,8 @@ def template(month: str | None = None, team_id: int | None = None, db: Session =
     from ..schedule_service import local_now
 
     who = permissions.who(db, user)
-    permissions.require(who.scope("attendance.edit") in ("dept", "all"))
+    target = departments.dept_of_team(db, team_id) if team_id else dept
+    permissions.require(who.dept_ok("attendance.edit", target), "not your department")
     try:
         y, m = (int(x) for x in (month or f"{local_now():%Y-%m}").split("-"))
         start = date(y, m, 1)
@@ -604,11 +609,15 @@ def person_day(worker_id: int, day: date, db: Session = Depends(get_db), user: U
     w = db.get(Worker, worker_id)
     if w is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    c = att.effective(db, [w], day, day)[w.id][day]
+    who = permissions.who(db, user)
+    c = att.effective(db, [w], day, day, who.sched)[w.id][day]
+    if not departments.sees(who, w.department_id):
+        permissions.require(c.status == "present" and c.team_id is not None and
+                            departments.sees(who, departments.dept_of_team(db, c.team_id), c.team_id),
+                            "not your department")
     tasks = db.scalars(select(Task).options(selectinload(Task.workers), selectinload(Task.attachments))
                        .where(Task.workers.any(Worker.id == w.id), Task.shift_date == day)
                        .order_by(Task.created_at)).all()
-    who = permissions.who(db, user)
     visible_tasks = [task for task in tasks if task_service.visible(who, task)]
     return PersonDay(worker=WorkerOut.model_validate(w), day=day, attendance=Cell(**vars(c)),
                      tasks=task_service.tasks_out(db, visible_tasks, user, who=who))

@@ -115,7 +115,7 @@ def due_period(kind: str, at: str, now: datetime) -> tuple[date, date] | None:
 
 def departments_with_teams(db: Session) -> list[int]:
     return list(db.scalars(select(Department.id).where(
-        Department.id.in_(select(Team.department_id))).order_by(Department.id)))
+        Department.is_active.is_(True), Department.id.in_(select(Team.department_id))).order_by(Department.id)))
 
 
 # ---------- 定时任务 ----------

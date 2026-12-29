@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
 
-from . import audit
+from . import audit, permissions
 from .db import begin_sqlite_write, get_db
 from .models import Department, Role, Team, User, Worker
 from .security import get_current_user
@@ -78,15 +78,32 @@ def dept_of_user(db: Session, user: User) -> int | None:
     return dept_of_team(db, user.team_id)
 
 
+def _can_switch(user: User, perms: dict) -> bool:
+    return user.role == "admin" or perms.get("task.view") == "all"
+
+
 def can_switch(db: Session, user: User) -> bool:
     """能不能在各车间之间切换：系统管理员，或者「看任务」范围是全部的角色（例如厂长）。"""
     if user.role == "admin":
         return True
-    from . import permissions
-
     worker = db.get(Worker, user.worker_id) if user.worker_id else None
     role = permissions.role_of(db, worker)
-    return bool(role and (role.permissions or {}).get("task.view") == "all")
+    return _can_switch(user, (role.permissions or {}) if role else {})
+
+
+def sees(who: permissions.Who, dept_id: int | None, team_id: int | None = None) -> bool:
+    """复用一次请求的权限上下文。借调只增加当前合并组里的班组，不开放整个车间。"""
+    return (_can_switch(who.user, who.perms) or (dept_id is not None and dept_id == who.dept_id)
+            or (team_id is not None and team_id in (who.group or ())))
+
+
+def require_team_visible(db: Session, user: User, team_id: int) -> None:
+    permissions.require(sees(permissions.who(db, user), dept_of_team(db, team_id), team_id), "not your department")
+
+
+def require_active(db: Session, dept_id: int) -> None:
+    if not db.get(Department, dept_id).is_active:
+        raise HTTPException(409, "department inactive")
 
 
 def current(db: Session, user: User, header: str | None) -> int | None:

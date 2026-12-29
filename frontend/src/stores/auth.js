@@ -16,7 +16,8 @@ export const useAuth = defineStore('auth', {
       return (teamId) => (teamId != null ? this.teamOk('schedule.why', teamId)
         : this.canWhy && ['dept', 'all'].includes(this.scope('schedule.why')))
     },
-    teams: (s) => (s.departments.length > 1 ? s.allTeams.filter((t) => t.department_id === s.dept) : s.allTeams),
+    // 车间列表没读到（断网）时也按记住的车间筛，不当成只有一个车间
+    teams: (s) => (s.departments.length === 1 || !s.dept ? s.allTeams : s.allTeams.filter((t) => t.department_id === s.dept)),
     // 有多个车间才显示车间（只有一个时界面和以前一样）
     multiDept: (s) => s.departments.filter((d) => d.is_active).length > 1,
     deptById: (s) => (id) => s.departments.find((d) => d.id === id),
@@ -25,7 +26,14 @@ export const useAuth = defineStore('auth', {
       const dept = s.allTeams.find((t) => t.id === teamId)?.department_id ?? s.dept ?? s.departments[0]?.id
       return s.departments.find((d) => d.id === dept)?.default_fault_category || null
     },
+    // 这个人是不是当前车间的（选人下拉、名册用）
+    isHere: (s) => (w) => s.departments.length === 1 || !s.dept || w.department_id === s.dept,
+    deptName: (s) => (id) => localName(s.departments.find((d) => d.id === id)),
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
+    // 能不能导出当前车间的（范围不是「全厂」的人看别的车间时不能导）
+    canExportHere() { return this.can('export') && (this.scope('export') === 'all' || (this.scope('export') === 'team' ? this.hasOwnTeamHere : this.isHere(this.user))) },
+    // 能不能在当前车间建任务
+    canCreateHere() { return this.can('task.create') && (this.isHere(this.user) || this.teams.some((tm) => this.teamOk('task.create', tm.id))) },
     canSwitchDept: (s) => !!s.user?.can_switch_dept,
     isAdmin: (s) => s.user?.role === 'admin',
     // 角色权限：scope('task.edit') → none / self / team / all；can('export') → 有没有（不是 none）
@@ -45,7 +53,9 @@ export const useAuth = defineStore('auth', {
     wide: (s) => (perm) => s.user?.role === 'admin' || ['dept', 'all'].includes(s.user?.perms?.[perm] || 'none'),
     // 自己的班组在当前车间里（车间管理员没有班组；能切换车间的人看别的车间时也不是）
     hasOwnTeamHere: (s) => !!s.user?.team_id && s.user?.role !== 'admin'
-      && (s.departments.length <= 1 || s.allTeams.find((t) => t.id === s.user.team_id)?.department_id === s.dept),
+      && (s.departments.length === 1 || !s.dept || s.allTeams.find((t) => t.id === s.user.team_id)?.department_id === s.dept),
+    // 默认选哪个班组：自己的；看别的车间时用那个车间的第一个
+    defaultTeam() { return this.hasOwnTeamHere ? this.user.team_id : this.teams[0]?.id },
     // 按车间的权限（员工名册、班组管理、AI 分析……）能不能管当前车间
     deptOk: (s) => (perm) => {
       if (s.user?.role === 'admin') return true
@@ -118,11 +128,17 @@ export const useAuth = defineStore('auth', {
       if (deps) this.departments = deps.data.departments
       this.fixDept()
     },
-    /** 当前车间：不能切换的人永远是自己的车间；能切换的人用上次选的（没有就用自己的 / 第一个） */
+    /** 当前车间：不能切换的人永远是自己的车间；能切换的人用上次选的（没有或已停用就用自己的 / 第一个在用的） */
     fixDept() {
+      if (!this.departments.length) { // 车间列表没读到：保留记住的，不清掉
+        if (this.user && !this.user.can_switch_dept && this.user.department_id) this.setDept(this.user.department_id)
+        return
+      }
       const ok = (id) => this.departments.some((d) => d.id === id)
       let d = this.dept
-      if (this.user && (!this.user.can_switch_dept || !ok(d))) d = this.user.department_id ?? null
+      const active = (id) => this.departments.some((x) => x.id === id && x.is_active)
+      if (this.user && !this.user.can_switch_dept) d = this.user.department_id ?? null
+      else if (this.user && !active(d)) d = active(this.user.department_id) ? this.user.department_id : null
       if (!ok(d)) d = this.departments.find((x) => x.is_active)?.id ?? this.departments[0]?.id ?? null
       if (d !== this.dept) this.setDept(d)
     },

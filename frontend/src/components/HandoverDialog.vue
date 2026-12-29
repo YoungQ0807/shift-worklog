@@ -21,7 +21,7 @@ const auth = useAuth()
 // 本车间的班组（按钮）；别的车间的班组放在下面的下拉框里
 const ownDept = computed(() => auth.teamById(props.teamId)?.department_id ?? auth.dept)
 const ownTeams = computed(() => auth.allTeams.filter((x) => x.department_id === ownDept.value))
-const otherGroups = computed(() => auth.departments.filter((d) => d.id !== ownDept.value)
+const otherGroups = computed(() => auth.departments.filter((d) => d.id !== ownDept.value && d.is_active)
   .map((d) => ({ dept: d, teams: auth.allTeams.filter((x) => x.department_id === d.id) }))
   .filter((g) => g.teams.length))
 const toTeam = ref(null)

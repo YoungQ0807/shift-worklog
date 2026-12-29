@@ -87,10 +87,12 @@ def _out(db: Session, rows: list[Overtime]) -> list[OvertimeOut]:
 
 @router.get("", response_model=list[OvertimeOut])
 def list_overtime(start: date, end: date, team_id: int | None = None, db: Session = Depends(get_db),
-                  _: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
+                  user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     """加班记录：某个班组的，或者（不指定班组）当前车间的。"""
     if end < start or (end - start).days > 92:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "range must be 0..92 days")
+    if team_id:
+        departments.require_team_visible(db, user, team_id)
     q = select(Overtime).where(Overtime.day >= start, Overtime.day <= end)
     rows = list(db.scalars(q.order_by(Overtime.day.desc(), Overtime.id.desc())))
     if team_id:
@@ -214,14 +216,19 @@ class PersonOvertime(BaseModel):
 
 @router.get("/people", response_model=list[PersonOvertime])
 def people_overtime(start: date, end: date, team_id: int | None = None, db: Session = Depends(get_db),
-                    _: User = Depends(get_current_user)):
+                    user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     """展开到每个人的加班（整个班组的加班会列出当天上这个班的每个人），出勤表用。"""
     if end < start or (end - start).days > 92:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "range must be 0..92 days")
+    workers = None
+    if team_id:
+        departments.require_team_visible(db, user, team_id)
+    else:
+        workers = list(db.scalars(select(Worker).where(Worker.department_id == dept, Worker.is_active.is_(True))))
     tz = get_settings().tz
     out = [PersonOvertime(overtime_id=x.overtime_id, worker_id=x.worker_id, day=x.day, shift_kind=x.shift_kind,
                           until=x.until_local.replace(tzinfo=tz), hours=x.hours, whole_team=x.whole_team, note=x.note)
-           for x in expand(db, start, end)]
+           for x in expand(db, start, end, workers)]
     if team_id:
         ws = {w.id: w.team_id for w in db.scalars(select(Worker))}
         # 本班组的人，以及整个本班组加班里来支援的人

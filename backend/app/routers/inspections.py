@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import audit, inspection_service, permissions, translation_service
+from .. import audit, departments, inspection_service, permissions, translation_service
 from ..db import get_db
 from ..inspection_schedule import Rule, assignment, upcoming
 from ..models import InspectionRun, InspectionTemplate, Team, User, Worker, utcnow
@@ -160,17 +160,20 @@ def _require_manage(user: User, assign: str, team_id: int | None, dept_id: int |
         raise HTTPException(status.HTTP_403_FORBIDDEN, "leaders can only manage inspections fixed to their own team")
 
 
-def _check_sub_targets(db: Session, user: User, items: list[dict]) -> None:
+def _check_sub_targets(db: Session, user: User, items: list[dict], *, check_active: bool = True) -> None:
     """小项目指定的班组 / 人：班长只能是本班组和合并的班组（管理员、范围是全部班组的不限）。"""
-    who = permissions.who(db, user)
-    if who.scope("inspection.manage") == "all":
+    if not items:
         return
-    for it in items:
-        team = it["team_id"]
-        if it["worker_id"]:
-            team = db.get(Worker, it["worker_id"]).team_id
-        if team is not None and not who.team_ok("inspection.manage", team):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot assign to that team")
+    who = permissions.who(db, user)
+    teams = {it["team_id"] for it in items if it["team_id"]}
+    workers = {it["worker_id"] for it in items if it["worker_id"]}
+    if workers:
+        teams.update(db.scalars(select(Worker.team_id).where(Worker.id.in_(workers), Worker.team_id.is_not(None))))
+    for team in teams:
+        permissions.require(who.team_ok("inspection.manage", team), "cannot assign to that team")
+    if check_active and teams:
+        for dept in db.scalars(select(Team.department_id).where(Team.id.in_(teams)).distinct()):
+            departments.require_active(db, dept)
 
 
 def _out(db: Session, t: InspectionTemplate, user: User | None = None) -> InspectionOut:
@@ -225,6 +228,7 @@ def create(body: InspectionIn, db: Session = Depends(get_db), admin: User = Depe
            dept: int | None = Depends(get_dept)):
     d = _validate(db, body, dept)
     _require_manage(admin, d["assign"], d["team_id"], d["department_id"])
+    departments.require_active(db, d["department_id"])
     _check_sub_targets(db, admin, d["sub_items"])
     t = InspectionTemplate(**d, created_by=admin.id, updated_by=admin.id, created_at=utcnow(), updated_at=utcnow())
     db.add(t)
@@ -242,7 +246,9 @@ def update(iid: int, body: InspectionIn, db: Session = Depends(get_db), admin: U
     _require_manage(admin, t.assign, t.team_id, t.department_id)
     d = _validate(db, body, t.department_id)
     _require_manage(admin, d["assign"], d["team_id"], d["department_id"])
-    _check_sub_targets(db, admin, d["sub_items"])
+    if d["department_id"] != t.department_id:
+        departments.require_active(db, d["department_id"])
+    _check_sub_targets(db, admin, d["sub_items"], check_active=d["enabled"] and d["sub_items"] != t.sub_items)
     if audit.log_changes(db, t, d, user_id=admin.id, entity="inspection", entity_id=t.id):
         t.updated_by, t.updated_at = admin.id, utcnow()
     inspection_service.schedule_next(db, t)  # 改了规则就从现在起重新算
@@ -266,6 +272,7 @@ def run_now(iid: int, db: Session = Depends(get_db), admin: User = Depends(get_c
     """立即派发一次（不影响正常周期）。"""
     t = _get(db, iid)
     _require_manage(admin, t.assign, t.team_id, t.department_id)
+    departments.require_active(db, t.department_id)
     # 手动派发用精确到微秒的时间，连点两次也不会和「同一次不能派两遍」的规则冲突
     run = inspection_service.create_task(db, t, inspection_service.to_local(utcnow()),
                                          run_status="manual", user_id=admin.id)

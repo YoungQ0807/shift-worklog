@@ -20,7 +20,7 @@ from ..models import Task, Team, User, Worker
 from ..schedule_service import load_schedule, member_days
 from ..security import get_current_user
 from ..shifts import ORDER, OFF, check_hours, coverage_problems, parse_hours
-from .schedule import TeamShiftIn, TeamSwapIn, _apply_team_shift, _range
+from .schedule import TeamShiftIn, TeamSwapIn, _apply_team_shift, _check_swap, _range
 
 router = APIRouter(prefix="/api/team-shifts", tags=["schedule"])
 _confirm_lock = Lock()  # SQLite 忽略 FOR UPDATE，本站单进程内也要串行确认。
@@ -130,10 +130,12 @@ def _bookings(db, who, before, after, days, dept):
 def _simulate(db, user, dept, change):
     ids = _ids(change)
     days = _range(change.start, change.end)
-    who = permissions.who(db, user)
-    permissions.require(any(who.team_ok("schedule.team_shift", tid) for tid in ids), "not your team")
     before = load_schedule(db)
     teams = [before.team(tid) for tid in ids]
+    if isinstance(change, TeamSwapIn):
+        _check_swap(*teams)
+    who = permissions.who(db, user, sched=before)
+    permissions.require(any(who.team_ok("schedule.team_shift", tid) for tid in ids), "not your team")
     if any(t is None or t.dept != dept for t in teams):
         raise HTTPException(400, "team not found")
     after, edits = _candidate(db, before, teams, days, change)

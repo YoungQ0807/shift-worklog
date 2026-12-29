@@ -222,18 +222,23 @@ class TeamSwapIn(BaseModel):
     note: str = Field(default="", max_length=200)
 
 
+def _check_swap(a, b) -> None:
+    if a is None or b is None:
+        raise HTTPException(400, "team not found")
+    if a.dept != b.dept:
+        raise HTTPException(400, "swap across departments")
+
+
 @router.post("/team-shifts/swap", response_model=list[TeamShiftOut])
 def swap_team_shifts(body: TeamSwapIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """两个班组在这几天互换班次（临时调班）。班长只要其中一个是本班组即可。"""
     if body.team_a == body.team_b:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "need two different teams")
-    if db.get(Team, body.team_a) is None or db.get(Team, body.team_b) is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "team not found")
-    _require_team(db, user, body.team_a, body.team_b)
     days = _range(body.start, body.end)
     sched = load_schedule(db)
-    a = next(t for t in sched.teams if t.id == body.team_a)
-    b = next(t for t in sched.teams if t.id == body.team_b)
+    a, b = sched.team(body.team_a), sched.team(body.team_b)
+    _check_swap(a, b)
+    _require_team(db, user, body.team_a, body.team_b)
     for day in days:
         if not a.active_on(day) or not b.active_on(day):
             raise HTTPException(400, f"swap inactive on {day}")
@@ -254,13 +259,14 @@ class UnaffectedOut(BaseModel):
 
 @router.get("/team-shifts/unaffected", response_model=list[UnaffectedOut])
 def team_shift_unaffected(team_id: int, start: date, end: date, db: Session = Depends(get_db),
-                          _: User = Depends(get_current_user)):
+                          user: User = Depends(get_current_user)):
     """这个班组这几天里，班组调班对他不起作用的人：按个人循环上班的，或那天有出勤记录的（以出勤为准）。
     调班保存后前端提示用。判定和 attendance_service.resolve 一致（个人循环不看班组排班，出勤记录优先）。"""
     from .. import worker_history
     from ..models import Attendance
 
     days = _range(start, end)
+    departments.require_team_visible(db, user, team_id)
     workers = worker_history.members(db, team_id, start, end)
     if not workers:
         return []
