@@ -254,7 +254,7 @@
   function view(v, here = () => true, focus = null) {
     const all = list, s = all.find(x => x.id === cur), c = canvas(s.data, true), stage = h('div', { class: 'stage' }, c.svg), edits = A.meta.can_edit && !A.offline;
     const goto = id => A.go('flow', { screen: id, keep: true }), many = all.length > 1, [nav, renav] = many ? screenNav(goto) : [];
-    const hop = d => { const a = nav?.offsetParent ? all.filter(x => !x.data.panel) : all /* 画面摊开时翻页跳过数据面板，不然会退出全屏 */; goto(a[(a.indexOf(s) + d + a.length) % a.length].id); };
+    const hop = d => { const a = nav?.offsetParent ? all.filter(x => !x.data.panel) : all /* 画面摊开时翻页跳过数据面板，不然会退出全屏 */; navFocus = !!document.activeElement?.closest?.('.screenNav'); goto(a[(a.indexOf(s) + d + a.length) % a.length].id); };
     const faults = new Map(), optText = x => { const n = count(x).fault; faults.set(x, n); return A.name(x) + (n ? `  ⚠ ${n}` : ''); }, [pick, opts] = picker(optText);
     // 图例就是计数，点一下在这种状态的设备之间一台台跳
     const turn = {}, nums = {}, legend = h('div', { class: 'legend' }, LEG.map(([k, col]) => h('button', { class: 'leg', title: t('legTip'), onclick: () => { const a = parts(s).filter(i => shown(i) === k); if (!a.length) return; const it = a[turn[k] = ((turn[k] ?? -1) + 1) % a.length]; c.goto(it); show(it); } }, h('i', { style: `background:${col}` }), t('s_' + k), nums[k] = h('b', {}, '0'))));
@@ -268,10 +268,11 @@
     fsWide = s.data.w > s.data.h; if (isFull) { tell(); orient(); } // 全屏时换画面，横竖跟着画面走
     const zoom = h('div', { class: 'zoom' }, [['+', 'zoomIn', () => c.step(1 / 1.3)], ['−', 'zoomOut', () => c.step(1.3)], ['⤢', 'zoomAll', () => c.fit()]].map(([x, k, fn]) => h('button', { title: t(k), 'aria-label': t(k), onclick: fn }, x))); stage.append(zoom);
     v.replaceChildren(bar, nav || '', checking && edits ? checkBar() : '', h('div', { class: 'flowArea' }, stage));
-    if (nav) { nav.scrollTop = navTop; const on = nav.querySelector('.on'); on.scrollIntoView({ block: 'nearest' }); if (navFocus) on.focus({ preventScroll: true }); } navFocus = false;
     let info = null, open = null, sync = null; const notes = new Map(); // 写了一半的说明
     const redraw = () => { c.draw(); badges(); tally(); };
-    redraw(); A.onTexts = () => { redraw(); A.panel.redraw(); }; if (edits) A.manage.drop(v);
+    const top = navTop; redraw();
+    if (nav) { nav.scrollTop = top; const on = nav.querySelector('.on'); on.scrollIntoView({ block: 'nearest' }); if (navFocus) on.focus({ preventScroll: true }); } navFocus = false; // 名称填好、行高定了再滚
+    A.onTexts = () => { redraw(); nav?.querySelector('.on').scrollIntoView({ block: 'nearest' }); /* 译文后到，行高会变 */ A.panel.redraw(); }; if (edits) A.manage.drop(v);
     const first = focus && parts(s).find(i => i.id === focus); if (first) { const win = sigs(first).length > 0; c.goto(first, win); if (win) show(first); }
     backOf(s).then(x => x && here() && c.setBack(stage, x)).then(() => { if (!here()) return; redraw(); if (first) c.goto(first, !!open); }).catch(e => { if (here()) A.fail(e); });
 
