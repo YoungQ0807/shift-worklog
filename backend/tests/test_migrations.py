@@ -642,3 +642,29 @@ def test_0075_wincc_defaults_and_deleted_sources(engine):
         sources = c.execute(text("SELECT code,deleted FROM wincc_sources ORDER BY code")).all()
         assert sources == [("A", False), ("B", True)]
         assert c.execute(text("SELECT lo,hi,lo_delay,hi_delay FROM wincc_points")).one() == (10, 10, 5, 5)
+
+
+@pytest.mark.parametrize("teams", [False, True])
+def test_0086_keeps_plant_of_units_outside_concentrator(engine, teams):
+    """0086：归采矿厂、市场处的单位在对应的厂下建车间（名字对得上也一样）；降级把厂写回单位。"""
+    cfg = migrate.alembic_config()
+    with engine.begin() as c:
+        cfg.attributes["connection"] = c
+        command.upgrade(cfg, "0085")
+        for i, name, plant in ((2, "机械班组", "mining"), (3, "别的", "market")):
+            c.execute(text("INSERT INTO departments (id, code, name_zh, name_sr, name_en, sort_order, is_active, "
+                           "created_at, plant) VALUES (:i, :c, :n, :n, :n, :i, true, CURRENT_TIMESTAMP, :p)"),
+                      {"i": i, "c": f"D{i}", "n": name, "p": plant})
+        if teams:
+            c.execute(text("INSERT INTO teams (id, code, name_zh, name_sr, name_en, kind, pattern, cycle_start, "
+                           "holiday_off, is_main, sort_order, department_id) VALUES (1, 'T1', '1班', 'S1', 'T1', 'cycle', "
+                           "'[\"day\"]', '2026-11-01', false, true, 0, 2)"))
+    migrate.upgrade(engine)
+    with engine.connect() as c:
+        assert c.execute(text("SELECT d.id, w.name_zh, w.plant FROM departments d JOIN workshops w ON w.id = d.workshop_id "
+                              "WHERE d.id > 1 ORDER BY d.id")).all() == [(2, "机械班组", "mining"), (3, "别的", "market")]
+    with engine.begin() as c:
+        cfg.attributes["connection"] = c
+        command.downgrade(cfg, "0085")
+        assert c.execute(text("SELECT plant FROM departments ORDER BY id")).scalars().all() == [
+            "concentrator", "mining", "market"]

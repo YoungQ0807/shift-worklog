@@ -88,7 +88,8 @@ async function ensureDept(auth) {
 const ENTERED = 'mica.entered'
 function toMica(auth, to, from) {
   if (to.name !== 'home' || !auth.isWide) return false
-  if (from.name === 'login') return true
+  // 第一次登录先改密码的，改完（带 next）也算刚登录
+  if (from.name === 'login' || (from.name === 'change-password' && from.query.next)) return true
   try { return from === START_LOCATION && !sessionStorage.getItem(ENTERED) } catch { return false }
 }
 router.afterEach((to) => {
