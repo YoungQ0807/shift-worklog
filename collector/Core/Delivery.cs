@@ -22,7 +22,9 @@ public sealed class Delivery
 {
     record Retry(Packet Packet, ulong Sequence, long First, int Next);
     readonly PriorityQueue<Retry, (long Due, ulong Sequence)> queue = new();
-    readonly Channel<Packet> incoming;
+    // 点表单独排队，和实时数据、心跳交替发。点多时点表有几百包，排在前面会让报警判定迟到。
+    readonly Channel<Packet> incoming = Channel.CreateBounded<Packet>(4096);
+    readonly Channel<Packet> tables;
     readonly Source source;
     readonly Action<byte[]> send;
     readonly Action<string> log;
@@ -33,7 +35,7 @@ public sealed class Delivery
     readonly TimeProvider clock;
     ulong sequence;
     long failures;
-    bool preferRetry;
+    bool preferRetry, preferData;
     public long Failures => Interlocked.Read(ref failures);
 
     public Delivery(Source source, Action<byte[]> send, Action<string> log, TimeProvider? clock = null)
@@ -46,7 +48,7 @@ public sealed class Delivery
         session = (ulong)this.clock.GetUtcNow().ToUnixTimeMilliseconds();
         (rate, replayBatch) = Pace(source);
         // 开头几轮陆续识别出新类型时，会连着排进几份点表。
-        incoming = Channel.CreateBounded<Packet>(4096 + 2 * Math.Max(0, source.Tags.Length - 1000));
+        tables = Channel.CreateBounded<Packet>(4096 + 2 * Math.Max(0, source.Tags.Length - 1000));
     }
 
     /// <summary>
@@ -70,7 +72,7 @@ public sealed class Delivery
     public void Post(IEnumerable<Packet> packets)
     {
         foreach (var p in packets)
-            if (!incoming.Writer.TryWrite(p)) Failed("发送队列已满");
+            if (!(p.Type == 2 ? tables : incoming).Writer.TryWrite(p)) Failed("发送队列已满");
     }
 
     void Emit(Packet p, ulong seq, ushort flags)
@@ -82,11 +84,19 @@ public sealed class Delivery
         catch (Exception e) { Failed(e.Message); }
     }
 
+    bool TryNext(out Packet packet)
+    {
+        var (first, second) = preferData ? (incoming, tables) : (tables, incoming);
+        if (!first.Reader.TryRead(out packet!) && !second.Reader.TryRead(out packet!)) return false;
+        preferData = packet.Type == 2;
+        return true;
+    }
+
     public bool Step(long elapsedMs)
     {
         var due = queue.TryPeek(out _, out var priority) && priority.Due <= elapsedMs;
         Retry job;
-        if ((!due || !preferRetry) && incoming.Reader.TryRead(out var p))
+        if ((!due || !preferRetry) && TryNext(out var p))
         {
             job = new Retry(p, ++sequence, elapsedMs, 0);
             preferRetry = true;

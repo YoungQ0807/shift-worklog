@@ -217,6 +217,19 @@ public class CollectorTests : IDisposable
     }
 
     [Fact]
+    public void LargeTableDoesNotHoldBackData()
+    {
+        var types = new List<byte>();
+        var sender = new Delivery(Demo, b => types.Add(Plain(b)[4]), _ => { });
+        sender.Post(Enumerable.Repeat(Table[0], 1000));
+        sender.Post(Enumerable.Repeat(Data(1000)[0], 55));
+        for (int i = 0; i < 110; i++) Assert.True(sender.Step(0));
+        Assert.Equal(55, types.Count(t => t == 1));
+        while (sender.Step(0)) { }
+        Assert.Equal(1000, types.Count(t => t == 2));
+    }
+
+    [Fact]
     public async Task MaxPointsEverySecondKeepsUp()
     {
         // 首发加 1 秒后的重发，和 5000 点满负荷同一量级。跑 3 秒，队列不能越积越多。
