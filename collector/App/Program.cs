@@ -63,6 +63,9 @@ internal static class Program
         return parent;
     }
 
+    // 允许已有窗口的进程把自己放到最前面。
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -73,14 +76,27 @@ internal static class Program
                 case []:
                     ServiceSetup.PrepareDirectory();
                     DaReader.Initialize();
-                    ApplicationConfiguration.Initialize();
-                    Application.Run(new MainForm());
+                    // 窗口可能缩在托盘里。再次打开时叫出已有窗口，避免两个窗口互相覆盖配置。
+                    using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\MicaCollector.ShowWindow", out bool first))
+                    {
+                        if (!first)
+                        {
+                            AllowSetForegroundWindow(-1);
+                            show.Set();
+                            break;
+                        }
+                        ApplicationConfiguration.Initialize();
+                        Application.Run(new MainForm(show));
+                    }
                     break;
                 case ["--service"]:
                     ServiceBase.Run(new CollectorService());
                     break;
                 case ["--worker", { Length: 1 } code] when code[0] is >= 'A' and <= 'Z':
                 {
+                    // 必须最先做：后面读配置、查网卡时 Windows 可能已经用默认设置初始化 COM 安全，再设就报 0x80010119。
+                    // 这时还不知道协议，OPC UA 也一起设，不受影响。
+                    DaReader.Initialize();
                     using var parent = ObserveService();
                     // 跨 Windows 会话互斥，锁的生命周期覆盖整个子进程的采集工作。
                     using var mutex = new Mutex(true, @$"Global\MicaCollector.Worker.{code}", out bool owner);
@@ -91,7 +107,6 @@ internal static class Program
                     }
                     var source = Config.Load(code[0]).Single(s => s.Enabled);
                     source.Validate();
-                    if (source.Protocol == "da") DaReader.Initialize();
                     Task.Run(() => Worker.RunAsync(source)).GetAwaiter().GetResult();
                     break;
                 }

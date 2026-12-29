@@ -58,13 +58,20 @@ internal sealed class MainForm : Form
     readonly RelayPanel relay = new(Program.Config.LoadRelay());
     readonly TextBox account = new() { Width = 185, PlaceholderText = "留空用网络服务账户" };
     readonly TextBox password = new() { UseSystemPasswordChar = true, Width = 140 };
-    readonly Label service = new() { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
+    // 预留最长文字的宽度，状态变化时右边的按钮不移动。
+    readonly Label service = new() { AutoSize = true, MinimumSize = new Size(215, 0), Padding = new Padding(0, 6, 0, 0) };
     readonly TextBox status = new() { ReadOnly = true, Multiline = true, Dock = DockStyle.Fill, Height = 90, ScrollBars = ScrollBars.Vertical };
     readonly TextBox log = new() { ReadOnly = true, Multiline = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Both, WordWrap = false };
     readonly System.Windows.Forms.Timer timer = new() { Interval = 3000 };
+    readonly NotifyIcon tray = new();
+    readonly EventWaitHandle? showRequest;
+    RegisteredWaitHandle? showWait;
+    bool exiting, hintShown;
 
-    public MainForm()
+    /// <param name="showRequest">再次打开程序时由新进程触发，让已有窗口重新显示</param>
+    public MainForm(EventWaitHandle? showRequest = null)
     {
+        this.showRequest = showRequest;
         Text = $"MicaCollector  ·  WinCC 只读采集  ·  {IntPtr.Size * 8} 位";
         Size = new Size(1090, 790);
         MinimumSize = new Size(970, 660);
@@ -91,9 +98,66 @@ internal sealed class MainForm : Form
         layout.Add(tabs, true);
         Controls.Add(layout);
         timer.Tick += (_, _) => RefreshState();
-        FormClosed += (_, _) => timer.Dispose();
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("打开", null, (_, _) => ShowWindow());
+        menu.Items.Add("退出", null, (_, _) => ExitProgram());
+        tray.Icon = Icon;
+        tray.ContextMenuStrip = menu;
+        tray.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
+        tray.Visible = true;
         timer.Start();
         RefreshState();
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        if (showRequest != null)
+            showWait = ThreadPool.RegisterWaitForSingleObject(showRequest, (_, _) =>
+            {
+                try { BeginInvoke(ShowWindow); }
+                catch (InvalidOperationException) { /* 窗口正在退出。 */ }
+            }, null, Timeout.Infinite, false);
+    }
+
+    // 点关闭按钮只缩小到托盘。注销、关机和任务管理器结束时照常关闭，不能拦住系统。
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (exiting || e.CloseReason != CloseReason.UserClosing) return;
+        e.Cancel = true;
+        Hide();
+        if (hintShown) return;
+        hintShown = true;
+        tray.ShowBalloonTip(5000, "已缩小到托盘", "双击图标重新打开，右键图标可以退出。", ToolTipIcon.Info);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        showWait?.Unregister(null);
+        timer.Dispose();
+        tray.Visible = false;
+        tray.ContextMenuStrip?.Dispose();
+        tray.Dispose();
+        base.OnFormClosed(e);
+    }
+
+    internal void ShowWindow()
+    {
+        if (IsDisposed) return;
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        RefreshState();
+    }
+
+    /// <summary>只退出界面，后台服务照常运行</summary>
+    internal void ExitProgram()
+    {
+        // 有提示框没处理完时先让人处理，不能丢下它直接退出。
+        if (Visible && !CanFocus) { Activate(); return; }
+        exiting = true;
+        Close();
     }
 
     async Task ControlService(string action)
@@ -128,9 +192,12 @@ internal sealed class MainForm : Form
         {
             using var controller = new ServiceController(Program.ServiceName);
             running = controller.Status == ServiceControllerStatus.Running;
-            service.Text = running ? "服务运行中" : controller.Status == ServiceControllerStatus.Stopped ? "服务已停止" : "服务切换中";
+            service.Text = (running ? "服务运行中" : controller.Status == ServiceControllerStatus.Stopped ? "服务已停止" : "服务切换中") +
+                (controller.StartType == ServiceStartMode.Automatic ? "，开机自动启动" : "，开机不会自动启动");
         }
         catch { service.Text = "未安装或无法查询服务"; }
+        tray.Text = "MicaCollector  " + service.Text;
+        if (!Visible && IsHandleCreated) return; // 在托盘里不用读状态和日志
         var lines = new List<string>();
         foreach (var panel in panels)
         {
