@@ -12,14 +12,15 @@
 | [docs/AI_GUIDE.md](docs/AI_GUIDE.md) | 代码结构、领域模型、**不变量（必须遵守）**、加功能步骤、运行与测试、接口一览、常见坑 |
 | [docs/SCHEDULE_SCENARIOS.md](docs/SCHEDULE_SCENARIOS.md) | 排班场景表，**同时是测试**（`tests/test_scenarios.py`） |
 | [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | 使用说明书（按角色），另有 `USER_MANUAL.sr.md` / `.en.md`，章节一一对应 |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | 历史：最初需求、每一轮修改的经过和当时的决定、踩过的坑 |
+| [docs/changelog/](docs/changelog/README.md) | 修改记录，每次修改一个小文件（2026-12-29 起） |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | 更早的历史：最初需求、每一轮修改的经过和当时的决定、踩过的坑。只读，不再往里加 |
 | [docs/SPARE_PARTS_DESIGN.md](docs/SPARE_PARTS_DESIGN.md) | 备件模块设计 |
 | [docs/WINCC_DESIGN.md](docs/WINCC_DESIGN.md) | WinCC 监控：组成、UDP 协议、存储、接口（采集端说明在 `collector/README.md`） |
 | [docs/LEARNING_DESIGN.md](docs/LEARNING_DESIGN.md) | 从现场数据里学习：四步路线、第一步方案：测点关联设备、故障快照（都已做，等现场试点）；第二步维修经验卡（已做）见 [docs/EXPERIENCE_DESIGN.md](docs/EXPERIENCE_DESIGN.md) |
 | `deploy/windows/README*.md` | 三语部署指南（面向初学者） |
 
 **改完东西要同步的地方：**
-- 每次修改在 `docs/CHANGELOG.md` 末尾记一条（日期、做了什么、关键文件 / 迁移号、坑）
+- 每次修改在 `docs/changelog/` **新建一个小文件**（`YYYY-MM-DD-简短说明.md`：做了什么、关键文件 / 迁移号、坑）。**不要再往 `docs/CHANGELOG.md` 里加**：几个对话同时加在末尾，合并时必冲突（用户 2026-12-29）
 - 规则变了 → 改 `docs/RULES.md` 对应段落（写现在是什么，不写经过）；是下面「必须记住」里的，这里也改
 - 用户能看到的功能、菜单名变了 → 三份说明书（按钮名照 `i18n.js` 的 sr / en 写；班长 = Šef smene / Team leader，带队人 = Vođa ekipe / Lead）。**说明书里不写 AI 工作量分析、AI 定期报表、AI 问答**（用户 2026-11-30 要求）
 - 结构、接口、不变量变了 → `AI_GUIDE.md`

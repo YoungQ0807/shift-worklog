@@ -2,7 +2,7 @@
 
 > 读者：在这个仓库里改代码的 AI 助手（以及想快速了解代码结构的开发者）。
 > 给使用者看的说明书在 [USER_MANUAL.md](USER_MANUAL.md)。
-> 现在的业务规则在根目录 [CLAUDE.md](../CLAUDE.md)（按领域整理）；需求原文、每一轮修改的经过和当时的决定在 [CHANGELOG.md](CHANGELOG.md)；排班的具体例子在 [SCHEDULE_SCENARIOS.md](SCHEDULE_SCENARIOS.md)（同时是测试）。本文是**按代码结构整理的速查**，冲突时以代码为准，并顺手修正文档。
+> 现在的业务规则在根目录 [CLAUDE.md](../CLAUDE.md)（按领域整理）；需求原文、每一轮修改的经过和当时的决定在 [CHANGELOG.md](CHANGELOG.md)（2026-12-29 起在 [changelog/](changelog/README.md)）；排班的具体例子在 [SCHEDULE_SCENARIOS.md](SCHEDULE_SCENARIOS.md)（同时是测试）。本文是**按代码结构整理的速查**，冲突时以代码为准，并顺手修正文档。
 
 ---
 
@@ -269,7 +269,7 @@ deploy/Caddyfile, deploy/install/install.html
 6. 前端：`views/Xxx.vue`、`router.js` 加路由（`meta.admin` / `meta.perm`）、`Layout.vue` 加菜单（几个页面合成一组标签：子路由 + `PageTabs.vue`，照 `People.vue`、`Accounts.vue`，`meta.tab` = 所在标签，`meta.back` = 没权限时退回哪里）、`i18n.js` 三语、`apiErrors.js` 错误提示。
 7. 测试：`backend/tests/test_xxx.py`。
 8. 跑测试、`npm run build`、用 Playwright 在浏览器里点一遍（检查有没有跳动、控制台有没有报错）。
-9. 在 [CHANGELOG.md](CHANGELOG.md) 末尾记一条（做了什么、关键文件 / 接口、迁移号、坑）；规则变了改 CLAUDE.md 对应段落（只写现在的规则）。用户可见的变化同步到 [USER_MANUAL.md](USER_MANUAL.md)。改了排班 / 出勤判定，在 [SCHEDULE_SCENARIOS.md](SCHEDULE_SCENARIOS.md) 加场景。
+9. 在 [changelog/](changelog/README.md) 新建一个小文件记下这次修改（做了什么、关键文件 / 接口、迁移号、坑）；规则变了改 CLAUDE.md 对应段落（只写现在的规则）。用户可见的变化同步到 [USER_MANUAL.md](USER_MANUAL.md)。改了排班 / 出勤判定，在 [SCHEDULE_SCENARIOS.md](SCHEDULE_SCENARIOS.md) 加场景。
 
 ## 6. 运行与测试
 
