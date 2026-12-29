@@ -74,6 +74,9 @@ public static class AlarmPacket
 
     public static Packet Pulse(string state, string error, int active) => State(state, error, active, 0, 0, 0, []);
 
+    /// <summary>接收端一份快照最多收 512 包</summary>
+    public const int MaxSnapshotKeys = 512 * KeysPerPacket;
+
     public static IEnumerable<Packet> Snapshot(int snap, string error, string[] keys)
     {
         var parts = keys.Length == 0 ? [[]] : keys.Chunk(KeysPerPacket).ToArray();
@@ -89,9 +92,10 @@ public sealed class AlarmTracker
     const int ActiveChanged = 1, AckChanged = 2, Active = 2, Acked = 4, MaxTracks = 50_000;
 
     /// <summary>一个报警对象。恢复后也留着，用来认出迟到的旧状态</summary>
-    sealed class Track(string group, string number)
+    sealed class Track(string group)
     {
-        public readonly string Group = group, Number = number;
+        public readonly string Group = group;
+        public string Number = "", Text = "";
         public AlarmEvent? Now;          // 未恢复时：这一次出现，kind = in，acked 随确认变
         public long Last, ActiveMs, Used;
         public bool Listed, Touched;     // Refresh 期间：列出来了 / 有实时变化
@@ -116,29 +120,38 @@ public sealed class AlarmTracker
         return "";
     }
 
+    static string Number(RawAlarm raw) => Pick(raw, "MSGNR", "MSGNUMBER", "MESSAGENUMBER", "ALARMNUMBER", "ALARMID", "NR");
+
     /// <summary>
-    /// 规范里（源，条件）唯一。有的服务器几条消息共用一个源，所以有消息编号时也算进去。
-    /// Refresh 允许不带附加属性：缺编号的，先对文字相同的，再对唯一的一个，免得同一个报警变成两个。
+    /// 规范里（源，条件）唯一。有的服务器几条消息共用一个源，所以有消息编号时按编号分开。
+    /// 同一个报警有时带编号、有时不带（Refresh 允许不带附加属性）：按文字对上，对上后记住编号。
     /// </summary>
     (string Key, Track Track) Find(RawAlarm raw, string text)
     {
-        string number = Pick(raw, "MSGNR", "MSGNUMBER", "MESSAGENUMBER", "ALARMNUMBER", "ALARMID", "NR");
-        string group = Hash("group", raw.Source, raw.Condition, raw.Category), key = number == "" ? group : Hash("key", group, number);
-        if (tracks.TryGetValue(key, out var track)) return (key, track);
-        if (groups.TryGetValue(group, out var known))
+        string number = Number(raw), group = Hash("group", raw.Source, raw.Condition, raw.Category);
+        if (!groups.TryGetValue(group, out var known)) known = [];
+        string? key;
+        if (number != "")
         {
-            // 只在一边有编号、另一边没有时才对
-            var similar = known.Where(k => (number == "" || tracks[k].Number == "") && tracks[k].Now != null).ToArray();
-            var same = similar.Where(k => tracks[k].Now!.text == text).ToArray();
-            if (same.Length == 1) return (same[0], tracks[same[0]]);
-            if (similar.Length == 1 && known.Count == 1) return (similar[0], tracks[similar[0]]);
+            key = known.Find(k => tracks[k].Number == number);
+            // 没编号的那一个文字相同，就是它。文字不同的不能合并。
+            if (key == null && (key = known.Find(k => tracks[k].Number == "" && tracks[k].Text == text)) != null) tracks[key].Number = number;
         }
-        if (tracks.Count >= MaxTracks) Prune();
-        track = new(group, number);
-        tracks[key] = track;
-        if (!groups.TryGetValue(group, out known)) groups[group] = known = [];
-        known.Add(key);
-        return (key, track);
+        else if (known.All(k => tracks[k].Number == "" && k == group)) key = known.FirstOrDefault(); // 从不带编号的服务器
+        else
+            // 已恢复的也要对：迟到的旧状态得认出是谁的。
+            key = known.Where(k => tracks[k].Text == text).OrderByDescending(k => raw.ActiveMs > 0 && tracks[k].ActiveMs == raw.ActiveMs)
+                .ThenByDescending(k => tracks[k].Now != null).ThenByDescending(k => tracks[k].Used).FirstOrDefault();
+        if (key == null)
+        {
+            if (tracks.Count >= MaxTracks) Prune();
+            key = number != "" ? Hash("key", group, number) : known.Count == 0 ? group : Hash("text", group, text);
+            tracks[key] = new(group) { Number = number };
+            if (!groups.TryGetValue(group, out known)) groups[group] = known = [];
+            known.Add(key);
+        }
+        tracks[key].Text = text;
+        return (key, tracks[key]);
     }
 
     void Prune()
@@ -185,7 +198,7 @@ public sealed class AlarmTracker
             Pick(raw, "CLASSNAME", "CLASS"), Pick(raw, "TYPENAME", "TYPE"), Pick(raw, "AREANAME", "AREA")));
 
         if (raw.Type == 1)
-            return Make(Hash("event", raw.Source, raw.Category, text, Pick(raw, "MSGNR", "MSGNUMBER", "NR"), raw.TimeMs), "", "event", false, false, raw.TimeMs, 0);
+            return Make(Hash("event", raw.Source, raw.Category, text, Number(raw), raw.TimeMs), "", "event", false, false, raw.TimeMs, 0);
 
         var (key, track) = Find(raw, AlarmPacket.Fit(new("", "", "", false, false, 0, 0, 1, text, "", "", "", "", "")).text);
         bool active = (raw.NewState & Active) != 0, acked = (raw.NewState & Acked) != 0;
@@ -215,7 +228,8 @@ public sealed class AlarmTracker
         long since = !again ? old!.since : raw.ActiveMs > 0 || activeChanged ? start : 0;
         var now = Make(again ? Hash("in", key, start) : old!.eid, key, "in", true, acked, again ? start : old!.at, since);
         Set(track, now);
-        if (!again && ackChanged && acked) return Make(Hash("ack", key, raw.TimeMs), key, "ack", true, true, raw.TimeMs, since);
+        // 刚连上、Refresh 还没列出它就先来了确认：确认照记，出现由 Refresh 补上。
+        if (ackChanged && acked && !activeChanged) return Make(Hash("ack", key, raw.TimeMs), key, "ack", true, true, raw.TimeMs, since);
         return again || now != old ? now : null;
     }
 }
@@ -298,10 +312,16 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
     void Pulse()
     {
         post([AlarmPacket.Pulse(state, error, tracker.Count)]);
+        if (unsaved.Count > 0) Store([]);
         Report();
     }
 
-    void Snapshot() => post(AlarmPacket.Snapshot(++snap, error, tracker.Keys));
+    void Snapshot()
+    {
+        // 截断的快照会让 MICA 把没列出的当成已恢复，所以宁可不发。
+        if (tracker.Count > AlarmPacket.MaxSnapshotKeys) error = $"未恢复的报警超过 {AlarmPacket.MaxSnapshotKeys} 条，无法核对，请先在 WinCC 里处理";
+        else post(AlarmPacket.Snapshot(++snap, error, tracker.Keys));
+    }
 
     void Process(Batch batch)
     {
@@ -315,10 +335,21 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
         Store(events);
     }
 
+    readonly List<AlarmEvent> unsaved = [];
+    /// <summary>写失败的留着，每次报状态时再试，最多留一万条</summary>
     void Store(IEnumerable<AlarmEvent> events)
     {
-        try { store.Append(events, Now); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail("故障消息存档失败 " + e.Message); }
+        unsaved.AddRange(events);
+        try
+        {
+            store.Append(unsaved, Now);
+            unsaved.Clear();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (unsaved.Count > 10_000) unsaved.RemoveRange(0, unsaved.Count - 10_000);
+            Fail("故障消息存档失败 " + e.Message);
+        }
     }
 
     readonly Dictionary<string, long> logged = [];
@@ -344,6 +375,7 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
                 Pulse();
                 source = factory();
                 source.Connect((rows, refresh, last) => { if (!queue.TryAdd(new(rows, refresh, last))) Volatile.Write(ref overflow, true); });
+                token.ThrowIfCancellationRequested();
                 Listen(source, queue, () => Volatile.Read(ref overflow), () => failures = 0, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -353,9 +385,11 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
                 Fail("故障消息读取失败 " + e.Message);
             }
             tracker.CancelRefresh();
+            // 已经收到、还没处理的实时消息不能丢；没收完的 Refresh 作废。断开可能卡住，所以断开前先处理一遍。
+            void Drain() { while (queue.TryTake(out var rest)) if (!rest.Refresh) Process(rest); }
+            Drain();
             try { source?.Dispose(); } catch (Exception e) { Fail("断开报警服务器失败 " + e.Message); }
-            // 已经收到、还没处理的实时消息不能丢；没收完的 Refresh 作废。
-            while (queue.TryTake(out var rest)) if (!rest.Refresh) Process(rest);
+            Drain();
             for (int left = Supervisor.Backoff(failures++); left > 0 && !token.IsCancellationRequested; left -= 5)
             {
                 Pulse();

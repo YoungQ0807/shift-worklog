@@ -77,6 +77,9 @@ public sealed class Delivery
             if (!(p.Type == 2 ? tables : incoming).Writer.TryWrite(p)) Failed("发送队列已满");
     }
 
+    /// <summary>还没首发的包都发完了没有</summary>
+    public bool Drained => incoming.Reader.Count + tables.Reader.Count == 0;
+
     void Emit(Packet p, ulong seq, ushort flags)
     {
         try

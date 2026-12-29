@@ -333,7 +333,7 @@
     const all = list; for (const s of all) await backOf(s); // 等的时候切换画面会换掉 list
     const get = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return r.text(); });
     const [css, ...js] = await Promise.all(['app.css', 'i18n.js', 'draw.js', 'backdrop.js', 'chart.js', 'app.js', 'parts.js', 'texts.js', 'screen.js', 'panel.js', 'manage.js', 'pages.js'].map(get)), safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
-    const data = JSON.stringify({ lang: A.lang, meta: { sources: A.meta.sources }, points: A.points, screens: all, parts: A.parts.used(all.flatMap(s => s.data.items)), texts: A.texts.used(all), live: A.live, lost: A.lost }).replace(/</g, '\\u003c');
+    const data = JSON.stringify({ lang: A.lang, meta: { sources: A.meta.sources }, points: A.points, screens: all, parts: A.parts.used(all.flatMap(s => s.data.items)), texts: A.texts.used(all), live: { ...A.live, faults: undefined }, lost: A.lost }).replace(/</g, '\\u003c');
     const page = `<!doctype html><html lang="${A.locale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WinCC</title><style>${css}</style></head><body><header id="bar"><nav id="tabs" role="tablist"></nav><div id="sources"></div></header><p id="notice" hidden></p><main id="view"></main><div id="toast"></div><datalist id="pointList"></datalist><datalist id="pointListAll"></datalist><script id="offlineData" type="application/json">${data}<\/script>${js.map(x => `<script>${safe(x)}<\/script>`).join('')}<script>APP.start()<\/script></body></html>`;
     A.download(`WinCC_${A.stamp()}.html`, page, 'text/html');
   }

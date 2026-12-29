@@ -199,7 +199,9 @@ internal static class Worker
         var sending = sender.RunAsync(CancellationToken.None);
         var reading = Task.Factory.StartNew(() => loop.Run(stop), TaskCreationOptions.LongRunning);
         await await Task.WhenAny(sending, reading);
-        await Task.Delay(500, CancellationToken.None); // 让最后几条发出去
+        // 服务最多等 5 秒，留 3 秒把最后几条发出去。
+        for (int i = 0; i < 60 && !sender.Drained; i++) await Task.Delay(50);
+        await Task.Delay(100);
         Log("故障消息子进程已停止");
     }
 

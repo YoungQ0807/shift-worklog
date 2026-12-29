@@ -173,17 +173,23 @@ internal sealed class DaReader(Source source) : IReader
         try
         {
             var names = new List<string>();
+            int failed = 0;
             Check(((IServerList)list).EnumClasses(1, [category], 0, [Guid.Empty], out classes));
             while (classes != null && names.Count < 100)
             {
                 int hr = classes.Next(1, out var id, out int fetched);
                 Check(hr);
                 if (fetched != 1) break;
-                if (((IServerList)list).Details(ref id, out var prog, out var name) < 0) continue;
+                if (((IServerList)list).Details(ref id, out var prog, out var name) is < 0 and var bad)
+                {
+                    failed = bad;
+                    continue;
+                }
                 if (prog != 0) names.Add(Marshal.PtrToStringUni(prog)!);
                 Marshal.FreeCoTaskMem(prog);
                 Marshal.FreeCoTaskMem(name);
             }
+            if (names.Count == 0) Check(failed); // 有服务器，但名称都读不到
             return names;
         }
         finally { Release(classes); Release(list); }

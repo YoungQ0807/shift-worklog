@@ -103,6 +103,59 @@ public sealed class AlarmTests : IDisposable
     }
 
     [Fact]
+    public void MissingNumberNeverMergesOrRevives()
+    {
+        (string, string) one = ("MSG_NR", "1"), two = ("MSG_NR", "2");
+        // 恢复了的，迟到的无编号 Refresh 不能让它复活
+        var a = new AlarmTracker();
+        a.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, attributes: one));
+        a.BeginRefresh();
+        a.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, attributes: one));
+        Assert.Null(a.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true)));
+        a.EndRefresh();
+        Assert.Empty(a.Keys);
+        // 无编号的甲认成 1 号以后，2 号的乙是另一个
+        var b = new AlarmTracker();
+        var first = b.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"))!;
+        Assert.Equal(first.key, b.Handle(Raw("DEMO_A", 2, 7, 1500, 1000, false, "甲", attributes: one))!.key);
+        var second = b.Handle(Raw("DEMO_A", 1, 3, 2000, 2000, false, "乙", attributes: two))!;
+        Assert.NotEqual(first.key, second.key);
+        b.Handle(Raw("DEMO_A", 1, 5, 3000, 1000, false, "甲", attributes: one));
+        Assert.Equal(second.key, Assert.Single(b.Keys));
+        // 从不带编号的服务器：文字变了还是同一个
+        var c = new AlarmTracker();
+        c.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "压力 5.1"));
+        Assert.Equal("out", c.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "压力 4.9"))!.kind);
+        Assert.Empty(c.Keys);
+    }
+
+    [Fact]
+    public void AckBeforeFirstRefreshIsRecorded()
+    {
+        var tracker = new AlarmTracker();
+        tracker.BeginRefresh();
+        Assert.Equal("ack", tracker.Handle(Raw("DEMO_A", 2, 7, 2000, 1000))!.kind);
+        tracker.Handle(Raw("DEMO_A", 0, 7, 2000, 1000, true));
+        tracker.EndRefresh();
+        var now = Assert.Single(tracker.Current);
+        Assert.Equal(("in", 1000L, true), (now.kind, now.at, now.acked));
+    }
+
+    [Fact]
+    public async Task LoopRetriesFailedArchive()
+    {
+        string path = Path.Combine(root.FullName, "blocked");
+        File.WriteAllText(path, "");
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var loop = new AlarmLoop(() => new FakeServer(s => s.Send([Raw("DEMO_A", 0, 0, 1000, type: 1)], false, false)), _ => { }, new AlarmLog(path),
+            s => { }, _ => { try { File.Delete(path); } catch (UnauthorizedAccessException) { } }, new FastClock());
+        var run = Task.Run(() => loop.Run(stop.Token));
+        while (!new AlarmLog(path).Replay(0, 5000).Any()) await Task.Delay(20, stop.Token);
+        stop.Cancel();
+        await run;
+    }
+
+    [Fact]
     public void AckNeverStartsNewOccurrence()
     {
         var tracker = new AlarmTracker();

@@ -22,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .. import audit, secretbox
 from ..db import SessionLocal
 from ..models import WinccEvent, WinccPoint, WinccPointTable, WinccSource
-from . import protocol, reports
+from . import faults, protocol, reports
 from .store import DAY, expected, history, minute_of, period_mask, settings
 
 log = logging.getLogger("wincc")
@@ -67,6 +67,7 @@ class Receiver:
         self.passive = self.live.pop("", {}).get("arrivals", {})
         self.published = self.passive.copy()
         self.events = []
+        self.faults = faults.FaultBuffer()
         self.candidates = {}
         self.changes = self.store.period_history()
         self.low = False
@@ -132,6 +133,7 @@ class Receiver:
             replaced = {src for src in self.sources.keys() & sources.keys() if self.sources[src] != sources[src]}
             removed = (self.live.keys() - sources.keys()) | replaced
             if removed:
+                self.faults.remove(removed)
                 if self.pending:
                     self.flush(millis(), force=True)
                 self.store.remove_live(removed)
@@ -298,6 +300,8 @@ class Receiver:
                 self.live[src]["rejected"] = (now, "key", "")
             return False
         live = self.live[src]
+        if p.type in (protocol.ALARM, protocol.ALARM_STATUS):
+            return self.faults.receive(p, live, now)
         if p.type == protocol.TABLE:
             if not self._table(p, now):
                 return False
@@ -518,6 +522,17 @@ class Receiver:
                 db.commit()
             events, self.events = self.events, []
             self._notify(events)
+        self.faults.expire(now)
+        self.flush_faults()
+
+    def flush_faults(self):
+        if self.faults.overflow:
+            log.warning("WinCC 故障消息缓冲已满，本轮拒收 %d 包", self.faults.overflow)
+            self.faults.overflow = 0
+        try:
+            self.faults.flush()
+        except Exception as exc:
+            log.error("WinCC 故障消息写入失败（%s），下次重试", reason(exc))
 
     def _notify(self, events):
         # 事件已落库，读取机器人配置或排队失败都不能打断接收；异常原文可能含凭据。
@@ -530,6 +545,10 @@ class Receiver:
         with SessionLocal() as db:
             db.execute(delete(WinccEvent).where(WinccEvent.at < now - 365 * DAY * 1000))
             db.commit()
+            try:
+                faults.cleanup(db, now, self.cfg["alarm_days"], source_version)
+            except Exception as exc:
+                log.error("WinCC 故障消息清理失败（%s）", reason(exc))
         if not self.sources:
             return
         low, removed = self.store.cleanup(now // 1000, self.cfg)
@@ -697,6 +716,7 @@ def run(stop):
     finally:
         if sock:
             sock.close()
+        receiver.flush_faults()
         receiver.flush(millis(), force=True)
 
 

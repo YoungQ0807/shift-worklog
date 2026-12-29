@@ -141,12 +141,25 @@
   };
 
   // ---- 报警记录 ----
-  A.pages.events = async (v, _, here) => {
+  // 三页：WinCC 当前故障、故障历史、本系统的超限和断线。没接 WinCC 故障消息时先看后一页
+  let evTab = null;
+  A.pages.events = async (v, arg, here) => {
+    if (arg) evTab = arg; const F = A.faults, tab = evTab || (F.used() ? 'now' : 'own'), KEYS = ['now', 'hist', 'own'], box = h('div'); let stop = null, turn = 0;
+    const btns = KEYS.map(k => h('button', { role: 'tab', type: 'button', onclick: () => pick(k) }, t('ev_' + k)));
+    async function pick(k, first) {
+      stop?.(); stop = null; if (!first) evTab = k; const mine = ++turn; btns.forEach((b, i) => { b.setAttribute('aria-selected', String(KEYS[i] === k)); b.tabIndex = KEYS[i] === k ? 0 : -1; }); box.replaceChildren();
+      const ok = () => here() && mine === turn;
+      if (k === 'now') { if (F.used()) stop = F.now(box); else { box.append(h('div', { class: 'empty' }, t('fNone'))); const wait = F.onLive = () => { if (F.used()) pick('now', first); }; stop = () => { if (F.onLive === wait) F.onLive = null; }; } } else if (k === 'hist') stop = F.history(box, ok); else try { await own(box, ok); } catch (e) { if (ok()) box.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => pick(k) }, t('retry'))))); }
+    }
+    v.append(h('div', { class: 'pnTabs', role: 'tablist', onkeydown: e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const i = (btns.indexOf(document.activeElement) + d + 3) % 3; pick(KEYS[i]); btns[i].focus(); } }, btns), box);
+    A.cleanup = () => { turn++; stop?.(); }; await pick(tab, true);
+  };
+  async function own(v, here) {
     const rows = await A.call('/events?limit=200'); if (!here()) return;
     if (A.meta.is_admin) v.append(h('div', { class: 'row gap' }, h('button', { onclick: () => A.go('settings', 'bots') }, t('botsBtn'))));
     if (!rows.length) { v.append(h('div', { class: 'empty' }, t('noEvents'))); return; }
     v.append(h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('time'), t('event'), t('name'), t('value'), t('limit'), t('lasted')].map((x, i) => h('th', { class: i > 2 ? 'num' : '' }, x)))), h('tbody', {}, rows.map(e => { const p = A.byId.get(e.point_id); return h('tr', {}, h('td', { class: 'nw' }, A.time(e.at)), h('td', {}, h('span', { class: 'pill ' + (['online', 'normal'].includes(e.kind) ? 'good' : 'bad') }, t('e_' + e.kind))), h('td', {}, p ? A.pname(p) : srcName(e.source)), h('td', { class: 'num' }, e.value == null ? '' : A.fmt(e.value, p)), h('td', { class: 'num' }, e.limit == null ? '' : A.fmt(e.limit, p)), h('td', { class: 'num' }, e.duration_s == null ? '' : t('nSec', { x: e.duration_s }))); })))));
-  };
+  }
 
   // ---- 报表 ----
   A.pages.reports = async (v, _, here) => {
@@ -224,7 +237,7 @@
       A.dialog(`${t('key')} · ${srcName(s.code)}`, h('div', {}, h('p', { style: 'margin-bottom:10px' }, t('keyOnce')), box), [[t('copyKey'), '', async () => { box.select(); try { await navigator.clipboard.writeText(key); } catch { document.execCommand('copy'); } A.toast(t('copied')); return false; }], [t('close'), 'primary', null]]);
     }
     async function save() {
-      const less = (k, a = o[k] || Infinity, b = old[k] || Infinity) => a < b; if (['sec_days', 'minute_days', 'hour_days'].some(k => less(k)) && !await A.ask(t('shorter'), t('save'), true)) return;
+      const less = (k, a = o[k] || Infinity, b = old[k] || Infinity) => a < b; if (['sec_days', 'minute_days', 'hour_days', 'alarm_days'].some(k => less(k)) && !await A.ask(t('shorter'), t('save'), true)) return;
       const { usage, retired_sources, ...body } = o, restore_codes = o.sources.map(s => s.code).filter(c => old.retired_sources.some(x => x.code === c)); await A.call('/settings', { method: 'PUT', slow: true, body: { ...body, restore_codes, sources: o.sources.map(({ has_key, ...s }) => s) } }); A.meta = await A.call('/meta'); await A.loadPoints(); A.toast(t('saved')); if (here()) A.go('settings');
     }
     // 额外的飞书机器人：每次改动马上保存，和上面的「保存」无关
@@ -251,7 +264,7 @@
     }
     const u = o.usage || {}, use = (u.sec_bytes || 0) + (u.minute_bytes || 0) + (u.hour_bytes || 0);
     v.append(h('div', { class: 'card' }, h('h2', {}, t('sources')), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('code'), t('name'), t('allowedIp'), t('key'), '', ''].map(x => h('th', {}, x)))), src)), h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: addSrc }, t('addSource')), row('port', num('port', 1024, 65535)))),
-      h('div', { class: 'card' }, h('h2', {}, t('keep')), h('div', { class: 'form' }, row('keepSec', num('sec_days', 1, 365)), row('keepMin', num('minute_days', 1, 3650)), row('keepHour', num('hour_days', 0, 36500))), h('p', { class: 'muted' }, t('usage', { a: size(use), b: size(u.disk_free) }))),
+      h('div', { class: 'card' }, h('h2', {}, t('keep')), h('div', { class: 'form' }, row('keepSec', num('sec_days', 1, 365)), row('keepMin', num('minute_days', 1, 3650)), row('keepHour', num('hour_days', 0, 36500)), row('keepAlarm', num('alarm_days', 1, 3650))), h('p', { class: 'muted' }, t('usage', { a: size(use), b: size(u.disk_free) }))),
       h('div', { class: 'card' }, h('h2', {}, t('events')), h('div', { class: 'row' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.alarm_feishu, onchange: e => { o.alarm_feishu = e.target.checked; } }), t('alarmFeishu')), select([['zh', '中文'], ['sr', 'Srpski'], ['en', 'English']], o.alarm_lang, x => { o.alarm_lang = x; }, { 'aria-label': t('lang') }))),
       h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: e => { const b = e.currentTarget; if (!A.valid(v)) return; b.disabled = true; save().catch(A.fail).finally(() => { b.disabled = false; }); } }, t('save'))), botCard);
     drawSrc(); drawBots(); loadDiag(); const dgTimer = setInterval(loadDiag, 5000); A.cleanup = () => clearInterval(dgTimer); if (arg === 'bots') botCard.scrollIntoView({ block: 'center' });

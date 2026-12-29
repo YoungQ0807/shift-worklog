@@ -6,6 +6,7 @@
 import json
 import math
 import os
+import re
 import struct
 import zlib
 from collections import OrderedDict
@@ -16,7 +17,9 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-DATA, TABLE, HEARTBEAT = 1, 2, 3
+DATA, TABLE, HEARTBEAT, ALARM, ALARM_STATUS = 1, 2, 3, 4, 5
+ALARM_ID = re.compile("[0-9a-f]{16}")
+ALARM_NAMES = ("src", "cond", "cls", "typ", "area")
 MAX_PACKET = 1200
 MIN_PACKET = 32 + 40 + 16
 OUTER = struct.Struct("<4sB3x16sQ")
@@ -43,6 +46,67 @@ class Packet:
     total: int = 1
     points: tuple[Point, ...] = ()
     heartbeat: dict | None = None
+    alarm: dict | None = None
+    alarm_status: dict | None = None
+
+
+def _integer(value, low=0, high=(1 << 63) - 1):
+    return type(value) is int and low <= value <= high
+
+
+def _text(value, limit):
+    if not isinstance(value, str) or len(value) > limit or "\0" in value:
+        return False
+    value.encode("utf-8")  # 拒绝 JSON 转义出来的孤立代理码
+    return True
+
+
+def _ident(value):
+    return isinstance(value, str) and ALARM_ID.fullmatch(value) is not None
+
+
+def _alarm_fields(t, flags, version, count, obj):
+    if version or count != 1 or not isinstance(obj, dict):
+        raise ValueError("alarm header")
+    get = obj.get
+    if t == ALARM:
+        ordinary = get("kind") == "event"
+        if (
+            not _ident(get("eid"))
+            or get("kind") not in ("in", "out", "ack", "event")
+            or type(get("active")) is not bool
+            or type(get("acked")) is not bool
+            or (ordinary and (get("key") != "" or get("active") or get("acked")))
+            or (not ordinary and not _ident(get("key")))
+            or not _integer(get("at"))
+            or not _integer(get("since"))
+            or not _integer(get("sev"), 1, 1000)
+            or not _text(get("text"), 300)
+            or not all(_text(get(k), 80) for k in ALARM_NAMES)
+        ):
+            raise ValueError("alarm")
+        names = ("eid", "key", "kind", "active", "acked", "at", "since", "sev", "text", *ALARM_NAMES)
+        return dict(alarm={k: obj[k] for k in names})
+
+    keys, snap, part, total = get("keys"), get("snap"), get("part"), get("total")
+    if (
+        flags
+        or get("state") not in ("running", "connecting", "error")
+        or not _text(get("error"), 300)
+        or not _integer(get("active"), 0, 2147483647)
+        or not _integer(snap)
+        or not _integer(total, 0, 65535)
+        or not _integer(part, 0, total)
+        or not isinstance(keys, list)
+        or len(keys) > 50
+        or not all(map(_ident, keys))
+        or len(set(keys)) != len(keys)
+        or (not snap and (part or total or keys))
+        or (snap and (not part or not len(keys) <= get("active") <= len(keys) + 50 * (total - 1)))
+    ):
+        raise ValueError("alarm status")
+    names = ("state", "error", "active", "snap", "part", "total", "keys")
+    return dict(alarm_status={k: obj[k] for k in names})
 
 
 def point_bytes(point: Point) -> bytes:
@@ -128,7 +192,12 @@ class Opener:
 
 
 def encode(p: Packet, sealer: Sealer) -> bytes:
-    if p.source != sealer.source or len(p.source) != 1 or not "A" <= p.source <= "Z" or p.flags & ~3 or not p.seq:
+    if (
+        p.source != sealer.source or len(p.source) != 1 or not "A" <= p.source <= "Z"
+        or not _integer(p.type, 1, 5) or not _integer(p.flags, 0, 3)
+        or not _integer(p.session, 0, 2**64 - 1) or not _integer(p.seq, 1, 2**64 - 1)
+        or not _integer(p.sent_ms, -(2**63)) or not _integer(p.version, 0, 2**32 - 1)
+    ):
         raise ValueError("header")
     if p.type == DATA:
         body = bytearray(struct.pack("<q", p.sample_ms))
@@ -146,6 +215,11 @@ def encode(p: Packet, sealer: Sealer) -> bytes:
     elif p.type == HEARTBEAT:
         body = json.dumps(p.heartbeat, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
         count = 0
+    elif p.type in (ALARM, ALARM_STATUS):
+        obj = p.alarm if p.type == ALARM else p.alarm_status
+        count = 1
+        _alarm_fields(p.type, p.flags, p.version, count, obj)
+        body = json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     else:
         raise ValueError("packet type")
     raw = HEADER.pack(b"MWC4", p.type, ord(p.source), p.flags, p.session, p.seq, p.sent_ms, p.version, count, 0) + body
@@ -210,6 +284,8 @@ def _parse(raw: bytes, source: str) -> Packet:
                 raise ValueError("heartbeat")
             hb.get("error", "").encode("utf-8")
             fields = dict(heartbeat=hb)
+        elif t in (ALARM, ALARM_STATUS):
+            fields = _alarm_fields(t, flags, version, count, json.loads(body.decode()))
         else:
             raise ValueError("packet type")
     except (struct.error, RecursionError) as exc:

@@ -19,7 +19,7 @@ from ..models import AppSetting
 
 DAY = 86400
 LOW_SPACE = 15 * 1024**3
-DEFAULTS = dict(port=5100, sec_days=7, minute_days=90, hour_days=0, alarm_feishu=False, alarm_lang="zh")
+DEFAULTS = dict(port=5100, sec_days=7, minute_days=90, hour_days=0, alarm_days=180, alarm_feishu=False, alarm_lang="zh")
 TABLES = ("sec", "minute", "hour")
 DOUBLE = struct.Struct("<60d")
 STATS = "avg,min,max,last,n,bad,starts,head,tail"
