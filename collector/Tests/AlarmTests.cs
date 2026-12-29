@@ -130,12 +130,54 @@ public sealed class AlarmTests : IDisposable
     }
 
     [Fact]
+    public void SharedSourceWithoutNumbers()
+    {
+        var a = new AlarmTracker();
+        a.BeginRefresh();
+        a.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"));
+        a.Handle(Raw("DEMO_A", 0, 3, 1100, 1100, true, "乙"));
+        a.EndRefresh();
+        Assert.Equal(2, a.Keys.Length);
+        // 补上编号、改了名，再来一条同名的，不能覆盖原来的
+        a.Handle(Raw("DEMO_A", 0, 3, 1200, 1100, false, "乙", attributes: ("MSG_NR", "2")));
+        a.Handle(Raw("DEMO_A", 0, 3, 1300, 1100, false, "丙", attributes: ("MSG_NR", "2")));
+        a.Handle(Raw("DEMO_A", 1, 3, 1400, 1400, false, "乙"));
+        Assert.Equal(3, a.Keys.Length);
+        Assert.Equal(a.Count, a.Keys.Length);
+        // 恢复时文字里的数变了，迟到的旧状态按出现时间认出来
+        var b = new AlarmTracker();
+        b.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "压力 5.1", attributes: ("MSG_NR", "1")));
+        b.BeginRefresh();
+        b.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "压力 4.9", attributes: ("MSG_NR", "1")));
+        b.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "压力 5.1"));
+        b.EndRefresh();
+        Assert.Empty(b.Keys);
+    }
+
+    [Fact]
+    public void HurrySendsNewPacketsBeforeResends()
+    {
+        var source = new Source { Code = 'A', Target = "192.0.2.3", Key = Convert.ToBase64String(new byte[32]) };
+        var types = new List<byte>();
+        var sender = new Delivery(source, b => types.Add(ProtocolTests.Open(b, new byte[32])[4]), _ => { });
+        sender.Post(Enumerable.Range(0, 3).Select(_ => AlarmPacket.Event(new AlarmTracker().Handle(Raw("DEMO_A", 1, 3, 1000))!)));
+        for (int i = 0; i < 3; i++) sender.Step(0);
+        sender.Post([AlarmPacket.Pulse("running", "", 0), AlarmPacket.Pulse("running", "", 0)]);
+        sender.Hurry();
+        for (int i = 0; i < 2; i++) sender.Step(5000);
+        Assert.Equal(new byte[] { 4, 4, 4, 5, 5 }, types);
+        Assert.True(sender.Drained);
+    }
+
+    [Fact]
     public void AckBeforeFirstRefreshIsRecorded()
     {
         var tracker = new AlarmTracker();
         tracker.BeginRefresh();
         Assert.Equal("ack", tracker.Handle(Raw("DEMO_A", 2, 7, 2000, 1000))!.kind);
+        Assert.Equal(("in", 1000L), (tracker.Before!.kind, tracker.Before.at));
         tracker.Handle(Raw("DEMO_A", 0, 7, 2000, 1000, true));
+        Assert.Null(tracker.Before);
         tracker.EndRefresh();
         var now = Assert.Single(tracker.Current);
         Assert.Equal(("in", 1000L, true), (now.kind, now.at, now.acked));
@@ -209,11 +251,11 @@ public sealed class AlarmTests : IDisposable
         // 表情符号占两个字符，不能从中间截断
         var emoji = AlarmPacket.Fit(e with { text = "a" + string.Concat(Enumerable.Repeat("😀", 200)), src = "", cond = "", cls = "", typ = "", area = "" });
         Assert.DoesNotContain("\\ud", Encoding.UTF8.GetString(AlarmPacket.Event(emoji).Body));
-        var parts = AlarmPacket.Snapshot(3, "", Enumerable.Range(0, 120).Select(i => i.ToString("x16")).ToArray()).ToArray();
+        var parts = AlarmPacket.Snapshot(3, Enumerable.Range(0, 120).Select(i => i.ToString("x16")).ToArray()).ToArray();
         Assert.Equal(3, parts.Length);
         Assert.All(parts, p => Assert.InRange(p.Body.Length, 1, V4.MaxBody));
         Assert.Equal(120, parts.Sum(p => Body(p).GetProperty("keys").GetArrayLength()));
-        Assert.Equal(1, Body(Assert.Single(AlarmPacket.Snapshot(1, "", []))).GetProperty("total").GetInt32());
+        Assert.Equal(1, Body(Assert.Single(AlarmPacket.Snapshot(1, []))).GetProperty("total").GetInt32());
     }
 
     [Fact]

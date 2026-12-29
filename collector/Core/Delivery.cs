@@ -37,6 +37,7 @@ public sealed class Delivery
     ulong sequence;
     long failures;
     bool preferRetry, preferData;
+    volatile bool hurry;
     public long Failures => Interlocked.Read(ref failures);
 
     public Delivery(Source source, Action<byte[]> send, Action<string> log, TimeProvider? clock = null, ulong after = 0)
@@ -77,6 +78,9 @@ public sealed class Delivery
             if (!(p.Type == 2 ? tables : incoming).Writer.TryWrite(p)) Failed("发送队列已满");
     }
 
+    /// <summary>要退出了：先发没发过的，每秒最多 3000 包</summary>
+    public void Hurry() => hurry = true;
+
     /// <summary>还没首发的包都发完了没有</summary>
     public bool Drained => incoming.Reader.Count + tables.Reader.Count == 0;
 
@@ -101,7 +105,7 @@ public sealed class Delivery
     {
         var due = queue.TryPeek(out _, out var priority) && priority.Due <= elapsedMs;
         Retry job;
-        if ((!due || !preferRetry) && TryNext(out var p))
+        if ((!due || !preferRetry || hurry) && TryNext(out var p))
         {
             job = new Retry(p, ++sequence, elapsedMs, 0);
             preferRetry = true;
@@ -131,6 +135,7 @@ public sealed class Delivery
         {
             // 按实际经过的时间算能发几个，计时器精度变差也不减速。最多攒 50 毫秒，休眠后不追赶。
             long now = clock.GetTimestamp();
+            double rate = hurry ? 3000 : this.rate;
             credit = Math.Min(credit + clock.GetElapsedTime(last, now).TotalSeconds * rate, Math.Max(1, rate * 0.05));
             last = now;
             while (credit >= 1 && !token.IsCancellationRequested && Step((long)clock.GetElapsedTime(start).TotalMilliseconds)) credit--;

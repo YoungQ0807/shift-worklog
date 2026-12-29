@@ -77,10 +77,10 @@ public static class AlarmPacket
     /// <summary>接收端一份快照最多收 512 包</summary>
     public const int MaxSnapshotKeys = 512 * KeysPerPacket;
 
-    public static IEnumerable<Packet> Snapshot(int snap, string error, string[] keys)
+    public static IEnumerable<Packet> Snapshot(int snap, string[] keys)
     {
         var parts = keys.Length == 0 ? [[]] : keys.Chunk(KeysPerPacket).ToArray();
-        return parts.Select((p, i) => State("running", error, keys.Length, snap, i + 1, parts.Length, p));
+        return parts.Select((p, i) => State("running", "", keys.Length, snap, i + 1, parts.Length, p));
     }
 
     public static string Line(AlarmEvent e) => JsonSerializer.Serialize(e, Json);
@@ -130,27 +130,33 @@ public sealed class AlarmTracker
     {
         string number = Number(raw), group = Hash("group", raw.Source, raw.Condition, raw.Category);
         if (!groups.TryGetValue(group, out var known)) known = [];
+        // 先看出现时间，再看文字；对上不止一个就不认，宁可分开。
+        string? Same(Func<Track, bool> usable)
+        {
+            var rows = known.Where(k => usable(tracks[k])).ToArray();
+            var timed = rows.Where(k => raw.ActiveMs > 0 && tracks[k].ActiveMs == raw.ActiveMs).ToArray();
+            if (timed.Length == 1) return timed[0];
+            return (timed.Length > 1 ? timed : rows).Where(k => tracks[k].Text == text)
+                .OrderByDescending(k => tracks[k].Now != null).ThenByDescending(k => tracks[k].Used).FirstOrDefault();
+        }
         string? key;
         if (number != "")
         {
             key = known.Find(k => tracks[k].Number == number);
-            // 没编号的那一个文字相同，就是它。文字不同的不能合并。
-            if (key == null && (key = known.Find(k => tracks[k].Number == "" && tracks[k].Text == text)) != null) tracks[key].Number = number;
+            if (key == null && (key = Same(t => t.Number == "")) != null) tracks[key].Number = number;
         }
-        else if (known.All(k => tracks[k].Number == "" && k == group)) key = known.FirstOrDefault(); // 从不带编号的服务器
-        else
-            // 已恢复的也要对：迟到的旧状态得认出是谁的。
-            key = known.Where(k => tracks[k].Text == text).OrderByDescending(k => raw.ActiveMs > 0 && tracks[k].ActiveMs == raw.ActiveMs)
-                .ThenByDescending(k => tracks[k].Now != null).ThenByDescending(k => tracks[k].Used).FirstOrDefault();
+        // 从不带编号的服务器，文字变了也是同一个。但一次 Refresh 里列了两条不同的，就是两个。
+        else if (known.Count == 1 && tracks[known[0]] is { Number: "" } only && !(raw.Refresh && refreshing && only.Listed && only.Text != text)) key = known[0];
+        else key = Same(_ => true); // 已恢复的也要对：迟到的旧状态得认出是谁的
         if (key == null)
         {
             if (tracks.Count >= MaxTracks) Prune();
             key = number != "" ? Hash("key", group, number) : known.Count == 0 ? group : Hash("text", group, text);
+            while (tracks.ContainsKey(key)) key = Hash("next", key);
             tracks[key] = new(group) { Number = number };
             if (!groups.TryGetValue(group, out known)) groups[group] = known = [];
             known.Add(key);
         }
-        tracks[key].Text = text;
         return (key, tracks[key]);
     }
 
@@ -187,9 +193,13 @@ public sealed class AlarmTracker
         refreshing = false;
     }
 
+    /// <summary>上一条事件之前要先补的「出现」：没见过它出现，先来了确认</summary>
+    public AlarmEvent? Before { get; private set; }
+
     /// <summary>返回要发、要存的事件。没有新内容的返回 null</summary>
     public AlarmEvent? Handle(RawAlarm raw)
     {
+        Before = null;
         // 服务器可能不理会过滤：操作跟踪事件带操作员姓名，不收。
         if (raw.Type is not (1 or 4)) return null;
         string text = string.IsNullOrWhiteSpace(raw.Message) ? Pick(raw, "TEXT01", "TEXT1") : raw.Message;
@@ -200,7 +210,8 @@ public sealed class AlarmTracker
         if (raw.Type == 1)
             return Make(Hash("event", raw.Source, raw.Category, text, Number(raw), raw.TimeMs), "", "event", false, false, raw.TimeMs, 0);
 
-        var (key, track) = Find(raw, AlarmPacket.Fit(new("", "", "", false, false, 0, 0, 1, text, "", "", "", "", "")).text);
+        string plain = AlarmPacket.Fit(new("", "", "", false, false, 0, 0, 1, text, "", "", "", "", "")).text;
+        var (key, track) = Find(raw, plain);
         bool active = (raw.NewState & Active) != 0, acked = (raw.NewState & Acked) != 0;
         bool activeChanged = !raw.Refresh && (raw.ChangeMask & ActiveChanged) != 0, ackChanged = !raw.Refresh && (raw.ChangeMask & AckChanged) != 0;
         if (refreshing)
@@ -209,6 +220,7 @@ public sealed class AlarmTracker
             if (raw.Refresh && track.Touched && raw.TimeMs <= track.Last) return null;
             if (raw.Refresh) track.Listed = true; else track.Touched = true;
         }
+        track.Text = plain;
         var old = track.Now;
         track.Last = raw.TimeMs;
         track.Used = ++used;
@@ -228,7 +240,7 @@ public sealed class AlarmTracker
         long since = !again ? old!.since : raw.ActiveMs > 0 || activeChanged ? start : 0;
         var now = Make(again ? Hash("in", key, start) : old!.eid, key, "in", true, acked, again ? start : old!.at, since);
         Set(track, now);
-        // 刚连上、Refresh 还没列出它就先来了确认：确认照记，出现由 Refresh 补上。
+        if (ackChanged && acked && !activeChanged && again) Before = now;
         if (ackChanged && acked && !activeChanged) return Make(Hash("ack", key, raw.TimeMs), key, "ack", true, true, raw.TimeMs, since);
         return again || now != old ? now : null;
     }
@@ -267,7 +279,7 @@ public sealed class AlarmLog(string directory, int days = 30, long maxFile = 64 
             foreach (var file in Files().TakeLast(3)) foreach (var e in Read(file.FullName)) Remember(e.eid);
             loaded = true;
         }
-        var fresh = events.Where(e => !seen.Contains(e.eid) && !older.Contains(e.eid)).DistinctBy(e => e.eid).ToArray();
+        var fresh = events.Where(e => !Saved(e.eid)).DistinctBy(e => e.eid).ToArray();
         if (fresh.Length == 0) return;
         string path = PathOf(now);
         if (!File.Exists(path))
@@ -282,6 +294,8 @@ public sealed class AlarmLog(string directory, int days = 30, long maxFile = 64 
         writer.Flush(true);
         foreach (var e in fresh) Remember(e.eid); // 写成功才记，写失败的下次再试
     }
+
+    public bool Saved(string eid) => seen.Contains(eid) || older.Contains(eid);
 
     void Remember(string eid)
     {
@@ -320,14 +334,22 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
     {
         // 截断的快照会让 MICA 把没列出的当成已恢复，所以宁可不发。
         if (tracker.Count > AlarmPacket.MaxSnapshotKeys) error = $"未恢复的报警超过 {AlarmPacket.MaxSnapshotKeys} 条，无法核对，请先在 WinCC 里处理";
-        else post(AlarmPacket.Snapshot(++snap, error, tracker.Keys));
+        else
+        {
+            error = "";
+            post(AlarmPacket.Snapshot(++snap, tracker.Keys));
+        }
     }
 
     void Process(Batch batch)
     {
         var events = new List<AlarmEvent>();
         foreach (var raw in batch.Rows)
-            if (tracker.Handle(raw) is { } e) events.Add(e);
+        {
+            if (tracker.Handle(raw) is not { } e) continue;
+            if (tracker.Before is { } first) events.Add(first);
+            events.Add(e);
+        }
         if (events.Count == 0) return;
         received += events.Count;
         lastMs = Now;
@@ -336,18 +358,24 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
     }
 
     readonly List<AlarmEvent> unsaved = [];
+    readonly HashSet<string> waiting = [];
     /// <summary>写失败的留着，每次报状态时再试，最多留一万条</summary>
     void Store(IEnumerable<AlarmEvent> events)
     {
-        unsaved.AddRange(events);
+        unsaved.AddRange(events.Where(e => !store.Saved(e.eid) && waiting.Add(e.eid)));
         try
         {
             store.Append(unsaved, Now);
             unsaved.Clear();
+            waiting.Clear();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            if (unsaved.Count > 10_000) unsaved.RemoveRange(0, unsaved.Count - 10_000);
+            if (unsaved.Count > 10_000)
+            {
+                foreach (var old in unsaved.Take(unsaved.Count - 10_000)) waiting.Remove(old.eid);
+                unsaved.RemoveRange(0, unsaved.Count - 10_000);
+            }
             Fail("故障消息存档失败 " + e.Message);
         }
     }
