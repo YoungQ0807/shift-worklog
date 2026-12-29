@@ -13,7 +13,7 @@ import httpx
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from . import audit, equipment_parts, task_equipment, translations, translator
+from . import audit, equipment_parts, llm_config, task_equipment, translations, translator
 from .config import get_settings
 from .db import SessionLocal, begin_sqlite_write
 from .drawing_pdf import CJK
@@ -117,10 +117,11 @@ def mark_text_changed(task: Task, field: str, retranslate: bool = True) -> None:
 def _apply(db: Session, task: Task, field: str, src_text: str, result: translator.Translation) -> None:
     manual = set(task.manual_fields or [])
     old_lang = getattr(task, FIELDS[field])
-    new = {FIELDS[field]: result.source_lang}
+    detected = old_lang if f"{field}_{result.source_lang}" in manual else result.source_lang
+    new = {FIELDS[field]: detected}
     for l in LANGS:
         col = f"{field}_{l}"
-        if l == result.source_lang:
+        if l == detected:
             new[col] = src_text  # 原文原样保留（模型判断的语言可能和录入时界面语言不同）
         elif col in manual and l != old_lang:
             continue  # 人工校对过的不覆盖
@@ -185,6 +186,7 @@ def _translate_task(task_id: int) -> str:
                 log.warning("translate task %s %s failed: %s", task_id, field, e)
 
     with SessionLocal() as db:
+        begin_sqlite_write(db)
         task = db.get(Task, task_id, with_for_update=True)
         if task is None:
             return "missing"
@@ -237,7 +239,7 @@ _threads: list[threading.Thread] = []
 
 
 # ---------------- 名称（班组、角色、系统名称……）----------------
-def translate_text(text: str, *, shared: bool = False) -> translator.Translation:
+def translate_text(text: str, *, shared: bool = False, sync: bool = False) -> translator.Translation:
     """只有名称、短标签显式共用译文。整段录入和临时试译不查不存。"""
     shared = shared and translations.eligible(text)
     text = text.strip()
@@ -253,7 +255,14 @@ def translate_text(text: str, *, shared: bool = False) -> translator.Translation
     if not translator.is_configured():
         raise translator.TranslationError("translation not configured")
     with client_factory() as client:
-        result = translator.translate(text, glossary, client=client)
+        # 页面同步等待名称时只尝试一次，思考模式也给保存留出时间。
+        options = {}
+        if sync:
+            cfg = llm_config.current()
+            thinking = llm_config.thinking_enabled(cfg.use("translate")[1])
+            options = {"cfg": cfg, "timeout": 120 if thinking else min(120, get_settings().translate_timeout),
+                       "retries": 0}
+        result = translator.translate(text, glossary, client=client, **options)
     if shared:
         with SessionLocal.begin() as db:
             translations.remember(db, text, {k: result.get(k) for k in LANGS})
@@ -278,7 +287,7 @@ def fill_names(names: dict[str, str]) -> dict[str, str]:
         return names
     src = names[filled[0]]
     try:
-        tr = translate_text(src, shared=True)
+        tr = translate_text(src, shared=True, sync=True)
     except translator.TranslationError as e:
         log.info("name translation skipped: %s", e)
         tr = None
@@ -289,6 +298,20 @@ def fill_names(names: dict[str, str]) -> dict[str, str]:
 
 
 # ---------------- 项目名称 ----------------
+def _fill_translations(row, field, lang_col, src, result):
+    """保留回读时已有的译文。模型判定的原文列已有校对时也保留原来的原文列。"""
+    old = getattr(row, lang_col)
+    detected = result.source_lang
+    if getattr(row, f"{field}_{detected}"):
+        detected = old
+    new = {lang_col: detected}
+    for lang in LANGS:
+        col = f"{field}_{lang}"
+        if lang == old or not getattr(row, col):
+            new[col] = src if lang == detected else result.get(lang)
+    return new
+
+
 def translate_project(project_id: int) -> str:
     """翻译项目名称缺的语言（和任务一样：原文原样保留，原文语言以模型判断为准）。"""
     with SessionLocal() as db:
@@ -307,12 +330,11 @@ def translate_project(project_id: int) -> str:
             log.warning("translate project %s failed: %s", project_id, e)
         return "pending"
     with SessionLocal() as db:
-        p = db.get(Project, project_id)
+        begin_sqlite_write(db)
+        p = db.get(Project, project_id, with_for_update=True)
         if p is None or getattr(p, f"name_{p.source_lang}") != src:
             return "stale"  # 翻译期间名称被改过
-        new = {"source_lang": r.source_lang}
-        for l in LANGS:
-            new[f"name_{l}"] = src if l == r.source_lang else r.get(l)
+        new = _fill_translations(p, "name", "source_lang", src, r)
         for k, v in new.items():
             setattr(p, k, v)
         p.translation_status = "done"
@@ -374,6 +396,7 @@ def translate_equipment(equipment_id: int, *, part: bool = False) -> str:
             log.warning("translate equipment %s failed: %s", equipment_id, err)
         return "pending"
     with SessionLocal() as db:
+        begin_sqlite_write(db)
         e = db.get(model, equipment_id, with_for_update=True)
         if e is None:
             return "missing"
@@ -418,12 +441,11 @@ def translate_log(log_id: int) -> str:
         log.warning("translate log %s failed: %s", log_id, e)
         return "pending"
     with SessionLocal() as db:
-        x = db.get(TaskLog, log_id)
-        if x is None or getattr(x, f"content_{x.source_lang}") != src:
+        begin_sqlite_write(db)
+        x = db.get(TaskLog, log_id, with_for_update=True)
+        if x is None or x.deleted_at is not None or getattr(x, f"content_{x.source_lang}") != src:
             return "stale"
-        new = {"source_lang": r.source_lang}
-        for l in LANGS:
-            new[f"content_{l}"] = src if l == r.source_lang else r.get(l)
+        new = _fill_translations(x, "content", "source_lang", src, r)
         for k, v in new.items():
             setattr(x, k, v)
         x.translation_status = "done"
@@ -468,7 +490,8 @@ def translate_doc(doc_id: int) -> None:
             tr = translate_text(title, shared=True)
             values = {lang: getattr(tr, lang) for lang in missing}
         with SessionLocal() as db:
-            doc = db.get(EquipmentDoc, doc_id)
+            begin_sqlite_write(db)
+            doc = db.get(EquipmentDoc, doc_id, with_for_update=True)
             if not doc or not doc.is_active or doc.title != title:
                 return
             for lang in missing_doc_titles(doc):
@@ -642,6 +665,7 @@ def translate_camera_text(text_id: int) -> str:
             if not translator.is_configured():
                 return "pending"
         with SessionLocal() as db:
+            begin_sqlite_write(db)
             x = db.get(CameraText, text_id, with_for_update=True)
             if x is None:
                 return "missing"
@@ -786,14 +810,14 @@ def translate_feedback(feedback_id: int) -> str:
             failed = True
             log.warning("translate feedback %s %s failed: %s", feedback_id, field, e)
     with SessionLocal() as db:
+        begin_sqlite_write(db)
         x = db.get(Feedback, feedback_id, with_for_update=True)
         if x is None:
             return "missing"
         for field, lang, text, r in results:
             if _feedback_source(x, field) != (lang, text):
                 continue  # 翻译期间回复又改了：这次作废
-            new = {f"{field}_lang": r.source_lang}
-            new |= {f"{field}_{l}": text if l == r.source_lang else r.get(l) for l in LANGS}
+            new = _fill_translations(x, field, f"{field}_lang", text, r)
             for k, v in new.items():
                 setattr(x, k, v)
             audit.log(db, user_id=None, action="translate", entity="feedback", entity_id=x.id, field=field, new=new)

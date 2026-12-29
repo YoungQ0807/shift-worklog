@@ -667,3 +667,14 @@ def test_cad_search_translations(client, admin_h, equip, model, monkeypatch):
     set_text("en", 0, "ok", "Incomplete")
     assert submit() == ["en", "sr"] and search("SparePump") and not search("Incomplete")
     assert not model["calls"]
+
+
+def test_complete_code_counts():
+    assert not dt.same_codes("泵 P-1、P-10", "Pumps Q-1, P-10")
+    assert not dt.same_codes("P-1 P-1", "P-1 Q-1")
+    assert not dt.same_codes("泵 P-1", "Pump XP-1")
+    assert not dt.same_codes("泵 P-1", "Pump P-1A")
+    assert dt.same_codes("泵 P-1、P-10", "Pumps p - 10 and p- 1")
+    assert dt.same_codes("断开 QF1", "Open q f 1")
+    assert dt.same_codes("泵 P-10", "Pump p - 1 0")
+    assert dt.same_codes("泵 1", "Pump 1")

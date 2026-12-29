@@ -3,7 +3,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElButton, ElCard, ElCheckbox, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessage } from 'element-plus'
-import api from '../api'
+import api, { SLOW } from '../api'
 import AiSettings from '../components/AiSettings.vue'
 import TriNames from '../components/TriNames.vue'
 import RepairCardSetting from '../components/RepairCardSetting.vue'
@@ -38,7 +38,7 @@ async function saveDp() {
   ElMessage.success(t('common.saved'))
 }
 async function saveName() {
-  Object.assign(branding, (await api.put('/branding', nameForm)).data)
+  Object.assign(branding, (await api.put('/branding', nameForm, SLOW)).data)
   ElMessage.success(t('common.saved'))
 }
 

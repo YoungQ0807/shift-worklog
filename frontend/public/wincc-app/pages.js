@@ -53,7 +53,7 @@
         const lims = 'lo' in ch || 'hi' in ch || 'alarm' in ch; // 以前存的界限不合规矩，也不挡着改名称
         if (lims && o.lo != null && o.hi != null && o.lo >= o.hi) { err.textContent = t('x_lohi'); return false; }
         if (lims && p.kind !== 'bool' && o.alarm && o.lo == null && o.hi == null) { err.textContent = t('x_nolimit'); return false; }
-        if (Object.keys(ch).length > 1) { await A.call('/points', { method: 'PUT', body: [ch] }); await A.loadPoints(); done(); A.toast(t('saved')); }
+        if (Object.keys(ch).length > 1) { await A.call('/points', { method: 'PUT', slow: true, body: [ch] }); await A.loadPoints(); done(); A.toast(t('saved')); }
       }]]);
   }
 

@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElDatePicker, ElDialog, ElForm, ElFormItem, ElMessage, ElRadio, ElRadioGroup, ElSwitch, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import dayjs from 'dayjs'
-import api from '../api'
+import api, { SLOW } from '../api'
 import CycleEditor from '../components/CycleEditor.vue'
 import RowActions from '../components/RowActions.vue'
 import ScheduleBack from '../components/ScheduleBack.vue'
@@ -46,8 +46,8 @@ async function saveTeam() {
   const body = { name_zh: tf.name_zh, name_sr: tf.name_sr, name_en: tf.name_en, kind: tf.kind, is_main: tf.is_main,
     ...(tf.kind === 'cycle' ? { pattern: tf.cyc.pattern, cycle_start: tf.cyc.cycle_start, holiday_off: tf.cyc.holiday_off } : {}),
     active_from: tf.temporary ? tf.active_from : null, active_to: tf.temporary ? tf.active_to : null }
-  if (teamEditing.value) await api.put(`/teams/${teamEditing.value.id}`, body)
-  else await api.post('/teams', body)
+  if (teamEditing.value) await api.put(`/teams/${teamEditing.value.id}`, body, SLOW)
+  else await api.post('/teams', body, SLOW)
   teamDlg.value = false
   await auth.loadTeams()
   ElMessage.success(t('common.saved'))

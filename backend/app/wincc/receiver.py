@@ -23,7 +23,7 @@ from .. import audit, secretbox
 from ..db import SessionLocal
 from ..models import WinccEvent, WinccPoint, WinccPointTable, WinccSource
 from . import protocol, reports
-from .store import DAY, expected, history, minute_of, settings
+from .store import DAY, expected, history, minute_of, period_mask, settings
 
 log = logging.getLogger("wincc")
 FIREWALL_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wincc-firewall")
@@ -483,11 +483,13 @@ class Receiver:
         end = (live["sample"] + max(0, sec * 1000 - live["sample_at"])) // 1000 + 1
         start = max(live.get("window_start", end - 3600), end - 3600)
         got = 0
+        changed = {t: step for t, step in self.changes[src] if step > 1 and start - 60 < t < end}
         for t, n in self.counts[src].items():
-            if start <= t and t + 60 <= end:
+            if start <= t and t + 60 <= end and t not in changed:
                 got += n
             elif t < end and t + 60 > start:
                 bits = (1 << min(60, end - t)) - (1 << max(0, start - t))
+                bits &= period_mask(changed.get(t, 1))
                 got += sum(
                     (mask & bits).bit_count() for pid, mask in self.seen[t].items() if self.owners.get(pid) == src
                 )

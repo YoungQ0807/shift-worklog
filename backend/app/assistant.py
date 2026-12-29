@@ -32,6 +32,7 @@ from .task_service import OPEN, to_utc
 log = logging.getLogger("assistant")
 MAX_ROUNDS = 8
 CALL_TIMEOUT = 60.0
+ASK_TIMEOUT = 280
 RESULT_CHARS = 14000  # 一个工具结果最多给 AI 这么多字
 HISTORY_TURNS = 6
 KIND_NAMES = {"fault": "故障维修 / fault repair", "maintenance": "计划检修 / planned maintenance",
@@ -606,33 +607,44 @@ def run_tool(ctx: Ctx, name: str, raw_args: str) -> str:
     return text if len(text) <= RESULT_CHARS else text[:RESULT_CHARS] + '…"(truncated)'
 
 
-def _post(client: httpx.Client, cfg, body: dict) -> dict:
+def _remaining(deadline: float) -> float:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise AssistantError("AI not reachable: timeout")
+    return left
+
+
+def _post(client: httpx.Client, cfg, body: dict, *, deadline: float = float("inf")) -> dict:
     url = cfg.base_url.rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
     last = None
     timeout = 120 if llm_config.thinking_enabled(body) else CALL_TIMEOUT
     for attempt in range(2):
         if attempt:
-            time.sleep(2)
+            time.sleep(min(2, _remaining(deadline)))
         try:
-            r = client.post(url, json=body, headers=headers, timeout=timeout)
+            limit = min(timeout, _remaining(deadline))
+            r = client.post(url, json=body, headers=headers, timeout=limit)
+            _remaining(deadline)
         except httpx.HTTPError as e:
-            last = f"network: {e}"
+            last = f"network: {llm_config.error_text(cfg, e)}"
             continue
         if r.status_code == 429 or r.status_code >= 500:
             last = f"HTTP {r.status_code}"
             continue
         if r.status_code != 200:
-            raise AssistantError(f"HTTP {r.status_code}: {r.text[:200]}")
+            raise AssistantError(f"HTTP {r.status_code}: {llm_config.error_text(cfg, r.text, 200)}")
         try:
             return r.json()
         except ValueError:
             last = "invalid response"
+    _remaining(deadline)
     raise AssistantError(f"AI not reachable: {last}")
 
 
 def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
     """问一个问题，返回 (回答, 用掉的 token 数)。history = 之前几轮 [{role: user|assistant, content}]。"""
+    deadline = time.monotonic() + ASK_TIMEOUT
     cfg = llm_config.current()
     if not cfg.configured:
         raise AssistantError("AI API not configured")
@@ -648,7 +660,7 @@ def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
             last = rnd == MAX_ROUNDS - 1
             body = {"model": model, "messages": messages, "stream": False, "temperature": 0.2,
                     "tools": TOOL_SPECS, "tool_choice": "none" if last else "auto", **extra}
-            j = _post(client, cfg, body)
+            j = _post(client, cfg, body, deadline=deadline)
             tokens += int((j.get("usage") or {}).get("total_tokens") or 0)
             try:
                 msg = j["choices"][0]["message"]
@@ -668,6 +680,7 @@ def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
             if "reasoning_content" in msg:
                 messages[-1]["reasoning_content"] = msg["reasoning_content"]
             for c in calls[:4]:
+                _remaining(deadline)
                 f = c.get("function") or {}
                 messages.append({"role": "tool", "tool_call_id": c.get("id"),
                                  "content": run_tool(ctx, f.get("name", ""), f.get("arguments", "{}"))})

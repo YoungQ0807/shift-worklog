@@ -116,7 +116,7 @@ def _candidate(body: LLMIn | ModelsIn) -> llm_config.LLMConfig:
     except ValueError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
     key = body.api_key.strip() if body.api_key else ""
-    host_changed = llm_config._host(base_url) != llm_config._host(cur.base_url)
+    host_changed = llm_config.origin(base_url) != llm_config.origin(cur.base_url)
     if not key:
         if host_changed:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "api_key required when changing the API host")
@@ -180,8 +180,8 @@ def _check(cfg, check, glossary):
             analysis.call_model([{"role": "user", "content": 'Return only this json object: {"ok":true}'}],
                                 feature=check.features[0], parse=_parse_check, attempts=1, cfg=cfg, timeout=60)
         check.ok = True
-    except (translator.TranslationError, analysis.AnalysisError, httpx.HTTPError) as e:
-        check.error = str(e).replace(cfg.api_key, "***")[:500]
+    except Exception as e:  # noqa: BLE001  一组的异常不能让其他模型的测试结果丢失
+        check.error = llm_config.error_text(cfg, e)
     check.latency_ms = int((time.monotonic() - start) * 1000)
     return sample
 
@@ -223,9 +223,9 @@ def list_models(body: ModelsIn, _: User = Depends(require_admin)):
             r = c.get(cfg.base_url.rstrip("/") + "/models", headers={"Authorization": f"Bearer {cfg.api_key}"},
                       timeout=15)
     except httpx.HTTPError as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"cannot reach API: {e}")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"cannot reach API: {llm_config.error_text(cfg, e)}")
     if r.status_code != 200:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"HTTP {r.status_code}: {r.text[:200]}")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"HTTP {r.status_code}: {llm_config.error_text(cfg, r.text, 200)}")
     try:
         return sorted(m["id"] for m in r.json().get("data", []) if isinstance(m, dict) and m.get("id"))
     except (ValueError, AttributeError):

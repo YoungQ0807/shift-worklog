@@ -7,6 +7,8 @@ import { translateError, translateValidation } from './apiErrors'
 import { getDept } from './dept'
 
 const api = axios.create({ baseURL: '/api', timeout: 20000 })
+// 保存时服务器要当场翻译空着的语言：翻译开了思考时最多等 130 秒（translation_service.fill_names）
+export const SLOW = { timeout: 150000 }
 
 // 正在保存的请求，按发出的先后编号：键盘保存用（keyboard.js），这个弹窗上一次没存完不再点第二次
 let lastWrite = 0

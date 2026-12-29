@@ -21,10 +21,12 @@ const testResult = ref(null)
 const QUICK = ['translate', 'drawing', 'assistant', 'import']
 
 const host = (u) => { try { return new URL(u).hostname } catch { return '' } }
+// 协议、主机、端口都一样才算同一家，和后端一致
+const origin = (u) => { try { return new URL(u).origin } catch { return '' } }
 // 换了接口地址就必须填新 Key（服务器同样会拦）
-const needKey = computed(() => cur.value && host(form.base_url) !== host(cur.value.base_url) && !form.api_key.trim())
-const thinkingOk = computed(() => !!cur.value && (form.provider === cur.value.provider
-  ? cur.value.thinking_supported : cur.value.presets[form.provider].thinking))
+const needKey = computed(() => cur.value && origin(form.base_url) !== origin(cur.value.base_url) && !form.api_key.trim())
+// 按保存后会怎么发来判断：测试和保存都用服务商的预设，不看 .env 里的附加参数
+const thinkingOk = computed(() => !!cur.value && cur.value.presets[form.provider].thinking)
 const defaultModel = (key) => (!QUICK.includes(key) && form.analysis_model) || form.translate_model
 const check = (key) => testResult.value?.checks?.find((c) => c.features.includes(key))
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`
@@ -34,8 +36,8 @@ const failed = computed(() => (testResult.value?.checks || []).filter((c) => !c.
 let lastHost = ''
 // 换了服务：填给上一家的 Key 不能发给这一家，别家也没有这些模型
 function hostChanged() {
-  if (host(form.base_url) === lastHost) return
-  lastHost = host(form.base_url)
+  if (origin(form.base_url) === lastHost) return
+  lastHost = origin(form.base_url)
   form.api_key = ''
   for (const f of Object.values(form.features)) f.model = ''
   modelsNo++
@@ -44,7 +46,7 @@ function hostChanged() {
 
 function fill(data) {
   cur.value = data
-  lastHost = host(data.base_url)
+  lastHost = origin(data.base_url)
   Object.assign(form, {
     provider: data.provider, base_url: data.base_url, translate_model: data.translate_model,
     analysis_model: data.analysis_model, api_key: '',

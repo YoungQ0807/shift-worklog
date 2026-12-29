@@ -282,3 +282,58 @@ def test_migration_merges_drawings(tmp_path):
         assert not inspect(db).has_table("translations")
         assert db.scalar(text("SELECT count(*) FROM drawing_texts")) == len(rows)
     engine.dispose()
+
+
+def test_wincc_and_foreign_term_refresh(clean, client, admin_h):
+    sources = [TERM["zh"], TERM["en"], TERM["sr"], "ČELIČNI VENTIL", "TEST VALVE"]
+    with SessionLocal.begin() as db:
+        db.add(GlossaryTerm(**TERM))
+        for text in sources:
+            db.add(Translation(key=translations.key_of(text), text=text, status="done", zh="旧", en="Old", sr="Star",
+                               wincc=text == TERM["zh"], manual=text == "TEST VALVE"))
+    with SessionLocal.begin() as db:
+        translations.register_wincc(db, sources)
+    for text in sources[:-1]:
+        assert translations.values(row_of(text)) == TERM and row_of(text).wincc
+    assert row_of("TEST VALVE").en == "Old"
+    with SessionLocal.begin() as db:
+        db.add(GlossaryTerm(zh="另一阀", sr="Drugi", en="Test valve"))
+    with SessionLocal.begin() as db:
+        term = db.scalar(select(GlossaryTerm).filter_by(zh=TERM["zh"]))
+        row = db.scalar(select(Translation).filter_by(text=TERM["en"]))
+        row.sr = "Ambiguous"
+        db.flush()
+        translations.sync_terms(db, [term], None)
+        translations.register_wincc(db, sources)
+    assert row_of(TERM["en"]).sr == "Ambiguous"
+    url = f"/api/glossary/{term.id}"
+    assert client.put(url, headers=admin_h, json=TERM | {"en": "New valve"}).is_success
+    assert row_of(TERM["sr"]).en == row_of("ČELIČNI VENTIL").en == "New valve"
+    assert row_of("TEST VALVE").en == "Old"
+
+
+@pytest.mark.parametrize("part", [False, True])
+def test_equipment_translation_locks_before_reread(clean, monkeypatch, part):
+    from sqlalchemy.orm import Session
+    from app.models import EquipmentPart
+
+    with SessionLocal.begin() as db:
+        uid = db.scalar(select(User.id).filter_by(username="admin"))
+        row = Equipment(code=uuid.uuid4().hex, name_zh="球磨机", source_lang="zh", created_by=uid, updated_by=uid)
+        db.add(row)
+        db.flush()
+        if part:
+            row = EquipmentPart(equipment_id=row.id, name_zh="球磨机")
+            db.add(row)
+    original = Session.get
+    locked = []
+
+    def observe(db, model, ident, **kwargs):
+        if model == type(row) and kwargs.get("with_for_update"):
+            locked.append(db.get_bind().dialect.name != "sqlite" or
+                          db.connection().connection.driver_connection.in_transaction)
+        return original(db, model, ident, **kwargs)
+
+    monkeypatch.setattr(Session, "get", observe)
+    assert service.translate_equipment(row.id, part=part) == "done"
+    assert locked == [True]

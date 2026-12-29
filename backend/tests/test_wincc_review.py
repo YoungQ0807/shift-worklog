@@ -799,3 +799,28 @@ def test_idle_receiver_heartbeat(client, monkeypatch):
 
     receiver.run(Stop())
     assert [item[""]["receiver_at"] for item in published] == [NOW, NOW + 10000]
+
+
+def test_empty_report_send(client, admin_h, monkeypatch):
+    monkeypatch.setattr(feishu, "config", lambda db: ("DEMO_HOOK", None))
+    monkeypatch.setattr(feishu, "post_message", lambda *args: pytest.fail("空报表不应发送"))
+    with SessionLocal.begin() as db:
+        point = WinccPoint(source="B", item_id="DEMO_EMPTY", kind="bool", active=False)
+        db.add(point)
+        db.flush()
+        report = WinccReport(name="空", kind="daily", lang="zh", time="07:30", point_ids=[point.id],
+                             enabled=True, feishu=True, ai=False)
+        db.add(report)
+    try:
+        res = client.post(f"{URL}/reports/{report.id}/send", headers=admin_h)
+        assert res.status_code == 400 and res.json()["detail"] == "wincc report has no active points"
+        for _ in range(2):
+            reports.run_due(datetime(2026, 12, 26, 8))
+        with SessionLocal() as db:
+            logs = db.scalars(select(AuditLog).filter_by(entity="wincc_report", entity_id=str(report.id),
+                                                        action="feishu").order_by(AuditLog.id.desc()).limit(2)).all()
+            assert [json.loads(x.new_value)["result"] for x in logs] == ["empty", "empty"]
+            assert logs[0].user_id is None and logs[1].user_id is not None
+    finally:
+        with SessionLocal.begin() as db:
+            db.delete(db.get(WinccReport, report.id))

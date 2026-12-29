@@ -8,7 +8,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 import {
   ElButton, ElCheckbox, ElDialog, ElForm, ElFormItem, ElInput, ElMessage, ElOption, ElRadioButton, ElRadioGroup, ElSelect, ElTag,
 } from 'element-plus'
-import api from '../api'
+import api, { SLOW } from '../api'
 import { translateError } from '../apiErrors'
 import TriNames from '../components/TriNames.vue'
 import { useNarrow } from '../rowActions'
@@ -103,7 +103,7 @@ async function save() {
   for (const f of fieldChanges.value) body[f] = r[f]
   saving.value = true
   try {
-    const { data } = await api.patch(`/roles/${r.id}`, body, { silent: true })
+    const { data } = await api.patch(`/roles/${r.id}`, body, { ...SLOW, silent: true })
     roles.value = roles.value.map((x) => (x.id === data.id ? data : x))
     pick(data)
     reviewOpen.value = false
@@ -155,7 +155,7 @@ async function add() {
   else body.permissions = { 'task.view': 'team' }
   saving.value = true
   try {
-    const { data } = await api.post('/roles', body)
+    const { data } = await api.post('/roles', body, SLOW)
     addOpen.value = false
     view.value = 'edit'
     await loadRoles(data.id)

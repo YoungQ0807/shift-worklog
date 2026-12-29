@@ -1097,6 +1097,8 @@ def ai_summary(id: int, db: DB, uid: Edit):
 @router.post("/reports/{id}/send")
 def send(id: int, db: DB, uid: Edit):
     result = reports.send(db, _get(db, WinccReport, id), uid)
+    if result == "empty":
+        raise HTTPException(400, "wincc report has no active points")
     if result == "unconfigured":
         raise HTTPException(400, "feishu is not configured")
     if result == "failed":

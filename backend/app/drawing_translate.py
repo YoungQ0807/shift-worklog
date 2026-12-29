@@ -96,10 +96,20 @@ def _numbers(text: str) -> Counter:
 
 def same_codes(source: str, target: str) -> bool:
     """编号、数字一个不多一个不少：接线图上错一个线号就会出事。"""
-    if _numbers(source) != _numbers(target):
-        return False
-    squeezed = re.sub(r"\s", "", target).upper()
-    return all(tag.upper() in squeezed for tag in re.findall(r"[A-Za-z]+-?\d[\w-]*", re.sub(CJK, " ", source)))
+    def codes(text):
+        return Counter(re.findall(r"[A-Z]+-?\d[\w-]*", text))
+
+    source = CJK.sub(" ", source.upper())
+    target = CJK.sub(" ", target.upper())
+    tags = codes(source)
+    if tags and tags != codes(target):
+        # 只合并原编号内部的空白，不能把 Pump 1 当成 Pump1，或用 P-10 抵 P-1。
+        for tag in sorted(tags, key=len, reverse=True):
+            pattern = r"(?<![A-Z0-9_-])" + r"\s*".join(map(re.escape, tag)) + r"(?![A-Z0-9_-])"
+            target = re.sub(pattern, tag, target)
+        if tags != codes(target):
+            return False
+    return _numbers(source) == _numbers(target)
 
 
 def _points(source: str, target: str) -> str:

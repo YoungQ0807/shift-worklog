@@ -10,7 +10,7 @@ import {
   ElFormItem, ElMessage, ElOption, ElSelect, ElTable, ElTableColumn,
   ElTag,
 } from 'element-plus'
-import api from '../api'
+import api, { SLOW } from '../api'
 import { localName } from '../i18n'
 import { useAuth } from '../stores/auth'
 import TriNames from './TriNames.vue'
@@ -34,8 +34,8 @@ function edit(d) {
   open.value = true
 }
 async function save() {
-  if (editing.value) await api.put(`/departments/${editing.value.id}`, form)
-  else await api.post('/departments', form)
+  if (editing.value) await api.put(`/departments/${editing.value.id}`, form, SLOW)
+  else await api.post('/departments', form, SLOW)
   open.value = false
   await auth.loadTeams()
   ElMessage.success(t('common.saved'))

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from . import secretbox
 from .config import get_settings
-from .db import SessionLocal
+from .db import SessionLocal, begin_sqlite_write
 from .models import AppSetting
 
 KEY = "llm"
@@ -126,7 +126,7 @@ def current() -> LLMConfig:
     preset = PRESETS.get(v.get("provider"), PRESETS["openai_compatible"])
     base_url = v.get("base_url") or preset["base_url"]
     key = secretbox.decrypt(v["api_key_enc"]) if v.get("api_key_enc") else None
-    if key is None and _host(base_url) == _host(get_settings().deepseek_base_url):
+    if key is None and origin(base_url) == origin(get_settings().deepseek_base_url):
         key = get_settings().deepseek_api_key  # 同一个服务才用 .env 里的 Key，绝不把它发给别的地址
     # 旧版保存的空分析模型按服务商预设读取；新配置留空跟随翻译模型。
     analysis_model = v.get("analysis_model", "")
@@ -144,8 +144,18 @@ def current() -> LLMConfig:
     )
 
 
-def _host(url: str) -> str:
-    return (urlparse(url).hostname or "").lower()
+def origin(url: str) -> tuple[str, str, int]:
+    p = urlparse(url)
+    port = p.port if p.port is not None else (443 if p.scheme == "https" else 80)
+    return p.scheme, p.hostname or "", port
+
+
+def error_text(cfg: LLMConfig, value, limit: int = 500) -> str:
+    """上游可能回显 Authorization，必须先隐藏完整 Key 再截断。"""
+    text = str(value)
+    if cfg.api_key:
+        text = text.replace(cfg.api_key, "***")
+    return text[:limit]
 
 
 def key_hint(key: str) -> str:
@@ -154,8 +164,11 @@ def key_hint(key: str) -> str:
 
 def validate_base_url(url: str) -> str:
     url = url.strip().rstrip("/")
-    p = urlparse(url)
-    if p.scheme not in ("http", "https") or not p.netloc:
+    try:
+        scheme, host, port = origin(url)
+    except ValueError:
+        raise ValueError("base_url must be http(s)://host[/path]") from None
+    if scheme not in ("http", "https") or not host or not port:
         raise ValueError("base_url must be http(s)://host[/path]")
     return url
 
@@ -176,7 +189,8 @@ def save(db: Session, *, provider: str, base_url: str, translate_model: str, ana
     """保存覆盖值。api_key=None 表示不改；空字符串表示清掉（改用 .env 里的 Key）。返回留痕用的摘要。"""
     if provider not in PRESETS:
         raise ValueError("unknown provider")
-    row = db.get(AppSetting, KEY)
+    begin_sqlite_write(db)
+    row = db.get(AppSetting, KEY, with_for_update=True, populate_existing=True)
     old = dict(row.value) if row and row.value else {}
     new = {
         "provider": provider,
@@ -188,7 +202,7 @@ def save(db: Session, *, provider: str, base_url: str, translate_model: str, ana
     if not new["translate_model"]:
         raise ValueError("translate_model required")
     old_url = old.get("base_url") or get_settings().deepseek_base_url
-    host_changed = _host(new["base_url"]) != _host(old_url)
+    host_changed = origin(new["base_url"]) != origin(old_url)
     new["features"] = overrides(old.setdefault("features", {}), features, host_changed)
     if api_key is None and host_changed:
         # 换了服务地址却没填新 Key：不能把旧 Key 带到新地址
