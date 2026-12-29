@@ -47,10 +47,10 @@ public sealed class AlarmTests : IDisposable
         Assert.Null(tracker.Handle(Raw("DEMO_A", 0, 1, 3000)));
         tracker.Handle(Raw("DEMO_B", 1, 3, 1000, attributes: ("MSG_NR", "1")));
         tracker.Handle(Raw("DEMO_B", 1, 3, 1000, attributes: ("MSG_NR", "2")));
-        Assert.Equal(2, tracker.Current.Count);
+        Assert.Equal(2, tracker.Count);
         var note = tracker.Handle(Raw("DEMO_C", 0, 0, 1000, type: 1))!;
         Assert.Equal(("event", "", false), (note.kind, note.key, note.active));
-        Assert.Equal(2, tracker.Current.Count);
+        Assert.Equal(2, tracker.Count);
     }
 
     [Fact]
@@ -65,6 +65,81 @@ public sealed class AlarmTests : IDisposable
         Assert.Null(tracker.Handle(Raw("DEMO_UNACKED", 0, 1, 1000, 1000, true))); // 已恢复、没确认
         tracker.EndRefresh();
         Assert.Equal(new[] { kept.key, fresh.key }.Order(), tracker.Keys.Order());
+    }
+
+    [Fact]
+    public void LateRefreshDoesNotReviveEndedAlarm()
+    {
+        var tracker = new AlarmTracker();
+        tracker.Handle(Raw("DEMO_A", 1, 3, 1000, 1000));
+        tracker.BeginRefresh();
+        Assert.Equal("out", tracker.Handle(Raw("DEMO_A", 1, 1, 2000, 1000))!.kind);
+        Assert.Null(tracker.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true)));
+        tracker.EndRefresh();
+        Assert.Empty(tracker.Keys);
+        // 平时 Refresh 以服务器为准，它的时钟往回调过也一样
+        tracker.BeginRefresh();
+        Assert.Equal("in", tracker.Handle(Raw("DEMO_A", 0, 3, 500, 500, true))!.kind);
+        tracker.EndRefresh();
+        Assert.Single(tracker.Keys);
+    }
+
+    [Fact]
+    public void RefreshWithoutAttributesKeepsKey()
+    {
+        var tracker = new AlarmTracker();
+        var a = tracker.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "甲", attributes: ("MSG_NR", "1")))!;
+        var b = tracker.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "乙", attributes: ("MSG_NR", "2")))!;
+        tracker.BeginRefresh();
+        Assert.Null(tracker.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲")));
+        Assert.Null(tracker.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "乙")));
+        tracker.EndRefresh();
+        Assert.Equal(new[] { a.key, b.key }.Order(), tracker.Keys.Order());
+        // 反过来：先由 Refresh 列出（没编号），恢复时带编号
+        var other = new AlarmTracker();
+        var listed = other.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"))!;
+        Assert.Equal(listed.key, other.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "甲", attributes: ("MSG_NR", "1")))!.key);
+        Assert.Empty(other.Keys);
+    }
+
+    [Fact]
+    public void AckNeverStartsNewOccurrence()
+    {
+        var tracker = new AlarmTracker();
+        var came = tracker.Handle(Raw("DEMO_A", 1, 3, 1000))!; // 服务器不填出现时间
+        Assert.Equal("ack", tracker.Handle(Raw("DEMO_A", 2, 7, 2000))!.kind);
+        Assert.Equal((came.eid, 1000L, true), (tracker.Current[0].eid, tracker.Current[0].at, tracker.Current[0].acked));
+        var undone = tracker.Handle(Raw("DEMO_A", 2, 3, 3000))!; // 又变回没确认
+        Assert.Equal((came.eid, "in", false), (undone.eid, undone.kind, undone.acked));
+        Assert.Equal(0, new AlarmTracker().Handle(Raw("DEMO_A", 0, 3, 5000, refresh: true))!.since); // 不知道什么时候出现的
+        // 断线期间恢复后又来了一次
+        var timed = new AlarmTracker();
+        var first = timed.Handle(Raw("DEMO_A", 1, 3, 1000, 1000))!;
+        Assert.NotEqual(first.eid, timed.Handle(Raw("DEMO_A", 0, 3, 9000, 9000, true))!.eid);
+    }
+
+    [Fact]
+    public void TrackingEventsIgnoredAndEmptyMessagesTellApart()
+    {
+        var tracker = new AlarmTracker();
+        Assert.Null(tracker.Handle(Raw("DEMO_A", 0, 0, 1000, type: 2)));
+        var one = tracker.Handle(Raw("DEMO_A", 0, 0, 1000, message: "", type: 1, attributes: ("TEXT01", "甲")))!;
+        var two = tracker.Handle(Raw("DEMO_A", 0, 0, 1000, message: "", type: 1, attributes: ("TEXT01", "乙")))!;
+        Assert.Equal("甲", one.text);
+        Assert.NotEqual(one.eid, two.eid);
+    }
+
+    [Fact]
+    public void FailedWriteIsRetried()
+    {
+        var e = new AlarmTracker().Handle(Raw("DEMO_A", 1, 3, 1000, 1000))!;
+        string path = Path.Combine(root.FullName, "blocked");
+        File.WriteAllText(path, ""); // 同名文件挡住目录
+        var log = new AlarmLog(path);
+        Assert.ThrowsAny<IOException>(() => log.Append([e], 5000));
+        File.Delete(path);
+        log.Append([e], 5000);
+        Assert.Single(log.Replay(0, 5000));
     }
 
     [Fact]
@@ -116,6 +191,15 @@ public sealed class AlarmTests : IDisposable
         foreach (long t in new[] { 0L, 5, 2100, 60100, 900100 }) sender.Step(t);
         Assert.Equal(new byte[] { 4, 5, 4, 4, 4 }, sent);
         Assert.False(sender.Step(9999999));
+    }
+
+    [Fact]
+    public void SessionNeverGoesBackWithTheClock()
+    {
+        var source = new Source { Code = 'A', Target = "192.0.2.3", Key = Convert.ToBase64String(new byte[32]) };
+        const ulong last = 9_000_000_000_000;
+        Assert.Equal(last + 1, new Delivery(source, _ => { }, _ => { }, null, last).Session);
+        Assert.InRange(new Delivery(source, _ => { }, _ => { }).Session, 1_700_000_000_000ul, last);
     }
 
     sealed class FakeServer(Action<FakeServer> onRefresh) : IAlarmSource
@@ -170,13 +254,29 @@ public sealed class AlarmTests : IDisposable
     }
 
     [Fact]
+    public async Task EventsReceivedBeforeDisconnectAreKept()
+    {
+        var packets = new List<Packet>();
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var loop = new AlarmLoop(() => new FakeServer(s =>
+        {
+            s.Send([Raw("DEMO_A", 0, 0, 1000, type: 1)], false, false);
+            throw new IOException("模拟断线");
+        }), list => { lock (packets) packets.AddRange(list); }, new AlarmLog(root.FullName),
+            s => { if (s.State == "error") stop.Cancel(); }, _ => { }, new FastClock());
+        await Task.Run(() => loop.Run(stop.Token));
+        Assert.Single(packets, p => p.Type == 4);
+        Assert.Single(new AlarmLog(root.FullName).Replay(0, 5000));
+    }
+
+    [Fact]
     public async Task NoCallbackIsReportedAndNoSnapshotSent()
     {
         var packets = new List<Packet>();
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         string error = "";
         var loop = new AlarmLoop(() => new FakeServer(_ => { }), list => { lock (packets) packets.AddRange(list); }, new AlarmLog(root.FullName),
-            s => { if (s.State == "error") { error = s.Error; stop.Cancel(); } }, _ => { }, new FastClock());
+            s => { Assert.NotEqual("running", s.State); if (s.State == "error") { error = s.Error; stop.Cancel(); } }, _ => { }, new FastClock());
         await Task.Run(() => loop.Run(stop.Token));
         Assert.Contains("回连", error);
         lock (packets) Assert.All(packets, p => Assert.Equal(0, Body(p).GetProperty("snap").GetInt32()));

@@ -17,7 +17,7 @@ public sealed record AlarmEvent(string eid, string key, string kind, bool active
     int sev, string text, string src, string cond, string cls, string typ, string area);
 
 public sealed record AlarmStatus(int Pid, long Sequence, long Updated, string State, string Error, int Active,
-    long Received, long LastMs, long SendFailures);
+    long Received, long LastMs, long SendFailures, ulong Session = 0);
 
 public interface IAlarmSource : IDisposable
 {
@@ -86,11 +86,24 @@ public static class AlarmPacket
 /// <summary>由原始事件推出出现、恢复、确认，并记住当前全部未恢复的报警。只在一个线程里用</summary>
 public sealed class AlarmTracker
 {
-    const int ActiveChanged = 1, AckChanged = 2, Active = 2, Acked = 4;
-    readonly Dictionary<string, AlarmEvent> current = [];
-    HashSet<string>? refreshing;
-    public IReadOnlyCollection<AlarmEvent> Current => current.Values;
-    public string[] Keys => current.Keys.ToArray();
+    const int ActiveChanged = 1, AckChanged = 2, Active = 2, Acked = 4, MaxTracks = 50_000;
+
+    /// <summary>一个报警对象。恢复后也留着，用来认出迟到的旧状态</summary>
+    sealed class Track(string group, string number)
+    {
+        public readonly string Group = group, Number = number;
+        public AlarmEvent? Now;          // 未恢复时：这一次出现，kind = in，acked 随确认变
+        public long Last, ActiveMs, Used;
+        public bool Listed, Touched;     // Refresh 期间：列出来了 / 有实时变化
+    }
+
+    readonly Dictionary<string, Track> tracks = [];
+    readonly Dictionary<string, List<string>> groups = [];
+    bool refreshing;
+    long used;
+    public AlarmEvent[] Current => tracks.Values.Where(t => t.Now != null).Select(t => t.Now!).ToArray();
+    public string[] Keys => tracks.Where(t => t.Value.Now != null).Select(t => t.Key).ToArray();
+    public int Count { get; private set; }
 
     static string Hash(params object[] parts) => Convert.ToHexStringLower(
         SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', parts))).AsSpan(0, 8));
@@ -103,56 +116,115 @@ public sealed class AlarmTracker
         return "";
     }
 
-    public void BeginRefresh() => refreshing = [];
-    public void CancelRefresh() => refreshing = null;
+    /// <summary>
+    /// 规范里（源，条件）唯一。有的服务器几条消息共用一个源，所以有消息编号时也算进去。
+    /// Refresh 允许不带附加属性：缺编号的，先对文字相同的，再对唯一的一个，免得同一个报警变成两个。
+    /// </summary>
+    (string Key, Track Track) Find(RawAlarm raw, string text)
+    {
+        string number = Pick(raw, "MSGNR", "MSGNUMBER", "MESSAGENUMBER", "ALARMNUMBER", "ALARMID", "NR");
+        string group = Hash("group", raw.Source, raw.Condition, raw.Category), key = number == "" ? group : Hash("key", group, number);
+        if (tracks.TryGetValue(key, out var track)) return (key, track);
+        if (groups.TryGetValue(group, out var known))
+        {
+            // 只在一边有编号、另一边没有时才对
+            var similar = known.Where(k => (number == "" || tracks[k].Number == "") && tracks[k].Now != null).ToArray();
+            var same = similar.Where(k => tracks[k].Now!.text == text).ToArray();
+            if (same.Length == 1) return (same[0], tracks[same[0]]);
+            if (similar.Length == 1 && known.Count == 1) return (similar[0], tracks[similar[0]]);
+        }
+        if (tracks.Count >= MaxTracks) Prune();
+        track = new(group, number);
+        tracks[key] = track;
+        if (!groups.TryGetValue(group, out known)) groups[group] = known = [];
+        known.Add(key);
+        return (key, track);
+    }
+
+    void Prune()
+    {
+        foreach (var (key, track) in tracks.Where(t => t.Value.Now == null).OrderBy(t => t.Value.Used).Take(MaxTracks / 2).ToArray())
+        {
+            tracks.Remove(key);
+            groups[track.Group].Remove(key);
+            if (groups[track.Group].Count == 0) groups.Remove(track.Group);
+        }
+    }
+
+    void Set(Track track, AlarmEvent? now)
+    {
+        Count += (now == null ? 0 : 1) - (track.Now == null ? 0 : 1);
+        track.Now = now;
+    }
+
+    public void BeginRefresh()
+    {
+        foreach (var track in tracks.Values) track.Listed = track.Touched = false;
+        refreshing = true;
+    }
+
+    public void CancelRefresh() => refreshing = false;
 
     /// <summary>Refresh 全部收完：没列出来的就是断线期间恢复了的。不补造恢复事件，由快照告诉 MICA</summary>
     public void EndRefresh()
     {
-        if (refreshing == null) return;
-        foreach (var key in current.Keys.Where(k => !refreshing.Contains(k)).ToArray()) current.Remove(key);
-        refreshing = null;
+        if (!refreshing) return;
+        foreach (var track in tracks.Values)
+            if (track is { Now: not null, Listed: false, Touched: false }) Set(track, null);
+        refreshing = false;
     }
 
+    /// <summary>返回要发、要存的事件。没有新内容的返回 null</summary>
     public AlarmEvent? Handle(RawAlarm raw)
     {
+        // 服务器可能不理会过滤：操作跟踪事件带操作员姓名，不收。
+        if (raw.Type is not (1 or 4)) return null;
         string text = string.IsNullOrWhiteSpace(raw.Message) ? Pick(raw, "TEXT01", "TEXT1") : raw.Message;
-        AlarmEvent Make(string eid, string key, string kind, bool active, bool acked, long since) => AlarmPacket.Fit(new(
-            eid, key, kind, active, acked, raw.TimeMs, since, Math.Clamp(raw.Severity, 1, 1000), text, raw.Source, raw.Condition,
+        AlarmEvent Make(string eid, string key, string kind, bool active, bool acked, long at, long since) => AlarmPacket.Fit(new(
+            eid, key, kind, active, acked, at, since, Math.Clamp(raw.Severity, 1, 1000), text, raw.Source, raw.Condition,
             Pick(raw, "CLASSNAME", "CLASS"), Pick(raw, "TYPENAME", "TYPE"), Pick(raw, "AREANAME", "AREA")));
 
-        if (raw.Type != 4)
-            return Make(Hash("event", raw.Source, raw.Category, raw.Message, raw.TimeMs), "", "event", false, false, 0);
+        if (raw.Type == 1)
+            return Make(Hash("event", raw.Source, raw.Category, text, Pick(raw, "MSGNR", "MSGNUMBER", "NR"), raw.TimeMs), "", "event", false, false, raw.TimeMs, 0);
 
-        // 规范里（源，条件）唯一。有的服务器几条消息共用一个源，带消息编号时一起算进去。
-        string key = Hash("key", raw.Source, raw.Condition, raw.Category, Pick(raw, "MSGNR", "MSGNUMBER", "MESSAGENUMBER", "ALARMNUMBER", "ALARMID", "NR"));
+        var (key, track) = Find(raw, AlarmPacket.Fit(new("", "", "", false, false, 0, 0, 1, text, "", "", "", "", "")).text);
         bool active = (raw.NewState & Active) != 0, acked = (raw.NewState & Acked) != 0;
-        long since = raw.ActiveMs > 0 ? raw.ActiveMs : raw.TimeMs;
-        current.TryGetValue(key, out var old);
-        if (active) refreshing?.Add(key);
+        bool activeChanged = !raw.Refresh && (raw.ChangeMask & ActiveChanged) != 0, ackChanged = !raw.Refresh && (raw.ChangeMask & AckChanged) != 0;
+        if (refreshing)
+        {
+            // Refresh 的旧状态可能排在实时变化后面到，不能把刚恢复的又翻回来。
+            if (raw.Refresh && track.Touched && raw.TimeMs <= track.Last) return null;
+            if (raw.Refresh) track.Listed = true; else track.Touched = true;
+        }
+        var old = track.Now;
+        track.Last = raw.TimeMs;
+        track.Used = ++used;
 
-        string kind;
-        if (raw.Refresh) kind = active ? "in" : "";                   // 已恢复、只是还没确认的不算当前故障
-        else if ((raw.ChangeMask & ActiveChanged) != 0) kind = active ? "in" : "out";
-        else if ((raw.ChangeMask & AckChanged) != 0) kind = acked ? "ack" : "";
-        else if (active) kind = "in";                                 // 文字、等级变了：同一个编号再发一次，更新当前状态
-        else kind = old != null ? "out" : "";                         // 有的服务器不填变化标志
+        if (!active)
+        {
+            Set(track, null);
+            if (activeChanged || old != null && !ackChanged && !raw.Refresh) // 有的服务器不填变化标志
+                return Make(Hash("out", key, raw.TimeMs), key, "out", false, acked, raw.TimeMs, old?.since ?? raw.ActiveMs);
+            return ackChanged && acked ? Make(Hash("ack", key, raw.TimeMs), key, "ack", false, true, raw.TimeMs, raw.ActiveMs) : null;
+        }
 
-        if (!active) current.Remove(key);
-        if (kind == "") return null;
-        // 出现按出现时间编号，这样 Refresh 再列一次也是同一条。
-        var result = Make(Hash(kind, key, kind == "in" ? since : raw.TimeMs), key, kind, active, acked, since);
-        // 重连后 Refresh 给的是同一条时，沿用第一次的时间。
-        if (kind == "in") result = result with { at = since };
-        if (active) current[key] = kind == "in" ? result : result with { eid = Hash("in", key, since), kind = "in", at = since };
-        return result;
+        // 同一次出现沿用第一次的时间和编号：确认、文字或等级变化不能变成新的一条。
+        long start = raw.ActiveMs > 0 ? raw.ActiveMs : raw.TimeMs;
+        bool again = old == null || activeChanged && start != old.at || raw.Refresh && raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0;
+        if (raw.ActiveMs > 0) track.ActiveMs = raw.ActiveMs;
+        long since = !again ? old!.since : raw.ActiveMs > 0 || activeChanged ? start : 0;
+        var now = Make(again ? Hash("in", key, start) : old!.eid, key, "in", true, acked, again ? start : old!.at, since);
+        Set(track, now);
+        if (!again && ackChanged && acked) return Make(Hash("ack", key, raw.TimeMs), key, "ack", true, true, raw.TimeMs, since);
+        return again || now != old ? now : null;
     }
 }
 
 /// <summary>故障消息的本机存档，一天一个文件，一行一条，供手动补发。重连后重复列出的不再写</summary>
 public sealed class AlarmLog(string directory, int days = 30, long maxFile = 64 << 20)
 {
-    readonly HashSet<string> seen = [];
+    const int MaxSeen = 200_000;
+    HashSet<string> seen = [], older = []; // 两代，满了丢掉旧的一代
     bool loaded;
 
     string PathOf(long ms) => Path.Combine(directory, Day(ms) + ".jsonl");
@@ -176,14 +248,13 @@ public sealed class AlarmLog(string directory, int days = 30, long maxFile = 64 
     public void Append(IEnumerable<AlarmEvent> events, long now)
     {
         Directory.CreateDirectory(directory);
-        if (!loaded || seen.Count > 200_000)
+        if (!loaded)
         {
-            seen.Clear();
-            foreach (var file in Files().TakeLast(3)) foreach (var e in Read(file.FullName)) seen.Add(e.eid);
+            foreach (var file in Files().TakeLast(3)) foreach (var e in Read(file.FullName)) Remember(e.eid);
             loaded = true;
         }
-        var lines = events.Where(e => seen.Add(e.eid)).Select(AlarmPacket.Line).ToArray();
-        if (lines.Length == 0) return;
+        var fresh = events.Where(e => !seen.Contains(e.eid) && !older.Contains(e.eid)).DistinctBy(e => e.eid).ToArray();
+        if (fresh.Length == 0) return;
         string path = PathOf(now);
         if (!File.Exists(path))
         {
@@ -193,8 +264,15 @@ public sealed class AlarmLog(string directory, int days = 30, long maxFile = 64 
         else if (new FileInfo(path).Length > maxFile) throw new IOException("今天的故障消息存档已满，新消息只发送、不存档");
         // 前面先换行：上次断电留下的半行不会和新的一行连在一起。
         using var writer = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
-        writer.Write(Encoding.UTF8.GetBytes((writer.Position > 0 ? "\n" : "") + string.Join('\n', lines)));
+        writer.Write(Encoding.UTF8.GetBytes((writer.Position > 0 ? "\n" : "") + string.Join('\n', fresh.Select(AlarmPacket.Line))));
         writer.Flush(true);
+        foreach (var e in fresh) Remember(e.eid); // 写成功才记，写失败的下次再试
+    }
+
+    void Remember(string eid)
+    {
+        if (seen.Count >= MaxSeen) (older, seen) = (seen, []);
+        seen.Add(eid);
     }
 
     /// <summary>左闭右开，按事件时间挑</summary>
@@ -206,7 +284,7 @@ public sealed class AlarmLog(string directory, int days = 30, long maxFile = 64 
 public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Packet>> post, AlarmLog store,
     Action<AlarmStatus> report, Action<string> log, TimeProvider? time = null)
 {
-    public const int PulseMs = 10_000, SnapshotMs = 60_000, AnnounceMs = 300_000, RefreshMs = 1_800_000, RefreshWaitMs = 60_000;
+    public const int PulseMs = 10_000, SnapshotMs = 60_000, RefreshMs = 300_000, RefreshWaitMs = 60_000;
     readonly record struct Batch(RawAlarm[] Rows, bool Refresh, bool Last);
     readonly TimeProvider clock = time ?? TimeProvider.System;
     readonly AlarmTracker tracker = new();
@@ -215,11 +293,11 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
     string state = "connecting", error = "";
     long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
 
-    void Report() => report(new(Environment.ProcessId, ++sequence, Now, state, error, tracker.Current.Count, received, lastMs, 0));
+    void Report() => report(new(Environment.ProcessId, ++sequence, Now, state, error, tracker.Count, received, lastMs, 0));
 
     void Pulse()
     {
-        post([AlarmPacket.Pulse(state, error, tracker.Current.Count)]);
+        post([AlarmPacket.Pulse(state, error, tracker.Count)]);
         Report();
     }
 
@@ -234,6 +312,11 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
         received += events.Count;
         lastMs = Now;
         post(events.Select(AlarmPacket.Event));
+        Store(events);
+    }
+
+    void Store(IEnumerable<AlarmEvent> events)
+    {
         try { store.Append(events, Now); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail("故障消息存档失败 " + e.Message); }
     }
@@ -261,8 +344,6 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
                 Pulse();
                 source = factory();
                 source.Connect((rows, refresh, last) => { if (!queue.TryAdd(new(rows, refresh, last))) Volatile.Write(ref overflow, true); });
-                (state, error) = ("running", "");
-                Pulse();
                 Listen(source, queue, () => Volatile.Read(ref overflow), () => failures = 0, token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -273,6 +354,8 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
             }
             tracker.CancelRefresh();
             try { source?.Dispose(); } catch (Exception e) { Fail("断开报警服务器失败 " + e.Message); }
+            // 已经收到、还没处理的实时消息不能丢；没收完的 Refresh 作废。
+            while (queue.TryTake(out var rest)) if (!rest.Refresh) Process(rest);
             for (int left = Supervisor.Backoff(failures++); left > 0 && !token.IsCancellationRequested; left -= 5)
             {
                 Pulse();
@@ -283,8 +366,8 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
 
     void Listen(IAlarmSource source, BlockingCollection<Batch> queue, Func<bool> overflow, Action healthy, CancellationToken token)
     {
-        // 五个计时都从连上开始算；refreshed 之前当前列表不完整，不能发快照。
-        long start = clock.GetTimestamp(), pulse = 0, snapshot = 0, announce = 0, refreshAt = 0;
+        // 计时都从连上开始算；refreshed 之前当前列表不完整，不能发快照，也不算“接收中”。
+        long start = clock.GetTimestamp(), pulse = 0, snapshot = 0, refreshAt = 0;
         long? waiting = null;
         bool refreshed = false;
         long Elapsed() => (long)clock.GetElapsedTime(start).TotalMilliseconds;
@@ -304,8 +387,13 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
                 if (batch is { Refresh: true, Last: true } && waiting != null)
                 {
                     tracker.EndRefresh();
-                    (waiting, refreshed, error) = (null, true, "");
+                    (waiting, refreshed, state, error) = (null, true, "running", "");
                     healthy();
+                    // 当前报警整份重发一遍（编号不变），丢过的包、没存上的都由此补上。
+                    var current = tracker.Current;
+                    post(current.Select(AlarmPacket.Event));
+                    Store(current);
+                    Pulse();
                     Snapshot();
                     snapshot = Elapsed();
                 }
@@ -322,17 +410,12 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
             }
             if (refreshed && waiting == null)
             {
-                if (now - announce >= AnnounceMs)
-                {
-                    post(tracker.Current.Select(AlarmPacket.Event).ToArray());
-                    announce = now;
-                }
                 if (now - snapshot >= SnapshotMs)
                 {
                     Snapshot();
                     snapshot = now;
                 }
-                if (now - refreshAt >= RefreshMs) Refresh();
+                if (now - refreshAt >= RefreshMs) Refresh(); // 同时验证服务器还能回传消息
             }
         }
     }

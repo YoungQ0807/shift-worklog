@@ -211,6 +211,7 @@ internal sealed class AeReader(string address, string progId, int minSeverity = 
             Vendor = vendor == 0 ? "" : Marshal.PtrToStringUni(vendor) ?? "";
             Marshal.FreeCoTaskMem(vendor);
             Marshal.FreeCoTaskMem(status);
+            if (state == 6) throw new InvalidOperationException("报警服务器报告它和 WinCC 之间的通信中断");
             if (state is 2 or 3 or 4) throw new InvalidOperationException("报警服务器报告自己没有运行（WinCC 可能没有激活）");
         }
         catch (Exception e) { throw Explain(e); }

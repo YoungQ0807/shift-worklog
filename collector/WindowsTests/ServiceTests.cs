@@ -256,6 +256,7 @@ internal static class ServiceTests
             WaitUntil(() => Program.ReadAlarms('A') is { State: "error", Error.Length: > 0 }, "故障消息子进程报告连不上");
             WaitUntil(() => Program.ReadStatus('A') is { } worker && worker.Pid != Program.ReadAlarms('A')!.Pid, "故障消息和数值采集是两个进程");
             ServiceSetup.Control("停止");
+            Check(File.ReadAllText(Program.LogPath("A.alarms")).Contains("故障消息子进程已停止"), "停止服务时故障消息子进程自己收尾退出");
             Program.Config.Save([source]);
             File.Delete(Program.Status('A'));
             ServiceSetup.Control("启动", exe);

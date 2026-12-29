@@ -30,6 +30,7 @@ public sealed class Delivery
     readonly Action<string> log;
     readonly Sealer seal;
     readonly ulong session;
+    public ulong Session => session;
     readonly double rate;
     readonly int replayBatch;
     readonly TimeProvider clock;
@@ -38,14 +39,15 @@ public sealed class Delivery
     bool preferRetry, preferData;
     public long Failures => Interlocked.Read(ref failures);
 
-    public Delivery(Source source, Action<byte[]> send, Action<string> log, TimeProvider? clock = null)
+    public Delivery(Source source, Action<byte[]> send, Action<string> log, TimeProvider? clock = null, ulong after = 0)
     {
         this.source = source;
         this.send = send;
         this.log = log;
         this.clock = clock ?? TimeProvider.System;
         seal = new Sealer(Convert.FromBase64String(source.Key), source.Code);
-        session = (ulong)this.clock.GetUtcNow().ToUnixTimeMilliseconds();
+        // after = 上次的会话号：本机时钟往回调过，新会话也要比旧的大，否则接收端当成旧消息。
+        session = Math.Max((ulong)this.clock.GetUtcNow().ToUnixTimeMilliseconds(), after + 1);
         (rate, replayBatch) = Pace(source);
         // 开头几轮陆续识别出新类型时，会连着排进几份点表。
         tables = Channel.CreateBounded<Packet>(4096 + 2 * Math.Max(0, source.Tags.Length - 1000));

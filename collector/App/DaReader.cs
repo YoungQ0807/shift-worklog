@@ -174,8 +174,11 @@ internal sealed class DaReader(Source source) : IReader
         {
             var names = new List<string>();
             Check(((IServerList)list).EnumClasses(1, [category], 0, [Guid.Empty], out classes));
-            while (classes != null && classes.Next(1, out var id, out int fetched) >= 0 && fetched == 1 && names.Count < 100)
+            while (classes != null && names.Count < 100)
             {
+                int hr = classes.Next(1, out var id, out int fetched);
+                Check(hr);
+                if (fetched != 1) break;
                 if (((IServerList)list).Details(ref id, out var prog, out var name) < 0) continue;
                 if (prog != 0) names.Add(Marshal.PtrToStringUni(prog)!);
                 Marshal.FreeCoTaskMem(prog);

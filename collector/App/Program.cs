@@ -125,7 +125,11 @@ internal static class Program
                     }
                     var source = Config.Load(code[0]).Single(s => s is { Enabled: true, Alarms: true, Protocol: "da" });
                     source.Validate();
-                    Task.Run(() => Worker.AlarmsAsync(source)).GetAwaiter().GetResult();
+                    using var stop = new CancellationTokenSource();
+                    // 服务停止时关掉这根管道，留时间退订、存完手上的消息。
+                    if (parent != null)
+                        Task.Factory.StartNew(() => { Console.OpenStandardInput().ReadByte(); stop.Cancel(); }, TaskCreationOptions.LongRunning);
+                    Task.Run(() => Worker.AlarmsAsync(source, stop.Token)).GetAwaiter().GetResult();
                     break;
                 }
                 case ["--relay"]:
@@ -179,22 +183,24 @@ internal static class Worker
     }
 
     /// <summary>故障消息单独一个进程：它卡住或崩溃，数值照常采集</summary>
-    public static async Task AlarmsAsync(Source s)
+    public static async Task AlarmsAsync(Source s, CancellationToken stop)
     {
         string name = s.Code + ".alarms";
         void Log(string message) => Program.Log(name, message);
         using var output = new UdpOutput(s.Target, s.Port);
         // 不带点表，发送速度按最低档。
-        var sender = new Delivery(s with { Tags = [] }, output.Send, Log);
+        var sender = new Delivery(s with { Tags = [] }, output.Send, Log, null, Program.ReadAlarms(s.Code)?.Session ?? 0);
         var loop = new AlarmLoop(() => new AeReader(s.Address, s.AlarmProgId), sender.Post, Program.AlarmStore(s.Code), status =>
         {
-            try { Settings.AtomicJson(Program.AlarmStatusPath(s.Code), status with { SendFailures = sender.Failures }); }
+            try { Settings.AtomicJson(Program.AlarmStatusPath(s.Code), status with { SendFailures = sender.Failures, Session = sender.Session }); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("状态更新失败 " + e.Message); }
         }, Log);
         Log("故障消息子进程已启动");
         var sending = sender.RunAsync(CancellationToken.None);
-        var reading = Task.Factory.StartNew(() => loop.Run(CancellationToken.None), TaskCreationOptions.LongRunning);
+        var reading = Task.Factory.StartNew(() => loop.Run(stop), TaskCreationOptions.LongRunning);
         await await Task.WhenAny(sending, reading);
+        await Task.Delay(500, CancellationToken.None); // 让最后几条发出去
+        Log("故障消息子进程已停止");
     }
 
     public static async Task RunAsync(Source s)
@@ -292,7 +298,7 @@ internal sealed class CollectorService : ServiceBase
             var lifetime = Stopwatch.StartNew();
             try
             {
-                var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+                var info = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardInput = arguments[0] == "--alarms" };
                 using var self = Process.GetCurrentProcess();
                 info.Environment["MICA_SERVICE_PID"] = self.Id.ToString();
                 info.Environment["MICA_SERVICE_START"] = self.StartTime.ToUniversalTime().Ticks.ToString();
@@ -316,6 +322,11 @@ internal sealed class CollectorService : ServiceBase
                 }
                 finally
                 {
+                    if (info.RedirectStandardInput && token.IsCancellationRequested)
+                    {
+                        child.StandardInput.Close();
+                        child.WaitForExit(5000);
+                    }
                     if (!child.HasExited) child.Kill();
                     child.WaitForExit(5000);
                 }
