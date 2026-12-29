@@ -89,7 +89,7 @@ public static class AlarmPacket
 /// <summary>由原始事件推出出现、恢复、确认，并记住当前全部未恢复的报警。只在一个线程里用</summary>
 public sealed class AlarmTracker
 {
-    const int ActiveChanged = 1, AckChanged = 2, Active = 2, Acked = 4, MaxTracks = 50_000;
+    const int ActiveChanged = 1, AckChanged = 2, SubconditionChanged = 0x20, Active = 2, Acked = 4, MaxTracks = 50_000;
 
     /// <summary>一个报警对象。恢复后也留着，用来认出迟到的旧状态</summary>
     sealed class Track(string group)
@@ -124,24 +124,40 @@ public sealed class AlarmTracker
     static string Number(RawAlarm raw) => Pick(raw, "MSGNR", "MSGNUMBER", "MESSAGENUMBER", "ALARMNUMBER", "ALARMID", "NR");
 
     /// <summary>
-    /// 规范里（源，条件）唯一，但有的服务器几条消息共用一个源，所以再按消息编号分开，没有编号的按文字分开。
-    /// 编号只由内容决定，和收到的先后无关，重启后不变。同一个报警有时带编号、有时不带，对上后记住编号。
+    /// 按规范，一个（源，条件）就是一个报警，文字、出现时间怎么变都是它。
+    /// 有确凿证据说明服务器让几条消息共用一个源时才分开：编号不同；一次 Refresh 列了两条；一条没恢复又出现文字不同的一条。
+    /// 分开以后按编号、文字、出现时间配对，尽力而为。编号只由内容决定，和收到的先后无关。
     /// </summary>
     /// <returns>null = Refresh 里还对不准，等这一轮收齐、别的都配完再配</returns>
     (string Key, Track Track)? Find(RawAlarm raw, string text)
     {
         string number = Number(raw), group = Hash("group", raw.Source, raw.Condition, raw.Category);
         if (!groups.TryGetValue(group, out var known)) known = [];
+        bool Fits(Track t) => raw.ActiveMs == 0 || t.ActiveMs == 0 || t.ActiveMs == raw.ActiveMs;
+        bool wait = raw.Refresh && refreshing && !settling && !strict;
+        if (known.Count == 1)
+        {
+            var only = tracks[known[0]];
+            bool sameNumber = number != "" && only.Number == number, changed = only.Text != text;
+            bool other = number != "" && only.Number != "" && !sameNumber || raw.Refresh && only.Listed ||
+                !raw.Refresh && !refreshing && changed && !sameNumber && only.Now != null &&
+                    (raw.ChangeMask & ActiveChanged) != 0 && (raw.NewState & Active) != 0;
+            if (!other)
+            {
+                // 内容对不上的先放着，免得占了后面真正对得上的那一条。
+                if (wait && !sameNumber && (changed || !Fits(only))) return null;
+                if (number != "") only.Number = number;
+                return (known[0], only);
+            }
+        }
         string? key = number == "" ? null : known.Find(k => tracks[k].Number == number && !(raw.Refresh && tracks[k].Listed));
         if (key == null)
         {
             // 一次 Refresh 不会把同一条列两遍：已经列过的，再来一条就是另一个，哪怕内容完全一样。
             var rows = known.Where(k => (number == "" || tracks[k].Number == "") && !(raw.Refresh && tracks[k].Listed)).ToArray();
-            bool Fits(Track t) => raw.ActiveMs == 0 || t.ActiveMs == 0 || t.ActiveMs == raw.ActiveMs;
             var same = rows.Where(k => tracks[k].Text == text).OrderByDescending(k => raw.ActiveMs > 0 && tracks[k].ActiveMs == raw.ActiveMs)
                 .ThenByDescending(k => tracks[k].Now != null == ((raw.NewState & Active) != 0 || !raw.Refresh)).ThenByDescending(k => tracks[k].Used).ToArray();
             // Refresh 里文字相同、出现时间不同的，可能是又来了一次，也可能是另一个同名的：收齐再看。
-            bool wait = raw.Refresh && refreshing && !settling && !strict;
             if (wait && same.Length > 0 && !Fits(tracks[same[0]])) return null;
             key = strict ? same.FirstOrDefault(k => Fits(tracks[k])) : same.FirstOrDefault();
             // 联锁停机时几条故障会同一毫秒出现，所以新出现的只认文字，不能只凭时间当成同一条。
@@ -170,12 +186,15 @@ public sealed class AlarmTracker
 
     void Prune()
     {
-        foreach (var (key, track) in tracks.Where(t => t.Value.Now == null).OrderBy(t => t.Value.Used).Take(MaxTracks / 2).ToArray())
-        {
-            tracks.Remove(key);
-            groups[track.Group].Remove(key);
-            if (groups[track.Group].Count == 0) groups.Remove(track.Group);
-        }
+        foreach (var (key, _) in tracks.Where(t => t.Value.Now == null).OrderBy(t => t.Value.Used).Take(MaxTracks / 2).ToArray()) Remove(key);
+    }
+
+    void Remove(string key)
+    {
+        var known = groups[tracks[key].Group];
+        known.Remove(key);
+        if (known.Count == 0) groups.Remove(tracks[key].Group);
+        tracks.Remove(key);
     }
 
     void Set(Track track, AlarmEvent? now)
@@ -222,6 +241,9 @@ public sealed class AlarmTracker
         foreach (var track in tracks.Values)
             if (track is { Now: not null, Listed: false, Touched: false }) Set(track, null);
         refreshing = false;
+        // 共用一个源的，去掉早已恢复的：万一是误分开的，剩一个就回到按规范处理。
+        foreach (var (key, track) in tracks.Where(t => t.Value is { Now: null, Listed: false, Touched: false } && groups[t.Value.Group].Count > 1).ToArray())
+            if (groups[track.Group].Count > 1) Remove(key);
         return tracks.Values.Any(t => t.Touched);
     }
 
@@ -293,7 +315,9 @@ public sealed class AlarmTracker
 
         // 同一次出现沿用第一次的时间和编号：确认、文字或等级变化不能变成新的一条。
         long start = raw.ActiveMs > 0 ? raw.ActiveMs : raw.TimeMs;
-        bool again = old == null || activeChanged && start != old.at || (raw.Refresh || ackChanged) && raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0;
+        bool again = old == null || activeChanged && start != old.at ||
+            // 出现时间变新了，又不是高限升到高高限这类变化：中间恢复过一次，没收到。
+            raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0 && (raw.Refresh || (raw.ChangeMask & SubconditionChanged) == 0);
         if (raw.ActiveMs > 0) track.ActiveMs = raw.ActiveMs;
         long since = !again ? old!.since : raw.ActiveMs > 0 || activeChanged ? start : 0;
         var now = Make(again ? Hash("in", key, start) : old!.eid, key, "in", true, acked, again ? start : old!.at, since);

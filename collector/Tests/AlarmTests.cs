@@ -179,12 +179,16 @@ public sealed class AlarmTests : IDisposable
         again.EndRefresh();
         Assert.Equal(b.key, again.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "乙"))!.key);
         Assert.Equal(a.key, Assert.Single(again.Keys));
-        // Refresh 才列了甲，乙就恢复了：不能把甲清掉
+        // Refresh 才列了甲，共用一个源的乙就恢复了：按规范是同一条，会先清掉甲；1 分钟后的核对必须补回来，编号不变
         var half = new AlarmTracker();
         half.BeginRefresh();
         half.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"));
         half.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "乙"));
         Assert.True(half.EndRefresh());
+        half.BeginRefresh();
+        half.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"));
+        half.EndRefresh();
+        Assert.Equal(a.eid, Assert.Single(half.Current).eid);
         Assert.Equal(a.key, Assert.Single(half.Keys));
     }
 
@@ -259,6 +263,16 @@ public sealed class AlarmTests : IDisposable
         d.Handle(Raw("DEMO_A", 0, 3, 9000, 9000, true));
         d.Handle(Raw("DEMO_A", 0x80, 3, 9100, 9000));
         Assert.Equal(("in", 9000L), (d.Before!.kind, d.Before.at));
+        // 先来的是质量变化，再恢复
+        var q = new AlarmTracker();
+        q.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, message: "压力 5.1"));
+        q.BeginRefresh();
+        Assert.Equal(("in", 9000L), (q.Handle(Raw("DEMO_A", 8, 3, 9100, 9000, message: "压力 5.2"))!.kind, q.Current[0].at));
+        q.Handle(Raw("DEMO_A", 0, 3, 9100, 9000, true, "压力 5.2"));
+        q.EndRefresh();
+        var ended = q.Handle(Raw("DEMO_A", 1, 1, 9500, 9000, message: "压力 4.8"))!;
+        Assert.Equal(("out", 9000L, null), (ended.kind, ended.since, q.Before));
+        Assert.Empty(q.Keys);
         // 平常的出现、恢复不会多记
         var e = new AlarmTracker();
         e.Handle(Raw("DEMO_A", 1, 3, 1000, 1000));
@@ -277,6 +291,18 @@ public sealed class AlarmTests : IDisposable
         tracker.Handle(Raw("DEMO_A", 0, 3, 9000, 9000, true));
         Assert.Empty(tracker.CancelRefresh());
         Assert.Empty(tracker.Keys);
+        // 文字变了的旧状态也一样；没恢复的，断线后仍只有一条
+        var other = new AlarmTracker();
+        other.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, message: "压力 5.1"));
+        other.BeginRefresh();
+        other.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "压力 5.3"));
+        other.CancelRefresh();
+        Assert.Single(other.Keys);
+        other.BeginRefresh();
+        other.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, message: "压力 4.9"));
+        other.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "压力 5.3"));
+        Assert.Empty(other.CancelRefresh());
+        Assert.Empty(other.Keys);
     }
 
     [Fact]
@@ -293,6 +319,87 @@ public sealed class AlarmTests : IDisposable
         Assert.Equal(high.eid, Assert.Single(tracker.Current).eid);
         var gone = tracker.Handle(Raw("DEMO_A", 1, 5, 2000, 1500, message: "高高"))!;
         Assert.Equal(("out", null, 1000L), (gone.kind, tracker.Before, gone.since));
+    }
+
+    /// <summary>
+    /// 随机模拟一台守规范的服务器：出现、确认、恢复、升级、改文字、断线、核对和实时变化交错。
+    /// 每次安静的核对之后，当前报警必须和服务器完全一致；看得到的每次出现都有记录，不多记、不重复。
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // 消息编号时有时无
+    public void RandomConformingServer(bool numbers)
+    {
+        for (int seed = 0; seed < 3000; seed++)
+        {
+            var random = new Random(seed);
+            var tracker = new AlarmTracker();
+            var state = new (bool On, bool Acked, long Start, long ActiveMs, long Last, int Text)[3];
+            var real = new HashSet<(string, long)>(); // 真的出现过的
+            var must = new HashSet<(string, long)>(); // 采集端一定看得到的
+            var log = new Dictionary<string, (string Src, long At)>();
+            var pending = new Queue<RawAlarm>();
+            bool online = true, clean = true;
+            long now = 1000;
+            void Keep(AlarmEvent? e) { if (e is { kind: "in" }) log[e.eid] = (e.src, e.at); }
+            void Live(RawAlarm raw)
+            {
+                var e = tracker.Handle(raw);
+                Keep(tracker.Before);
+                Keep(e);
+            }
+            RawAlarm Row(int i, int mask, bool refresh) => Raw("DEMO_" + i, mask, 1 | (state[i].On ? 2 : 0) | (state[i].Acked ? 4 : 0), state[i].Last,
+                state[i].ActiveMs, refresh, "压力 " + state[i].Text, 4, numbers && random.Next(2) == 0 ? [("MSG_NR", "7" + i)] : []);
+            void Finish()
+            {
+                while (pending.Count > 0) Live(pending.Dequeue());
+                tracker.EndRefresh();
+                foreach (var e in tracker.Current) Keep(e);
+            }
+            void Refresh()
+            {
+                tracker.BeginRefresh();
+                clean = true;
+                foreach (int i in Enumerable.Range(0, 3).OrderBy(_ => random.Next()))
+                    if (state[i].On || !state[i].Acked && state[i].Start > 0) pending.Enqueue(Row(i, 0, true));
+            }
+            for (int step = 0; step < 40; step++)
+            {
+                now += random.Next(1, 50);
+                int i = random.Next(3), action = random.Next(8);
+                ref var s = ref state[i];
+                int mask = 0;
+                if (action <= 1 && !s.On) { s = (true, false, now, now, now, random.Next(3)); mask = 1; real.Add(("DEMO_" + i, now)); }
+                else if (action == 2 && s.On) { s.On = false; s.Last = now; s.Text = random.Next(3); mask = 1; }
+                else if (action == 3 && s.On && !s.Acked) { s.Acked = true; s.Last = now; mask = 2; }
+                else if (action == 4 && s.On && online) { s.ActiveMs = s.Last = now; s.Text = random.Next(3); mask = 0x20; real.Add(("DEMO_" + i, now)); }
+                else if (action == 5 && s.On) { s.Last = now; s.Text = random.Next(3); mask = 0x40; }
+                else if (action == 6 && !online) { online = true; Refresh(); }
+                else if (action == 7 && online)
+                {
+                    online = false;
+                    foreach (var e in tracker.CancelRefresh()) Keep(e);
+                    pending.Clear();
+                }
+                if (mask != 0 && online)
+                {
+                    clean = false;
+                    // 升到高高限后，服务器只报新的时间，真正的出现时间无从知道
+                    if (s.On && s.ActiveMs == s.Start) must.Add(("DEMO_" + i, s.Start));
+                    Live(Row(i, mask, false));
+                }
+                if (pending.Count > 0 && random.Next(2) == 0) Live(pending.Dequeue());
+            }
+            if (!online) { foreach (var e in tracker.CancelRefresh()) Keep(e); pending.Clear(); }
+            Finish();
+            Refresh();
+            Finish();
+            Assert.True(clean);
+            Assert.True(state.Select((x, i) => (x, i)).Where(p => p.x.On).Select(p => "DEMO_" + p.i).SequenceEqual(tracker.Current.Select(e => e.src).Order()), $"当前报警不一致，种子 {seed}");
+            Assert.True(log.Values.Distinct().Count() == log.Count, $"同一次出现记了两条，种子 {seed}");
+            foreach (var x in log.Values) Assert.True(real.Contains(x), $"多记 {x}，种子 {seed}");
+            foreach (var x in must) Assert.True(log.ContainsValue(x), $"漏记 {x}，种子 {seed}");
+        }
     }
 
     [Fact]
