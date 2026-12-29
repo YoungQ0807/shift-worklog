@@ -130,7 +130,7 @@ WinCC 服务器 → 操作员站（MicaCollector，可用 win-x86 版） → 采
 | `POST /bots/{id}/test`（管理员） | 发一条测试 → `{ok:true}`，失败 502 `feishu: delivery failed` |
 | `POST /sources/{code}/key`（管理员） | 生成新密钥 → `{key}`，只显示这一次，加密存库 |
 
-画面 `data`（对象，服务端校验字段和大小，≤ 1 MB）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。`bind.runBit` / `bind.faultBit`（0～31，0 = 最低位）= 这个点是状态字，只看这一位，负数按补码算，开关量的点不看；`bind.mul` = 数值显示前乘多少，只影响画面上的显示，曲线、报警、报表仍用原值。`liquid` = 液体颜色（`#rrggbb`，没有就是蓝色）。`type:"html"` 是底图上的一个元素，`el` = 底图里的 `data-w` 编号，位置按底图量，不能拖。
+画面 `data`（对象，服务端校验字段和大小，≤ 1 MB）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。`bind.runBit` / `bind.faultBit`（0～31，0 = 最低位）= 这个点是状态字，只看这一位，负数按补码算，开关量的点不看；`bind.mul` = 数值显示前乘多少，只影响画面上的显示，曲线、报警、报表仍用原值。`liquid` = 液体颜色（`#rrggbb`，没有就是蓝色）。数据面板：`data.panel` = 代号（`^[a-z0-9][a-z0-9-]{0,39}$`），图形另有 `g`（所在分组的 id）、`tab`（分组当标签页）、`row` / `col`（表格位置，第 0 行、第 0 列是表头）、`unit`、`dec`（单位、小数位，没写用点表的）；`type:"button"` 的 `open` = 要弹出的面板代号；嵌入网址 `/wincc-app/index.html?panel=代号&lang=sr`。服务端把这些当扩展字段原样保存，由 `screen.js` 的 `clean` 校验。`type:"html"` 是底图上的一个元素，`el` = 底图里的 `data-w` 编号，位置按底图量，不能拖。
 
 画面信号和现场核对（用户 2026-12-28，迁移 0080）：
 
