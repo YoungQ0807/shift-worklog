@@ -4,7 +4,7 @@
 - **开发说明**（给 AI 和开发者）：[docs/AI_GUIDE.md](docs/AI_GUIDE.md)
 - **现在的业务规则**（按领域）：[docs/RULES.md](docs/RULES.md)（摘要在 [CLAUDE.md](CLAUDE.md)）
 - **排班场景表**（某种情况系统怎么排，同时是测试）：[docs/SCHEDULE_SCENARIOS.md](docs/SCHEDULE_SCENARIOS.md)
-- 需求原文和每一轮修改的记录：[docs/CHANGELOG.md](docs/CHANGELOG.md)
+- 修改记录：[docs/changelog/](docs/changelog/README.md)；2026-12-29 以前的记录和需求原文：[docs/CHANGELOG.md](docs/CHANGELOG.md)
 
 ## 开发
 
