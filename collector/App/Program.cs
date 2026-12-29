@@ -63,6 +63,9 @@ internal static class Program
         return parent;
     }
 
+    // 允许已有窗口的进程把自己放到最前面。
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -73,8 +76,18 @@ internal static class Program
                 case []:
                     ServiceSetup.PrepareDirectory();
                     DaReader.Initialize();
-                    ApplicationConfiguration.Initialize();
-                    Application.Run(new MainForm());
+                    // 窗口可能缩在托盘里。再次打开时叫出已有窗口，避免两个窗口互相覆盖配置。
+                    using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\MicaCollector.ShowWindow", out bool first))
+                    {
+                        if (!first)
+                        {
+                            AllowSetForegroundWindow(-1);
+                            show.Set();
+                            break;
+                        }
+                        ApplicationConfiguration.Initialize();
+                        Application.Run(new MainForm(show));
+                    }
                     break;
                 case ["--service"]:
                     ServiceBase.Run(new CollectorService());

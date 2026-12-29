@@ -1265,3 +1265,5 @@
   - 坑：以前 CI 只测了 OPC UA 的后台子进程，`WindowsTests/ServiceTests.cs` 补了由服务启动 OPC DA 的测试，修复前能复现同样的报错。
   - 没有验证：真实 WinCC（OPC DA）。
 - 2026-12-29 **测试**：`tests/test_report_schedule.py` 用 `day + 1`、`day + 2` 算日期，月底会算出不存在的日期而失败，改用 `timedelta`。程序本身没有问题。
+- 2026-12-29 **采集程序：关闭按钮缩小到托盘**（用户要求）：双击图标打开，右键「打开 / 退出」；再次打开程序会叫出已有窗口；窗口上方显示服务是否开机自动启动。`collector/App/MainForm.cs`、`Program.cs`，没有新增定时任务。
+  - 坑：窗口在托盘里时程序文件仍被占用，升级前要先从托盘退出（已写进 `collector/README.md`）。
