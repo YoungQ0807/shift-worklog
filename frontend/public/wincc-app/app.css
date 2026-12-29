@@ -66,11 +66,13 @@ svg .cap { fill:#27323c; font-weight:500; paint-order:stroke; stroke:#eef1f4; st
 html.full:has(#view.flush) #bar, html.full .flowBar .hideS { display:none; }
 @media (max-width:599px), (max-height:599px) { html.full .flowBar .legend, html.full .flowBar .findBtn, html.full .flowBar .ckBtn { display:none; } }
 /* 大屏全屏（电脑、平板、展开的折叠手机）：所有画面摊开成按钮，代替下拉。手机横竖都有一边不到 600，不显示 */
-.screenNav { display:none; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:4px; padding:6px 12px; max-height:30vh; overflow:auto; background:#fff; border-bottom:1px solid var(--line); }
+.screenNav { display:none; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:4px; padding:6px 12px; max-height:30vh; overflow:auto; background:#fff; border-bottom:1px solid var(--line); }
 .navBtn { display:flex; align-items:center; gap:4px; min-width:0; padding:3px 4px 3px 10px; background:#f3f5f7; text-align:left; } .navBtn.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:600; } .navBtn.on:hover:not(:disabled) { color:#fff; } .navPanel { border-style:dashed; background:#fff; }
-.navName { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; } .navFault { flex:none; width:26px; border-radius:4px; text-align:center; font-size:12.5px; font-variant-numeric:tabular-nums; } .navBtn.hot .navFault { background:var(--bad); color:#fff; }
+.navName { flex:1; min-width:0; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; white-space:normal; overflow-wrap:anywhere; line-height:1.25; } .navFault { flex:none; width:26px; border-radius:4px; text-align:center; font-size:12.5px; font-variant-numeric:tabular-nums; } .navBtn.hot .navFault { background:var(--bad); color:#fff; }
 @media (min-width:600px) and (min-height:600px), (pointer:fine) and (min-width:761px) { html.full .screenNav { display:grid; } html.full .hasNav .hop, html.full .hasNav .screenPick { display:none; } }
-@media (pointer:coarse) { .navBtn { min-height:40px; } }
+@media (pointer:coarse) { .screenNav { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); max-height:25vh; } .navBtn { min-height:36px; padding-left:8px; font-size:13px; } .navFault { width:22px; } }
+/* 展开的折叠手机、小平板：下拉不能被挤没，图例收紧，尽量排成一行 */
+@media (min-width:600px) and (max-width:900px) { .screenPick { min-width:180px; } .legend { gap:2px; } .leg { padding:2px 5px; } .leg b { min-width:22px; margin-left:2px; } }
 /* 手机用两指缩放（缩到底就是整张画面），不放缩放按钮挡画面 */
 @media (pointer:coarse) and (max-width:600px), (pointer:coarse) and (max-height:600px) { .zoom { display:none !important; } }
 .zoom { position:absolute; left:10px; bottom:10px; display:flex; flex-direction:column; gap:4px; z-index:2; } .zoom button { width:36px; height:36px; padding:0; font-size:18px; box-shadow:0 1px 4px #0002; }

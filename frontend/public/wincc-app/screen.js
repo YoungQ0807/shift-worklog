@@ -186,7 +186,7 @@
   let isFull = false, real = false, fsWide = true, fullBtn = null;
   const tell = () => { if (parent !== window) parent.postMessage({ type: 'wincc-full', on: isFull, wide: fsWide }, location.origin); };
   function setFull(on) {
-    isFull = on; root.classList.toggle('full', on); if (fullBtn) fullBtn.textContent = t(on ? 'fullExit' : 'full'); tell();
+    isFull = on; root.classList.toggle('full', on); if (fullBtn) fullBtn.textContent = t(on ? 'fullExit' : 'full'); if (on) document.querySelector('.screenNav .on')?.scrollIntoView({ block: 'nearest' }); tell();
   }
   async function enterFull() {
     setFull(true); if (IN_APP || !document.fullscreenEnabled) return;
@@ -232,10 +232,10 @@
     const pick = h('select', { class: 'screenPick', 'aria-label': t('flow'), onchange: e => A.go('flow', { screen: +e.target.value, keep: true }) }, b.length ? [a.length > 0 && h('optgroup', { label: t('flow') }, a.map(make)), h('optgroup', { label: t('panels') }, b.map(make))] : a.map(make));
     return [pick, opts];
   }
-  let navTop = 0; // 换画面后保持原来滚到的位置
+  let navTop = 0, navFocus = false; // 从按钮换过来的，焦点还给现在这一张； 换画面后保持原来滚到的位置
   /** 大屏全屏时把所有画面摊开成一排排按钮（什么时候显示由 app.css 决定）。数据面板弹出来看，不退出全屏。返回 [元素, 刷新名称和故障数] */
   function screenNav(goto) {
-    const cells = [...list.filter(x => !x.data.panel), ...list.filter(x => x.data.panel)].map(x => { const n = h('span', { class: 'navName' }), f = h('b', { class: 'navFault' }); return { x, n, f, e: h('button', { class: 'navBtn' + (x.data.panel ? ' navPanel' : '') + (x.id === cur ? ' on' : ''), 'aria-current': x.id === cur ? 'page' : null, onclick: () => x.data.panel ? A.panel.open(x.data.panel) : goto(x.id) }, n, f) }; });
+    const cells = [...list.filter(x => !x.data.panel), ...list.filter(x => x.data.panel)].map(x => { const n = h('span', { class: 'navName' }), f = h('b', { class: 'navFault' }); return { x, n, f, e: h('button', { class: 'navBtn' + (x.data.panel ? ' navPanel' : '') + (x.id === cur ? ' on' : ''), 'aria-current': x.id === cur ? 'page' : null, onclick: () => x.data.panel ? A.panel.open(x.data.panel) : (navFocus = true, goto(x.id)) }, n, f) }; });
     const e = h('nav', { class: 'screenNav', 'aria-label': t('flow'), onscroll: () => { navTop = e.scrollTop; }, onkeydown: ev => { // 方向键只移动焦点，回车才换画面
       const all = cells.map(c => c.e), i = all.indexOf(document.activeElement), cols = all.filter(b => b.offsetTop === all[0].offsetTop).length, to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + cols, ArrowUp: i - cols, Home: 0, End: all.length - 1 }[ev.key]; if (i < 0 || to == null) return; ev.preventDefault(); all[to]?.focus(); } }, cells.map(c => c.e));
     return [e, faults => { for (const { x, n, f, e } of cells) { const name = A.name(x), bad = x.data.panel ? (A.panel.bad(x.data.panel) ? '!' : '') : String(faults.get(x) || ''); if (n.textContent !== name) n.textContent = name; if (f.textContent !== bad) f.textContent = bad; e.classList.toggle('hot', !!bad); const tip = (x.data.panel ? t('panels') + ' · ' : '') + name + (bad ? ` · ${t('s_fault')} ${bad}` : ''); if (e.title !== tip) { e.title = tip; e.setAttribute('aria-label', tip); } } }];
@@ -267,9 +267,8 @@
       fullBtn = h('button', { class: 'fullBtn', onclick: () => isFull ? leaveFull() : enterFull() }, t(isFull ? 'fullExit' : 'full')));
     fsWide = s.data.w > s.data.h; if (isFull) { tell(); orient(); } // 全屏时换画面，横竖跟着画面走
     const zoom = h('div', { class: 'zoom' }, [['+', 'zoomIn', () => c.step(1 / 1.3)], ['−', 'zoomOut', () => c.step(1.3)], ['⤢', 'zoomAll', () => c.fit()]].map(([x, k, fn]) => h('button', { title: t(k), 'aria-label': t(k), onclick: fn }, x))); stage.append(zoom);
-    const back = !!document.activeElement?.closest?.('.screenNav'); // 从按钮换过来的，焦点还给现在这一张
     v.replaceChildren(bar, nav || '', checking && edits ? checkBar() : '', h('div', { class: 'flowArea' }, stage));
-    if (nav) { nav.scrollTop = navTop; const on = nav.querySelector('.on'); if (back) on.focus({ preventScroll: true }); }
+    if (nav) { nav.scrollTop = navTop; const on = nav.querySelector('.on'); on.scrollIntoView({ block: 'nearest' }); if (navFocus) on.focus({ preventScroll: true }); } navFocus = false;
     let info = null, open = null, sync = null; const notes = new Map(); // 写了一半的说明
     const redraw = () => { c.draw(); badges(); tally(); };
     redraw(); A.onTexts = () => { redraw(); A.panel.redraw(); }; if (edits) A.manage.drop(v);
