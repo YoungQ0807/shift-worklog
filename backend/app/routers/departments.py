@@ -1,21 +1,35 @@
-"""车间：导航页的列表（不需要登录）、新增 / 修改 / 删除（系统管理员）。"""
+"""单位（界面上叫车间）和它们的上一级车间（workshops）：导航页的列表（不需要登录）、新增 / 修改 / 删除（系统管理员）。"""
 
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import audit, inspection_service, translation_service
 from ..db import Base, begin_sqlite_write, get_db
 from ..departments import all_departments
-from ..models import Department, Team, User
+from ..models import Department, Team, User, Workshop
 from ..schedule_service import load_schedule, local_now
 from ..schemas import DepartmentOut, FaultCategory
 from ..security import require_admin
 
 router = APIRouter(prefix="/api/departments", tags=["departments"])
+workshop_router = APIRouter(prefix="/api/workshops", tags=["departments"])
+
+Plant = Literal["mining", "concentrator", "market"]
+
+
+class WorkshopOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name_zh: str
+    name_sr: str
+    name_en: str
+    plant: str
+    sort_order: int
 
 
 class TeamName(BaseModel):
@@ -34,6 +48,7 @@ class PortalDept(DepartmentOut):
 class PortalOut(BaseModel):
     shift_kind: str  # 此刻是哪个班次
     departments: list[PortalDept]
+    workshops: list[WorkshopOut]
 
 
 @router.get("", response_model=PortalOut)
@@ -51,7 +66,8 @@ def portal(db: Session = Depends(get_db)):
                               on_duty_team_ids=[t.id for t in on],
                               on_duty_teams=[TeamName(id=t.id, name_zh=names[t.id].name_zh, name_sr=names[t.id].name_sr,
                                                       name_en=names[t.id].name_en) for t in on]))
-    return PortalOut(shift_kind=k, departments=out)
+    shops = db.scalars(select(Workshop).order_by(Workshop.sort_order, Workshop.id)).all()
+    return PortalOut(shift_kind=k, departments=out, workshops=[WorkshopOut.model_validate(w) for w in shops])
 
 
 class DepartmentIn(BaseModel):
@@ -61,28 +77,37 @@ class DepartmentIn(BaseModel):
     is_active: bool = True
     sort_order: int | None = None
     default_fault_category: FaultCategory | None = None  # 不传不改，传 null 清空
-    plant: Literal["mining", "concentrator", "market"] | None = None  # 不传不改（新建默认选矿厂）
+    workshop_id: int | None = None  # 归哪个车间：不传不改，传 null 不归任何车间
 
 
-def _fields(body: DepartmentIn) -> dict:
+def _names(body) -> dict | None:
+    """三语名称；一个都没填时返回 None。"""
     names = {l: getattr(body, f"name_{l}").strip() for l in ("zh", "sr", "en")}
     if not any(names.values()):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "department name required")
+        return None
     filled = translation_service.fill_names(names)  # 只填了一种语言：自动翻译其他的
-    out = {f"name_{l}": translation_service.fit(filled[l], 100) for l in ("zh", "sr", "en")}
+    return {f"name_{l}": translation_service.fit(filled[l], 100) for l in ("zh", "sr", "en")}
+
+
+def _fields(body: DepartmentIn, db: Session) -> dict:
+    out = _names(body)
+    if out is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "department name required")
     out["is_active"] = body.is_active
     if body.sort_order is not None:
         out["sort_order"] = body.sort_order
     if "default_fault_category" in body.model_fields_set:
         out["default_fault_category"] = body.default_fault_category
-    if body.plant is not None:
-        out["plant"] = body.plant
+    if "workshop_id" in body.model_fields_set:
+        if body.workshop_id is not None and db.get(Workshop, body.workshop_id) is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "workshop not found")
+        out["workshop_id"] = body.workshop_id
     return out
 
 
 @router.post("", response_model=DepartmentOut, status_code=201)
 def create_department(body: DepartmentIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    f = _fields(body)
+    f = _fields(body, db)
     n = (db.scalar(select(func.max(Department.id))) or 0) + 1
     code = f"D{n}"
     while db.scalar(select(Department.id).where(Department.code == code)):
@@ -111,7 +136,7 @@ def update_department(dept_id: int, body: DepartmentIn, db: Session = Depends(ge
     dep = db.get(Department, dept_id)
     if dep is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    f = _fields(body)
+    f = _fields(body, db)
     if not f["is_active"] and dep.is_active:
         _keep_active(db, dep.id)
     if f["is_active"] and not dep.is_active:
@@ -142,4 +167,57 @@ def delete_department(dept_id: int, db: Session = Depends(get_db), admin: User =
     audit.log(db, user_id=admin.id, action="delete", entity="department", entity_id=dept_id,
               old={"name_zh": dep.name_zh, "code": dep.code})
     db.delete(dep)
+    db.commit()
+
+
+class WorkshopIn(BaseModel):
+    name_zh: str = Field(default="", max_length=100)
+    name_sr: str = Field(default="", max_length=100)
+    name_en: str = Field(default="", max_length=100)
+    plant: Plant = "concentrator"
+
+
+def _shop_fields(body: WorkshopIn) -> dict:
+    names = _names(body)
+    if names is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "workshop name required")
+    return {**names, "plant": body.plant}
+
+
+@workshop_router.post("", response_model=WorkshopOut, status_code=201)
+def create_workshop(body: WorkshopIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    f = {**_shop_fields(body),
+         "sort_order": (db.scalar(select(func.max(Workshop.sort_order))) or 0) + 1}
+    shop = Workshop(**f)
+    db.add(shop)
+    db.flush()
+    audit.log(db, user_id=admin.id, action="create", entity="workshop", entity_id=shop.id, new=f)
+    db.commit()
+    return shop
+
+
+@workshop_router.put("/{workshop_id}", response_model=WorkshopOut)
+def update_workshop(workshop_id: int, body: WorkshopIn, db: Session = Depends(get_db),
+                    admin: User = Depends(require_admin)):
+    shop = db.get(Workshop, workshop_id)
+    if shop is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    f = _shop_fields(body)
+    audit.log_changes(db, shop, f, user_id=admin.id, entity="workshop", entity_id=shop.id)
+    db.commit()
+    return shop
+
+
+@workshop_router.delete("/{workshop_id}", status_code=204)
+def delete_workshop(workshop_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    """只能删下面没有单位的车间。"""
+    begin_sqlite_write(db)
+    shop = db.get(Workshop, workshop_id)
+    if shop is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    if db.scalar(select(Department.id).where(Department.workshop_id == workshop_id).limit(1)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "workshop in use")
+    audit.log(db, user_id=admin.id, action="delete", entity="workshop", entity_id=workshop_id,
+              old={"name_zh": shop.name_zh})
+    db.delete(shop)
     db.commit()

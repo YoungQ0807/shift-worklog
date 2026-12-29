@@ -47,7 +47,7 @@ class DepartmentOut(ORM):
     sort_order: int = 0
     is_active: bool = True
     default_fault_category: str | None = None  # 填设备检查结果时预先选上的故障类别
-    plant: str = "concentrator"
+    workshop_id: int | None = None
 
 
 class UserOut(ORM):

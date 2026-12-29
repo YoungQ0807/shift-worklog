@@ -36,6 +36,21 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class Workshop(Base):
+    """车间（迁移 0086）：厂和单位之间的一层，只用于导航分组，不影响权限、排班和数据范围。
+    下面挂若干「单位」（departments 表：电工班组、机械班组……）。界面上别处说的「车间」仍指 departments。"""
+
+    __tablename__ = "workshops"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name_zh: Mapped[str] = mapped_column(String(100))
+    name_sr: Mapped[str] = mapped_column(String(100))
+    name_en: Mapped[str] = mapped_column(String(100))
+    plant: Mapped[str] = mapped_column(String(20), default="concentrator")  # mining / concentrator / market
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Department(Base):
     """车间（部门）：班组之上的一层。排班的主班组、合并显示、交接顺序、排班检查都只在同一个车间里算；
     「本车间」权限范围（dept）也按它。跨车间可以移交任务、借调人员。只有一个车间时，界面上不显示车间。"""
@@ -48,8 +63,8 @@ class Department(Base):
     name_sr: Mapped[str] = mapped_column(String(100))
     name_en: Mapped[str] = mapped_column(String(100))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
-    # 属于哪个厂（迁移 0085）：mining 采矿厂 / concentrator 选矿厂 / market 市场处。只用于菜单分组，不影响权限和排班
-    plant: Mapped[str] = mapped_column(String(20), default="concentrator", server_default="concentrator")
+    # 导航上归哪个车间（迁移 0086）；空 = 直接列在选矿厂下面
+    workshop_id: Mapped[int | None] = mapped_column(ForeignKey("workshops.id"), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())  # 停用后不在导航页显示
     # 默认故障类别（迁移 0046）：这个车间的人填设备检查结果时预先选上，人能改；空 = 不预选
     default_fault_category: Mapped[str | None] = mapped_column(String(20), nullable=True)
