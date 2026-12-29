@@ -262,7 +262,8 @@ internal sealed class DaReader(Source source) : IReader
                 }
                 nextAdd = Environment.TickCount64 + 30000;
             }
-            foreach (var rows in handles.Keys.ToArray().Chunk(100))
+            // 从服务器缓存读，一次多读些，点多时少跑几十趟网络。
+            foreach (var rows in handles.Keys.ToArray().Chunk(500))
             {
                 token.ThrowIfCancellationRequested();
                 ReadBlock(rows, values);

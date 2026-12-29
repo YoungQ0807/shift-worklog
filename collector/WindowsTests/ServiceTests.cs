@@ -34,6 +34,33 @@ internal static class ServiceTests
     static IEnumerable<Control> Children(Control parent) =>
         parent.Controls.Cast<Control>().SelectMany(c => Children(c).Prepend(c));
 
+    sealed class ManyItems : IReader
+    {
+        public Task ConnectAsync(CancellationToken token) => Task.CompletedTask;
+        public Task<List<BrowseItem>> BrowseAsync(string? parent, CancellationToken token) =>
+            Task.FromResult(Enumerable.Range(1, PointFile.MaxPoints).Select(i => new BrowseItem($"DEMO_{i:0000}", $"DEMO_{i:0000}", true)).ToList());
+        public Task<Reading[]> ReadAsync(Tag[] tags, CancellationToken token) => throw new NotSupportedException();
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>几千个点不可能一个个勾</summary>
+    static void TestBrowse()
+    {
+        using var form = new BrowseForm(new ManyItems(), [new Tag("DEMO_0001")]);
+        form.Show();
+        var tree = Children(form).OfType<TreeView>().Single();
+        WaitUntil(() => { Application.DoEvents(); return tree.Nodes.Count == PointFile.MaxPoints && !form.UseWaitCursor; }, "列出 5000 个变量");
+        var search = Children(form).OfType<TextBox>().Single();
+        var pick = Children(form).OfType<Button>().Single(b => b.Text == "勾选全部符合项");
+        search.Text = "demo_01";
+        pick.PerformClick();
+        Check(form.Selected.Count() == 100, "只勾选符合查找内容的变量");
+        search.Text = "";
+        pick.PerformClick();
+        Check(form.Selected.Count() == PointFile.MaxPoints - 1, "勾选其余变量，已在点表里的不重复加");
+        Check(Children(form).OfType<Button>().Single(b => b.Text == "添加勾选项").Enabled, "正好到上限可以添加");
+    }
+
     static void TestMainForm()
     {
         using var form = new MainForm();
@@ -198,6 +225,7 @@ internal static class ServiceTests
             Check(Process.GetProcessesByName(Program.ServiceName).Length == 2, "只有一个服务和一个子进程");
             TestRelay(source, exe);
             // 所有进程数断言和 exe 覆盖都已完成，服务尚未卸载。
+            TestBrowse();
             TestMainForm();
             TestTray(exe);
         }

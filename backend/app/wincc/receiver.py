@@ -58,7 +58,7 @@ class Receiver:
         self.sources = {}
         self.tables = {}
         self.parts = {}
-        self.waiting = deque(maxlen=8192)
+        self.waiting = deque(maxlen=16384)  # 5000 点每秒时，够等 30 秒后重发的点表
         self.pending = {}
         self.seen = defaultdict(dict)
         self.counts = defaultdict(lambda: defaultdict(int))
