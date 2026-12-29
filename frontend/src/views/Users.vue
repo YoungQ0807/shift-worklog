@@ -234,7 +234,7 @@ const freeWorkers = computed(() => workers.value.filter((w) => !users.value.some
     <el-dialog v-model="relinkOpen" :title="t('users.relink')" width="min(420px, 94vw)" append-to-body>
       <p class="muted small">{{ t('users.relinkHint') }}</p>
       <el-select v-model="relink.worker_id" filterable style="width: 100%">
-        <el-option v-for="w in freeWorkers" :key="w.id" :label="[w.name, auth.teamLabel(w.team_id)].filter(Boolean).join(' · ')" :value="w.id" />
+        <el-option v-for="w in freeWorkers" :key="w.id" :label="[w.name, auth.teamLabel(w.team_id) || (auth.isHere(w) ? '' : auth.deptName(w.department_id))].filter(Boolean).join(' · ')" :value="w.id" />
       </el-select>
       <template #footer>
         <el-button @click="relinkOpen = false">{{ t('common.cancel') }}</el-button>

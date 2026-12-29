@@ -85,7 +85,7 @@ async function setStart(patch) {
 // ---------------- 新建 ----------------
 const formOpen = ref(false)
 const form = reactive({})
-const blankSub = () => ({ content: '', target: { mode: 'team', team_id: auth.defaultTeam ?? null, worker_id: null } })
+const blankSub = () => ({ content: '', target: { mode: 'team', team_id: (auth.user?.team_id && auth.defaultTeam) || null, worker_id: null } })
 function openCreate() {
   Object.assign(form, { work_plan: planInput(null), name: '', equipment_id: null, transferable: true, deadline: null, start_at: null, lead_minutes: 30, team_id: auth.hasOwnTeamHere ? auth.user.team_id : auth.teams[0]?.id, subs: [blankSub()] })
   loadPeople()

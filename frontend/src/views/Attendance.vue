@@ -141,7 +141,11 @@ async function ensureWorkers() {
 }
 const isGuest = (w) => data.value?.guest_ids?.includes(w.id)
 const whyOpen = ref(false) // 「为什么？」展开（每次打开格子都收起，重新读）
+// 别的车间来支援的人：只有来支援的那天能点开（其他天服务器不给看）
+const canOpen = (w, c) => auth.isHere(w) || auth.canSwitchDept
+  || (c.status === 'present' && !!c.team_id && (auth.isHere(auth.teamById(c.team_id) || {}) || auth.inGroup(c.team_id)))
 async function openCell(w, day) {
+  if (!canOpen(w, data.value.cells[w.id][day])) return
   Object.assign(cur, { worker: w, day, cell: data.value.cells[w.id][day], tasks: [], loading: true })
   Object.assign(form, { status: cur.cell.status || 'present', shift_kind: cur.cell.hours ? 'hours' : cur.cell.shift_kind,
     ranges: ranges(cur.cell.hours),
@@ -251,7 +255,7 @@ const exportOpen = ref(false)
       <span class="spacer" />
       <el-button v-if="auth.can('attendance.edit')" @click="openBatch">{{ t('att.batch') }}</el-button>
       <el-button v-if="auth.can('overtime.edit')" @click="openOvertime({ mode: 'team', team_id: teamId })">{{ t('ot.add') }}</el-button>
-      <el-button v-if="auth.can('export')" @click="exportOpen = true">{{ t('exp.title') }}</el-button>
+      <el-button v-if="auth.canExportHere" @click="exportOpen = true">{{ t('exp.title') }}</el-button>
       <template v-if="auth.isAdmin">
         <el-button @click="download('/attendance/template', { month: month }, `attendance_${month}.xlsx`)">{{ t('att.template') }}</el-button>
         <el-button type="primary" @click="fileInput.click()">{{ t('att.import') }}</el-button>
@@ -275,7 +279,7 @@ const exportOpen = ref(false)
           <tr v-for="w in data.workers" :key="w.id" :class="{ guest: isGuest(w) }">
             <td class="name">{{ w.name }}<el-tag v-if="isGuest(w)" size="small" type="warning" class="gtag">{{ t('att.guest') }} · {{ localName(auth.teamById(w.team_id)) }}</el-tag></td>
             <td v-for="d in data.days" :key="d"
-                :class="['c', `s-${data.cells[w.id][d].status}`, { ex: data.cells[w.id][d].source !== 'default', today: d === todayStr }]"
+                :class="['c', `s-${data.cells[w.id][d].status}`, { ex: data.cells[w.id][d].source !== 'default', today: d === todayStr, locked: !canOpen(w, data.cells[w.id][d]) }]"
                 :title="data.cells[w.id][d].hours ? fullHours(data.cells[w.id][d].hours) : ''"
                 @click="openCell(w, d)">{{ code(data.cells[w.id][d]) }}<i v-if="data.cells[w.id][d].hours" class="hmark">⏱</i><sup v-if="otCell[`${w.id}|${d}`]" class="ot">+{{ fmtH(otCell[`${w.id}|${d}`]) }}</sup></td>
             <td class="sum">{{ counts[w.id] }}</td>
@@ -352,7 +356,7 @@ const exportOpen = ref(false)
           <el-button type="primary" :disabled="hoursMissing(form)" @click="save()">{{ t('common.save') }}</el-button>
         </div>
 
-        <template v-if="canEdit(cur.worker)">
+        <template v-if="canEdit(cur.worker) && auth.isHere(cur.worker)">
           <h4>{{ t('att.swapWith') }}</h4>
           <p v-if="protectedAbsence">{{ translateError('swap protected absence', locale, t) }}</p>
           <div v-else class="btns left">
@@ -446,6 +450,7 @@ const exportOpen = ref(false)
 .btns { display: flex; justify-content: flex-end; gap: 8px; }
 .btns.left { justify-content: flex-start; }
 .gtag { margin-left: 6px; }
+td.c.locked { cursor: default; }
 tr.guest .name { background: #fdf6ec; }
 h4 { margin: 16px 0 8px; }
 .tasks { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
