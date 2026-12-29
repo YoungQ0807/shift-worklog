@@ -158,9 +158,10 @@ public sealed class AlarmTests : IDisposable
         var c = new AlarmTracker();
         var came = c.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "压力 5.1"))!;
         c.BeginRefresh();
-        Assert.Equal(came.eid, c.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "压力 5.3"))!.eid);
+        c.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "压力 5.3"));
         c.EndRefresh();
-        Assert.Single(c.Keys);
+        var changed = Assert.Single(c.Current);
+        Assert.Equal((came.eid, "压力 5.3"), (changed.eid, changed.text));
     }
 
     [Fact]
@@ -185,6 +186,30 @@ public sealed class AlarmTests : IDisposable
         half.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "乙"));
         Assert.True(half.EndRefresh());
         Assert.Equal(a.key, Assert.Single(half.Keys));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RefreshOrderDoesNotChangeIdentity(bool otherFirst)
+    {
+        var tracker = new AlarmTracker();
+        var a = tracker.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "甲", attributes: ("MSG_NR", "1")))!;
+        string? b = null;
+        for (int round = 0; round < 3; round++)
+        {
+            tracker.BeginRefresh();
+            var rows = new[] { Raw("DEMO_A", 0, 3, 1000, 1000, true, "乙"), Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲", attributes: ("MSG_NR", "1")) };
+            foreach (var raw in otherFirst ? rows : rows.Reverse()) tracker.Handle(raw);
+            tracker.EndRefresh();
+            Assert.Equal(2, tracker.Count);
+            Assert.Equal(a.eid, tracker.Current.Single(e => e.text == "甲").eid);
+            string eid = tracker.Current.Single(e => e.text == "乙").eid;
+            Assert.Equal(b ?? eid, eid);
+            Assert.NotEqual(a.eid, b = eid);
+        }
+        Assert.Equal(a.key, tracker.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "甲", attributes: ("MSG_NR", "1")))!.key);
+        Assert.Equal("乙", Assert.Single(tracker.Current).text);
     }
 
     [Fact]

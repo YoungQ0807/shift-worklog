@@ -103,7 +103,8 @@ public sealed class AlarmTracker
 
     readonly Dictionary<string, Track> tracks = [];
     readonly Dictionary<string, List<string>> groups = [];
-    bool refreshing;
+    readonly List<RawAlarm> deferred = [];
+    bool refreshing, settling;
     long used;
     public AlarmEvent[] Current => tracks.Values.Where(t => t.Now != null).Select(t => t.Now!).ToArray();
     public string[] Keys => tracks.Where(t => t.Value.Now != null).Select(t => t.Key).ToArray();
@@ -126,7 +127,8 @@ public sealed class AlarmTracker
     /// 规范里（源，条件）唯一，但有的服务器几条消息共用一个源，所以再按消息编号分开，没有编号的按文字分开。
     /// 编号只由内容决定，和收到的先后无关，重启后不变。同一个报警有时带编号、有时不带，对上后记住编号。
     /// </summary>
-    (string Key, Track Track) Find(RawAlarm raw, string text)
+    /// <returns>null = Refresh 里还对不准，等这一轮收齐、别的都配完再配</returns>
+    (string Key, Track Track)? Find(RawAlarm raw, string text)
     {
         string number = Number(raw), group = Hash("group", raw.Source, raw.Condition, raw.Category);
         if (!groups.TryGetValue(group, out var known)) known = [];
@@ -143,8 +145,9 @@ public sealed class AlarmTracker
             // Refresh 没收完时，对得上的那一个可能还没列出来，实时消息不能放宽。
             if (key == null && !fresh && (raw.Refresh || !refreshing))
             {
-                var open = rows.Where(k => tracks[k] is { Now: not null } t &&
+                var open = rows.Where(k => tracks[k] is { Now: not null } t && !(raw.Refresh && t.Listed) &&
                     (raw.ActiveMs == 0 || t.ActiveMs == 0 || t.ActiveMs == raw.ActiveMs)).ToArray();
+                if (open.Length > 0 && raw.Refresh && refreshing && !settling) return null;
                 if (open.Length == 1) key = open[0];
             }
             if (key != null && number != "") tracks[key].Number = number;
@@ -180,6 +183,7 @@ public sealed class AlarmTracker
     public void BeginRefresh()
     {
         foreach (var track in tracks.Values) track.Listed = track.Touched = false;
+        deferred.Clear();
         refreshing = true;
     }
 
@@ -190,6 +194,11 @@ public sealed class AlarmTracker
     public bool EndRefresh()
     {
         if (!refreshing) return false;
+        // 精确对得上的都配完了，剩下的再放宽。结果不用返回：调用方收完会把当前报警整份重发、存档。
+        settling = true;
+        foreach (var raw in deferred) Handle(raw);
+        settling = false;
+        deferred.Clear();
         foreach (var track in tracks.Values)
             if (track is { Now: not null, Listed: false, Touched: false }) Set(track, null);
         refreshing = false;
@@ -214,7 +223,11 @@ public sealed class AlarmTracker
             return Make(Hash("event", raw.Source, raw.Category, text, Number(raw), raw.TimeMs), "", "event", false, false, raw.TimeMs, 0);
 
         string plain = AlarmPacket.Fit(new("", "", "", false, false, 0, 0, 1, text, "", "", "", "", "")).text;
-        var (key, track) = Find(raw, plain);
+        if (Find(raw, plain) is not var (key, track))
+        {
+            deferred.Add(raw);
+            return null;
+        }
         bool active = (raw.NewState & Active) != 0, acked = (raw.NewState & Acked) != 0;
         bool activeChanged = !raw.Refresh && (raw.ChangeMask & ActiveChanged) != 0, ackChanged = !raw.Refresh && (raw.ChangeMask & AckChanged) != 0;
         if (refreshing)
