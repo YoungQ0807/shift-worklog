@@ -230,6 +230,43 @@ public sealed class AlarmTests : IDisposable
     }
 
     [Fact]
+    public void ReconnectNeverLosesAnOccurrence()
+    {
+        // 断线期间恢复又出现，重连时先来的是确认
+        var a = new AlarmTracker();
+        var first = a.Handle(Raw("DEMO_A", 1, 3, 1000, 1000))!;
+        a.BeginRefresh();
+        Assert.Equal("ack", a.Handle(Raw("DEMO_A", 2, 7, 9500, 9000))!.kind);
+        Assert.Equal(("in", 9000L, first.key), (a.Before!.kind, a.Before.at, a.Before.key));
+        Assert.NotEqual(first.eid, a.Before.eid);
+        // 重连时先来的是恢复
+        var b = new AlarmTracker();
+        b.BeginRefresh();
+        Assert.Equal("out", b.Handle(Raw("DEMO_A", 1, 1, 9500, 9000))!.kind);
+        Assert.Equal(a.Before.eid, b.Before!.eid);
+        b.EndRefresh();
+        Assert.Empty(b.Keys);
+        // 放着没配时又断线
+        var c = new AlarmTracker();
+        c.Handle(Raw("DEMO_A", 1, 3, 1000, 1000));
+        c.BeginRefresh();
+        Assert.Null(c.Handle(Raw("DEMO_A", 0, 3, 9000, 9000, true)));
+        Assert.Equal(9000, Assert.Single(c.CancelRefresh()).at);
+        // 放着没配时来了属性更新
+        var d = new AlarmTracker();
+        d.Handle(Raw("DEMO_A", 1, 3, 1000, 1000));
+        d.BeginRefresh();
+        d.Handle(Raw("DEMO_A", 0, 3, 9000, 9000, true));
+        d.Handle(Raw("DEMO_A", 0x80, 3, 9100, 9000));
+        Assert.Equal(("in", 9000L), (d.Before!.kind, d.Before.at));
+        // 平常的出现、恢复不会多记
+        var e = new AlarmTracker();
+        e.Handle(Raw("DEMO_A", 1, 3, 1000, 1000));
+        e.Handle(Raw("DEMO_A", 1, 1, 2000, 1000));
+        Assert.Null(e.Before);
+    }
+
+    [Fact]
     public void SameNameDifferentTimeWaitsForExactMatch()
     {
         var tracker = new AlarmTracker();

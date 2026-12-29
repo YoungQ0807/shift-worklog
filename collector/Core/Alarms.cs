@@ -191,7 +191,18 @@ public sealed class AlarmTracker
         refreshing = true;
     }
 
-    public void CancelRefresh() => refreshing = false;
+    /// <summary>没收完就断线了。放着没配的先按新的记下，不然断线期间恢复的就漏了</summary>
+    public List<AlarmEvent> CancelRefresh()
+    {
+        var events = new List<AlarmEvent>();
+        if (!refreshing) return events;
+        strict = true;
+        foreach (var raw in deferred)
+            if (Handle(raw) is { } e) events.Add(e);
+        strict = refreshing = false;
+        deferred.Clear();
+        return events;
+    }
 
     /// <summary>Refresh 全部收完：没列出来的就是断线期间恢复了的。不补造恢复事件，由快照告诉 MICA</summary>
     /// <returns>期间有没有实时变化。有的话新旧可能交错，应该早点再核对一次</returns>
@@ -264,6 +275,9 @@ public sealed class AlarmTracker
         if (!active)
         {
             Set(track, null);
+            // 没见过它出现就恢复了（刚连上时常有）：恢复消息里带着出现时间，补记一条。
+            if (activeChanged && raw.ActiveMs > 0 && old?.at != raw.ActiveMs)
+                Before ??= Make(Hash("in", key, raw.ActiveMs), key, "in", true, false, raw.ActiveMs, raw.ActiveMs);
             if (activeChanged || old != null && !ackChanged && !raw.Refresh) // 有的服务器不填变化标志
                 return Make(Hash("out", key, raw.TimeMs), key, "out", false, acked, raw.TimeMs, old?.since ?? raw.ActiveMs);
             return ackChanged && acked ? Make(Hash("ack", key, raw.TimeMs), key, "ack", false, true, raw.TimeMs, raw.ActiveMs) : null;
@@ -271,7 +285,7 @@ public sealed class AlarmTracker
 
         // 同一次出现沿用第一次的时间和编号：确认、文字或等级变化不能变成新的一条。
         long start = raw.ActiveMs > 0 ? raw.ActiveMs : raw.TimeMs;
-        bool again = old == null || activeChanged && start != old.at || raw.Refresh && raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0;
+        bool again = old == null || activeChanged && start != old.at || (raw.Refresh || ackChanged) && raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0;
         if (raw.ActiveMs > 0) track.ActiveMs = raw.ActiveMs;
         long since = !again ? old!.since : raw.ActiveMs > 0 || activeChanged ? start : 0;
         var now = Make(again ? Hash("in", key, start) : old!.eid, key, "in", true, acked, again ? start : old!.at, since);
@@ -382,10 +396,15 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
         var events = new List<AlarmEvent>();
         foreach (var raw in batch.Rows)
         {
-            if (tracker.Handle(raw) is not { } e) continue;
+            var e = tracker.Handle(raw);
             if (tracker.Before is { } first) events.Add(first);
-            events.Add(e);
+            if (e != null) events.Add(e);
         }
+        Send(events);
+    }
+
+    void Send(List<AlarmEvent> events)
+    {
         if (events.Count == 0) return;
         received += events.Count;
         lastMs = Now;
@@ -448,7 +467,7 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
                 (state, error) = ("error", e.Message);
                 Fail("故障消息读取失败 " + e.Message);
             }
-            tracker.CancelRefresh();
+            Send(tracker.CancelRefresh());
             // 已经收到、还没处理的实时消息不能丢；没收完的 Refresh 作废。断开可能卡住，所以断开前先处理一遍。
             void Drain() { while (queue.TryTake(out var rest)) if (!rest.Refresh) Process(rest); }
             Drain();
