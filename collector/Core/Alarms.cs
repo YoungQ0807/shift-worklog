@@ -104,7 +104,7 @@ public sealed class AlarmTracker
     readonly Dictionary<string, Track> tracks = [];
     readonly Dictionary<string, List<string>> groups = [];
     readonly List<RawAlarm> deferred = [];
-    bool refreshing, settling;
+    bool refreshing, settling, strict; // strict：只认精确的，对不上就当新的
     long used;
     public AlarmEvent[] Current => tracks.Values.Where(t => t.Now != null).Select(t => t.Now!).ToArray();
     public string[] Keys => tracks.Where(t => t.Value.Now != null).Select(t => t.Key).ToArray();
@@ -137,17 +137,21 @@ public sealed class AlarmTracker
         {
             // 一次 Refresh 不会把同一条列两遍：已经列过的，再来一条就是另一个，哪怕内容完全一样。
             var rows = known.Where(k => (number == "" || tracks[k].Number == "") && !(raw.Refresh && tracks[k].Listed)).ToArray();
-            key = rows.Where(k => tracks[k].Text == text).OrderByDescending(k => raw.ActiveMs > 0 && tracks[k].ActiveMs == raw.ActiveMs)
-                .ThenByDescending(k => tracks[k].Now != null == ((raw.NewState & Active) != 0 || !raw.Refresh)).ThenByDescending(k => tracks[k].Used).FirstOrDefault();
+            bool Fits(Track t) => raw.ActiveMs == 0 || t.ActiveMs == 0 || t.ActiveMs == raw.ActiveMs;
+            var same = rows.Where(k => tracks[k].Text == text).OrderByDescending(k => raw.ActiveMs > 0 && tracks[k].ActiveMs == raw.ActiveMs)
+                .ThenByDescending(k => tracks[k].Now != null == ((raw.NewState & Active) != 0 || !raw.Refresh)).ThenByDescending(k => tracks[k].Used).ToArray();
+            // Refresh 里文字相同、出现时间不同的，可能是又来了一次，也可能是另一个同名的：收齐再看。
+            bool wait = raw.Refresh && refreshing && !settling && !strict;
+            if (wait && same.Length > 0 && !Fits(tracks[same[0]])) return null;
+            key = strict ? same.FirstOrDefault(k => Fits(tracks[k])) : same.FirstOrDefault();
             // 联锁停机时几条故障会同一毫秒出现，所以新出现的只认文字，不能只凭时间当成同一条。
             // 恢复、确认、更新说的是已有的报警：文字里的数值变了，而未恢复的只有一个对得上，就是它。
             bool fresh = !raw.Refresh && (raw.NewState & Active) != 0 && (raw.ChangeMask == 0 || (raw.ChangeMask & ActiveChanged) != 0);
             // Refresh 没收完时，对得上的那一个可能还没列出来，实时消息不能放宽。
-            if (key == null && !fresh && (raw.Refresh || !refreshing))
+            if (key == null && !fresh && !strict && (raw.Refresh || !refreshing))
             {
-                var open = rows.Where(k => tracks[k] is { Now: not null } t && !(raw.Refresh && t.Listed) &&
-                    (raw.ActiveMs == 0 || t.ActiveMs == 0 || t.ActiveMs == raw.ActiveMs)).ToArray();
-                if (open.Length > 0 && raw.Refresh && refreshing && !settling) return null;
+                var open = rows.Where(k => tracks[k] is { Now: not null } t && !(raw.Refresh && t.Listed) && Fits(t)).ToArray();
+                if (open.Length > 0 && wait) return null;
                 if (open.Length == 1) key = open[0];
             }
             if (key != null && number != "") tracks[key].Number = number;
@@ -212,6 +216,22 @@ public sealed class AlarmTracker
     public AlarmEvent? Handle(RawAlarm raw)
     {
         Before = null;
+        AlarmEvent? listed = null;
+        if (!raw.Refresh && refreshing)
+        {
+            // 放着没配的那条正好有了变化（多半是恢复了）：先补记它的出现，不然收齐时它已经没了。
+            int i = deferred.FindIndex(d => (d.Source, d.Condition, d.Category, d.Message) == (raw.Source, raw.Condition, raw.Category, raw.Message)
+                && (raw.ActiveMs == 0 || d.ActiveMs == 0 || d.ActiveMs == raw.ActiveMs));
+            if (i >= 0)
+            {
+                var first = deferred[i];
+                deferred.RemoveAt(i);
+                strict = true;
+                listed = Handle(first);
+                strict = false;
+            }
+        }
+        Before = listed;
         // 服务器可能不理会过滤：操作跟踪事件带操作员姓名，不收。
         if (raw.Type is not (1 or 4)) return null;
         string text = string.IsNullOrWhiteSpace(raw.Message) ? Pick(raw, "TEXT01", "TEXT1") : raw.Message;

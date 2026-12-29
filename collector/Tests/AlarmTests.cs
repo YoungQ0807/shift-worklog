@@ -79,9 +79,9 @@ public sealed class AlarmTests : IDisposable
         Assert.Empty(tracker.Keys);
         // 平时 Refresh 以服务器为准，它的时钟往回调过也一样
         tracker.BeginRefresh();
-        Assert.Equal("in", tracker.Handle(Raw("DEMO_A", 0, 3, 500, 500, true))!.kind);
+        tracker.Handle(Raw("DEMO_A", 0, 3, 500, 500, true)); // 时间对不上，收齐后才配
         tracker.EndRefresh();
-        Assert.Single(tracker.Keys);
+        Assert.Equal(("in", 500L), (Assert.Single(tracker.Current).kind, tracker.Current[0].at));
     }
 
     [Fact]
@@ -210,6 +210,47 @@ public sealed class AlarmTests : IDisposable
         }
         Assert.Equal(a.key, tracker.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "甲", attributes: ("MSG_NR", "1")))!.key);
         Assert.Equal("乙", Assert.Single(tracker.Current).text);
+    }
+
+    [Fact]
+    public void DeferredAlarmThatEndsMidRefreshKeepsItsStart()
+    {
+        var tracker = new AlarmTracker();
+        tracker.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "甲"));
+        tracker.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "丙"));
+        tracker.BeginRefresh();
+        Assert.Null(tracker.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "乙")));
+        var gone = tracker.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "乙"))!;
+        Assert.Equal(("in", "乙", gone.key), (tracker.Before!.kind, tracker.Before.text, tracker.Before.key));
+        Assert.Equal("out", gone.kind);
+        tracker.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"));
+        tracker.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "丙"));
+        tracker.EndRefresh();
+        Assert.Equal(new[] { "丙", "甲" }, tracker.Current.Select(e => e.text).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void SameNameDifferentTimeWaitsForExactMatch()
+    {
+        var tracker = new AlarmTracker();
+        var a = tracker.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, attributes: ("MSG_NR", "1")))!;
+        tracker.BeginRefresh();
+        tracker.Handle(Raw("DEMO_A", 0, 3, 1500, 1500, true));
+        tracker.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, attributes: ("MSG_NR", "1")));
+        tracker.EndRefresh();
+        Assert.Equal(2, tracker.Count);
+        Assert.Equal(a.eid, tracker.Current.Single(e => e.at == 1000).eid);
+        tracker.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, attributes: ("MSG_NR", "1")));
+        Assert.Equal(1500, Assert.Single(tracker.Current).at);
+        // 断线期间恢复又来了一次：还是同一个对象，新的一条
+        var again = new AlarmTracker();
+        var first = again.Handle(Raw("DEMO_A", 1, 3, 1000, 1000))!;
+        again.BeginRefresh();
+        again.Handle(Raw("DEMO_A", 0, 3, 9000, 9000, true));
+        again.EndRefresh();
+        var second = Assert.Single(again.Current);
+        Assert.Equal(first.key, second.key);
+        Assert.NotEqual(first.eid, second.eid);
     }
 
     [Fact]
