@@ -73,6 +73,11 @@ onMounted(async () => {
   try {
     auth.departments = (await api.get('/departments', { silent: true })).data.departments
   } catch { /* 断网 */ }
+  // 记住的车间已经停用或删除：重新选，不然班组列表是空的
+  if (dept.value && auth.departments.length && !auth.departments.some((d) => d.id === dept.value && d.is_active)) {
+    auth.setDept(dept.value = null)
+    if (auth.multiDept) return router.replace({ name: 'portal' })
+  }
   if (mode.value === 'team') loadTeams()
 })
 const deptObj = computed(() => (auth.multiDept ? auth.departments.find((d) => d.id === dept.value) : null))

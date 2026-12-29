@@ -39,7 +39,7 @@ backend/
     seed.py               首次启动：班组、管理员、示例班长、术语表
     security.py           密码哈希、JWT、get_current_user（含「必须先改密码」拦截）、图片签名
     permissions.py        ★ 角色权限：PERMS、Who、who(db, user)
-    departments.py        ★ 车间：当前车间（get_dept 依赖，X-Department 头）、员工车间跟班组同步（before_flush）
+    departments.py        ★ 车间：当前车间（get_dept 依赖，X-Department 头）、员工车间跟班组同步（before_flush）；`sees(who, 车间, 班组)` = 能不能看某车间，`require_active` = 停用的车间不收新工作
     audit.py              ★ 留痕：log() / log_changes()
     shifts.py             ★ 排班引擎（纯函数）：Cycle、TeamInfo、Schedule
     schedule_service.py   从库里构造 Schedule（含「成员带出来的班次」）、local_now()、循环校验
@@ -104,7 +104,8 @@ frontend/src/
   cycle.js                排班写法显示（「7-12 14-17」、休息时间）
   branding.js             系统名称；顶部菜单的名称和显示（menuName / menuHidden，每车间一份）
   stores/auth.js          当前用户、权限、班组列表（allTeams = 全厂，teams = 当前车间）、车间（dept / departments）
-  dept.js                 本机记住的当前车间（api.js 每个请求带 X-Department）
+  peopleByTeam.js         选人下拉按班组分组，别的车间的在后面并标车间名
+  dept.js                 这个标签页的当前车间（api.js 每个请求带 X-Department）
   views/                  页面
   components/             组件
 frontend/public/topology-app/  网络拓扑图（ips.js = IP 地址表和它的 Excel 导入，cable.js = 线缆编号规则和重新编号窗口）：原生 JS 静态程序，由 views/Topology.vue 用 iframe 嵌入（地址 /topology，目录不能同名）
@@ -155,6 +156,8 @@ deploy/Caddyfile, deploy/install/install.html
 - `GET /api/teams` 返回**所有车间**的班组（带 `department_id`），前端 `auth.teams` 再按当前车间筛；跨车间移交时用 `auth.allTeams`。
 - 跨车间：移交可以交给任何车间的班组（`perform_handover` 不限车间）；借调 = 出勤里顶别的车间的班组。
 - 只有一个车间时前端不显示车间（`auth.multiDept`），行为和加车间以前完全一样。
+
+读接口按班组 / 按人取数据时用 `departments.sees`，不要另写。`WorkerOut` 不含工号和自定义列，只有名册接口用 `RosterWorkerOut`。
 
 ### 3.2 员工、账号、角色
 - **账号以名册为准**：`workers` 是人；`users.worker_id` 一对一关联；`users.role` 只有 `admin` 和 `staff`。

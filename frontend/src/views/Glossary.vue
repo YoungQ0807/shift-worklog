@@ -1,4 +1,5 @@
 <script setup>
+import SharedNote from '../components/SharedNote.vue'
 // 术语表维护（管理员）+ 翻译服务状态
 import RowActions from '../components/RowActions.vue'
 import TranslationTable from '../components/TranslationTable.vue'
@@ -97,6 +98,7 @@ async function retryFailed() {
     </div>
 
     <el-alert v-if="status && !status.configured" type="error" :title="t('tr.notConfigured')" :closable="false" show-icon class="mb" />
+    <SharedNote />
     <div v-if="status" class="status mb">
       <span>{{ t('tr.model') }}: <code>{{ status.model }}</code></span>
       <el-tag v-if="status.counts.pending" type="warning">{{ t('tr.pendingN', { n: status.counts.pending }) }}</el-tag>

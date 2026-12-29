@@ -29,7 +29,7 @@ watch(visible, async (v) => {
   form.lang = locale.value
   workers.value = (await api.get('/workers')).data
 })
-const teamWorkers = computed(() => workers.value.filter((w) => !form.team_id || w.team_id === form.team_id))
+const teamWorkers = computed(() => workers.value.filter((w) => (form.team_id ? w.team_id === form.team_id : auth.isHere(w))))
 
 async function submit() {
   busy.value = true

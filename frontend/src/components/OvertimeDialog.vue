@@ -11,6 +11,7 @@ import dayjs from 'dayjs'
 import api from '../api'
 import { localName } from '../i18n'
 import { useAuth } from '../stores/auth'
+import { peopleByTeam } from '../peopleByTeam'
 
 // preset：{ day, worker_ids, team_id, mode: 'people' | 'team', shift_kind }
 const props = defineProps({ preset: { type: Object, default: null } })
@@ -27,7 +28,7 @@ watch(visible, async (v) => {
   const p = props.preset || {}
   Object.assign(form, {
     mode: p.mode || (p.worker_ids?.length ? 'people' : 'team'), day: p.day || dayjs().format('YYYY-MM-DD'),
-    worker_ids: [...(p.worker_ids || [])], team_id: p.team_id ?? auth.user?.team_id ?? auth.teams[0]?.id,
+    worker_ids: [...(p.worker_ids || [])], team_id: p.team_id ?? auth.defaultTeam,
     shift_kind: p.existing?.shift_kind || p.shift_kind || null, until: p.existing ? dayjs(p.existing.until).format('HH:mm') : '18:00', note: p.existing?.note || '',
   })
   if (!workers.value.length) workers.value = (await api.get('/workers')).data
@@ -35,15 +36,7 @@ watch(visible, async (v) => {
 
 // 班长只能选本班组（管理员任何班组）；人员按班组分组、本班组在前
 const teams = computed(() => auth.teams.filter((x) => auth.teamOk('overtime.edit', x.id)))
-const groups = computed(() => {
-  const m = new Map()
-  for (const w of workers.value) {
-    if (!m.has(w.team_id)) m.set(w.team_id, [])
-    m.get(w.team_id).push(w)
-  }
-  return [...m.entries()].sort(([a], [b]) => (a === form.team_id ? -1 : b === form.team_id ? 1 : (a ?? 99) - (b ?? 99)))
-    .map(([tid, list]) => ({ label: tid ? localName(auth.teamById(tid)) : t('workers.noTeam'), list }))
-})
+const groups = computed(() => peopleByTeam(auth, workers.value, t('workers.noTeam'), form.team_id)) // 别的车间借调来的人也能设，排在后面
 
 async function save() {
   saving.value = true
