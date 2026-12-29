@@ -180,7 +180,7 @@ internal static class Worker
             if (p.Error != "" && p.Error != Volatile.Read(ref progress).Error) Error(p.Error);
             Volatile.Write(ref progress, p);
         });
-        // Windows 默认计时分辨率可能不足以平滑发送 1000 点每秒的四份数据。
+        // Windows 默认计时分辨率可能不足以平滑发送几千点每秒的四份数据。
         bool adjusted = timeBeginPeriod(1) == 0;
         using var stop = new CancellationTokenSource();
         try

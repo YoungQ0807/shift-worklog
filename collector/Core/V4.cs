@@ -74,6 +74,7 @@ public static class V4
 {
     // 外层 32 + 内层包头 40 + 校验 16
     public const int MaxBody = 1200 - 32 - 40 - 16;
+    public const int MaxValues = (MaxBody - 8) / 20;
 
     public static byte[] Encode(Packet packet, char source, ushort flags, ulong session,
         ulong sequence, long sentMs, Sealer seal)
@@ -106,7 +107,7 @@ public static class V4
 
     public static IEnumerable<Packet> Data(uint version, long sampleMs, IEnumerable<(ushort Index, Reading Value)> rows)
     {
-        foreach (var chunk in rows.Chunk((MaxBody - 8) / 20))
+        foreach (var chunk in rows.Chunk(MaxValues))
         {
             using var stream = new MemoryStream();
             using var w = new BinaryWriter(stream);

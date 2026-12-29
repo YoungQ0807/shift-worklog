@@ -73,7 +73,7 @@ public class CollectorTests : IDisposable
         Assert.Equal(Demo.Password, source.Password);
         Assert.Equal(Demo.Key, source.Key);
         Assert.Throws<ArgumentException>(() => config.Save([Demo with { PeriodSeconds = 3 }]));
-        Assert.Throws<ArgumentException>(() => PointFile.Validate(Enumerable.Range(0, 1001).Select(i => new Tag($"DEMO_{i}")).ToArray()));
+        Assert.Throws<ArgumentException>(() => PointFile.Validate(Enumerable.Range(0, PointFile.MaxPoints + 1).Select(i => new Tag($"DEMO_{i}")).ToArray()));
         Assert.Throws<ArgumentException>(() => PointFile.Validate([new Tag("DEMO_重复"), new Tag("DEMO_重复")]));
         string csv = Path.Combine(root.FullName, "points.csv");
         PointFile.Save(csv, Demo.Tags);
@@ -198,6 +198,137 @@ public class CollectorTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sender.RunAsync(stop.Token));
         Assert.Equal(12, times.Count);
         Assert.True(times[^1] - times[0] >= 40);
+    }
+
+    static Tag[] Many(int n) => Enumerable.Range(1, n).Select(i => new Tag($"DEMO_AREA_{i:0000}", "量", "m³")).ToArray();
+
+    [Fact]
+    public void PaceFollowsPointCount()
+    {
+        var source = Demo with { Tags = Many(PointFile.MaxPoints), PeriodSeconds = 1 };
+        source.Validate();
+        Assert.InRange(Delivery.Pace(source).Rate, 546, 600);
+        Assert.Equal((200, 1), Delivery.Pace(source with { Tags = Many(1000) }));
+        Assert.Equal((200, 5), Delivery.Pace(source with { PeriodSeconds = 5 }));
+        // 文字太多时整份点表会堵住实时数据；1000 点以内不受影响
+        Tag[] Wide(int n) => Many(n).Select(t => t with { Alias = new string('A', 600) }).ToArray();
+        PointFile.Validate(Wide(1000));
+        Assert.Throws<ArgumentException>(() => PointFile.Validate(Wide(PointFile.MaxPoints)));
+    }
+
+    [Fact]
+    public void LargeTableDoesNotHoldBackData()
+    {
+        var types = new List<byte>();
+        var sender = new Delivery(Demo, b => types.Add(Plain(b)[4]), _ => { });
+        sender.Post(Enumerable.Repeat(Table[0], 1000));
+        sender.Post(Enumerable.Repeat(Data(1000)[0], 55));
+        for (int i = 0; i < 110; i++) Assert.True(sender.Step(0));
+        Assert.Equal(55, types.Count(t => t == 1));
+        while (sender.Step(0)) { }
+        Assert.Equal(1000, types.Count(t => t == 2));
+    }
+
+    [Fact]
+    public async Task MaxPointsEverySecondKeepsUp()
+    {
+        // 首发加 1 秒后的重发，和 5000 点满负荷同一量级。跑 3 秒，队列不能越积越多。
+        var source = Demo with { Tags = Many(PointFile.MaxPoints), PeriodSeconds = 1, RepeatSeconds = [1, 60, 900] };
+        int sent = 0;
+        var sender = new Delivery(source, _ => sent++, _ => { });
+        var table = V4.Table(source.Tags);
+        var rows = source.Tags.Select((_, i) => ((ushort)(i + 1), new Reading(1.5, 192))).ToArray();
+        using var stop = new CancellationTokenSource();
+        var running = sender.RunAsync(stop.Token);
+        int expected = table.Length;
+        sender.Post(table);
+        for (int i = 0; i < 3; i++)
+        {
+            var data = V4.Data(table[0].Version, i * 1000, rows).ToArray();
+            Assert.Equal(91, data.Length);
+            sender.Post(data);
+            expected += data.Length * (i < 2 ? 2 : 1);
+            await Task.Delay(1000);
+        }
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        Assert.Equal(0, sender.Failures);
+        Assert.InRange(sent, expected, expected + 91);
+    }
+
+    [Fact]
+    public async Task ReplaySendsLargeSourcesInBatches()
+    {
+        var watch = Stopwatch.StartNew();
+        var sent = new List<long>();
+        var sender = new Delivery(Demo with { Tags = Many(3000) }, _ => sent.Add(watch.ElapsedMilliseconds), _ => { });
+        Assert.Equal(9, await sender.ReplayAsync(Enumerable.Repeat(Data(1000)[0], 9), default));
+        Assert.True(sent[3] - sent[2] >= 18);
+        Assert.True(sent[6] - sent[5] >= 18);
+    }
+
+    [Fact]
+    public async Task ReplaySpeedFollowsArchivedPoints()
+    {
+        // 存档时 5000 点，现在只剩 1 点：第一轮按现在的点数，之后按存档的点数。
+        var rows = Enumerable.Range(1, PointFile.MaxPoints).Select(i => ((ushort)i, new Reading(1.5, 192))).ToArray();
+        var packets = V4.Data(1, 1000, rows).Take(1).Concat(V4.Data(1, 2000, rows)).Concat(V4.Data(1, 3000, rows)).ToArray();
+        var watch = Stopwatch.StartNew();
+        var sent = new List<long>();
+        var sender = new Delivery(Demo, _ => sent.Add(watch.ElapsedMilliseconds), _ => { });
+        Assert.Equal(183, await sender.ReplayAsync(packets, default));
+        Assert.True(sent[91] - sent[1] > 3 * (sent[182] - sent[92]));
+    }
+
+    [Fact]
+    public async Task WarnWhenARoundTakesLongerThanThePeriod()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var errors = new List<string>();
+        int round = 0;
+        var supervisor = new Supervisor(Demo with { PeriodSeconds = 1 }, () => new FakeReader(false), (_, _) =>
+        {
+            // 第一轮慢是在登记点，不提示。
+            if (++round <= 2) Thread.Sleep(1100);
+            if (round == 3) stop.Cancel();
+        }, p => { if (p.State == "running") errors.Add(p.Error); });
+        await supervisor.RunAsync(stop.Token);
+        Assert.Equal(3, errors.Count);
+        Assert.Equal("", errors[0]);
+        Assert.Equal("", errors[1]);
+        Assert.Contains("超过采集周期", errors[2]);
+    }
+
+    [Fact]
+    public void OldestIsFoundInDamagedFile()
+    {
+        using (var first = new Archive(root.FullName, 7, 100000))
+        {
+            first.Append(5000, Table, Data(5000));
+            first.Append(3000, Table, Data(3000));
+        }
+        var path = root.GetFiles().Single().FullName;
+        File.WriteAllBytes(path, [.. "残帧"u8, .. File.ReadAllBytes(path)]);
+        using var next = new Archive(root.FullName, 7, 100000);
+        next.Append(3600000, Table, Data(3600000));
+        Assert.Equal(3000, next.Oldest);
+    }
+
+    [Fact]
+    public void OldestIgnoresFrameWithBadContent()
+    {
+        using (var first = new Archive(root.FullName, 7, 100000))
+        {
+            first.Append(3000, Table, Data(3000));
+            first.Append(5000, Table, Data(5000));
+        }
+        var path = root.GetFiles().Single().FullName;
+        var raw = File.ReadAllBytes(path);
+        raw[12 + BitConverter.ToInt32(raw, 4) - 1] ^= 255; // 第一帧的最后一个字节
+        File.WriteAllBytes(path, raw);
+        using var next = new Archive(root.FullName, 7, 100000);
+        next.Append(3600000, Table, Data(3600000));
+        Assert.Equal(5000, next.Oldest);
     }
 
     sealed class FakeReader(bool broken) : IReader

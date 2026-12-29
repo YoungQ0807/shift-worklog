@@ -306,7 +306,7 @@ internal sealed class SourcePanel : UserControl
         layout.Add(Ui.Row("MICA 服务器 IP", target, "UDP 端口", port, "Base64 密钥", key));
         layout.Add(Ui.Row(Ui.Button("测试连接并试读", () => Probe(false)), Ui.Button("浏览并勾选", () => Probe(true)),
             Ui.Button("导入 CSV", () => Csv(true)), Ui.Button("导出 CSV", () => Csv(false)),
-            "最多 1000 点。选中整行按 Delete 删除。"));
+            $"最多 {PointFile.MaxPoints} 点。选中整行按 Delete 删除。"));
         grid.Columns.Add("id", "位号（DA ItemID 或 UA NodeId）");
         grid.Columns[0].FillWeight = 220;
         grid.Columns.Add("alias", "别名");

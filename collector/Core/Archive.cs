@@ -7,7 +7,7 @@ namespace MicaCollector;
 public sealed class Archive(string directory, int days, long capacity) : IDisposable
 {
     const int Header = 12;
-    const int MaxFrame = 2 * 1024 * 1024;
+    const int MaxFrame = 16 * 1024 * 1024;
     FileStream? writer;
     uint? lastVersion;
     long total;
@@ -73,6 +73,49 @@ public sealed class Archive(string directory, int days, long capacity) : IDispos
     static FileStream OpenRead(string path) => new(path, FileMode.Open, FileAccess.Read,
         FileShare.ReadWrite | FileShare.Delete);
 
+    // 点多时一个小时文件有几百 MB，整份读一遍会卡住采样。只跳着读每帧的包头，遇到损坏再整份核对。
+    static long OldestIn(string path)
+    {
+        using var file = OpenRead(path);
+        using var r = new BinaryReader(file);
+        long end = file.Length, oldest = 0, found = 0;
+        while (file.Position + Header <= end)
+        {
+            long start = file.Position;
+            uint magic = r.ReadUInt32();
+            int length = r.ReadInt32();
+            r.ReadUInt32();
+            long next = file.Position + length;
+            if (magic != 0x3343574D || length is <= 0 or > MaxFrame || next > end) return Full();
+            while (file.Position + 9 <= next)
+            {
+                byte type = r.ReadByte();
+                file.Position += 6;
+                int size = r.ReadUInt16();
+                if (type != 1) { file.Position += size; continue; }
+                if (size < 8 || file.Position + size > next) return Full();
+                long sample = r.ReadInt64();
+                if (oldest == 0 || sample < oldest) (oldest, found) = (sample, start);
+                break;
+            }
+            file.Position = next;
+        }
+        if (oldest == 0) return 0;
+        // 只核对选中的这一帧，内容坏了就退回整份核对。
+        file.Position = found + 4;
+        int size0 = r.ReadInt32();
+        uint crc = r.ReadUInt32();
+        return Crc32.HashToUInt32(r.ReadBytes(size0)) == crc ? oldest : Full();
+
+        // 回拨后同一小时内的追加顺序不一定等于时间顺序。每帧只查第一个数据包。
+        long Full()
+        {
+            file.Position = 0;
+            return Scan(file, false).Select(frame => frame.FirstOrDefault(p => p.Type == 1))
+                .Where(p => p != null).Select(p => BitConverter.ToInt64(p!.Body)).DefaultIfEmpty().Min();
+        }
+    }
+
     void Trim(long sample, long extra)
     {
         var cutoff = Hour(sample - days * 86400000L) + ".mwc";
@@ -88,13 +131,7 @@ public sealed class Archive(string directory, int days, long capacity) : IDispos
                 total -= size;
                 continue;
             }
-            if (Oldest == 0)
-            {
-                using var file = OpenRead(f.FullName);
-                // 回拨后同一小时内的追加顺序不一定等于时间顺序。每帧只查第一个数据包。
-                Oldest = Scan(file, false).Select(frame => frame.FirstOrDefault(p => p.Type == 1))
-                    .Where(p => p != null).Select(p => BitConverter.ToInt64(p!.Body)).DefaultIfEmpty().Min();
-            }
+            if (Oldest == 0) Oldest = OldestIn(f.FullName);
         }
     }
 
