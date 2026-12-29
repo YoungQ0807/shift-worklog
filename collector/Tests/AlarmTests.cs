@@ -374,9 +374,9 @@ public sealed class AlarmTests : IDisposable
                 int mask = 0;
                 if (action <= 1 && !s.On) { s = (true, false, now, now, now, random.Next(3)); mask = random.Next(2) == 0 ? 1 : 0x21; real[("DEMO_" + i, now)] = now; starts.Add(("DEMO_" + i, now)); }
                 else if (action == 2 && s.On) { s.On = false; s.Last = now; s.Text = random.Next(3); mask = 1; }
-                else if (action == 3 && s.On && !s.Acked) { s.Acked = true; s.Last = now; mask = 2; }
+                else if (action == 3 && !s.Acked && s.Start > 0) { s.Acked = true; s.Last = now; mask = 2; }
                 else if (action == 4 && s.On && online) { s.ActiveMs = s.Last = now; s.Text = random.Next(3); mask = 0x20; real[("DEMO_" + i, now)] = s.Start; }
-                else if (action == 5 && s.On) { s.Last = now; s.Text = random.Next(3); mask = 0x40; }
+                else if (action == 5 && (s.On || !s.Acked && s.Start > 0)) { s.Last = now; s.Text = random.Next(3); mask = random.Next(2) == 0 ? 0x40 : 8; }
                 else if (action == 6 && !online) { online = true; Refresh(); }
                 else if (action == 7 && online)
                 {

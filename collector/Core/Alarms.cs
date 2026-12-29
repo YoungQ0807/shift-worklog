@@ -340,11 +340,11 @@ public sealed class AlarmTracker
             // 没见过它出现就恢复了（刚连上时常有）：恢复消息里带着出现时间，补记一条。
             // 和上次见过的出现时间比，不和这一条的开头比：高限升到高高限也会改出现时间，那不是新的一条。
             bool missed = raw.ActiveMs > 0 && (activeChanged ? old == null || raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0
-                : raw.Refresh && raw.ActiveMs > track.ActiveMs); // 断线期间出现又恢复、还没确认的，Refresh 会列出来
+                : raw.ActiveMs > track.ActiveMs); // 断线期间出现又恢复的，之后的核对、确认、质量变化里带着出现时间
             if (raw.ActiveMs > 0) track.ActiveMs = raw.ActiveMs;
             if (missed) track.Start = raw.ActiveMs;
             if (missed)
-                Before ??= Make(Hash("in", key, raw.ActiveMs), key, "in", !raw.Refresh, false, raw.ActiveMs, raw.ActiveMs); // Refresh 列的后面没有恢复消息，直接记成已恢复
+                Before ??= Make(Hash("in", key, raw.ActiveMs), key, "in", activeChanged, false, raw.ActiveMs, raw.ActiveMs); // 后面没有恢复消息的，直接记成已恢复
             if (activeChanged || old != null && !ackChanged && !raw.Refresh) // 有的服务器不填变化标志
                 return Make(Hash("out", key, raw.TimeMs), key, "out", false, acked, raw.TimeMs, missed ? raw.ActiveMs : old?.since ?? raw.ActiveMs);
             return ackChanged && acked ? Make(Hash("ack", key, raw.TimeMs), key, "ack", false, true, raw.TimeMs, begun) : null;
