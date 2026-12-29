@@ -171,14 +171,15 @@ public sealed class AlarmTests : IDisposable
         var a = live.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "甲"))!;
         var b = live.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, false, "乙"))!;
         Assert.Equal(2, live.Count);
-        // 重启后 Refresh 的顺序反过来，编号不变
+        // 重启后顺序反过来，仍是两条。没有消息编号的，历史可能多一条，这是取舍：守规范的服务器文字会变，不能按文字编号
         var again = new AlarmTracker();
         again.BeginRefresh();
-        Assert.Equal(b.eid, again.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "乙"))!.eid);
-        Assert.Equal(a.eid, again.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"))!.eid);
+        again.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "乙"));
+        again.Handle(Raw("DEMO_A", 0, 3, 1000, 1000, true, "甲"));
         again.EndRefresh();
-        Assert.Equal(b.key, again.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "乙"))!.key);
-        Assert.Equal(a.key, Assert.Single(again.Keys));
+        again.Handle(Raw("DEMO_A", 1, 1, 2000, 1000, false, "乙"));
+        Assert.Equal("甲", Assert.Single(again.Current).text);
+        Assert.NotEqual(a.key, b.key);
         // Refresh 才列了甲，共用一个源的乙就恢复了：按规范是同一条，会先清掉甲；1 分钟后的核对必须补回来，编号不变
         var half = new AlarmTracker();
         half.BeginRefresh();
@@ -335,8 +336,9 @@ public sealed class AlarmTests : IDisposable
             var random = new Random(seed);
             var tracker = new AlarmTracker();
             var state = new (bool On, bool Acked, long Start, long ActiveMs, long Last, int Text)[3];
-            var real = new HashSet<(string, long)>(); // 真的出现过的
-            var must = new HashSet<(string, long)>(); // 采集端一定看得到的
+            var real = new Dictionary<(string Src, long At), long>(); // 出现或升级的时间 → 这一次是什么时候出现的
+            var starts = new HashSet<(string, long)>(); // 其中真正的出现，不含升级
+            var must = new HashSet<(string, long)>(); // 采集端收到的消息里写明了的
             var log = new Dictionary<string, (string Src, long At)>();
             var pending = new Queue<RawAlarm>();
             bool online = true, clean = true;
@@ -344,6 +346,7 @@ public sealed class AlarmTests : IDisposable
             void Keep(AlarmEvent? e) { if (e is { kind: "in" }) log[e.eid] = (e.src, e.at); }
             void Live(RawAlarm raw)
             {
+                if ((raw.NewState & 2) != 0 && starts.Contains((raw.Source, raw.ActiveMs))) must.Add((raw.Source, raw.ActiveMs));
                 var e = tracker.Handle(raw);
                 Keep(tracker.Before);
                 Keep(e);
@@ -354,7 +357,7 @@ public sealed class AlarmTests : IDisposable
             {
                 while (pending.Count > 0) Live(pending.Dequeue());
                 tracker.EndRefresh();
-                foreach (var e in tracker.Current) Keep(e);
+                foreach (var e in tracker.Settled.Concat(tracker.Current)) Keep(e);
             }
             void Refresh()
             {
@@ -369,23 +372,23 @@ public sealed class AlarmTests : IDisposable
                 int i = random.Next(3), action = random.Next(8);
                 ref var s = ref state[i];
                 int mask = 0;
-                if (action <= 1 && !s.On) { s = (true, false, now, now, now, random.Next(3)); mask = 1; real.Add(("DEMO_" + i, now)); }
+                if (action <= 1 && !s.On) { s = (true, false, now, now, now, random.Next(3)); mask = 1; real[("DEMO_" + i, now)] = now; starts.Add(("DEMO_" + i, now)); }
                 else if (action == 2 && s.On) { s.On = false; s.Last = now; s.Text = random.Next(3); mask = 1; }
                 else if (action == 3 && s.On && !s.Acked) { s.Acked = true; s.Last = now; mask = 2; }
-                else if (action == 4 && s.On && online) { s.ActiveMs = s.Last = now; s.Text = random.Next(3); mask = 0x20; real.Add(("DEMO_" + i, now)); }
+                else if (action == 4 && s.On && online) { s.ActiveMs = s.Last = now; s.Text = random.Next(3); mask = 0x20; real[("DEMO_" + i, now)] = s.Start; }
                 else if (action == 5 && s.On) { s.Last = now; s.Text = random.Next(3); mask = 0x40; }
                 else if (action == 6 && !online) { online = true; Refresh(); }
                 else if (action == 7 && online)
                 {
                     online = false;
+                    bool restart = !numbers && random.Next(3) == 0;
                     foreach (var e in tracker.CancelRefresh()) Keep(e);
                     pending.Clear();
+                    if (restart) tracker = new AlarmTracker(); // 采集程序重启，什么都不记得
                 }
                 if (mask != 0 && online)
                 {
                     clean = false;
-                    // 升到高高限后，服务器只报新的时间，真正的出现时间无从知道
-                    if (s.On && s.ActiveMs == s.Start) must.Add(("DEMO_" + i, s.Start));
                     Live(Row(i, mask, false));
                 }
                 if (pending.Count > 0 && random.Next(2) == 0) Live(pending.Dequeue());
@@ -397,8 +400,17 @@ public sealed class AlarmTests : IDisposable
             Assert.True(clean);
             Assert.True(state.Select((x, i) => (x, i)).Where(p => p.x.On).Select(p => "DEMO_" + p.i).SequenceEqual(tracker.Current.Select(e => e.src).Order()), $"当前报警不一致，种子 {seed}");
             Assert.True(log.Values.Distinct().Count() == log.Count, $"同一次出现记了两条，种子 {seed}");
-            foreach (var x in log.Values) Assert.True(real.Contains(x), $"多记 {x}，种子 {seed}");
-            foreach (var x in must) Assert.True(log.ContainsValue(x), $"漏记 {x}，种子 {seed}");
+            foreach (var e in tracker.Current)
+            {
+                var s = state[e.src[^1] - '0'];
+                // 只收到过升级时间的，分不出是不是上一次，不查
+                if (must.Contains((e.src, s.Start))) Assert.True(real[(e.src, e.at)] == s.Start, $"当前报警还是上一次的，种子 {seed}");
+                Assert.True(e.acked == s.Acked && e.text == "压力 " + s.Text, $"状态或文字不对，种子 {seed}");
+            }
+            foreach (var x in log.Values) Assert.True(real.ContainsKey(x), $"多记 {x}，种子 {seed}");
+            // 升级和断线、核对挤在一起时，出现时间可能记成升级的时间，但这一次一定要有记录
+            var kept = log.Values.Select(x => (x.Src, real[x])).ToHashSet();
+            foreach (var x in must) Assert.True(kept.Contains(x), $"漏记 {x}，种子 {seed}");
         }
     }
 

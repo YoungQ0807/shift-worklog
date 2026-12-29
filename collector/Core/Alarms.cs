@@ -98,11 +98,15 @@ public sealed class AlarmTracker
         public string Number = "", Text = "";
         public AlarmEvent? Now;          // 未恢复时：这一次出现，kind = in，acked 随确认变
         public long Last, ActiveMs, Used;
+        public long Start;               // 最近一次出现，恢复后也留着
+        public long Base;                // 这一轮 Refresh 开始时的 ActiveMs
+        public bool Guess;               // 没见过出现，先见到升级：出现时间等 Refresh 说
         public bool Listed, Touched;     // Refresh 期间：列出来了 / 有实时变化
     }
 
     readonly Dictionary<string, Track> tracks = [];
     readonly Dictionary<string, List<string>> groups = [];
+    public List<AlarmEvent> Settled { get; private set; } = [];
     readonly List<RawAlarm> deferred = [];
     bool refreshing, settling, strict; // strict：只认精确的，对不上就当新的
     long used;
@@ -126,7 +130,7 @@ public sealed class AlarmTracker
     /// <summary>
     /// 按规范，一个（源，条件）就是一个报警，文字、出现时间怎么变都是它。
     /// 有确凿证据说明服务器让几条消息共用一个源时才分开：编号不同；一次 Refresh 列了两条；一条没恢复又出现文字不同的一条。
-    /// 分开以后按编号、文字、出现时间配对，尽力而为。编号只由内容决定，和收到的先后无关。
+    /// 分开以后按编号、文字、出现时间配对，尽力而为。
     /// </summary>
     /// <returns>null = Refresh 里还对不准，等这一轮收齐、别的都配完再配</returns>
     (string Key, Track Track)? Find(RawAlarm raw, string text)
@@ -175,7 +179,7 @@ public sealed class AlarmTracker
         if (key == null)
         {
             if (tracks.Count >= MaxTracks) Prune();
-            key = number != "" ? Hash("key", group, number) : Hash("text", group, text);
+            key = number != "" ? Hash("key", group, number) : known.Count == 0 ? group : Hash("text", group, text); // 文字会变，守规范的不用文字
             while (tracks.ContainsKey(key)) key = Hash("next", key, raw.ActiveMs);
             tracks[key] = new(group) { Number = number };
             if (!groups.TryGetValue(group, out known)) groups[group] = known = [];
@@ -205,7 +209,7 @@ public sealed class AlarmTracker
 
     public void BeginRefresh()
     {
-        foreach (var track in tracks.Values) track.Listed = track.Touched = false;
+        foreach (var track in tracks.Values) (track.Listed, track.Touched, track.Guess, track.Base) = (false, false, false, track.ActiveMs);
         deferred.Clear();
         refreshing = true;
     }
@@ -218,10 +222,15 @@ public sealed class AlarmTracker
         strict = true;
         foreach (var raw in deferred)
         {
-            // 同一个源刚有比它新的变化，它就可能是迟到的旧状态：不记，重连后的核对会再列。
-            if (groups.TryGetValue(Hash("group", raw.Source, raw.Condition, raw.Category), out var known) &&
+            // 几条共用一个源、又刚有更新的变化，分不清它是谁的旧状态：不记，重连后的核对会再列。
+            if (groups.TryGetValue(Hash("group", raw.Source, raw.Condition, raw.Category), out var known) && known.Count > 1 &&
                 known.Any(k => tracks[k].Touched && tracks[k].Last >= raw.TimeMs)) continue;
             if (Handle(raw) is { } e) events.Add(e);
+        }
+        foreach (var track in tracks.Values.Where(t => t is { Guess: true, Now: not null }))
+        {
+            track.Guess = false;
+            events.Add(track.Now!);
         }
         strict = refreshing = false;
         deferred.Clear();
@@ -230,12 +239,12 @@ public sealed class AlarmTracker
 
     /// <summary>Refresh 全部收完：没列出来的就是断线期间恢复了的。不补造恢复事件，由快照告诉 MICA</summary>
     /// <returns>期间有没有实时变化。有的话新旧可能交错，应该早点再核对一次</returns>
-    public bool EndRefresh()
+    public bool EndRefresh() // 收齐后才配上的事件在 Settled
     {
         if (!refreshing) return false;
-        // 精确对得上的都配完了，剩下的再放宽。结果不用返回：调用方收完会把当前报警整份重发、存档。
+        // 精确对得上的都配完了，剩下的再放宽。
         settling = true;
-        foreach (var raw in deferred) Handle(raw);
+        Settled = deferred.Select(Handle).OfType<AlarmEvent>().ToList();
         settling = false;
         deferred.Clear();
         foreach (var track in tracks.Values)
@@ -291,7 +300,22 @@ public sealed class AlarmTracker
         if (refreshing)
         {
             // Refresh 的旧状态可能排在实时变化后面到，不能把刚恢复的又翻回来。
-            if (raw.Refresh && track.Touched && raw.TimeMs <= track.Last) return null;
+            if (raw.Refresh && track.Touched && raw.TimeMs <= track.Last)
+            {
+                // 状态不要，但它可能带来一次没见过的出现（断线期间换过一次，重连后紧接着又升级或恢复）。
+                // 这一轮开始前的出现时间更新、又不是正在跟的那一次，就是没见过的。
+                if (!active || raw.ActiveMs == 0 || !track.Guess && (raw.ActiveMs <= track.Base || raw.ActiveMs == track.Start)) return null;
+                bool same = track.Now != null && (track.Guess || raw.ActiveMs > track.Start); // 现在未恢复的就是这一次
+                var seen = Make(Hash("in", key, raw.ActiveMs), key, "in", same, same && track.Now!.acked, raw.ActiveMs, raw.ActiveMs);
+                if (same)
+                {
+                    seen = seen with { text = track.Now!.text, sev = track.Now.sev };
+                    track.Guess = false;
+                    track.Start = raw.ActiveMs;
+                    Set(track, seen);
+                }
+                return seen;
+            }
             if (raw.Refresh) track.Listed = true; else track.Touched = true;
         }
         track.Text = plain;
@@ -301,16 +325,20 @@ public sealed class AlarmTracker
 
         if (!active)
         {
+            long begun = raw.ActiveMs == 0 || raw.ActiveMs == track.ActiveMs ? track.Start : raw.ActiveMs;
+            if (track.Guess) Before ??= old;
+            track.Guess = false;
             Set(track, null);
             // 没见过它出现就恢复了（刚连上时常有）：恢复消息里带着出现时间，补记一条。
             // 和上次见过的出现时间比，不和这一条的开头比：高限升到高高限也会改出现时间，那不是新的一条。
             bool missed = activeChanged && raw.ActiveMs > 0 && (old == null || raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0);
             if (raw.ActiveMs > 0) track.ActiveMs = raw.ActiveMs;
+            if (missed) track.Start = raw.ActiveMs;
             if (missed)
                 Before ??= Make(Hash("in", key, raw.ActiveMs), key, "in", true, false, raw.ActiveMs, raw.ActiveMs);
             if (activeChanged || old != null && !ackChanged && !raw.Refresh) // 有的服务器不填变化标志
                 return Make(Hash("out", key, raw.TimeMs), key, "out", false, acked, raw.TimeMs, missed ? raw.ActiveMs : old?.since ?? raw.ActiveMs);
-            return ackChanged && acked ? Make(Hash("ack", key, raw.TimeMs), key, "ack", false, true, raw.TimeMs, raw.ActiveMs) : null;
+            return ackChanged && acked ? Make(Hash("ack", key, raw.TimeMs), key, "ack", false, true, raw.TimeMs, begun) : null;
         }
 
         // 同一次出现沿用第一次的时间和编号：确认、文字或等级变化不能变成新的一条。
@@ -322,6 +350,12 @@ public sealed class AlarmTracker
         long since = !again ? old!.since : raw.ActiveMs > 0 || activeChanged ? start : 0;
         var now = Make(again ? Hash("in", key, start) : old!.eid, key, "in", true, acked, again ? start : old!.at, since);
         Set(track, now);
+        track.Start = now.at;
+        if (old == null && refreshing && !raw.Refresh && (raw.ChangeMask & SubconditionChanged) != 0)
+        {
+            track.Guess = true;
+            return null;
+        }
         if (ackChanged && acked && !activeChanged && again) Before = now;
         if (ackChanged && acked && !activeChanged) return Make(Hash("ack", key, raw.TimeMs), key, "ack", true, true, raw.TimeMs, since);
         return again || now != old ? now : null;
@@ -536,6 +570,7 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
                 if (batch is { Refresh: true, Last: true } && waiting != null)
                 {
                     if (tracker.EndRefresh()) refreshAt = Elapsed() - RefreshMs + RecheckMs;
+                    Send(tracker.Settled);
                     (waiting, refreshed, state, error) = (null, true, "running", "");
                     healthy();
                     // 当前报警整份重发一遍（编号不变），丢过的包、没存上的都由此补上。
