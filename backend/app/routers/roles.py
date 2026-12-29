@@ -105,6 +105,9 @@ def presets(_: User = Depends(get_current_user)):
             options = {"off": off, "ask": off | {"ai.ask": "dept"}, "full": full}
         elif group == "topology":
             options = {"off": off, "view": leader, "edit": dict.fromkeys(keys, "all")}
+        elif group == "overview":
+            view = dict.fromkeys(keys, "all")
+            options = {"off": off, "view": view}
         elif group == "wincc":
             view = off | {"wincc.view": "all"}
             options = {"off": off, "view": view, "edit": view | {"wincc.edit": "all"}}

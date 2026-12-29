@@ -22,6 +22,8 @@ const routes = [
     children: [
       { path: '', name: 'home', component: () => import('./views/Home.vue') },
       { path: 'board', redirect: '/' }, // 交接班已合并到首页
+      { path: 'overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view' } }, // 运营总览（全公司）
+      { path: 'plant/:plant(mining|concentrator|market)', name: 'plant', component: () => import('./views/Plant.vue') }, // 厂：车间列表
       { path: 'tasks', name: 'tasks', component: () => import('./views/Tasks.vue') },
       { path: 'projects', name: 'projects', component: () => import('./views/Projects.vue') },
       { path: 'equipment', name: 'equipment', component: () => import('./views/Equipment.vue') },
@@ -69,24 +71,25 @@ const routes = [
 
 const router = createRouter({ history: createWebHistory(), routes })
 
-/** 没登录时：有多个车间、本机还没选过车间 → 先去导航页 */
-async function needPortal(auth) {
-  if (getDept()) return false
+/** 打开登录页前：本机没记过车间（或记的车间没了）就直接用第一个车间（原来的那个），不让人先去导航页选。
+    登录后大家本来就进自己的车间；别的车间的班组账号在登录页点「切换车间」，选一次就记住。 */
+async function ensureDept(auth) {
   try {
     if (!auth.departments.length) auth.departments = (await api.get('/departments', { silent: true })).data.departments
   } catch {
-    return false
+    return
   }
-  return auth.multiDept
+  const active = auth.departments.filter((d) => d.is_active)
+  if (auth.multiDept && !active.some((d) => d.id === getDept())) auth.setDept(active[0].id)
 }
 
 router.beforeEach(async (to) => {
   // 已经登录的人回到登录页（例如 App 里按返回退到了这里）：直接去首页
   if (to.name === 'login' && localStorage.getItem('token') && (await useAuth().restore())) return { name: 'home' }
+  if (to.name === 'login') await ensureDept(useAuth())
   if (to.meta.public) return true
   const auth = useAuth()
   if (!(await auth.restore())) {
-    if (await needPortal(auth)) return { name: 'portal' }
     return { name: 'login', query: { next: to.fullPath } }
   }
   // 用默认密码 / 别人重设的密码登录：先改密码

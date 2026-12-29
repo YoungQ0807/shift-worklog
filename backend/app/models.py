@@ -48,6 +48,8 @@ class Department(Base):
     name_sr: Mapped[str] = mapped_column(String(100))
     name_en: Mapped[str] = mapped_column(String(100))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    # 属于哪个厂（迁移 0085）：mining 采矿厂 / concentrator 选矿厂 / market 市场处。只用于菜单分组，不影响权限和排班
+    plant: Mapped[str] = mapped_column(String(20), default="concentrator", server_default="concentrator")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())  # 停用后不在导航页显示
     # 默认故障类别（迁移 0046）：这个车间的人填设备检查结果时预先选上，人能改；空 = 不预选
     default_fault_category: Mapped[str | None] = mapped_column(String(20), nullable=True)
