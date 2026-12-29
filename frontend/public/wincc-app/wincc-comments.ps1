@@ -168,9 +168,11 @@ if ($Table) {
     [void]$lines.Add('ItemID,Source,Comment')
     $byName = @{}   # PowerShell 的 @{} 不分大小写，和 WinCC 一致
     foreach ($c in $comments) { $byName[$c.Tag] = $c.Comment }
+    $bareCount = @{}   # 去掉前缀后重名的（S1::P 和 S2::P）不猜
+    foreach ($row in $rows) { $bareCount[(Get-BareName $row.Tag)] += 1 }
     foreach ($row in $rows) {
         $key = $row.Tag
-        if (-not $byName.ContainsKey($key)) { $key = Get-BareName $row.Tag }
+        if (-not $byName.ContainsKey($key)) { $key = Get-BareName $row.Tag; if ($bareCount[$key] -gt 1) { $key = '' } }
         $text = ''
         if (-not $byName.ContainsKey($key)) { $missing++ }
         elseif ($byName[$key]) { $text = $byName[$key]; $filled++ }

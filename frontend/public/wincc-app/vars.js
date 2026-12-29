@@ -27,7 +27,7 @@
     const rows = []; let row = [], cell = '', quoted = false; const end = () => { row.push(cell); cell = ''; };
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
-      if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += '"'; i++; } else { quoted = false; if (i + 1 < text.length && ![sep, '\r', '\n'].includes(text[i + 1])) return null; } }
       else if (c === '"' && !cell) quoted = true;
       else if (c === sep) end();
       else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; end(); rows.push(row); row = []; }
@@ -65,8 +65,8 @@
   function pair(rows, at, col, src) {
     const exact = new Map(), loose = new Map(), used = new Map();
     for (const p of A.points) if (!p.source_deleted) { exact.set(p.source + ':' + p.item_id, p); const k = p.source + ':' + bare(p.item_id); loose.set(k, [...(loose.get(k) || []), p]); }
-    const list = rows.slice(at + 1).filter(r => r[0].trim()).map(r => { const from = (col && r[col]) || src; return { r, from, p: exact.get(from + ':' + r[0]) || exact.get(from + ':' + r[0].trim()) }; }), taken = new Set(list.map(x => x.p?.id));
-    for (const x of list) if (!x.p) { const hit = loose.get(x.from + ':' + bare(x.r[0])) || [], p = hit.length === 1 ? hit[0] : null, a = server(x.r[0]); if (p && !taken.has(p.id) && !(a && server(p.item_id) && a !== server(p.item_id))) x.p = p; }
+    const list = rows.slice(at + 1).filter(r => r[0].trim()).map(r => { const from = (col && r[col]) || src; return { r, from, p: exact.get(from + ':' + r[0]) || exact.get(from + ':' + r[0].trim()) }; });
+    for (const x of list) if (!x.p) { const hit = loose.get(x.from + ':' + bare(x.r[0])) || [], p = hit.length === 1 ? hit[0] : null, a = server(x.r[0]); if (p && !(a && server(p.item_id) && a !== server(p.item_id))) x.p = p; }
     for (const x of list) if (x.p) used.set(x.p.id, (used.get(x.p.id) || 0) + 1);
     return list.map(x => ({ ...x, dup: !!x.p && used.get(x.p.id) > 1 }));
   }
@@ -88,7 +88,7 @@
       flag('active', 'Active');
       if (p.kind !== 'bool') {
         flag('alarm', 'Alarm');
-        for (const [k, top] of [['decimals', 6], ['lo'], ['hi'], ['lo_delay', 3600], ['hi_delay', 3600]]) { const v = get(k); if (!v || v.replace(',', '.') === String(p[k])) continue; const n = num(v); if (Number.isNaN(n) || (top && (!Number.isInteger(n) || n < 0 || n > top))) bad.push(COLNAME[k]); else if (n !== p[k]) ch[k] = n; }
+        for (const [k, top] of [['decimals', 6], ['lo'], ['hi'], ['lo_delay', 3600], ['hi_delay', 3600]]) { const v = get(k); if (!v || v.replace(',', '.') === String(p[k])) continue; const n = num(v); if (!Number.isFinite(n) || String(n).includes('e') || (top && (!Number.isInteger(n) || n < 0 || n > top))) bad.push(COLNAME[k]); else if (n !== p[k]) ch[k] = n; }
         const o = { ...p, ...ch }; if ('lo' in ch || 'hi' in ch || 'alarm' in ch) { if (o.lo != null && o.hi != null && o.lo >= o.hi) bad.push('Low ≥ High'); if (o.alarm && o.lo == null && o.hi == null) bad.push('Alarm'); }
       }
       if (bad.length) return { ...out, state: 'bad', bad };
@@ -125,7 +125,7 @@
       res = need || noCol ? [] : V.match(rows, head, src, over).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
       const n = Object.fromEntries(ORDER.map(k => [k, 0])); for (const r of res) n[r.state]++;
       const cur = p => p && has(p) ? A.name(p) : '—', show = x => x == null || x === '' ? '—' : typeof x === 'boolean' ? +x : x;
-      const diff = r => Object.keys(r.patch).map(k => h('div', {}, k === 'text' ? r.patch.text : `${COLNAME[k]}: ${show(r.p[k])} → ${show(r.patch[k])}`)); // 只列真的会改的
+      const diff = r => Object.keys(r.patch).map(k => h('div', {}, k === 'text' ? [r.patch.text, has(r.p) && h('small', { class: 'muted' }, t('vWas', { x: [...new Set(NM.map(n => r.p[n]).filter(Boolean))].join(' / ') }))] : `${COLNAME[k]}: ${show(r.p[k])} → ${show(r.patch[k])}`)); // 只列真的会改的
       body.replaceChildren(...res.slice(0, limit).map(r => h('tr', { class: ['change', 'bad', 'dup'].includes(r.state) ? '' : 'off' }, h('td', { class: 'tagcode' }, `${r.from}:${r.tag}`), h('td', {}, cur(r.p)), h('td', {}, r.state === 'change' ? diff(r) : r.text || '—', r.state === 'change' && r.keep && h('small', { class: 'muted' }, t('v_keep'))), h('td', {}, h('span', { class: 'pill ' + CLS[r.state] }, t('v_' + r.state)), r.bad && h('small', {}, r.bad.join(', '))))));
       if (!res.length) body.append(h('tr', {}, h('td', { colSpan: 4, class: 'muted' }, t(need ? 'vNeedSrc' : noCol ? 'vNeedCol' : buf && !got ? 'vQuote' : buf ? 'vEmpty' : 'vNoFile'))));
       more.hidden = res.length <= limit;

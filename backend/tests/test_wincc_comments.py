@@ -54,12 +54,36 @@ def test_import_and_translate(ids, post, client, admin_h, monkeypatch):
     assert not client.get("/api/wincc/texts", headers=admin_h).json()["items"]
     service.translate_translations()
     assert calls == [[ZH]] and names(a) == names(b) == tuple(ANSWER.values())
+    post(dict(id=a, text=ZH, base=[ZH] * 3), status=409)  # 预览后译文刚到，即使原文相同也要重新核对
     assert post(dict(id=a, text=ZH), dict(id=b, text=ANSWER["en"])) == {"updated": 0}
     assert names(a) == names(b) == tuple(ANSWER.values())
     with SessionLocal() as db:
         logs = db.scalars(select(AuditLog).filter_by(entity="wincc_point", entity_id=str(a))).all()
         assert {r.field for r in logs if r.action == "update" and r.user_id} == {"name_zh", "name_sr", "name_en"}
         assert {r.field for r in logs if r.action == "translate" and r.user_id is None} == {"name_sr", "name_en"}
+
+
+def test_import_base(ids, post):
+    a, b, *_ = ids
+    empty = ["", "", ""]
+    base = [ZH, "Ručno", "Manual"]
+    post(dict(id=a, base=empty, name_zh=ZH, name_sr="Ručno", name_en="Manual"))
+    for stale in [[ZH + " ", "Ručno", "Manual"], [ZH, "Ручно", "Manual"], [ZH, "Ručno", "manual"]]:
+        result = post(dict(id=b, text="回滚", unit="A"), dict(id=a, base=stale, name_en=""), status=409)
+        assert result["detail"] == "wincc point was changed by someone else"
+    assert names(a) == tuple(base) and names(b) == tuple(empty)
+    assert post(dict(id=a, base=empty, unit="V")) == {"updated": 1}
+    assert post(dict(id=a, base=base, text="新备注")) == {"updated": 1}
+    assert names(a) == ("新备注",) * 3
+    with SessionLocal() as db:
+        assert not db.get(WinccPoint, b).unit
+        assert not db.scalar(select(Translation.id).filter_by(text="回滚"))
+        assert not db.scalar(select(AuditLog.id).filter_by(entity="wincc_point", field="base"))
+
+
+def test_invalid_base(ids, post):
+    for base in [None, "abc", [], ["", ""], [""] * 4, ["", 0, ""], ["", "", None]]:
+        post(dict(id=ids[0], base=base, unit="A"), status=422)
 
 
 def test_two_languages_and_immediate_lookup(ids, post):

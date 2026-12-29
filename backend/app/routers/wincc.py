@@ -141,6 +141,7 @@ class PointPatch(PointFields):
 
 class ImportPoint(PointFields, extra="forbid"):
     text: str = Field("", min_length=1, max_length=1024)
+    base: tuple[str, str, str] = ("", "", "")
 
     @field_validator("text", "name_zh", "name_sr", "name_en", "unit", mode="before")
     @classmethod
@@ -210,16 +211,19 @@ def import_points(body: ImportPoints, db: DB, uid: Edit):
     named, updated = [], 0
     for item in body.items:
         row = rows[item.id]
-        changes = item.model_dump(exclude_unset=True, exclude={"id", "text"})
-        if item.text:
-            if item.text not in texts.point_names(row):
-                changes.update(dict.fromkeys(Names.model_fields, item.text))
+        changes = item.model_dump(exclude_unset=True, exclude={"id", "text", "base"})
+        if item.text or item.model_fields_set.intersection(Names.model_fields):
+            # 预览后译文刚写回来也算改过，整批重新核对。
+            if "base" in item.model_fields_set and item.base != texts.point_names(row):
+                raise HTTPException(409, "wincc point was changed by someone else")
             named.append(row)
-        elif item.model_fields_set.intersection(Names.model_fields):
-            names = {k: changes.get(k, getattr(row, k)) for k in Names.model_fields}
-            original = next((v for v in names.values() if v.strip()), "")
-            changes.update({k: v if v.strip() else original for k, v in names.items()})
-            named.append(row)
+            if item.text:
+                if item.text not in texts.point_names(row):
+                    changes.update(dict.fromkeys(Names.model_fields, item.text))
+            else:
+                names = {k: changes.get(k, getattr(row, k)) for k in Names.model_fields}
+                original = next((v for v in names.values() if v.strip()), "")
+                changes.update({k: v if v.strip() else original for k, v in names.items()})
         updated += _update_point(db, uid, row, changes)
     _save_points(db, named)
     return {"updated": updated}

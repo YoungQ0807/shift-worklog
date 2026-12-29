@@ -50,7 +50,9 @@
     A.dialog(t('editPoint'), box, [[t('cancel'), '', null], [t('save'), 'primary', async () => {
         err.textContent = ''; if (!A.valid(box)) return false;
         const ch = { id: p.id }; for (const k of ['name_zh', 'name_sr', 'name_en', 'unit', 'decimals', 'lo', 'hi', 'lo_delay', 'hi_delay', 'alarm']) if ((o[k] ?? null) !== (p[k] ?? null)) ch[k] = o[k] ?? null;
-        const mine = NM.filter(k => k in ch); if (again.checked && mine.length === 1 && ch[mine[0]]) for (const k of NM) if (k !== mine[0]) ch[k] = ''; // 空着的由服务器翻译
+        const mine = NM.filter(k => k in ch), redo = again.checked && mine.length === 1 && ch[mine[0]];
+        if (redo) { await A.loadPoints(); if (NM.some(k => A.byId.get(p.id)?.[k] !== p[k])) { err.textContent = t('cChanged'); done(); return false; } } // 要清空另外两种，先看有没有人刚改过
+        if (redo) for (const k of NM) if (k !== mine[0]) ch[k] = ''; // 空着的由服务器翻译
         const lims = 'lo' in ch || 'hi' in ch || 'alarm' in ch; // 以前存的界限不合规矩，也不挡着改名称
         if (lims && o.lo != null && o.hi != null && o.lo >= o.hi) { err.textContent = t('x_lohi'); return false; }
         if (lims && p.kind !== 'bool' && o.alarm && o.lo == null && o.hi == null) { err.textContent = t('x_nolimit'); return false; }
