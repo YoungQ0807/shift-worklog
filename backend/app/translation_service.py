@@ -701,6 +701,14 @@ def enqueue_translations(after: int = 0) -> None:
     _queue.put(("translations", after))
 
 
+def fill_point_names(texts, before):
+    # 译文已提交，测点回填失败不能中断后续批次。
+    try:
+        screen_texts.fill_points(texts, before)
+    except Exception:
+        log.exception("回填 WinCC 测点备注失败")
+
+
 def translate_translations(after: int = 0) -> None:
     """每次只处理一批，下一批排到队尾。本轮没答好的留给定时重试。"""
     global _translations_queued
@@ -722,7 +730,10 @@ def translate_translations(after: int = 0) -> None:
         answers = {t: v for t, v in known.items() if all(v.values())}
         jobs = [t for t in batch.values() if t not in answers]
         unavailable = False
+        before = {}
         if jobs and translator.is_configured():
+            with SessionLocal() as db:
+                before = screen_texts.point_snapshot(db, batch.values())
             try:
                 with client_factory() as client:
                     result = translator.translate_phrases(jobs, glossary, known=known, client=client)
@@ -749,6 +760,7 @@ def translate_translations(after: int = 0) -> None:
                     row.attempts += 1
                     if row.attempts >= get_settings().translate_max_attempts:
                         row.status = "failed"
+        fill_point_names(set(batch.values()), before)
     finally:
         with _lock:
             _translations_queued = False

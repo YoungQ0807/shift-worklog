@@ -8,6 +8,7 @@ if (($env:CI -or $env:GITHUB_ACTIONS) -and $PSVersionTable.PSVersion.Major -ne 5
 
 $deployPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'deploy/windows'
 $files = @(Get-ChildItem -LiteralPath $deployPath -Filter '*.ps1' -File | Sort-Object Name)
+$files += Get-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'frontend/public/wincc-app/wincc-comments.ps1')
 $parseErrorCount = 0
 
 foreach ($file in $files) {
