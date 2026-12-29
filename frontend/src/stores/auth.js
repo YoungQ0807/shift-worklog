@@ -7,7 +7,7 @@ import { getDept, setDeptId } from '../dept'
 export const useAuth = defineStore('auth', {
   // lastSecret：刚登录时输入的密码，强制改密码页预先填好「原密码」（只在内存里）
   // allTeams：所有车间的班组；teams（getter）：当前车间的班组；dept：当前车间 id；departments：所有车间
-  state: () => ({ user: null, allTeams: [], departments: [], dept: getDept(), lastSecret: null }),
+  state: () => ({ user: null, allTeams: [], departments: [], workshops: [], dept: getDept(), lastSecret: null }),
   getters: {
     // 「为什么？」（排班是怎么来的）：角色权限 schedule.why「看排班原因」（成员默认不能）。和后端 routers/explain.py 一致
     canWhy: (s) => s.user?.role === 'admin' || (s.user?.perms?.['schedule.why'] || 'none') !== 'none',
@@ -30,8 +30,8 @@ export const useAuth = defineStore('auth', {
     isHere: (s) => (w) => s.departments.length === 1 || !s.dept || w.department_id === s.dept,
     deptName: (s) => (id) => localName(s.departments.find((d) => d.id === id)),
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
-    // 厂级导航栏（运营总览 / 采矿厂 / 选矿厂 / 市场处）：能看运营总览或能切换车间的人才有，其他人的界面不变
-    showPlants() { return !!this.user && (this.can('overview.view') || (this.multiDept && this.canSwitchDept)) },
+    // 能看全厂的人（能看运营总览或能切换车间）：首页是 MICA 首页；其他人登录后直接进自己的页面
+    isWide() { return !!this.user && (this.can('overview.view') || this.canSwitchDept) },
     // 能不能导出当前车间的（范围不是「全厂」的人看别的车间时不能导）
     canExportHere() { return this.can('export') && (this.scope('export') === 'all' || (this.scope('export') === 'team' ? this.hasOwnTeamHere : this.isHere(this.user))) },
     // 能不能在当前车间建任务
@@ -127,7 +127,10 @@ export const useAuth = defineStore('auth', {
     async loadTeams() {
       const [teams, deps] = await Promise.all([api.get('/teams'), api.get('/departments', { silent: true }).catch(() => null)])
       this.allTeams = teams.data
-      if (deps) this.departments = deps.data.departments
+      if (deps) {
+        this.departments = deps.data.departments
+        this.workshops = deps.data.workshops
+      }
       this.fixDept()
     },
     /** 当前车间：不能切换的人永远是自己的车间；能切换的人用上次选的（没有或已停用就用自己的 / 第一个在用的） */

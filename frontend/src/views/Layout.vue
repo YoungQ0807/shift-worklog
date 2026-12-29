@@ -23,7 +23,6 @@ import { enterDept } from '../plants'
 import { useOutbox, waitForSync } from '../stores/outbox'
 import LangSwitch from '../components/LangSwitch.vue'
 import OutboxButton from '../components/OutboxButton.vue'
-import PlantBar from '../components/PlantBar.vue'
 import KeyboardHelp from '../components/KeyboardHelp.vue'
 import { desktop } from '../keyboard'
 import { confirmBox } from '../confirm'
@@ -147,9 +146,9 @@ onUnmounted(() => {
 const roleName = computed(() => auth.roleName(locale.value))
 
 // 车间：多个车间时顶栏显示当前车间；能切换的人（系统管理员、全厂范围的角色）可以切换
-// 有厂级导航栏时，下拉只列当前这个厂的车间
+// 下拉只列同一个车间里的单位；别的车间从「全厂导航」进
 const activeDepts = computed(() => auth.departments.filter((d) => (d.is_active || d.id === auth.dept)
-  && (!auth.showPlants || d.plant === auth.currentDept?.plant)))
+  && d.workshop_id === auth.currentDept?.workshop_id))
 async function switchDept(id) {
   if (id === 'portal') return router.push({ name: 'portal' })
   if (id !== auth.dept) await enterDept(auth, router, id)
@@ -174,7 +173,8 @@ async function changePassword() {
 <template>
   <div :class="['layout', { narrow }]">
     <header class="topbar">
-      <div class="brand">{{ appTitle(locale) }}</div>
+      <router-link v-if="auth.isWide" :to="{ name: 'mica' }" class="brand">{{ appTitle(locale) }}</router-link>
+      <div v-else class="brand">{{ appTitle(locale) }}</div>
       <el-dropdown v-if="auth.multiDept" trigger="click" :disabled="!auth.canSwitchDept" @command="switchDept">
         <span :class="['dept', { fixed: !auth.canSwitchDept }]">
           {{ localName(auth.currentDept) }}<el-icon v-if="auth.canSwitchDept"><ArrowDown /></el-icon>
@@ -236,8 +236,6 @@ async function changePassword() {
         <button v-else class="menu-btn" :aria-label="t('menu.more')" @click="drawer = true"><el-icon :size="22"><Menu /></el-icon></button>
       </div>
     </header>
-
-    <PlantBar v-if="auth.showPlants" />
 
     <div v-if="!net.online" class="offline-bar">
       {{ net.cachedAt ? t('pwa.offlineData', { time: dayjs(net.cachedAt).format('MM-DD HH:mm') }) : t('pwa.offlineNoData') }}
@@ -308,7 +306,7 @@ async function changePassword() {
   display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
 .dept.fixed { cursor: default; }
 :global(.el-dropdown-menu__item.on) { color: #409eff; font-weight: 600; }
-.brand { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
+.brand { color: inherit; text-decoration: none; font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
 .nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; align-items: center; }
 .nav-link { color: #cfd8e3; text-decoration: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; font-size: 14px; }
 .nav-link.active { background: #2f4a66; color: #fff; }

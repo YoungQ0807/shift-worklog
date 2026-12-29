@@ -2,6 +2,7 @@
 // 系统设置 → 车间管理（系统管理员）：新增 / 改名 / 停用 / 删除车间。
 // 新车间的班组在「排班 → 班组管理」里加（先在顶栏切换到那个车间）。
 import RowActions from './RowActions.vue'
+import WorkshopsCard from './WorkshopsCard.vue'
 import { useActionsWidth } from '../rowActions'
 import { reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -22,16 +23,16 @@ const auth = useAuth()
 
 const open = ref(false)
 const editing = ref(null)
-const form = reactive({ name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, plant: 'concentrator' })
-const PLANTS = ['mining', 'concentrator', 'market']
+const form = reactive({ name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, workshop_id: null })
 const CATEGORIES = ['electrical', 'mechanical', 'hydraulic', 'lubrication', 'instrument', 'other']
+const shopName = (id) => localName(auth.workshops.find((w) => w.id === id)) || '—'
 const teamsOf = (id) => auth.allTeams.filter((x) => x.department_id === id).length
 
 function edit(d) {
   editing.value = d
   Object.assign(form, d ? { name_zh: d.name_zh, name_sr: d.name_sr, name_en: d.name_en, is_active: d.is_active,
-    default_fault_category: d.default_fault_category ?? null, plant: d.plant }
-    : { name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, plant: 'concentrator' })
+    default_fault_category: d.default_fault_category ?? null, workshop_id: d.workshop_id }
+    : { name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, workshop_id: null })
   open.value = true
 }
 async function save() {
@@ -49,6 +50,7 @@ async function remove(d) {
 </script>
 
 <template>
+  <WorkshopsCard />
   <el-card shadow="never" class="mb">
     <template #header>
       <div class="hd"><b>{{ t('dept.manage') }}</b><el-button size="small" type="primary" @click="edit(null)">{{ t('dept.add') }}</el-button></div>
@@ -62,8 +64,8 @@ async function remove(d) {
           <div class="muted small">{{ [row.name_zh, row.name_sr, row.name_en].filter((x) => x !== localName(row)).join(' / ') }}</div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('plant.of')" min-width="110">
-        <template #default="{ row }">{{ t('plant.' + row.plant) }}</template>
+      <el-table-column :label="t('plant.shop')" min-width="110">
+        <template #default="{ row }">{{ shopName(row.workshop_id) }}</template>
       </el-table-column>
       <el-table-column :label="t('dept.defaultCategory')" min-width="130">
         <template #default="{ row }">
@@ -85,9 +87,9 @@ async function remove(d) {
     <el-dialog v-model="open" data-enter="save" :title="editing ? t('common.edit') : t('dept.add')" width="min(520px, 94vw)" append-to-body>
       <el-form label-position="top">
         <el-form-item :label="t('dept.name')"><TriNames v-model="form" :maxlength="100" /></el-form-item>
-        <el-form-item :label="t('plant.of')">
-          <el-select v-model="form.plant" class="dept-card-cat">
-            <el-option v-for="p in PLANTS" :key="p" :value="p" :label="t('plant.' + p)" />
+        <el-form-item :label="t('plant.shop')">
+          <el-select v-model="form.workshop_id" class="dept-card-cat" :value-on-clear="null" clearable :placeholder="t('plant.none')">
+            <el-option v-for="w in auth.workshops" :key="w.id" :value="w.id" :label="localName(w)" />
           </el-select>
         </el-form-item>
         <el-form-item :label="t('dept.defaultCategory')">

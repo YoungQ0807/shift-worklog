@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { START_LOCATION, createRouter, createWebHistory } from 'vue-router'
 import api from './api'
 import { ensureMenus } from './branding'
 import { getDept } from './dept'
@@ -13,7 +13,10 @@ function oldSchedule({ query: { tab, ...query } }) {
 
 const routes = [
   { path: '/login', name: 'login', component: () => import('./views/Login.vue'), meta: { public: true } },
-  { path: '/portal', name: 'portal', component: () => import('./views/Portal.vue'), meta: { public: true } }, // 全厂导航（多个车间时）
+  { path: '/portal', name: 'portal', component: () => import('./views/Portal.vue'), meta: { public: true } }, // 选矿厂的全厂导航：车间 → 单位
+  { path: '/plant/:plant(mining|concentrator|market)', name: 'plant', component: () => import('./views/Portal.vue'), meta: { public: true } },
+  { path: '/mica', name: 'mica', component: () => import('./views/Mica.vue') }, // MICA 首页（能看全厂的人）
+  { path: '/overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view' } }, // 运营总览（全公司）
   { path: '/change-password', name: 'change-password', component: () => import('./views/ChangePassword.vue') },
   { path: '/exams/take/:id', name: 'exam-take', component: () => import('./views/ExamTake.vue') }, // 答题：全屏，不带菜单
   {
@@ -22,8 +25,6 @@ const routes = [
     children: [
       { path: '', name: 'home', component: () => import('./views/Home.vue') },
       { path: 'board', redirect: '/' }, // 交接班已合并到首页
-      { path: 'overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view' } }, // 运营总览（全公司）
-      { path: 'plant/:plant(mining|concentrator|market)', name: 'plant', component: () => import('./views/Plant.vue') }, // 厂：车间列表
       { path: 'tasks', name: 'tasks', component: () => import('./views/Tasks.vue') },
       { path: 'projects', name: 'projects', component: () => import('./views/Projects.vue') },
       { path: 'equipment', name: 'equipment', component: () => import('./views/Equipment.vue') },
@@ -83,7 +84,20 @@ async function ensureDept(auth) {
   if (auth.multiDept && !active.some((d) => d.id === getDept())) auth.setDept(active[0].id)
 }
 
-router.beforeEach(async (to) => {
+/** 能看全厂的人刚登录、或新开一页打开首页时先到 MICA 首页；进过某个单位以后，这个标签页刷新不再跳走。 */
+const ENTERED = 'mica.entered'
+function toMica(auth, to, from) {
+  if (to.name !== 'home' || !auth.isWide) return false
+  // 第一次登录先改密码的，改完（带 next）也算刚登录
+  if (from.name === 'login' || (from.name === 'change-password' && from.query.next)) return true
+  try { return from === START_LOCATION && !sessionStorage.getItem(ENTERED) } catch { return false }
+}
+router.afterEach((to) => {
+  if (to.name !== 'home') return
+  try { sessionStorage.setItem(ENTERED, '1') } catch { /* 存不了就每次新打开都到 MICA 首页 */ }
+})
+
+router.beforeEach(async (to, from) => {
   // 已经登录的人回到登录页（例如 App 里按返回退到了这里）：直接去首页
   if (to.name === 'login' && localStorage.getItem('token') && (await useAuth().restore())) return { name: 'home' }
   if (to.name === 'login') await ensureDept(useAuth())
@@ -95,6 +109,7 @@ router.beforeEach(async (to) => {
   // 用默认密码 / 别人重设的密码登录：先改密码
   if (auth.user?.must_change_password && to.name !== 'change-password') return { name: 'change-password', query: { next: to.fullPath } }
   if (to.name === 'change-password' && !auth.user?.must_change_password) return { name: 'home' }
+  if (toMica(auth, to, from)) return { name: 'mica' }
   const back = { name: to.meta.back || 'home' }
   if (to.meta.admin && !auth.isAdmin) return back
   if (to.meta.perm && !auth.can(to.meta.perm)) return back
