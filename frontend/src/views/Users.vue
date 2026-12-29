@@ -31,8 +31,14 @@ async function load() {
 onMounted(load)
 const workerName = (id) => workers.value.find((w) => w.id === id)?.name || ''
 const isLocked = (u) => u.locked_until && dayjs(u.locked_until).isAfter(dayjs())
+// 多个车间时按车间看，默认当前车间；0 = 全部。查不到车间的账号总是列出来，免得漏掉
+const deptFilter = ref(auth.dept || 0)
+const manyDept = computed(() => auth.departments.length > 1)
+const deptOf = (u) => workers.value.find((w) => w.id === u.worker_id)?.department_id ?? auth.teamById(u.team_id)?.department_id
+const inDept = (u) => !manyDept.value || !deptFilter.value || !deptOf(u) || deptOf(u) === deptFilter.value
+const teamText = (u) => auth.teamLabel(u.team_id) || (manyDept.value && deptOf(u) && deptOf(u) !== auth.dept ? auth.deptName(deptOf(u)) : '')
 const admins = computed(() => users.value.filter((u) => u.role === 'admin'))
-const staff = computed(() => users.value.filter((u) => u.role !== 'admin'))
+const staff = computed(() => users.value.filter((u) => u.role !== 'admin' && inDept(u)))
 
 // ---- 列宽：按当前语言的实际文字算（表头和内容取宽的），三种语言都不折行、不截断 ----
 const pageEl = ref(null)
@@ -49,7 +55,7 @@ const statusLabel = (u) => (isLocked(u) ? t('acc.locked') : !u.is_active ? t('ac
 const loginText = (u) => (u.last_login_at ? dayjs(u.last_login_at).format('MM-DD HH:mm') : '—')
 const W = computed(() => ({
   lastLogin: colWidth(t('users.lastLogin'), ['11-25 07:17']),
-  team: colWidth(t('users.team'), staff.value.map((u) => localName(auth.teamById(u.team_id)))),
+  team: colWidth(t('users.team'), staff.value.map(teamText)),
   status: Math.max(colWidth(t('users.status')),
     ...staff.value.map((u) => Math.ceil(tagsWidth([statusLabel(u), u.must_change_password && t('dp.mustChange')]) + 26))),
   worker: colWidth(t('users.worker'), staff.value.map((u) => workerName(u.worker_id) || u.full_name), 8),
@@ -164,11 +170,17 @@ const freeWorkers = computed(() => workers.value.filter((w) => !users.value.some
       </el-table-column>
     </el-table>
 
-    <h3>{{ t('users.staff') }}</h3>
+    <div class="staff-head">
+      <h3>{{ t('users.staff') }}</h3>
+      <el-select v-if="manyDept" v-model="deptFilter" class="dept-sel" :aria-label="t('dept.title')">
+        <el-option v-for="d in auth.departments" :key="d.id" :value="d.id" :label="localName(d)" />
+        <el-option :value="0" :label="t('dept.all')" />
+      </el-select>
+    </div>
     <template v-if="narrow">
       <article v-for="row in staff" :key="row.id" class="u-card">
         <div class="u-top"><b>{{ workerName(row.worker_id) || row.full_name }}</b><RowActions :items="staffActions(row)" :keep="1" /></div>
-        <div class="muted small">{{ [/^w\d+$/.test(row.username) ? t('acc.teamLogin') : row.username, localName(auth.teamById(row.team_id))].filter(Boolean).join(' · ') }}</div>
+        <div class="muted small">{{ [/^w\d+$/.test(row.username) ? t('acc.teamLogin') : row.username, teamText(row)].filter(Boolean).join(' · ') }}</div>
         <div class="u-foot">
           <el-tag :type="isLocked(row) ? 'danger' : row.is_active ? 'success' : 'info'" size="small">{{ statusLabel(row) }}</el-tag>
           <el-tag v-if="row.must_change_password" type="warning" size="small" effect="plain">{{ t('dp.mustChange') }}</el-tag>
@@ -183,7 +195,7 @@ const freeWorkers = computed(() => workers.value.filter((w) => !users.value.some
       <el-table-column :label="t('users.username')" :min-width="W.username">
         <template #default="{ row }"><span v-if="!/^w\d+$/.test(row.username)">{{ row.username }}</span><span v-else class="muted">{{ t('acc.teamLogin') }}</span></template>
       </el-table-column>
-      <el-table-column :label="t('users.team')" :width="W.team"><template #default="{ row }">{{ localName(auth.teamById(row.team_id)) }}</template></el-table-column>
+      <el-table-column :label="t('users.team')" :width="W.team"><template #default="{ row }">{{ teamText(row) }}</template></el-table-column>
       <el-table-column :label="t('users.status')" :width="W.status">
         <template #default="{ row }">
           <div class="tags">
@@ -222,7 +234,7 @@ const freeWorkers = computed(() => workers.value.filter((w) => !users.value.some
     <el-dialog v-model="relinkOpen" :title="t('users.relink')" width="min(420px, 94vw)" append-to-body>
       <p class="muted small">{{ t('users.relinkHint') }}</p>
       <el-select v-model="relink.worker_id" filterable style="width: 100%">
-        <el-option v-for="w in freeWorkers" :key="w.id" :label="`${w.name} · ${localName(auth.teamById(w.team_id)) || ''}`" :value="w.id" />
+        <el-option v-for="w in freeWorkers" :key="w.id" :label="[w.name, auth.teamLabel(w.team_id)].filter(Boolean).join(' · ')" :value="w.id" />
       </el-select>
       <template #footer>
         <el-button @click="relinkOpen = false">{{ t('common.cancel') }}</el-button>
@@ -239,6 +251,9 @@ const freeWorkers = computed(() => workers.value.filter((w) => !users.value.some
 .muted { color: #909399; }
 .small { font-size: 12px; }
 h3 { margin: 16px 0 8px; font-size: 15px; }
+.staff-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; }
+.staff-head h3 { margin: 0; }
+.dept-sel { width: 220px; max-width: 55%; }
 .tags { display: flex; gap: 4px; flex-wrap: nowrap; }
 /* 说明文字：电脑上一行，放不下显示省略号（鼠标放上去看全文） */
 @media (min-width: 768px) { .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }

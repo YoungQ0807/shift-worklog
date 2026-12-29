@@ -306,7 +306,7 @@ const workerGroups = computed(() => {
   if (!assignable.value?.restricted) {
     out.push(...[...groups.entries()]
       .sort(([a], [b]) => (a === myTeam ? -1 : b === myTeam ? 1 : (a ?? 999) - (b ?? 999)))
-      .map(([tid, list]) => ({ label: tid ? localName(auth.teamById(tid)) : t('workers.noTeam'), list: list.filter((w) => !ok?.has(w.id)) }))
+      .map(([tid, list]) => ({ label: tid ? auth.teamLabel(tid) : t('workers.noTeam'), list: list.filter((w) => !ok?.has(w.id)) }))
       .filter((g) => g.list.length))
   } else {
     // 只能选在岗的人；编辑时已经在任务里的人保留显示

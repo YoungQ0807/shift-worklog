@@ -13,6 +13,8 @@ const emit=defineEmits(['saved'])
 const {t}=useI18n(), auth=useAuth()
 const form=reactive({}), options=ref([]), selected=ref(null), tasks=ref([]), workers=ref([]), allParts=ref(false), searching=ref(false), saving=ref(false)
 const equipmentId=computed(()=>props.task?.equipment?.id || tasks.value.find(x=>x.id===form.task_id)?.equipment?.id || null)
+// 领用人只能是本车间在职的（和服务器一致）
+const people=computed(()=>workers.value.filter(auth.isHere))
 async function searchParts(q='') {
  searching.value=true
  try { const list=asItems((await api.get('/spares',{params:{q:q||undefined,equipment_id:!allParts.value?equipmentId.value:undefined,page_size:100}})).data); options.value=selected.value&&!list.some(x=>x.id===selected.value.id)?[selected.value,...list]:list }
@@ -27,6 +29,8 @@ watch(visible,async open=>{
  selected.value=props.part?(await api.get(`/spares/${props.part.id}`)).data:null
  if(selected.value)pickBalance()
  await Promise.all([searchParts(),props.task?Promise.resolve():searchTasks(),api.get('/workers',{silent:true}).then(r=>{workers.value=r.data}).catch(()=>{workers.value=[]})])
+ // 带队人是别的车间的（移交、借调）：不预选他
+ if(workers.value.length&&!people.value.some(w=>w.id===form.worker_id))form.worker_id=people.value.find(w=>w.id===auth.user?.worker_id)?.id||null
 })
 function pickBalance(){const bs=selected.value?.balances||[];const usable=bs.filter(x=>Number(x.available_qty)>0);form.balance_id=(usable.length===1?usable[0]:bs.length===1?bs[0]:null)?.id||null}
 async function pickPart(id){selected.value=id?(await api.get(`/spares/${id}`)).data:null;pickBalance()}
@@ -54,7 +58,7 @@ async function save(){
    <p v-if="!options.length&&!searching" class="sur-hint">{{t('spare.noMatching')}}</p>
    <el-form-item v-if="selected" :label="t('spare.location')" required><el-select v-model="form.balance_id" style="width:100%"><el-option v-for="b in selected.balances" :key="b.id" :value="b.id" :disabled="Number(b.available_qty)<=0" :label="b.location+' · '+t('spare.available')+' '+qty(b.available_qty)" /></el-select></el-form-item>
    <el-form-item :label="t('spare.quantity')" required><el-input-number v-model="form.quantity" :min="quantityPrecision(selected?.unit)===0?1:0.001" :precision="quantityPrecision(selected?.unit)" :max="1000000000" /><span class="sur-unit" v-if="selected">{{t('spare.units.'+selected.unit)}}</span></el-form-item>
-   <el-form-item :label="t('spare.recipient')"><el-select v-model="form.worker_id" clearable filterable style="width:100%"><el-option v-for="w in workers" :key="w.id" :value="w.id" :label="w.name" /></el-select></el-form-item>
+   <el-form-item :label="t('spare.recipient')"><el-select v-model="form.worker_id" clearable filterable style="width:100%"><el-option v-for="w in people" :key="w.id" :value="w.id" :label="w.name" /></el-select></el-form-item>
    <el-checkbox v-if="task||form.task_id" v-model="form.additional">{{t('spare.additional')}}</el-checkbox>
    <small v-if="task||form.task_id" class="sur-hint">{{t('spare.additionalHint')}}</small>
    <el-form-item :label="t('spare.note')" :required="form.additional"><el-input v-model="form.note" type="textarea" :rows="2" maxlength="1000" /></el-form-item>

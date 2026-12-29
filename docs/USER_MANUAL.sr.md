@@ -342,7 +342,7 @@ Na strani „Prisustvo" je tabela sa jednim redom po osobi i jednim poljem po da
 - Kada upisujete prisustvo radniku na njegov slobodan dan bez zamene druge ekipe, morate izabrati smenu. U suprotnom sistem prikazuje „Ime tog dana ne radi; izaberite smenu" (sa imenom radnika) i ne čuva unos.
 - Dodirnite „Zašto?" gore desno u prozoru polja da vidite kako je dobijen rezultat (vidi 9.6).
 - **„Grupno raspoređivanje".** Podesite prisustvo za više ljudi tokom više uzastopnih dana. Na primer, da nekoliko ljudi za vikend pokrije treću smenu ekipe 2, izaberite ljude i datume, zatim „Prisutan" i ekipu 2 pod „Za koju ekipu".
-- **Zamena smena između dve osobe.** Pomoću „Zameni smenu tog dana sa" i „Zameni" zamenite im smene za jedan dan. Mogu da budu iz različitih ekipa ili jedna osoba može da bude slobodna.
+- **Zamena smena između dve osobe.** Pomoću „Zameni smenu tog dana sa" i „Zameni" zamenite im smene za jedan dan. Mogu da budu iz različitih ekipa ili jedna osoba može da bude slobodna, ali samo u istom pogonu; za pomoć iz drugog pogona koristite „Grupno raspoređivanje".
 - Radnik koji pomaže drugoj ekipi u njenoj tabeli ima oznaku „Pomoć".
 - **„Zakaži prekovremeni".** Odredite do kada traje prekovremeni rad posle smene za izabrane osobe ili celu ekipu. Na početnoj strani u pregledu radnika piše „prekovremeno do HH:mm". U tabeli prisustva i izvozu vide se sati prekovremenog rada.
 - Oznaka ⏱ u polju znači posebno radno vreme (na primer, 7–12, 14–17). Zadržite pokazivač na polju da vidite tačne sate.
@@ -725,6 +725,8 @@ Obimi:
 ### 11.3 Nalozi
 Otvorite „Upravljanje" → „Nalozi i prava" → „Nalozi". Ovde su svi nalozi za prijavu. Ovde se prave nalozi **administratora sistema**. Ostali se otvaraju u spisku radnika. Pod „Nalog" menjate korisničko ime i lozinku (isti prozor kao u spisku radnika); nalog možete i da otključate ili isključite. Pomoću „Poveži drugačije" povežite nalog sa pravom osobom iz spiska. Na primer, povežite stari nalog šefa smene kao što je t1_leader1 sa stvarnom osobom. Korisničko ime, lozinka i prethodni zapisi ostaju isti. Ako nalog, koji je toj osobi automatski otvoren kada je postala šef smene, nikada nije korišćen za prijavu, automatski se briše. Zatim u spisku obrišite ili isključite stari unos (osobu istog imena kao nalog). Administratorski nalog bez prethodnih prijava možete da **obrišete**. Nalog osobe iz spiska briše se zajedno sa osobom u spisku.
 
+Kad ima više pogona, prvo se vide nalozi trenutnog pogona; u listi gore desno izaberite drugi pogon ili „Svi pogoni". Nalozi administratora sistema se uvek vide.
+
 ### 11.4 Podešavanja
 - **„Naziv sistema".** Prikazuje se u gornjoj traci, na strani za prijavu, na kartici pregledača i kao naziv aplikacije instalirane na radnu površinu računara ili početni ekran telefona. Kada je naziv MICA, kartica pregledača i naslov prozora aplikacije prikazuju puni naziv i slogan na jeziku interfejsa. Već instaliranu aplikaciju pregledač obično sam ažurira (novi naziv i ikona) u roku od nekoliko dana, ponekad uz potvrdu; ako se to ne desi, deinstalirajte je i instalirajte ponovo. Unesite naziv na jednom jeziku i sistem će ga automatski prevesti.
 - Nazivi i sakrivanje stavki gornjeg menija: „Upravljanje" → „Podešavanje menija", vidite odeljak 12.3.
@@ -822,7 +824,7 @@ Cela fabrika koristi jedan sistem. Svaki pogon, na primer elektroodržavanje, pr
 Otvorite „Podešavanja" → „Pogoni". Dodajte pogon (unesite naziv na jednom jeziku i sistem će ga prevesti), preimenujte ga, isključite ili obrišite.
 - Ako ima samo jedan pogon, nazivi i komande za pogone se ne prikazuju, kao ranije. Kad dodate drugi pogon, početna strana za ulaz postaje „Pogoni fabrike".
 - Postojeće ekipe, radnici i oprema ostaju u prvobitnom pogonu. Posle nadogradnje zove se „Podrazumevani pogon". Preimenujte ga u stvarni naziv.
-- Isključeni pogoni se ne vide u pregledu. Možete obrisati samo prazan pogon (bez ekipa, radnika, opreme i slično).
+- Isključeni pogoni se ne vide u pregledu. Možete obrisati samo prazan pogon (bez ekipa, radnika, opreme i slično), a bar jedan mora ostati aktivan. Za isključen pogon se redovni obilasci više ne pokreću i njegovim ekipama ne mogu da se dodele ni predaju zadaci; započeti zadaci mogu da se završe.
 - **„Podrazumevana kategorija kvara"** (neobavezno): kategorija koja se unapred bira kad ljudi iz ovog pogona popunjavaju rezultat provere, na primer „Električni" za elektro pogon, „Mehanički" za mašinsku radionicu. Samo je predizbor i može se promeniti; prazno = bez predizbora.
 
 ### 12.2 Dodavanje ekipa i radnika novom pogonu
@@ -849,6 +851,9 @@ Ugrađena uloga „Upravnik pogona" ima prava obima „svoj pogon". Prijavljuje 
 ### 12.5 Pregled cele fabrike
 - Administratori sistema i uloge sa pravom „Pregled zadataka" obima „cela fabrika" mogu da menjaju pogone u gornjoj traci. Vide početnu stranu, primopredaju, prisustvo i raspored svakog pogona. U „Uloge i prava" možete dodati takvu ulogu, na primer „Direktor fabrike".
 - Ostali mogu da vide samo svoj pogon.
+- Ljudi iz drugih pogona vide se samo po imenu i ekipi (zbog pozajmljivanja), bez broja radnika, dodatnih kolona, prisustva i istorije popravki opreme. Spisak opreme i dokumentaciju vide svi.
+- Svaka kartica pregledača pamti svoj pogon, pa ne utiču jedna na drugu.
+- Vreme smena, praznici, podrazumevana lozinka, upozorenja, rečnik i dodatne kolone u spisku radnika su zajednički: izmena važi za sve pogone, što piše i na tim stranama.
 
 ## 13. Kada nema mreže
 

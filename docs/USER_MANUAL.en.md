@@ -342,7 +342,7 @@ For work only done on regular day shifts, turn off handover, use "Stop for today
 - When marking someone present on their day off without assigning them to cover another team, you must choose a shift. Otherwise, the system displays "Name is not on duty that day; choose a shift" (with the worker’s name) and does not save.
 - Tap "Why?" in the top right of the cell pop-up to see how the result was worked out (see 9.6).
 - **"Batch assign".** Set attendance for several people across consecutive days at once. To cover Team 2 on the Night shift over a weekend, select the people and dates, then "Present" and Team 2 under "Covering team".
-- **Swap two people's shifts.** Use "Swap this day's shift with" and "Swap" to swap on a specific day, including across teams or with someone who is off.
+- **Swap two people's shifts.** Use "Swap this day's shift with" and "Swap" to swap on a specific day, including across teams or with someone who is off, but only within one workshop; to get help from another workshop, use "Batch assign".
 - People helping another team appear as "Support" in that team's table.
 - **"Add overtime".** Set when overtime ends after a shift for selected people or the whole team. The home page's list of people shows "overtime until HH:mm". The attendance table and export show the overtime hours.
 - The ⏱ in a cell means custom hours (for example, 7–12, 14–17). Hover to see the exact times.
@@ -725,6 +725,8 @@ Scopes:
 ### 11.3 Accounts
 Open "Admin" → "Accounts & permissions" → "Accounts". This page lists all sign-in accounts. Create **system administrator** accounts here. Open other accounts in the worker roster. Click "Account" to change the username or password (the same window as in the roster); you can also unlock and disable accounts. Use "Relink" to link an account to the right person in the roster. For example, link an old team leader account such as t1_leader1 to the actual team leader. The username, password and history stay the same. If the account automatically opened when that person became a team leader has never been used to sign in, it is automatically deleted. Then delete or disable the old roster entry (the person with the same name as the account). You can **delete** administrator accounts that have never signed in. Accounts linked to roster entries are deleted together with the person in the roster.
 
+With several workshops, the accounts of the current workshop are shown first; use the list at the top right to choose another workshop or "All workshops". System administrator accounts are always shown.
+
 ### 11.4 Settings
 - **"System name".** Shown in the top bar, on the sign-in page, in the browser tab and as the name of the app installed on the desktop or the phone home screen. When the name is MICA, the browser tab and the desktop app window title show the full name and slogan in the interface language. The browser usually updates an installed app (new name and icon) by itself within a few days, sometimes after asking you to confirm; if it doesn't, uninstall it and install it again. Enter it in any language and the system translates it automatically.
 - To rename or hide top menu items, use "Admin" → "Menu settings"; see section 12.3.
@@ -822,7 +824,7 @@ The whole factory uses one system. Each workshop (for example, electrical, miner
 Open "Settings" → "Workshops". Add a workshop (enter its name in one language and the system translates it), rename, disable or delete it.
 - With one workshop, workshop names and controls stay hidden, just as before. After you add a second workshop, the entry page becomes "Plant overview".
 - Existing teams, workers and equipment stay in the original workshop. After an upgrade it is called "Default workshop". Rename it to its actual name.
-- Disabled workshops are hidden from the overview. Only empty workshops can be deleted (no teams, workers, equipment and so on).
+- Disabled workshops are hidden from the overview. Only empty workshops can be deleted (no teams, workers, equipment and so on), and at least one must stay active. For a disabled workshop, regular inspections are no longer created and tasks cannot be created for or handed over to its teams; unfinished tasks can still be completed.
 - **"Default fault category"** (optional): the category preselected when people in this workshop fill in check results, for example "Electrical" for the electrical workshop, "Mechanical" for the mechanical workshop. It is only a preselection and can be changed; empty = no preselection.
 
 ### 12.2 Add teams and workers to a new workshop
@@ -849,6 +851,9 @@ The built-in "Workshop manager" role has all permissions set to "own workshop". 
 ### 12.5 View the whole plant
 - System administrators and roles with "View tasks" set to "whole plant" can switch workshops in the top bar. They can see each workshop's home page, handover, attendance and schedule. You can add a role like "Plant manager" in "Roles & permissions".
 - Other people can see only their own workshop.
+- People from other workshops are shown only by name and team (needed for borrowing), without employee number, custom columns, attendance or equipment repair history. Everyone can see the equipment list and documents.
+- Each browser tab remembers its own workshop, so tabs do not affect each other.
+- Shift times, holidays, the default password, alert settings, the glossary and custom roster columns are shared: a change applies to every workshop, and those pages say so.
 
 ## 13. When there is no network
 

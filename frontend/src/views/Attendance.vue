@@ -17,6 +17,7 @@ import { translateError } from '../apiErrors'
 import { localName } from '../i18n'
 import { isNarrow } from '../format'
 import { useAuth } from '../stores/auth'
+import { peopleByTeam } from '../peopleByTeam'
 import TaskCard from '../components/TaskCard.vue'
 import TaskDetail from '../components/TaskDetail.vue'
 import ExportDialog from '../components/ExportDialog.vue'
@@ -34,7 +35,7 @@ const route = useRoute()
 const router = useRouter()
 const people = inject('peopleState')
 const month = ref(people.month || dayjs().format('YYYY-MM'))
-const teamId = ref(auth.teams.find((x) => x.id === people.team)?.id ?? auth.user?.team_id ?? auth.teams[0]?.id)
+const teamId = ref(auth.teams.find((x) => x.id === people.team)?.id ?? auth.defaultTeam)
 watch([month, teamId], ([m, id]) => Object.assign(people, { month: m, team: id }), { flush: 'sync' }) // 换标签再回来时还在这里
 const data = ref(null)
 const loading = ref(false)
@@ -205,14 +206,9 @@ async function saveBatch() {
   ElMessage.success(t('att.batchDone', { n: r.updated }))
   load()
 }
-const workerGroups = computed(() => {
-  const g = new Map()
-  for (const w of allWorkers.value) {
-    if (!g.has(w.team_id)) g.set(w.team_id, [])
-    g.get(w.team_id).push(w)
-  }
-  return [...g.entries()].map(([tid, list]) => ({ label: tid ? localName(auth.teamById(tid)) : t('workers.noTeam'), list }))
-})
+// 批量安排能选别的车间的人（借调来顶班组），排在后面、标出车间；换班只能在本车间里换
+const workerGroups = computed(() => peopleByTeam(auth, allWorkers.value, t('workers.noTeam')))
+const swapGroups = computed(() => workerGroups.value.filter((g) => g.here))
 
 // ---- 导入 ----
 const fileInput = ref()
@@ -361,7 +357,7 @@ const exportOpen = ref(false)
           <p v-if="protectedAbsence">{{ translateError('swap protected absence', locale, t) }}</p>
           <div v-else class="btns left">
             <el-select v-model="swapWith" filterable clearable :placeholder="t('att.swapPick')" style="width: 220px">
-              <el-option-group v-for="g in workerGroups" :key="g.label" :label="g.label">
+              <el-option-group v-for="g in swapGroups" :key="g.label" :label="g.label">
                 <el-option v-for="x in g.list.filter((x) => x.id !== cur.worker.id)" :key="x.id" :label="x.name" :value="x.id" />
               </el-option-group>
             </el-select>

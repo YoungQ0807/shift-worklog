@@ -35,7 +35,7 @@ const visibleTeams = computed(() => {
 })
 const filters = reactive({
   scope: hasMine && ['none', 'self'].includes(auth.scope('task.edit')) ? 'mine' : 'team',
-  team_id: auth.user?.team_id ?? null,
+  team_id: auth.hasOwnTeamHere ? auth.user.team_id : null, // 看别的车间时不能还筛着自己的班组
   worker_id: null, // 人员筛选：这个人是带队人或参与人员的任务
   statusSet: 'open',
   dates: null,
