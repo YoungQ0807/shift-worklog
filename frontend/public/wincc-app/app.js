@@ -5,7 +5,7 @@
 const APP = (() => {
   const CODES = ['zh', 'sr', 'en'], LOC = ['zh-CN', 'sr-Latn-RS', 'en-GB'];
   const q = new URLSearchParams(location.search), off = document.getElementById('offlineData');
-  const A = { lang: Math.max(0, CODES.indexOf(q.get('lang') || localStorageGet('lang'))), offline: off ? JSON.parse(off.textContent) : null,
+  const A = { lang: Math.max(0, CODES.indexOf(q.get('lang') || localStorageGet('lang'))), offline: off ? JSON.parse(off.textContent) : null, only: q.get('panel'), /* 只显示这一个数据面板 */
     meta: null, points: [], byId: new Map(), live: { now: 0, sources: [], values: {} }, newest: {}, lost: false, tab: 'flow', pages: {}, leave: null, onLive: null };
   function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
   if (A.offline) A.lang = A.offline.lang;
@@ -124,27 +124,27 @@ const APP = (() => {
     try { await A.pages[tab](v, arg, here); } catch (e) { if (!here()) return; v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => go(tab, arg) }, t('retry'))))); }
   }
 
-  const refresh = () => { newest(); drawSources(); A.onLive?.(); };
+  const refresh = () => { newest(); drawSources(); A.onLive?.(); A.panel.live(); };
   /** 看门狗：请求卡住、电脑睡眠后醒来，旧数据超过 10 秒就不再当真 */
   function watchdog() { if (!A.lost && !A.denied && A.okAt && Date.now() - A.okAt > 10000) { A.lost = true; refresh(); } }
   /** 权限被收回：清掉页面上和内存里的数据 */
-  function deny() { A.leaveFull?.(); A.denied = true; A.leave = A.onLive = A.onPoints = null; A.cleanup?.(); A.cleanup = null; A.points = []; A.live = { now: 0, sources: [], values: {} }; fillPoints(); srcEls.clear(); document.querySelectorAll('dialog').forEach(x => x.close()); $('#sources').replaceChildren(); $('#tabs').replaceChildren(); $('#notice').hidden = true; const v = $('#view'); v.className = ''; v.replaceChildren(h('div', { class: 'empty' }, t('noPerm'))); }
+  function deny() { A.leaveFull?.(); A.denied = true; A.leave = A.onLive = A.onPoints = A.relang = A.onTexts = null; A.cleanup?.(); A.cleanup = null; A.points = []; A.live = { now: 0, sources: [], values: {} }; A.flow.forget(); fillPoints(); srcEls.clear(); document.querySelectorAll('dialog').forEach(x => x.close()); $('#sources').replaceChildren(); $('#tabs').replaceChildren(); $('#notice').hidden = true; const v = $('#view'); v.className = ''; v.replaceChildren(h('div', { class: 'empty' }, t('noPerm'))); }
 
   // ---- 实时：2 秒一次；页面看不见时不取 ----
   let busy = false;
   async function tick() {
-    if (busy || document.hidden || A.denied) return; busy = true;
+    if (busy || document.hidden || A.denied) return; busy = true; let again = false;
     try {
-      const l = await call('/live'); A.lost = false; A.okAt = Date.now(); A.live = l;
+      const l = await call('/live'); A.lost = false; A.okAt = Date.now(); A.live = l; refresh(); // 先把断线、坏质量画出来，别等下面取点表
       // 别人改了名称、单位、限值，或采集端加了点、改了类型：最多 1 分钟跟上
-      const age = Date.now() - (A.pointsAt || 0); if (age > 60000 || (age > 15000 && Object.keys(l.values).some(id => !A.byId.has(+id)))) { const old = JSON.stringify(A.points); await loadPoints(); if (JSON.stringify(A.points) !== old) A.onPoints?.(); }
-    } catch (e) { if (e.status === 403) { deny(); return; } A.lost = true; } finally { busy = false; }
-    refresh();
+      const age = Date.now() - (A.pointsAt || 0); if (age > 60000 || (age > 15000 && Object.keys(l.values).some(id => !A.byId.has(+id)))) { const old = JSON.stringify(A.points); await loadPoints(); if (JSON.stringify(A.points) !== old) { again = true; A.onPoints?.(); } }
+    } catch (e) { if (e.status === 403) { deny(); return; } A.lost = true; again = true; } finally { busy = false; }
+    if (again) refresh();
   }
   /** 每个来源最新的采样时间（采集机的钟），用来看出单个点停更 */
   function newest() { A.newest = {}; for (const [id, v] of Object.entries(A.live.values)) { const c = A.byId.get(+id)?.source; if (c) A.newest[c] = Math.max(A.newest[c] || 0, v[2]); } }
-  async function loadPoints() { A.points = await call('/points'); A.pointsAt = Date.now(); fillPoints(); }
-  function setLang(l) { const i = CODES.indexOf(l); if (i < 0 || i === A.lang) return; A.lang = i; if (!A.meta) return; fillPoints(); drawTabs(); srcEls.clear(); drawSources(); if (A.relang) A.relang(); else go(A.tab); }
+  async function loadPoints() { const got = await call('/points'); if (A.denied) throw Error(t('noPerm')); A.points = got; A.pointsAt = Date.now(); fillPoints(); }
+  function setLang(l) { const i = CODES.indexOf(l); if (i < 0 || i === A.lang) return; A.lang = i; if (!A.meta || A.denied) return; fillPoints(); drawTabs(); srcEls.clear(); drawSources(); Promise.resolve(A.relang ? A.relang() : go(A.tab)).then(() => A.panel.redraw()); /* 开着的弹窗：等画面重新取完再换 */ }
 
   async function start() {
     const v = $('#view'); v.replaceChildren(h('div', { class: 'empty' }, t('loading')));
@@ -152,7 +152,8 @@ const APP = (() => {
       if (A.offline) { A.meta = { can_edit: false, is_admin: false, ...A.offline.meta }; A.points = A.offline.points; A.live = A.offline.live; A.lost = !!A.offline.lost; fillPoints(); newest(); }
       else { [A.meta] = await Promise.all([call('/meta'), loadPoints()]); await A.loadGroups(); await tick(); if (A.denied) return; setInterval(tick, 2000); setInterval(watchdog, 1000); document.addEventListener('visibilitychange', () => { watchdog(); tick(); }); }
     } catch (e) { v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: start }, t('retry'))))); return; }
-    drawSources(); go('flow');
+    drawSources(); if (A.only == null) { go('flow'); return; }
+    try { await A.panel.alone(v, A.only); } catch (e) { v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => location.reload() }, t('retry'))))); }
   }
   return Object.assign(A, { $, h, t, locale, code, call, fail, toast, name, pname, fmt, time, pct, now, dialog, ask, download, stamp, picker, usable, number, valid, pkey, go, loadPoints, fillPoints, setLang, start, dirty: () => !!A.isDirty?.() });
 })();
