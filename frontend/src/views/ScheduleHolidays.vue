@@ -7,6 +7,7 @@ import dayjs from 'dayjs'
 import api from '../api'
 import { confirmBox } from '../confirm'
 import RowActions from '../components/RowActions.vue'
+import SharedNote from '../components/SharedNote.vue'
 import ScheduleBack from '../components/ScheduleBack.vue'
 import { useActionsWidth } from '../rowActions'
 
@@ -37,6 +38,7 @@ onMounted(loadHolidays)
 <template>
   <div class="page">
     <ScheduleBack :title="t('schedule.holidays')" />
+    <SharedNote />
     <div class="toolbar">
       <el-input-number v-model="year" :min="2020" :max="2100" controls-position="right" />
       <el-date-picker v-model="newHoliday.day" value-format="YYYY-MM-DD" :placeholder="t('schedule.date')" />

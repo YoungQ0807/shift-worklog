@@ -59,7 +59,7 @@ const canAccounts = computed(() => auth.deptOk('worker.account'))
 const canSchedule = computed(() => auth.deptOk('worker.schedule'))
 const wide = computed(() => !readonly.value || canRole.value || canAccounts.value || canSchedule.value || auth.deptOk('exam.scores')) // 有一项就看本车间全部的人
 const shown = computed(() => rows.value.filter((w) => (!teamFilter.value || w.team_id === teamFilter.value)
-  && (!auth.multiDept || w.department_id === auth.dept) // 多个车间时只列当前车间的人
+  && auth.isHere(w) // 多个车间时只列当前车间的人
   && (wide.value || auth.inGroup(w.team_id))))
 // 角色
 const roles = ref([])
@@ -217,17 +217,18 @@ async function openAll() {
 }
 
 // ---------------- 列 ----------------
+const colText = () => t('workers.colName') + (auth.departments.length > 1 ? t('workers.colShared') : '')
 async function addCol() {
-  const { value } = await ElMessageBox.prompt(t('workers.colName'), t('workers.addCol'), { inputValidator: (v) => !!v?.trim() })
+  const { value } = await ElMessageBox.prompt(colText(), t('workers.addCol'), { inputValidator: (v) => !!v?.trim() })
   await api.post('/workers/fields', { label: value.trim() })
   load()
 }
 async function colCommand(f, cmd) {
   if (cmd === 'rename') {
-    const { value } = await ElMessageBox.prompt(t('workers.colName'), t('workers.renameCol'), { inputValue: f.label, inputValidator: (v) => !!v?.trim() })
+    const { value } = await ElMessageBox.prompt(colText(), t('workers.renameCol'), { inputValue: f.label, inputValidator: (v) => !!v?.trim() })
     await api.put(`/workers/fields/${f.id}`, { label: value.trim() })
   } else {
-    await confirmBox(t('workers.delColConfirm', { c: f.label }), t('workers.delCol'), { type: 'warning' })
+    await confirmBox(t('workers.delColConfirm', { c: f.label }) + (auth.departments.length > 1 ? ' ' + t('workers.delColAll') : ''), t('workers.delCol'), { type: 'warning' })
     await api.delete(`/workers/fields/${f.id}`)
   }
   load()

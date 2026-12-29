@@ -114,7 +114,11 @@ const slotRefresh = ref(0) // 保存时服务器说这个班次已经不能选�
 const slotPick = ref(null) // 亲手选的班次 'YYYY-MM-DD|kind'
 const slotId = (s) => (s ? `${s.shift_date}|${s.shift_kind}` : null)
 const slotLabel = (s) => `${s.shift_date.slice(5)} ${t('shift.' + s.shift_kind)}`
-const defaultTeam = () => (auth.hasOwnTeamHere ? auth.user.team_id : auth.teams[0]?.id)
+// 只列有权建任务的班组：选了没权限的，服务器会改记到自己的班组
+const teamOptions = computed(() => auth.teams.filter((tm) => auth.teamOk('task.create', tm.id)))
+const defaultTeam = () => (auth.hasOwnTeamHere ? auth.user.team_id : teamOptions.value[0]?.id)
+// 看别的车间、又没有那里的建任务权限：不能保存
+const noTeam = computed(() => !props.task && chooseTeam.value && !auth.isHere(auth.user) && !teamOptions.value.length)
 const suggestion = ref(null) // 「自动」这一项后面写的建议班组
 const autoLabel = computed(() => (suggestion.value
   ? t('assign.autoTeam', { team: localName(auth.teamById(suggestion.value)) }) : t('assign.auto')))
@@ -306,7 +310,7 @@ const workerGroups = computed(() => {
   if (!assignable.value?.restricted) {
     out.push(...[...groups.entries()]
       .sort(([a], [b]) => (a === myTeam ? -1 : b === myTeam ? 1 : (a ?? 999) - (b ?? 999)))
-      .map(([tid, list]) => ({ label: tid ? localName(auth.teamById(tid)) : t('workers.noTeam'), list: list.filter((w) => !ok?.has(w.id)) }))
+      .map(([tid, list]) => ({ label: tid ? auth.teamLabel(tid) : t('workers.noTeam'), list: list.filter((w) => !ok?.has(w.id)) }))
       .filter((g) => g.list.length))
   } else {
     // 只能选在岗的人；编辑时已经在任务里的人保留显示
@@ -464,7 +468,7 @@ async function saveEdit() {
         <el-input v-if="autoBooking" class="booking-team-auto" :model-value="t('booking.autoTeam')" disabled />
         <el-select v-else :model-value="teamValue" class="task-team" @update:model-value="pickTeam">
           <el-option v-if="canAutoTeam && !form.booked" :label="autoLabel" :value="0" />
-          <el-option v-for="tm in auth.teams" :key="tm.id" :label="localName(tm)" :value="tm.id" />
+          <el-option v-for="tm in teamOptions" :key="tm.id" :label="localName(tm)" :value="tm.id" />
         </el-select>
       </el-form-item>
       <!-- 归属班次：保存前就看得到任务归哪个班；班组此刻没在上班、又刚下班不久时可以选补录还是下一个班。高度固定，页面不跳 -->
@@ -583,7 +587,7 @@ async function saveEdit() {
     </el-form>
     <template #footer>
       <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
-      <el-button type="primary" :loading="saving || preparing" :disabled="slotBusy || !form.content?.trim() || !workPlanOk || !!planError || (form.booked && planChanged && !!preview?.note_code)" @click="save">{{ t('common.save') }}</el-button>
+      <el-button type="primary" :loading="saving || preparing" :disabled="noTeam || slotBusy || !form.content?.trim() || !workPlanOk || !!planError || (form.booked && planChanged && !!preview?.note_code)" @click="save">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
 </template>

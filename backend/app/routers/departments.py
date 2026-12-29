@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import audit, translation_service
-from ..db import Base, get_db
+from .. import audit, inspection_service, translation_service
+from ..db import Base, begin_sqlite_write, get_db
 from ..departments import all_departments
 from ..models import Department, Team, User
 from ..schedule_service import load_schedule, local_now
@@ -97,6 +97,14 @@ def create_department(body: DepartmentIn, db: Session = Depends(get_db), admin: 
     return dep
 
 
+def _keep_active(db: Session, dept_id: int) -> None:
+    begin_sqlite_write(db)
+    active = db.scalars(select(Department.id).where(Department.is_active.is_(True))
+                        .order_by(Department.id).with_for_update()).all()
+    if not any(i != dept_id for i in active):
+        raise HTTPException(409, "keep at least one active department")
+
+
 @router.put("/{dept_id}", response_model=DepartmentOut)
 def update_department(dept_id: int, body: DepartmentIn, db: Session = Depends(get_db),
                       admin: User = Depends(require_admin)):
@@ -104,9 +112,10 @@ def update_department(dept_id: int, body: DepartmentIn, db: Session = Depends(ge
     if dep is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     f = _fields(body)
-    if not f["is_active"] and dep.is_active and \
-            sum(1 for d in all_departments(db, active_only=True) if d.id != dep.id) == 0:
-        raise HTTPException(status.HTTP_409_CONFLICT, "keep at least one active department")
+    if not f["is_active"] and dep.is_active:
+        _keep_active(db, dep.id)
+    if f["is_active"] and not dep.is_active:
+        inspection_service.resume_department(db, dep.id)
     audit.log_changes(db, dep, f, user_id=admin.id, entity="department", entity_id=dep.id)
     db.commit()
     return dep
@@ -127,10 +136,9 @@ def delete_department(dept_id: int, db: Session = Depends(get_db), admin: User =
     dep = db.get(Department, dept_id)
     if dep is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    _keep_active(db, dept_id)
     if _refs(db, dept_id):
         raise HTTPException(status.HTTP_409_CONFLICT, "department in use; deactivate it instead")
-    if len(all_departments(db)) <= 1:
-        raise HTTPException(status.HTTP_409_CONFLICT, "keep at least one active department")
     audit.log(db, user_id=admin.id, action="delete", entity="department", entity_id=dept_id,
               old={"name_zh": dep.name_zh, "code": dep.code})
     db.delete(dep)
