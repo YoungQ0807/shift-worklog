@@ -52,3 +52,8 @@ jobs:
           name: MicaCollector-win-x86
           path: collector/publish-x86/MicaCollector.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shot
+          path: collector/shot.png

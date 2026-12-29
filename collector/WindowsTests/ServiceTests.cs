@@ -40,6 +40,7 @@ internal static class ServiceTests
         form.Show();
         Check(Children(form).OfType<Label>().Any(c => c.Visible && c.Text.Contains("开机自动启动")),
             "安装后界面显示开机自动启动");
+        Application.DoEvents(); using (var bmp = new Bitmap(form.Width, form.Height)) { form.DrawToBitmap(bmp, new Rectangle(0, 0, form.Width, form.Height)); bmp.Save("shot.png"); }
         form.Close();
         Check(!form.Visible && !form.IsDisposed, "关闭只隐藏窗口");
         form.ShowWindow();
