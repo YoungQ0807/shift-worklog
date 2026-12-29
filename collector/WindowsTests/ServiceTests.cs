@@ -131,6 +131,13 @@ internal static class ServiceTests
                 }
                 finally { if (!first.HasExited) first.Kill(); first.WaitForExit(); }
             }
+            // 没有 OPC 服务器也要能启动子进程，再报连接错误并重试。COM 安全设置太晚时会在写状态前退出。
+            File.Delete(Program.Status('A'));
+            Program.Config.Save([source with { Protocol = "da", Address = "127.0.0.1", ProgId = "DEMO.Missing" }]);
+            ServiceSetup.Control("启动", exe);
+            WaitUntil(() => Program.ReadStatus('A') != null, "服务能启动 OPC DA 采集子进程");
+            ServiceSetup.Control("停止");
+            Program.Config.Save([source]);
             File.Delete(Program.Status('A'));
             ServiceSetup.Control("启动", exe);
             WaitUntil(() => Program.ReadStatus('A') != null, "覆盖程序后服务能启动并采集");
