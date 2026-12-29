@@ -11,15 +11,16 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import audit, translation_service
+from . import audit, departments, translation_service
 from .config import get_settings
 from .db import SessionLocal
 from .inspection_schedule import Rule, assignment, next_occurrence
-from .models import InspectionRun, InspectionTemplate, Task, Worker, utcnow
+from .models import Department, InspectionRun, InspectionTemplate, Task, Worker, utcnow
 from .schedule_service import load_schedule
 from .translator import LANGS
 
@@ -43,15 +44,23 @@ def rule_of(t: InspectionTemplate) -> Rule:
                 start_date=t.start_date, assign=t.assign, team_id=t.team_id, dept=t.department_id)
 
 
-def schedule_next(db: Session, t: InspectionTemplate, after_local: datetime | None = None) -> None:
+def schedule_next(db: Session, t: InspectionTemplate, after_local: datetime | None = None, *, sched=None) -> None:
     """重新计算下一次触发时间（严格晚于 after_local，默认现在）。"""
     if not t.enabled:
         t.next_run_at = None
         return
     after_local = after_local or to_local(utcnow())
-    nxt = next_occurrence(rule_of(t), after_local, load_schedule(db))
+    nxt = next_occurrence(rule_of(t), after_local, sched or load_schedule(db))
     # 存的是派发时间：触发时间 − 提前显示分钟（UTC 上减，夏令时那一夜也对）
     t.next_run_at = to_utc(nxt) - timedelta(minutes=lead_of(t)) if nxt else None
+
+
+def resume_department(db: Session, dept_id: int) -> None:
+    """按派发时间跳过停用期间的巡查，包括已过提前显示时间的那一次。"""
+    now, sched = utcnow(), load_schedule(db)
+    for t in db.scalars(select(InspectionTemplate).where(
+            InspectionTemplate.department_id == dept_id, InspectionTemplate.enabled.is_(True))):
+        schedule_next(db, t, to_local(now + timedelta(minutes=lead_of(t))), sched=sched)
 
 
 def lead_of(t: InspectionTemplate) -> int:
@@ -100,6 +109,7 @@ def create_task(db: Session, t: InspectionTemplate, occ_local: datetime, run_sta
         run.status, run.note = "failed", "no team on duty / team not found"
         db.add(run)
         return run
+    departments.require_active(db, team.dept)
     if t.open_items:  # 生成属于这个班的项目，复制固定小项目后，当班可继续添加
         _create_project(db, t, run, team, (shift_date, shift_kind), occ_utc, occ_local, user_id, open_items=True)
         return run
@@ -204,30 +214,31 @@ def run_due() -> int:
     """定时任务入口：处理所有到期的巡查项。返回生成的任务数。"""
     now_utc = utcnow()
     now_local = to_local(now_utc)
+    due = select(InspectionTemplate).join(Department).where(
+        Department.is_active.is_(True), InspectionTemplate.enabled.is_(True), InspectionTemplate.next_run_at <= now_utc)
     with SessionLocal() as db:
-        ids = db.scalars(select(InspectionTemplate.id).where(
-            InspectionTemplate.enabled.is_(True), InspectionTemplate.next_run_at <= now_utc)).all()
+        ids = db.scalars(due.with_only_columns(InspectionTemplate.id)).all()
     created = 0
     new_tasks: list[int] = []
     new_projects: list[int] = []
     for tid in ids:
         with SessionLocal() as db:
-            t = db.get(InspectionTemplate, tid)
-            if t is None or not t.enabled or t.next_run_at is None:
+            t = db.scalar(due.where(InspectionTemplate.id == tid))
+            if t is None:
                 continue
             try:
                 runs = process_template(db, t, now_local)
                 db.commit()
-            except IntegrityError:
-                # 同一次已经派过（例如两个进程同时跑）：只把下次时间往后推
+            except Exception as exc:  # 一个巡查项出错不影响其他的
                 db.rollback()
-                t = db.get(InspectionTemplate, tid)
-                schedule_next(db, t, now_local)
-                db.commit()
-                continue
-            except Exception:  # noqa: BLE001  一个巡查项出错不影响其他的
-                db.rollback()
-                log.exception("inspection %s failed", tid)
+                # 同一次已经派过，或跨车间小项目的接收车间停用：整次回滚，只推进下次派发时间
+                if isinstance(exc, IntegrityError) or (isinstance(exc, HTTPException) and exc.detail == "department inactive"):
+                    t = db.scalar(due.where(InspectionTemplate.id == tid))
+                    if t:
+                        schedule_next(db, t, to_local(now_utc + timedelta(minutes=lead_of(t))))
+                        db.commit()
+                else:
+                    log.exception("inspection %s failed", tid)
                 continue
             for r in runs:
                 if r.task_id:

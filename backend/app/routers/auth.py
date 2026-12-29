@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .. import app_settings, audit, departments, permissions
 from ..db import get_db
-from ..models import Role, Team, User, Worker, utcnow
+from ..models import Department, Role, Team, User, Worker, utcnow
 from ..schemas import MeOut, MeUpdate, PasswordChange, RoleBrief, TokenOut
 from ..security import avatar_url, create_token, get_current_user, hash_password, verify_password
 
@@ -126,7 +126,7 @@ def login_teams(department_id: int | None = None, db: Session = Depends(get_db))
     for _u, w in _pin_accounts(db):
         if w.team_id:
             counts[w.team_id] = counts.get(w.team_id, 0) + 1
-    q = select(Team).order_by(Team.sort_order)
+    q = select(Team).join(Department).where(Department.is_active.is_(True)).order_by(Team.sort_order)
     if department_id is not None:
         q = q.where(Team.department_id == department_id)
     return [TeamLoginTeam(id=t.id, department_id=t.department_id, name_zh=t.name_zh, name_sr=t.name_sr,

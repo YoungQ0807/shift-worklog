@@ -17,7 +17,7 @@ from ..departments import get_dept
 from ..schedule_service import check_cycle, local_now, night_start
 from ..db import begin_sqlite_write, get_db
 from ..models import Department, Role, Team, User, Worker, WorkerField, WorkerSchedule, utcnow
-from ..schemas import WorkerBulkCreate, WorkerCreate, WorkerOut, WorkerUpdate
+from ..schemas import RosterWorkerOut, WorkerBulkCreate, WorkerCreate, WorkerOut, WorkerUpdate
 from ..config import get_settings
 from ..images import InvalidImage, process_avatar
 from ..security import get_current_user, hash_password, require_admin, verify_avatar_token
@@ -177,16 +177,19 @@ def delete_field(fid: int, db: Session = Depends(get_db), admin: User = Depends(
     db.commit()
 
 
-@router.get("", response_model=list[WorkerOut])
+@router.get("", response_model=list[RosterWorkerOut])
 def list_workers(include_inactive: bool = False, db: Session = Depends(get_db),
-                 _: User = Depends(get_current_user)):
+                 user: User = Depends(get_current_user)):
+    who = permissions.who(db, user)
+    full = any(who.scope(p) == "all" for p in ("worker.manage", "worker.assign_role", "worker.account", "worker.schedule"))
     q = select(Worker).order_by(Worker.team_id, Worker.name)
     if not include_inactive:
         q = q.where(Worker.is_active.is_(True))
-    return db.scalars(q).all()
+    return [w if full or departments.sees(who, w.department_id) else WorkerOut.model_validate(w).model_dump()
+            for w in db.scalars(q)]
 
 
-@router.post("", response_model=WorkerOut, status_code=201)
+@router.post("", response_model=RosterWorkerOut, status_code=201)
 def create_worker(body: WorkerCreate, db: Session = Depends(get_db), admin: User = Depends(get_current_user),
                   dept: int | None = Depends(get_dept)):
     no = (body.employee_no or "").strip() or None
@@ -205,7 +208,7 @@ def create_worker(body: WorkerCreate, db: Session = Depends(get_db), admin: User
     return w
 
 
-@router.post("/bulk", response_model=list[WorkerOut], status_code=201)
+@router.post("/bulk", response_model=list[RosterWorkerOut], status_code=201)
 def bulk_create(body: WorkerBulkCreate, db: Session = Depends(get_db), admin: User = Depends(get_current_user),
                 dept: int | None = Depends(get_dept)):
     """一次粘贴多个名字（每行一个）。"""
@@ -263,7 +266,7 @@ def delete_worker(worker_id: int, db: Session = Depends(get_db), admin: User = D
         (Path(get_settings().upload_dir) / avatar).unlink(missing_ok=True)
 
 
-@router.patch("/{worker_id}", response_model=WorkerOut)
+@router.patch("/{worker_id}", response_model=RosterWorkerOut)
 def update_worker(worker_id: int, body: WorkerUpdate, db: Session = Depends(get_db),
                   admin: User = Depends(get_current_user)):
     begin_sqlite_write(db)
@@ -742,10 +745,11 @@ def _entries(db: Session, worker_id: int) -> list[ScheduleEntryOut]:
 
 
 @router.get("/{worker_id}/schedule", response_model=list[ScheduleEntryOut])
-def get_schedule(worker_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def get_schedule(worker_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     w = db.get(Worker, worker_id)
     if w is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    permissions.require(departments.sees(permissions.who(db, user), w.department_id), "not your department")
     worker_history.ensure_baseline(db, w, w.team_id)
     db.commit()
     return _entries(db, worker_id)

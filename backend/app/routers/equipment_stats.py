@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import audit, equipment_parts, equipment_stats as es, permissions
+from .. import audit, departments, equipment_parts, equipment_stats as es, permissions
 from ..config import get_settings
 from ..db import get_db
 from ..departments import get_dept
@@ -94,10 +94,16 @@ class ChainOut(BaseModel):
     fault: bool = False
 
 
-def _check(db: Session, user: User) -> None:
+def _check(db: Session, user: User, eid: int | None = None) -> None:
     w = permissions.who(db, user)
     ok = user.role == "admin" or w.scope("task.view") in ("dept", "all") or w.has("equipment.manage")
     permissions.require(ok, "no permission to view equipment statistics")
+    if eid is not None:
+        equipment = db.get(Equipment, eid)
+        if equipment is None:
+            raise HTTPException(404, "equipment not found")
+        if equipment.department_id is not None:
+            permissions.require(departments.sees(w, equipment.department_id), "not your department")
 
 
 def _range(start: date | None, end: date | None) -> tuple[date, date]:
@@ -156,9 +162,7 @@ class BreakdownOut(BaseModel):
 @router.get("/{eid}/breakdown", response_model=BreakdownOut)
 def breakdown(eid: int, start: date | None = None, end: date | None = None, db: Session = Depends(get_db),
               user: User = Depends(get_current_user)):
-    _check(db, user)
-    if db.get(Equipment, eid) is None:
-        raise HTTPException(404, "equipment not found")
+    _check(db, user, eid)
     start, end = _range(start, end)
     cs = es.chains(db, [eid], start, end).get(eid, [])
     return es.breakdown(db, eid, cs)
@@ -168,9 +172,7 @@ def breakdown(eid: int, start: date | None = None, end: date | None = None, db: 
 def timeline(eid: int, start: date | None = None, end: date | None = None, db: Session = Depends(get_db),
              user: User = Depends(get_current_user)):
     """这台设备在这段时间里的每一件事（移交链），新的在前，带上链上所有班次日志。"""
-    _check(db, user)
-    if db.get(Equipment, eid) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    _check(db, user, eid)
     start, end = _range(start, end)
     cs = es.chains(db, [eid], start, end).get(eid, [])
     ids = [t.id for c in cs for t in c.tasks]

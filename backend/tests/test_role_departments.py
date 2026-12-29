@@ -40,18 +40,8 @@ def test_0084_keeps_existing_roles_and_workers(engine):
 
 
 @pytest.fixture
-def other(client, admin_h, leader_h, monkeypatch):
-    """整个用例（包括接口内的 commit、排班和留痕）回滚，不污染其他文件共用的名册。"""
-    with SessionLocal.kw["bind"].connect() as conn:
-        tx = conn.begin()
-        if conn.dialect.name == "sqlite":
-            conn.exec_driver_sql("BEGIN")
-        monkeypatch.setitem(SessionLocal.kw, "bind", conn)
-        monkeypatch.setitem(SessionLocal.kw, "join_transaction_mode", "create_savepoint")
-        try:
-            yield client.post("/api/departments", headers=admin_h, json={"name_zh": "角色测试车间"}).json()["id"]
-        finally:
-            tx.rollback()
+def other(client, admin_h, rollback_case):
+    return client.post("/api/departments", headers=admin_h, json={"name_zh": "角色测试车间"}).json()["id"]
 
 
 def create(client, h, **fields):

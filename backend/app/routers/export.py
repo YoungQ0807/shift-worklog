@@ -321,8 +321,15 @@ def export_tasks(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "own team only")
     if scope == "team":  # 只能导出本班组（含合并显示的班组）
         team_id = team_id or user.team_id
+        permissions.require(team_id is not None, "own team only")  # 没有班组的人：不能变成导出整个车间
     elif scope == "dept":
         dept = who.dept_id
+    if worker_id is not None:
+        worker = db.get(Worker, worker_id)
+        permissions.require(worker is not None and departments.sees(who, worker.department_id), "not your department")
+        if team_id is None:  # 只选员工：任务和工作量都按该员工的车间，不能扩大导出权限。
+            permissions.require(who.dept_ok("export", worker.department_id), "not your department")
+            dept = worker.department_id
     wb = build_workbook(db, start, end, team_id, worker_id, lang, dept)
     audit.log(db, user_id=user.id, action="export", entity="export", entity_id="tasks",
               new={"start": start, "end": end, "team_id": team_id, "worker_id": worker_id, "lang": lang,

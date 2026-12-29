@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { ElButton, ElCard, ElCheckbox, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessage } from 'element-plus'
 import api, { SLOW } from '../api'
 import AiSettings from '../components/AiSettings.vue'
+import SharedNote from '../components/SharedNote.vue'
 import TriNames from '../components/TriNames.vue'
 import RepairCardSetting from '../components/RepairCardSetting.vue'
 import StorageCard from '../components/StorageCard.vue'
@@ -76,6 +77,7 @@ onMounted(async () => {
     <!-- 新员工默认密码 -->
     <el-card shadow="never" class="mb">
       <template #header>{{ t('dp.title') }}</template>
+      <SharedNote />
       <el-form label-width="auto" style="max-width: 520px" @submit.prevent>
         <el-form-item :label="t('dp.label')">
           <el-input v-model="dp" maxlength="50" style="width: 220px" />
@@ -99,6 +101,7 @@ onMounted(async () => {
 
     <el-card shadow="never">
       <template #header><b>{{ t('overdue.settings') }}</b></template>
+      <SharedNote />
       <el-form label-width="auto" label-position="left" style="max-width: 520px">
         <el-form-item :label="t('overdue.hoursLabel')"><el-input-number v-model="alertCfg.overdue_hours" :min="1" :max="1440" /></el-form-item>
         <el-form-item :label="t('overdue.handoversLabel')"><el-input-number v-model="alertCfg.overdue_handovers" :min="1" :max="100" /></el-form-item>
