@@ -234,6 +234,15 @@ public sealed class AlarmTests : IDisposable
             tracker.EndRefresh();
             Assert.Equal(1, tracker.Count);
         }
+        // 同一轮里有的带编号、有的不带
+        foreach (var (state, expected) in new[] { (3, 2), (3, 2), (1, 1), (1, 1) })
+        {
+            tracker.BeginRefresh();
+            tracker.Handle(Raw("DEMO_A", 0, state, 1000, since, true));
+            tracker.Handle(Raw("DEMO_A", 0, 3, 1000, since, true, attributes: ("MSG_NR", "1")));
+            tracker.EndRefresh();
+            Assert.Equal(expected, tracker.Count);
+        }
     }
 
     [Fact]

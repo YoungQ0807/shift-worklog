@@ -130,7 +130,7 @@ public sealed class AlarmTracker
     {
         string number = Number(raw), group = Hash("group", raw.Source, raw.Condition, raw.Category);
         if (!groups.TryGetValue(group, out var known)) known = [];
-        string? key = number == "" ? null : known.Find(k => tracks[k].Number == number);
+        string? key = number == "" ? null : known.Find(k => tracks[k].Number == number && !(raw.Refresh && tracks[k].Listed));
         if (key == null)
         {
             // 一次 Refresh 不会把同一条列两遍：已经列过的，再来一条就是另一个，哪怕内容完全一样。
