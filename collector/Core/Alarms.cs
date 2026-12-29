@@ -198,7 +198,12 @@ public sealed class AlarmTracker
         if (!refreshing) return events;
         strict = true;
         foreach (var raw in deferred)
+        {
+            // 同一个源刚有比它新的变化，它就可能是迟到的旧状态：不记，重连后的核对会再列。
+            if (groups.TryGetValue(Hash("group", raw.Source, raw.Condition, raw.Category), out var known) &&
+                known.Any(k => tracks[k].Touched && tracks[k].Last >= raw.TimeMs)) continue;
             if (Handle(raw) is { } e) events.Add(e);
+        }
         strict = refreshing = false;
         deferred.Clear();
         return events;
@@ -276,10 +281,13 @@ public sealed class AlarmTracker
         {
             Set(track, null);
             // 没见过它出现就恢复了（刚连上时常有）：恢复消息里带着出现时间，补记一条。
-            if (activeChanged && raw.ActiveMs > 0 && old?.at != raw.ActiveMs)
+            // 和上次见过的出现时间比，不和这一条的开头比：高限升到高高限也会改出现时间，那不是新的一条。
+            bool missed = activeChanged && raw.ActiveMs > 0 && (old == null || raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0);
+            if (raw.ActiveMs > 0) track.ActiveMs = raw.ActiveMs;
+            if (missed)
                 Before ??= Make(Hash("in", key, raw.ActiveMs), key, "in", true, false, raw.ActiveMs, raw.ActiveMs);
             if (activeChanged || old != null && !ackChanged && !raw.Refresh) // 有的服务器不填变化标志
-                return Make(Hash("out", key, raw.TimeMs), key, "out", false, acked, raw.TimeMs, old?.since ?? raw.ActiveMs);
+                return Make(Hash("out", key, raw.TimeMs), key, "out", false, acked, raw.TimeMs, missed ? raw.ActiveMs : old?.since ?? raw.ActiveMs);
             return ackChanged && acked ? Make(Hash("ack", key, raw.TimeMs), key, "ack", false, true, raw.TimeMs, raw.ActiveMs) : null;
         }
 

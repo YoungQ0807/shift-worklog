@@ -267,6 +267,35 @@ public sealed class AlarmTests : IDisposable
     }
 
     [Fact]
+    public void LateRefreshThenDisconnectDoesNotRevive()
+    {
+        var tracker = new AlarmTracker();
+        tracker.Handle(Raw("DEMO_A", 1, 3, 1000, 1000));
+        tracker.BeginRefresh();
+        var gone = tracker.Handle(Raw("DEMO_A", 1, 1, 9500, 9000))!; // 断线期间换了一次，又恢复了
+        Assert.Equal((9000L, 9000L), (gone.since, tracker.Before!.at));
+        tracker.Handle(Raw("DEMO_A", 0, 3, 9000, 9000, true));
+        Assert.Empty(tracker.CancelRefresh());
+        Assert.Empty(tracker.Keys);
+    }
+
+    [Fact]
+    public void SubconditionChangeIsNotANewOccurrence()
+    {
+        var tracker = new AlarmTracker();
+        var high = tracker.Handle(Raw("DEMO_A", 1, 3, 1000, 1000, message: "高"))!;
+        Assert.Equal(high.eid, tracker.Handle(Raw("DEMO_A", 0x20, 3, 1500, 1500, message: "高高"))!.eid);
+        var ack = tracker.Handle(Raw("DEMO_A", 2, 7, 1800, 1500, message: "高高"))!;
+        Assert.Equal(("ack", null, 1000L), (ack.kind, tracker.Before, ack.since));
+        tracker.BeginRefresh();
+        tracker.Handle(Raw("DEMO_A", 0, 7, 1800, 1500, true, "高高"));
+        tracker.EndRefresh();
+        Assert.Equal(high.eid, Assert.Single(tracker.Current).eid);
+        var gone = tracker.Handle(Raw("DEMO_A", 1, 5, 2000, 1500, message: "高高"))!;
+        Assert.Equal(("out", null, 1000L), (gone.kind, tracker.Before, gone.since));
+    }
+
+    [Fact]
     public void SameNameDifferentTimeWaitsForExactMatch()
     {
         var tracker = new AlarmTracker();
