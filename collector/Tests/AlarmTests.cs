@@ -346,7 +346,7 @@ public sealed class AlarmTests : IDisposable
             void Keep(AlarmEvent? e) { if (e is { kind: "in" }) log[e.eid] = (e.src, e.at); }
             void Live(RawAlarm raw)
             {
-                if ((raw.NewState & 2) != 0 && starts.Contains((raw.Source, raw.ActiveMs))) must.Add((raw.Source, raw.ActiveMs));
+                if (starts.Contains((raw.Source, raw.ActiveMs))) must.Add((raw.Source, raw.ActiveMs));
                 var e = tracker.Handle(raw);
                 Keep(tracker.Before);
                 Keep(e);
@@ -372,7 +372,7 @@ public sealed class AlarmTests : IDisposable
                 int i = random.Next(3), action = random.Next(8);
                 ref var s = ref state[i];
                 int mask = 0;
-                if (action <= 1 && !s.On) { s = (true, false, now, now, now, random.Next(3)); mask = 1; real[("DEMO_" + i, now)] = now; starts.Add(("DEMO_" + i, now)); }
+                if (action <= 1 && !s.On) { s = (true, false, now, now, now, random.Next(3)); mask = random.Next(2) == 0 ? 1 : 0x21; real[("DEMO_" + i, now)] = now; starts.Add(("DEMO_" + i, now)); }
                 else if (action == 2 && s.On) { s.On = false; s.Last = now; s.Text = random.Next(3); mask = 1; }
                 else if (action == 3 && s.On && !s.Acked) { s.Acked = true; s.Last = now; mask = 2; }
                 else if (action == 4 && s.On && online) { s.ActiveMs = s.Last = now; s.Text = random.Next(3); mask = 0x20; real[("DEMO_" + i, now)] = s.Start; }

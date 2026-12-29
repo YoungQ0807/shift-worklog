@@ -225,7 +225,7 @@ public sealed class AlarmTracker
             // 几条共用一个源、又刚有更新的变化，分不清它是谁的旧状态：不记，重连后的核对会再列。
             if (groups.TryGetValue(Hash("group", raw.Source, raw.Condition, raw.Category), out var known) && known.Count > 1 &&
                 known.Any(k => tracks[k].Touched && tracks[k].Last >= raw.TimeMs)) continue;
-            if (Handle(raw) is { } e) events.Add(e);
+            events.AddRange(All(raw));
         }
         foreach (var track in tracks.Values.Where(t => t is { Guess: true, Now: not null }))
         {
@@ -244,7 +244,7 @@ public sealed class AlarmTracker
         if (!refreshing) return false;
         // 精确对得上的都配完了，剩下的再放宽。
         settling = true;
-        Settled = deferred.Select(Handle).OfType<AlarmEvent>().ToList();
+        Settled = deferred.SelectMany(All).ToList();
         settling = false;
         deferred.Clear();
         foreach (var track in tracks.Values)
@@ -259,7 +259,14 @@ public sealed class AlarmTracker
     /// <summary>上一条事件之前要先补的「出现」：没见过它出现，先来了确认</summary>
     public AlarmEvent? Before { get; private set; }
 
-    /// <summary>返回要发、要存的事件。没有新内容的返回 null</summary>
+    /// <summary>这条消息带来的全部事件，按先后</summary>
+    public List<AlarmEvent> All(RawAlarm raw)
+    {
+        var e = Handle(raw);
+        return new[] { Before, e }.OfType<AlarmEvent>().ToList();
+    }
+
+    /// <summary>返回要发、要存的事件（前面还可能有 <see cref="Before"/>）。没有新内容的返回 null</summary>
     public AlarmEvent? Handle(RawAlarm raw)
     {
         Before = null;
@@ -274,7 +281,7 @@ public sealed class AlarmTracker
                 var first = deferred[i];
                 deferred.RemoveAt(i);
                 strict = true;
-                listed = Handle(first);
+                listed = Handle(first) ?? Before;
                 strict = false;
             }
         }
@@ -297,6 +304,7 @@ public sealed class AlarmTracker
         }
         bool active = (raw.NewState & Active) != 0, acked = (raw.NewState & Acked) != 0;
         bool activeChanged = !raw.Refresh && (raw.ChangeMask & ActiveChanged) != 0, ackChanged = !raw.Refresh && (raw.ChangeMask & AckChanged) != 0;
+        bool escalated = !raw.Refresh && !activeChanged && (raw.ChangeMask & SubconditionChanged) != 0; // 新出现时两个标志可能一起来，那是出现
         if (refreshing)
         {
             // Refresh 的旧状态可能排在实时变化后面到，不能把刚恢复的又翻回来。
@@ -304,8 +312,8 @@ public sealed class AlarmTracker
             {
                 // 状态不要，但它可能带来一次没见过的出现（断线期间换过一次，重连后紧接着又升级或恢复）。
                 // 这一轮开始前的出现时间更新、又不是正在跟的那一次，就是没见过的。
-                if (!active || raw.ActiveMs == 0 || !track.Guess && (raw.ActiveMs <= track.Base || raw.ActiveMs == track.Start)) return null;
-                bool same = track.Now != null && (track.Guess || raw.ActiveMs > track.Start); // 现在未恢复的就是这一次
+                if (raw.ActiveMs == 0 || !(track.Guess && active) && (raw.ActiveMs <= track.Base || raw.ActiveMs == track.Start)) return null;
+                bool same = active && track.Now != null && (track.Guess || raw.ActiveMs > track.Start); // 现在未恢复的就是这一次
                 var seen = Make(Hash("in", key, raw.ActiveMs), key, "in", same, same && track.Now!.acked, raw.ActiveMs, raw.ActiveMs);
                 if (same)
                 {
@@ -331,11 +339,12 @@ public sealed class AlarmTracker
             Set(track, null);
             // 没见过它出现就恢复了（刚连上时常有）：恢复消息里带着出现时间，补记一条。
             // 和上次见过的出现时间比，不和这一条的开头比：高限升到高高限也会改出现时间，那不是新的一条。
-            bool missed = activeChanged && raw.ActiveMs > 0 && (old == null || raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0);
+            bool missed = raw.ActiveMs > 0 && (activeChanged ? old == null || raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0
+                : raw.Refresh && raw.ActiveMs > track.ActiveMs); // 断线期间出现又恢复、还没确认的，Refresh 会列出来
             if (raw.ActiveMs > 0) track.ActiveMs = raw.ActiveMs;
             if (missed) track.Start = raw.ActiveMs;
             if (missed)
-                Before ??= Make(Hash("in", key, raw.ActiveMs), key, "in", true, false, raw.ActiveMs, raw.ActiveMs);
+                Before ??= Make(Hash("in", key, raw.ActiveMs), key, "in", !raw.Refresh, false, raw.ActiveMs, raw.ActiveMs); // Refresh 列的后面没有恢复消息，直接记成已恢复
             if (activeChanged || old != null && !ackChanged && !raw.Refresh) // 有的服务器不填变化标志
                 return Make(Hash("out", key, raw.TimeMs), key, "out", false, acked, raw.TimeMs, missed ? raw.ActiveMs : old?.since ?? raw.ActiveMs);
             return ackChanged && acked ? Make(Hash("ack", key, raw.TimeMs), key, "ack", false, true, raw.TimeMs, begun) : null;
@@ -345,13 +354,13 @@ public sealed class AlarmTracker
         long start = raw.ActiveMs > 0 ? raw.ActiveMs : raw.TimeMs;
         bool again = old == null || activeChanged && start != old.at ||
             // 出现时间变新了，又不是高限升到高高限这类变化：中间恢复过一次，没收到。
-            raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0 && (raw.Refresh || (raw.ChangeMask & SubconditionChanged) == 0);
+            raw.ActiveMs > track.ActiveMs && track.ActiveMs > 0 && !escalated;
         if (raw.ActiveMs > 0) track.ActiveMs = raw.ActiveMs;
         long since = !again ? old!.since : raw.ActiveMs > 0 || activeChanged ? start : 0;
         var now = Make(again ? Hash("in", key, start) : old!.eid, key, "in", true, acked, again ? start : old!.at, since);
         Set(track, now);
         track.Start = now.at;
-        if (old == null && refreshing && !raw.Refresh && (raw.ChangeMask & SubconditionChanged) != 0)
+        if (old == null && refreshing && escalated)
         {
             track.Guess = true;
             return null;
@@ -460,12 +469,7 @@ public sealed class AlarmLoop(Func<IAlarmSource> factory, Action<IEnumerable<Pac
     void Process(Batch batch)
     {
         var events = new List<AlarmEvent>();
-        foreach (var raw in batch.Rows)
-        {
-            var e = tracker.Handle(raw);
-            if (tracker.Before is { } first) events.Add(first);
-            if (e != null) events.Add(e);
-        }
+        foreach (var raw in batch.Rows) events.AddRange(tracker.All(raw));
         Send(events);
     }
 
