@@ -30,6 +30,8 @@ export const useAuth = defineStore('auth', {
     isHere: (s) => (w) => s.departments.length === 1 || !s.dept || w.department_id === s.dept,
     deptName: (s) => (id) => localName(s.departments.find((d) => d.id === id)),
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
+    // 厂级导航栏（运营总览 / 采矿厂 / 选矿厂 / 市场处）：能看运营总览或能切换车间的人才有，其他人的界面不变
+    showPlants() { return !!this.user && (this.can('overview.view') || (this.multiDept && this.canSwitchDept)) },
     // 能不能导出当前车间的（范围不是「全厂」的人看别的车间时不能导）
     canExportHere() { return this.can('export') && (this.scope('export') === 'all' || (this.scope('export') === 'team' ? this.hasOwnTeamHere : this.isHere(this.user))) },
     // 能不能在当前车间建任务

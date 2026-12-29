@@ -19,9 +19,11 @@ import AppUpdate from '../components/AppUpdate.vue'
 import FeedbackDialog from '../components/FeedbackDialog.vue'
 import { canSeeRoster, peopleTabs } from '../people'
 import { useAuth } from '../stores/auth'
+import { enterDept } from '../plants'
 import { useOutbox, waitForSync } from '../stores/outbox'
 import LangSwitch from '../components/LangSwitch.vue'
 import OutboxButton from '../components/OutboxButton.vue'
+import PlantBar from '../components/PlantBar.vue'
 import KeyboardHelp from '../components/KeyboardHelp.vue'
 import { desktop } from '../keyboard'
 import { confirmBox } from '../confirm'
@@ -145,16 +147,12 @@ onUnmounted(() => {
 const roleName = computed(() => auth.roleName(locale.value))
 
 // 车间：多个车间时顶栏显示当前车间；能切换的人（系统管理员、全厂范围的角色）可以切换
-const activeDepts = computed(() => auth.departments.filter((d) => d.is_active || d.id === auth.dept))
+// 有厂级导航栏时，下拉只列当前这个厂的车间
+const activeDepts = computed(() => auth.departments.filter((d) => (d.is_active || d.id === auth.dept)
+  && (!auth.showPlants || d.plant === auth.currentDept?.plant)))
 async function switchDept(id) {
   if (id === 'portal') return router.push({ name: 'portal' })
-  if (id === auth.dept) return
-  // 先离开当前页面再换车间：页面有没保存的改动时会先问，取消就不换（以前先换车间，页面直接重建，改动没提示就丢了）
-  const off = router.afterEach((to, from, failure) => {
-    off()
-    if (to.name === 'home' && (!failure || from.name === 'home')) auth.setDept(id)
-  })
-  try { await router.push({ name: 'home' }) } finally { off() } // 首页没加载出来（断网）时也要取消，免得下次点别的才换
+  if (id !== auth.dept) await enterDept(auth, router, id)
 }
 
 // 意见反馈：每个页面顶栏都有（用户 2026-12-24）
@@ -238,6 +236,8 @@ async function changePassword() {
         <button v-else class="menu-btn" :aria-label="t('menu.more')" @click="drawer = true"><el-icon :size="22"><Menu /></el-icon></button>
       </div>
     </header>
+
+    <PlantBar v-if="auth.showPlants" />
 
     <div v-if="!net.online" class="offline-bar">
       {{ net.cachedAt ? t('pwa.offlineData', { time: dayjs(net.cachedAt).format('MM-DD HH:mm') }) : t('pwa.offlineNoData') }}

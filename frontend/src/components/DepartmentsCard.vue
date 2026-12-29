@@ -22,15 +22,16 @@ const auth = useAuth()
 
 const open = ref(false)
 const editing = ref(null)
-const form = reactive({ name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null })
+const form = reactive({ name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, plant: 'concentrator' })
+const PLANTS = ['mining', 'concentrator', 'market']
 const CATEGORIES = ['electrical', 'mechanical', 'hydraulic', 'lubrication', 'instrument', 'other']
 const teamsOf = (id) => auth.allTeams.filter((x) => x.department_id === id).length
 
 function edit(d) {
   editing.value = d
   Object.assign(form, d ? { name_zh: d.name_zh, name_sr: d.name_sr, name_en: d.name_en, is_active: d.is_active,
-    default_fault_category: d.default_fault_category ?? null }
-    : { name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null })
+    default_fault_category: d.default_fault_category ?? null, plant: d.plant }
+    : { name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, plant: 'concentrator' })
   open.value = true
 }
 async function save() {
@@ -61,6 +62,9 @@ async function remove(d) {
           <div class="muted small">{{ [row.name_zh, row.name_sr, row.name_en].filter((x) => x !== localName(row)).join(' / ') }}</div>
         </template>
       </el-table-column>
+      <el-table-column :label="t('plant.of')" min-width="110">
+        <template #default="{ row }">{{ t('plant.' + row.plant) }}</template>
+      </el-table-column>
       <el-table-column :label="t('dept.defaultCategory')" min-width="130">
         <template #default="{ row }">
           <span v-if="row.default_fault_category">{{ t('parts.categories.' + row.default_fault_category) }}</span>
@@ -81,6 +85,11 @@ async function remove(d) {
     <el-dialog v-model="open" data-enter="save" :title="editing ? t('common.edit') : t('dept.add')" width="min(520px, 94vw)" append-to-body>
       <el-form label-position="top">
         <el-form-item :label="t('dept.name')"><TriNames v-model="form" :maxlength="100" /></el-form-item>
+        <el-form-item :label="t('plant.of')">
+          <el-select v-model="form.plant" class="dept-card-cat">
+            <el-option v-for="p in PLANTS" :key="p" :value="p" :label="t('plant.' + p)" />
+          </el-select>
+        </el-form-item>
         <el-form-item :label="t('dept.defaultCategory')">
           <el-select v-model="form.default_fault_category" clearable :placeholder="t('dept.noDefault')" class="dept-card-cat">
             <el-option v-for="c in CATEGORIES" :key="c" :value="c" :label="t('parts.categories.' + c)" />

@@ -52,7 +52,7 @@
 
 ## 3. Sign in
 
-**If the factory has more than one workshop**, the address opens "Plant overview". Each workshop has a card showing which team is on shift. Tap your workshop → "Enter" to go to the sign-in page. The workshop name appears at the top. Tap "Switch workshop" to return to the overview. Your phone remembers the last workshop and goes straight to its sign-in page next time. With one workshop, this step is skipped.
+**If the factory has more than one workshop**, the address opens the sign-in page of the first workshop (EMM workshop) directly; the workshop name is shown above the form. Team accounts of other workshops tap “Switch workshop” and pick theirs in “Plant overview”; the phone remembers it. People who sign in with a username or worker number choose nothing and land in their own workshop.
 
 There are two ways to sign in.
 
@@ -822,9 +822,11 @@ Open "Manage" → "Training & exams" → "Exams". It is visible to system admini
 
 The whole factory uses one system. Each workshop (for example, electrical, mineral processing or mechanical repair) uses it like its own system. Workshops can hand over tasks and lend staff to one another.
 
+**Divisions**: people who can switch workshops, or may see the operations overview, get a second bar under the top menu: “Operations overview / Mine / Concentrator / Marketing”. Clicking a division opens its workshop, and the workshop list shows only that division’s workshops. A workshop’s division is set under “System settings → Workshops”, field “Division”. Only roles allowed “Operations overview: view” see the overview; daily production data is still under development.
+
 ### 12.1 Workshops (system administrators)
 Open "Settings" → "Workshops". Add a workshop (enter its name in one language and the system translates it), rename, disable or delete it.
-- With one workshop, workshop names and controls stay hidden, just as before. After you add a second workshop, the entry page becomes "Plant overview".
+- With one workshop, workshop names and controls stay hidden, just as before. After you add a second workshop, the sign-in page shows the workshop name and “Switch workshop”.
 - Existing teams, workers and equipment stay in the original workshop. After an upgrade it is called "Default workshop". Rename it to its actual name.
 - Disabled workshops are hidden from the overview. Only empty workshops can be deleted (no teams, workers, equipment and so on), and at least one must stay active. For a disabled workshop, regular inspections are no longer created and tasks cannot be created for or handed over to its teams; unfinished tasks can still be completed.
 - **"Default fault category"** (optional): the category preselected when people in this workshop fill in check results, for example "Electrical" for the electrical workshop, "Mechanical" for the mechanical workshop. It is only a preselection and can be changed; empty = no preselection.

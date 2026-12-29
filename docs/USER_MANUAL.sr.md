@@ -52,7 +52,7 @@
 
 ## 3. Prijava
 
-**Ako fabrika ima više pogona**, adresa prvo otvara „Pogoni fabrike". Svaki pogon ima karticu na kojoj piše koja ekipa trenutno radi. Dodirnite svoj pogon → „Uđi" da otvorite stranu za prijavu. Naziv pogona je iznad prijave. Opcija „Promeni pogon" vraća na pregled. Telefon pamti poslednji pogon i sledeći put otvara njegovu prijavu. Ako postoji samo jedan pogon, ovaj korak se preskače.
+**Ako fabrika ima više pogona**, adresa odmah otvara stranu za prijavu prvog pogona (Pogon EMM); naziv pogona je iznad prijave. Ekipni nalozi drugih pogona biraju „Promeni pogon” i svoj pogon u „Pogoni fabrike”; telefon to pamti. Ko se prijavljuje korisničkim imenom ili brojem ne bira ništa i posle prijave ulazi u svoj pogon.
 
 Postoje dva načina prijave.
 
@@ -822,9 +822,11 @@ Ako je na zadatku radilo više ljudi, svakom se računa vreme kada je učestvova
 
 Cela fabrika koristi jedan sistem. Svaki pogon, na primer elektroodržavanje, priprema rude ili mašinsko održavanje, koristi ga kao svoj sistem. Pogoni mogu da predaju zadatke i pozajmljuju radnike jedni drugima.
 
+**Delovi preduzeća**: ko može da menja pogon ili ima pravo na „Pregled poslovanja” vidi ispod gornje trake red „Pregled poslovanja / Rudnik / Flotacija / Prodaja”. Klik na deo preduzeća otvara njegov pogon, a lista pogona prikazuje samo pogone tog dela. Kom delu pripada pogon menja se u „Sistemska podešavanja → Pogoni”, polje „Deo preduzeća”. „Pregled poslovanja” vide samo uloge kojima je to dozvoljeno; dnevni podaci o proizvodnji su još u izradi.
+
 ### 12.1 Upravljanje pogonima (administratori sistema)
 Otvorite „Podešavanja" → „Pogoni". Dodajte pogon (unesite naziv na jednom jeziku i sistem će ga prevesti), preimenujte ga, isključite ili obrišite.
-- Ako ima samo jedan pogon, nazivi i komande za pogone se ne prikazuju, kao ranije. Kad dodate drugi pogon, početna strana za ulaz postaje „Pogoni fabrike".
+- Ako ima samo jedan pogon, nazivi i komande za pogone se ne prikazuju, kao ranije. Kad dodate drugi pogon, iznad prijave se pojavljuju naziv pogona i „Promeni pogon”.
 - Postojeće ekipe, radnici i oprema ostaju u prvobitnom pogonu. Posle nadogradnje zove se „Podrazumevani pogon". Preimenujte ga u stvarni naziv.
 - Isključeni pogoni se ne vide u pregledu. Možete obrisati samo prazan pogon (bez ekipa, radnika, opreme i slično), a bar jedan mora ostati aktivan. Za isključen pogon se redovni obilasci više ne pokreću i njegovim ekipama ne mogu da se dodele ni predaju zadaci; započeti zadaci mogu da se završe.
 - **„Podrazumevana kategorija kvara"** (neobavezno): kategorija koja se unapred bira kad ljudi iz ovog pogona popunjavaju rezultat provere, na primer „Električni" za elektro pogon, „Mehanički" za mašinsku radionicu. Samo je predizbor i može se promeniti; prazno = bez predizbora.

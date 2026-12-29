@@ -19,7 +19,7 @@ migration = import_module("migrations.versions.0057_role_permissions")
 
 
 ADDED_AFTER_0057 = {
-    "experience.confirm",
+    "experience.confirm", "overview.view",
     "exam.manage", "exam.assign", "exam.grade", "exam.scores", "menu.manage",
     "wincc.view", "wincc.edit", "wincc.link", "wincc.snapshot", "wincc.snapshot_edit",
 }
@@ -65,7 +65,7 @@ def test_roles_contract(client, admin_h):
     base = "/api/roles"
     defs = client.get(base + "/perms", headers=admin_h).json()
     assert [k for keys in permissions.GROUPS.values() for k in keys] == list(permissions.PERMS)
-    assert [d["key"] for d in defs] == list(permissions.PERMS) and len(defs) == 56
+    assert [d["key"] for d in defs] == list(permissions.PERMS) and len(defs) == 57
     presets = client.get(base + "/presets", headers=admin_h).json()
     assert presets.keys() == permissions.GROUPS.keys()
     snapshot_edit = next(d for d in defs if d["key"] == "wincc.snapshot_edit")
@@ -76,7 +76,7 @@ def test_roles_contract(client, admin_h):
         for choice in choices:
             for k, v in choice["permissions"].items():
                 assert k in permissions.GROUPS[group] and v in permissions.PERMS[k]
-                assert group in ("topology", "wincc") or v != "all"
+                assert group in ("topology", "wincc", "overview") or v != "all"
                 assert k != "ai.import" or choice["key"] == "off"
     source = next(r for r in client.get(base, headers=admin_h).json() if r["code"] == "leader")
     body = {"name_zh": "copy", "permissions": {"equipment.retire": "none"}}
