@@ -13,6 +13,7 @@ import { translateError } from '../apiErrors'
 import TriNames from '../components/TriNames.vue'
 import { useNarrow } from '../rowActions'
 import { useAuth } from '../stores/auth'
+import { localName } from '../i18n'
 import { confirmBox } from '../confirm'
 
 const { t, locale } = useI18n()
@@ -25,9 +26,20 @@ const view = ref('edit')
 const draft = ref(null) // 正在改的角色（副本）
 const base = computed(() => roles.value.find((r) => r.id === draft.value?.id))
 const NAMES = ['name_zh', 'name_sr', 'name_en']
-const FIELDS = [...NAMES, 'login_mode', 'show_on_top']
+const FIELDS = [...NAMES, 'login_mode', 'show_on_top', 'department_id']
 
 const name = (r) => r?.[`name_${locale.value}`] || ''
+// 使用范围：department_id 空 = 内置（全厂共用），否则只属于那个车间。只有一个车间时不显示（停用的也算，免得看不出角色归了停用的车间）。
+const manyDept = computed(() => auth.departments.length > 1)
+const ofLabel = (r) => (r.department_id ? localName(auth.deptById(r.department_id)) : t('rp.shared'))
+const lists = computed(() => {
+  if (!manyDept.value) return [{ key: 'all', rows: roles.value }]
+  const own = roles.value.filter((r) => r.department_id)
+  return [{ key: 'shared', title: t('rp.shared'), rows: roles.value.filter((r) => !r.department_id) },
+    { key: 'own', title: localName(auth.currentDept), rows: own }]
+})
+const scopeOptions = computed(() => auth.departments.filter((d) => d.is_active || d.id === draft.value?.department_id))
+const draftDept = computed({ get: () => draft.value.department_id || 0, set: (v) => { draft.value.department_id = v || null } })
 const permName = (key) => t('rp.perms.' + key.replace('.', '_'))
 const isOn = (r, key) => (r.permissions[key] || 'none') !== 'none'
 const errText = (e) => translateError(e.response?.data?.detail || '', locale.value, t) || t('common.requestFailed')
@@ -104,16 +116,23 @@ async function save() {
   saving.value = true
   try {
     const { data } = await api.patch(`/roles/${r.id}`, body, { ...SLOW, silent: true })
-    roles.value = roles.value.map((x) => (x.id === data.id ? data : x))
-    pick(data)
     reviewOpen.value = false
-    ElMessage.success(t('common.saved'))
+    if (data.department_id && data.department_id !== auth.dept) { // 改成别的车间专用：这里看不到了
+      roles.value = roles.value.filter((x) => x.id !== data.id)
+      pick(roles.value[0])
+      ElMessage.success(t('rp.moved', { n: name(data), d: ofLabel(data) }))
+    } else {
+      roles.value = roles.value.map((x) => (x.id === data.id ? data : x))
+      pick(data)
+      ElMessage.success(t('common.saved'))
+    }
     await auth.refreshMe() // 自己的权限可能也变了
   } catch (e) {
-    if (e.response?.status === 409) {
+    if (/^(role changed by|page outdated)/.test(e.response?.data?.detail || '')) {
       reviewOpen.value = false
       await loadRoles(r.id)
-      ElMessage.warning(t('rp.reload'))
+      // 别人把它删了或改成别的车间专用：这里已经没有了，别让人以为还在改原来那个
+      ElMessage.warning(t(base.value?.id === r.id ? 'rp.reload' : 'rp.gone', { n: name(r) }))
     } else ElMessage.error(errText(e))
   } finally {
     saving.value = false
@@ -141,16 +160,17 @@ function copy() {
   copyOpen.value = false
 }
 const addOpen = ref(false)
-const fresh = ref({ name: '', from: 0 })
+const fresh = ref({ name: '', from: 0, dept: 0 })
 async function openAdd() {
   if (!(await mayLeave())) return
   pick(base.value)
-  fresh.value = { name: '', from: 0 }
+  fresh.value = { name: '', from: 0, dept: auth.dept || 0 }
   addOpen.value = true
 }
 async function add() {
   const n = fresh.value.name.trim()
   const body = { name_zh: '', name_sr: '', name_en: '', [`name_${locale.value}`]: n, login_mode: 'pin', permissions: {} }
+  if (manyDept.value) body.department_id = fresh.value.dept || null // 不传 = 服务器按当前车间
   if (fresh.value.from) body.copy_from_role_id = fresh.value.from
   else body.permissions = { 'task.view': 'team' }
   saving.value = true
@@ -202,18 +222,23 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
 
     <div v-else-if="draft && base" class="rp-body">
       <nav v-if="!narrow" class="rp-list">
-        <button v-for="r in roles" :key="r.id" type="button" :class="{ on: r.id === draft.id }" @click="select(r.id)">
-          <span>{{ name(r) }}</span><small>{{ t('rp.people', { n: r.people }) }}</small>
-        </button>
+        <template v-for="l in lists" :key="l.key">
+          <div v-if="l.title" class="rp-lt">{{ l.title }}</div>
+          <button v-for="r in l.rows" :key="r.id" type="button" :class="{ on: r.id === draft.id }" @click="select(r.id)">
+            <span>{{ name(r) }}</span><small>{{ t('rp.people', { n: r.people }) }}</small>
+          </button>
+          <div v-if="l.key === 'own' && !l.rows.length" class="rp-lt none">{{ t('rp.noOwn') }}</div>
+        </template>
       </nav>
       <div class="rp-main">
         <div class="rp-card rp-role">
           <div class="rp-line">
             <el-select v-if="narrow" :model-value="draft.id" class="grow" :aria-label="t('rp.role')" @change="select">
-              <el-option v-for="r in roles" :key="r.id" :value="r.id" :label="name(r)" />
+              <el-option v-for="r in roles" :key="r.id" :value="r.id" :label="manyDept && r.department_id ? `${name(r)} · ${ofLabel(r)}` : name(r)" />
             </el-select>
             <b v-else class="grow rp-name">{{ name(draft) }}</b>
-            <el-tag v-if="draft.is_builtin" size="small" effect="plain">{{ t('rp.builtin') }}</el-tag>
+            <el-tag v-if="manyDept" size="small" effect="plain" :type="base.department_id ? 'success' : 'primary'">{{ ofLabel(base) }}</el-tag>
+            <el-tag v-else-if="draft.is_builtin" size="small" effect="plain">{{ t('rp.builtin') }}</el-tag>
             <span class="muted small">{{ t('rp.people', { n: draft.people }) }}</span>
           </div>
           <div class="rp-line rp-btns">
@@ -272,7 +297,11 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
             <span>{{ permName(d.key) }}</span>
             <span class="rp-diff">{{ t('rp.scopes.' + base.permissions[d.key]) }} → <b>{{ t('rp.scopes.' + draft.permissions[d.key]) }}</b></span>
           </li>
-          <li v-if="fieldChanges.length">{{ t('rp.settingsChanged') }}</li>
+          <li v-if="draft.department_id !== base.department_id">
+            <span>{{ t('rp.of') }}</span>
+            <span class="rp-diff">{{ ofLabel(base) }} → <b>{{ ofLabel(draft) }}</b></span>
+          </li>
+          <li v-if="fieldChanges.some((f) => f !== 'department_id')">{{ t('rp.settingsChanged') }}</li>
         </ul>
         <p v-for="w in warnings" :key="w" class="rp-warn">⚠ {{ w }}</p>
       </template>
@@ -289,6 +318,13 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
           <el-select v-model="draft.login_mode">
             <el-option value="password" :label="t('rp.modes.password')" /><el-option value="pin" :label="t('rp.modes.pin')" />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="manyDept" :label="t('rp.of')">
+          <el-select v-model="draftDept" :disabled="draft.code === 'member'">
+            <el-option :value="0" :label="t('rp.shared')" />
+            <el-option v-for="d in scopeOptions" :key="d.id" :value="d.id" :label="t('rp.onlyDept', { d: localName(d) })" />
+          </el-select>
+          <div class="muted small rp-ofhint">{{ draft.code === 'member' ? t('rp.ofMember') : t('rp.ofHint') }}</div>
         </el-form-item>
         <el-checkbox v-model="draft.show_on_top">{{ t('rp.showOnTop') }}</el-checkbox>
       </el-form>
@@ -318,6 +354,12 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
             <el-option v-for="r in roles" :key="r.id" :value="r.id" :label="`${t('rp.copyFrom')}：${name(r)}`" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="manyDept" :label="t('rp.of')">
+          <el-select v-model="fresh.dept">
+            <el-option :value="auth.dept" :label="t('rp.onlyDept', { d: localName(auth.currentDept) })" />
+            <el-option :value="0" :label="t('rp.shared')" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="addOpen = false">{{ t('common.cancel') }}</el-button>
@@ -328,6 +370,9 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
 </template>
 
 <style scoped>
+.rp-lt { padding: 8px 10px 4px; font-size: 12px; color: #909399; overflow-wrap: anywhere; }
+.rp-lt.none { padding-top: 0; }
+.rp-ofhint { line-height: 1.5; margin-top: 4px; }
 .rp-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .sp, .grow { flex: 1; min-width: 0; }
 .muted { color: #909399; }

@@ -155,7 +155,7 @@ def test_cross_department_handover(client, admin_h, leader_h, d2):
 def boss(client, admin_h):
     response = client.post("/api/roles", headers=admin_h, json={
         "name_zh": "厂长", "name_sr": "Direktor", "name_en": "Plant manager", "login_mode": "password",
-        "permissions": {"task.view": "all", "export": "all"}})
+        "department_id": None, "permissions": {"task.view": "all", "export": "all"}})
     assert response.status_code == 201, response.text
     return response.json()
 

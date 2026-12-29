@@ -106,7 +106,7 @@ def test_roles_contract(client, admin_h):
 def test_business_grants(client, admin_h, spare_workshop):
     shop = spare_workshop
     team = shop["team"]
-    role = client.post("/api/roles", headers=admin_h, json={"name_zh": "split", "login_mode": "password"}).json()
+    role = client.post("/api/roles", headers=shop["h"], json={"name_zh": "split", "login_mode": "password"}).json()
     worker = client.post("/api/workers", headers=admin_h, json={"name": "Tester", "team_id": team}).json()
     assert client.patch(f"/api/workers/{worker['id']}", headers=admin_h, json={"role_id": role["id"]}).status_code == 200
     username = uuid4().hex[:12]
@@ -206,7 +206,7 @@ def test_business_grants(client, admin_h, spare_workshop):
     assert client.patch(path, headers=h, json=change).status_code == 200
     grant("worker.manage", "worker.assign_role")
     assert client.patch(path, headers=h, json={"name": "updated", "role_id": None}).status_code == 200
-    boss = client.post("/api/roles", headers=admin_h, json={
+    boss = client.post("/api/roles", headers=shop["h"], json={
         "name_zh": "wide", "permissions": {"task.view": "all"}}).json()
     promote = {"role_id": boss["id"]}
     grant("worker.assign_role", wide=["worker.manage"])

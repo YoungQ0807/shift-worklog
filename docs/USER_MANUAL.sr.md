@@ -713,8 +713,9 @@ Obimi:
   - **„cela fabrika"**: svi pogoni. Osoba sa pravom „Pregled zadataka" u tom obimu, na primer direktor fabrike, može da menja pogone u gornjoj traci.
 
 - Koristite „Pretraga prava" ili označite „Samo dozvoljeno" da skratite spisak.
-- **„Naziv i način prijave"**: naziv uloge, način prijave („Nalog za rukovodstvo (korisničko ime + lozinka)" / „Lični nalog (slika + lična lozinka)") i „Posebno na početnoj", za prikaz uloge odvojeno na vrhu pregleda radnika u smeni. Uloge koje ste sami napravili ovde se i brišu.
-- **„Nova uloga"**: unesite naziv i izaberite početna prava (najmanja ili kopija postojeće uloge). Zatim ulogu dodelite ljudima u „Radnici".
+- **„Naziv i podešavanja"**: naziv uloge, način prijave („Nalog za rukovodstvo (korisničko ime + lozinka)" / „Lični nalog (slika + lična lozinka)") i „Posebno na početnoj", za prikaz uloge odvojeno na vrhu pregleda radnika u smeni. Uloge koje ste sami napravili ovde se i brišu.
+- **„Ko koristi ulogu"** (samo kad ima više pogona, takođe u „Naziv i podešavanja"): „Ugrađena (cela fabrika)" mogu da izaberu svi pogoni, a izmena prava važi za celu fabriku; ulogu „Samo …" drugi pogoni nemaju na svom spisku i ne mogu da izaberu (kod pozajmljenih radnika naziv uloge se i dalje vidi). Uloge su levo podeljene u te dve grupe. Ako ulogu koriste i ljudi iz drugih pogona, prvo im promenite ulogu. „Član ekipe" uvek važi za celu fabriku.
+- **„Nova uloga"**: unesite naziv i izaberite početna prava (najmanja ili kopija postojeće uloge). Kad ima više pogona, nova uloga je na početku samo za trenutni pogon; možete da izaberete i „Ugrađena (cela fabrika)". Zatim ulogu dodelite ljudima u „Radnici".
 - Na računaru **„Poređenje uloga"** prikazuje sve uloge u jednoj tabeli; označite „Samo razlike" da vidite po čemu se razlikuju. Tabela je samo za pregled.
 - Ako piše da je neko upravo izmenio ulogu, strana već prikazuje najnovije podatke; unesite izmene ponovo. Ako piše da je strana zastarela, osvežite je.
 - Administrator sistema nema ograničenja. Ugrađena uloga „Upravnik pogona" može da upravlja gotovo svim u svom pogonu, uključujući spisak radnika i ekipe. Vidi [12.3](#123-administratori-pogona).

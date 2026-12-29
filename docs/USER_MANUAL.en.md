@@ -713,8 +713,9 @@ Scopes:
   - **"whole plant"**: all workshops. People with "View tasks" at this scope (for example, a plant manager) can switch workshops in the top bar.
 
 - Use "Search permissions" or tick "Allowed only" to shorten the list.
-- **"Name & sign-in"**: the role name, the sign-in method ("Management account (username + password)" / "Personal account (photo + personal password)") and "Show on its own on home page", which lists the role separately at the top of the shift's people list. Roles you created are also deleted here.
-- **"New role"**: enter a name and choose the starting permissions (minimum, or a copy of an existing role). Then give the role to people in "Workers".
+- **"Name & settings"**: the role name, the sign-in method ("Management account (username + password)" / "Personal account (photo + personal password)") and "Show on its own on home page", which lists the role separately at the top of the shift's people list. Roles you created are also deleted here.
+- **"Who can use it"** (only with several workshops, also under "Name & settings"): a "Built-in (whole plant)" role can be chosen in every workshop, and permission changes apply plant-wide; a role for one workshop is not in the other workshops' role list and cannot be chosen there (people on loan still show their own role name). Roles are listed in these two groups on the left. If people in other workshops still have the role, change their role first. "Team member" always stays plant-wide.
+- **"New role"**: enter a name and choose the starting permissions (minimum, or a copy of an existing role). With several workshops, a new role is for the current workshop by default; you can also choose "Built-in (whole plant)". Then give the role to people in "Workers".
 - On a computer, **"Compare roles"** shows all roles in one table; tick "Differences only" to see where they differ. The table is read-only.
 - If you are told that someone else just changed the role, the page already shows the latest version; make your changes again. If you are told that the page is outdated, refresh it.
 - System administrators are unrestricted. The built-in "Workshop manager" role can manage almost everything in its workshop, including the roster and teams. See [12.3](#123-workshop-administrators).

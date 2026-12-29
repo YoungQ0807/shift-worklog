@@ -8,23 +8,41 @@
 """
 
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import event, select
+from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
 
-from .db import get_db
-from .models import Department, Team, User, Worker
+from . import audit
+from .db import begin_sqlite_write, get_db
+from .models import Department, Role, Team, User, Worker
 from .security import get_current_user
 
 
 @event.listens_for(Session, "before_flush")
 def _sync_worker_department(session: Session, _ctx, _instances) -> None:
-    """员工换了班组 → 车间跟着班组走。"""
+    """车间跟着班组走。调出车间后不再保留原车间的专用角色。"""
     for obj in list(session.new) + list(session.dirty):
-        if isinstance(obj, Worker) and obj.team_id is not None:
-            with session.no_autoflush:
-                team = session.get(Team, obj.team_id)
+        if not isinstance(obj, Worker):
+            continue
+        if obj.team_id is not None:
+            team = session.get(Team, obj.team_id)
             if team is not None and obj.department_id != team.department_id:
                 obj.department_id = team.department_id
+        # 也包括无班组员工直接调车间、整个班组换车间时已写入的新值。
+        state = inspect(obj)
+        if not state.persistent or not state.attrs.department_id.history.has_changes():
+            continue
+        begin_sqlite_write(session)
+        # 排班读取名册后可能有人分配了角色。只刷新未显式修改的角色，保留同次调入时指定的新角色。
+        if not state.attrs.role_id.history.has_changes():
+            session.refresh(obj, ["role_id"], with_for_update=True)
+        if obj.role_id is None:
+            continue
+        dept = session.scalar(select(Role.department_id).where(Role.id == obj.role_id).with_for_update(read=True))
+        if dept is not None and dept != obj.department_id:
+            audit.log(session, user_id=None, action="update", entity="worker", entity_id=obj.id,
+                      field="role_id", old=obj.role_id, new=None,
+                      extra={"reason": "department changed", "from": dept, "to": obj.department_id})
+            obj.role_id = None
 
 
 def all_departments(db: Session, active_only: bool = False) -> list[Department]:

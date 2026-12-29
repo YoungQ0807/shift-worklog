@@ -182,7 +182,7 @@ def self_check(db, user, dept):
     own_teams = {item.id for item in teams if item.department_id == dept}
     workers = list(db.scalars(select(Worker).where(Worker.department_id == dept)))
     roles = list(db.scalars(select(Role)))
-    role_map = {item.id: item for item in roles}
+    role_ids = {r.id for r in roles if r.department_id in (None, dept)}
     users = list(db.scalars(select(User)))
     user_map = {item.id: item for item in users}
     tasks = list(db.scalars(select(Task).where(Task.team_id.in_(own_teams))))
@@ -345,8 +345,8 @@ def self_check(db, user, dept):
     for item in workers:
         if item.team_id is not None and (item.team_id not in team_map or team_map[item.team_id].department_id != dept):
             finding("workers", "worker", item.id, "team_link", "员工的班组与车间关联不一致", category="system", raw={"team_id": item.team_id})
-        if item.role_id is not None and item.role_id not in role_map:
-            finding("workers", "worker", item.id, "role_missing", "员工关联的角色不存在", category="system")
+        if item.role_id is not None and item.role_id not in role_ids:
+            finding("workers", "worker", item.id, "role_missing", "员工关联的角色在本车间不存在", category="system")
     for item in tasks:
         if item.equipment_id is not None and item.equipment_id not in machine_map:
             finding("tasks", "task", item.id, "equipment_missing", "任务关联的设备不存在", category="system", raw={"equipment_id": item.equipment_id})

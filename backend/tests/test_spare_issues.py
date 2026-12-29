@@ -42,7 +42,7 @@ def complete_part(client, w, **values):
 
 def user_headers(client, w, admin_h, manage=False):
     suffix = uuid4().hex[:10]
-    response = client.post("/api/roles", headers=admin_h, json={
+    response = client.post("/api/roles", headers=w["h"], json={
         "name_en": "Issue user " + suffix, "login_mode": "password",
         "permissions": {"task.view": "dept", "spare.view": "dept", "spare.manage": "dept" if manage else "none"},
     })
