@@ -64,7 +64,13 @@ svg .cap { fill:#27323c; font-weight:500; paint-order:stroke; stroke:#eef1f4; st
 .screenPick { width:260px; max-width:60vw; }
 /* 全屏：只留画面那一行和画面；手机上再收起图例、查找、核对 */
 html.full:has(#view.flush) #bar, html.full .flowBar .hideS { display:none; }
-@media (max-width:760px), (max-height:600px) { html.full .flowBar .legend, html.full .flowBar .findBtn, html.full .flowBar .ckBtn { display:none; } }
+@media (max-width:599px), (max-height:599px) { html.full .flowBar .legend, html.full .flowBar .findBtn, html.full .flowBar .ckBtn { display:none; } }
+/* 大屏全屏（电脑、平板、展开的折叠手机）：所有画面摊开成按钮，代替下拉。手机横竖都有一边不到 600，不显示 */
+.screenNav { display:none; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:4px; padding:6px 12px; max-height:30vh; overflow:auto; background:#fff; border-bottom:1px solid var(--line); }
+.navBtn { display:flex; align-items:center; gap:4px; min-width:0; padding:3px 4px 3px 10px; background:#f3f5f7; text-align:left; } .navBtn.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:600; } .navBtn.on:hover:not(:disabled) { color:#fff; } .navPanel { border-style:dashed; background:#fff; }
+.navName { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; } .navFault { flex:none; width:26px; border-radius:4px; text-align:center; font-size:12.5px; font-variant-numeric:tabular-nums; } .navBtn.hot .navFault { background:var(--bad); color:#fff; }
+@media (min-width:600px) and (min-height:600px), (pointer:fine) and (min-width:761px) { html.full .screenNav { display:grid; } html.full .hasNav .hop, html.full .hasNav .screenPick { display:none; } }
+@media (pointer:coarse) { .navBtn { min-height:40px; } }
 /* 手机用两指缩放（缩到底就是整张画面），不放缩放按钮挡画面 */
 @media (pointer:coarse) and (max-width:600px), (pointer:coarse) and (max-height:600px) { .zoom { display:none !important; } }
 .zoom { position:absolute; left:10px; bottom:10px; display:flex; flex-direction:column; gap:4px; z-index:2; } .zoom button { width:36px; height:36px; padding:0; font-size:18px; box-shadow:0 1px 4px #0002; }
