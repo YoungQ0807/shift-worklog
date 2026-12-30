@@ -17,9 +17,10 @@ const route = useRoute()
 const tabs = computed(() => [
   ...(auth.can('overview.view') ? [{ key: 'overview', to: { name: 'overview' } }] : []),
   ...auth.plants.map((p) => ({ key: p.code, label: localName(p), to: { name: 'plant', params: { plant: p.code } } })),
-  ...(auth.user && auth.isAdmin ? [{ key: 'admin', to: { name: 'settings' } }] : []),
+  ...(auth.user && auth.isAdmin ? [{ key: 'admin', to: { name: 'org' } }] : []),
 ])
 const current = computed(() => {
+  if (route.meta.system) return 'admin'
   if (route.name === 'overview') return 'overview'
   if (route.name === 'plant') return route.params.plant
   return 'concentrator' // /portal、MPP MES

@@ -43,7 +43,7 @@ async function save() {
   ElMessage.success(t('common.saved'))
 }
 async function remove(d) {
-  await confirmBox(t('dept.delConfirm', { n: localName(d) }), t('common.delete'), { type: 'warning' })
+  await confirmBox(t('plant.groupDel', { n: localName(d) }), t('common.delete'), { type: 'warning' })
   await api.delete(`/departments/${d.id}`)
   await auth.loadTeams()
 }
@@ -53,11 +53,11 @@ async function remove(d) {
   <WorkshopsCard />
   <el-card shadow="never" class="mb">
     <template #header>
-      <div class="hd"><b>{{ t('dept.manage') }}</b><el-button size="small" type="primary" @click="edit(null)">{{ t('dept.add') }}</el-button></div>
+      <div class="hd"><b>{{ t('plant.groups') }}</b><el-button size="small" type="primary" @click="edit(null)">{{ t('plant.groupAdd') }}</el-button></div>
     </template>
-    <p class="muted small">{{ t('dept.hint') }}</p>
+    <p class="muted small">{{ t('plant.groupHint') }}</p>
     <el-table :data="auth.departments" size="small" border>
-      <el-table-column :label="t('dept.name')" min-width="200">
+      <el-table-column :label="t('plant.groupName')" min-width="200">
         <template #default="{ row }">
           <b>{{ localName(row) }}</b>
           <el-tag v-if="!row.is_active" size="small" type="info" class="ml">{{ t('dept.inactive') }}</el-tag>
@@ -84,9 +84,9 @@ async function remove(d) {
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="open" data-enter="save" :title="editing ? t('common.edit') : t('dept.add')" width="min(520px, 94vw)" append-to-body>
+    <el-dialog v-model="open" data-enter="save" :title="editing ? t('common.edit') : t('plant.groupAdd')" width="min(520px, 94vw)" append-to-body>
       <el-form label-position="top">
-        <el-form-item :label="t('dept.name')"><TriNames v-model="form" :maxlength="100" /></el-form-item>
+        <el-form-item :label="t('plant.groupName')"><TriNames v-model="form" :maxlength="100" /></el-form-item>
         <el-form-item :label="t('plant.shop')">
           <el-select v-model="form.workshop_id" class="dept-card-cat" :value-on-clear="null" clearable :placeholder="t('plant.none')">
             <el-option v-for="w in auth.workshops" :key="w.id" :value="w.id" :label="localName(w)" />
