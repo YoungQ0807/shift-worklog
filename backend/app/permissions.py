@@ -236,6 +236,14 @@ def role_of(db: Session, worker: Worker | None) -> Role | None:
     return db.scalar(select(Role).where(Role.code == "member"))
 
 
+def account_mode(db: Session, worker: Worker | None) -> str:
+    """这个人怎么登录：password / pin。公司、厂部、车间直属人员没有班组可点，一律用个人账号。"""
+    if worker is not None and worker.team_id is None and worker.department_id is None:
+        return "password"
+    role = role_of(db, worker)
+    return role.login_mode if role else "pin"
+
+
 def group_ids(db: Session, team_id: int | None, sched: Schedule | None = None) -> set[int]:
     """本班组 + 合并显示的班组：今天它上的那个班、首页交接班正在显示的那个班（当前或下一个）；
     昨天上夜班的话，凌晨也算昨天夜班合并的。"""

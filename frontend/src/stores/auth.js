@@ -32,12 +32,13 @@ export const useAuth = defineStore('auth', {
       return s.departments.find((d) => d.id === dept)?.default_fault_category || null
     },
     // 这个人是不是当前车间的（选人下拉、名册用）
-    isHere: (s) => (w) => s.departments.length === 1 || !s.dept || w.department_id === s.dept,
+    isHere: (s) => (w) => !(w.department_id === null && 'plant_id' in w) && (s.departments.length === 1 || !s.dept || w.department_id === s.dept),
     deptName: (s) => (id) => localName(s.departments.find((d) => d.id === id)),
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
     // 有地方可回 MICA 首页的人：能看全厂的，或者能看 MPP MES 的（它在选矿厂页面上）
-    hasHome() { return this.isWide || (!!this.user && (this.can('wincc.view') || this.can('wincc.edit') || this.isAreaAdmin)) },
+    hasHome() { return this.isWide || this.isDirect || (!!this.user && (this.can('wincc.view') || this.can('wincc.edit') || this.isAreaAdmin)) },
     // 厂部管理员、车间管理员（系统管理员指定的）：管得了哪些厂部、车间
+    isDirect() { return !!this.user && this.user.role !== 'admin' && !this.canSwitchDept && this.user.department_id == null },
     isAreaAdmin: (s) => !!(s.user?.manage_plants?.length || s.user?.manage_workshops?.length),
     canPlant: (s) => (code) => s.user?.role === 'admin' || !!s.user?.manage_plants?.includes(code),
     canShop: (s) => (id) => s.user?.role === 'admin' || !!s.user?.manage_workshops?.includes(id),

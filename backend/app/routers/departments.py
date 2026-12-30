@@ -12,7 +12,7 @@ from . import nav_fixed
 from .. import areas, audit, inspection_service, permissions, translation_service
 from ..db import Base, begin_sqlite_write, get_db
 from ..departments import all_departments
-from ..models import Department, Plant, Team, User, Workshop
+from ..models import Department, Plant, Team, User, Worker, Workshop
 from ..schedule_service import load_schedule, local_now
 from ..schemas import DepartmentOut, FaultCategory
 from ..security import get_current_user, require_admin
@@ -281,7 +281,8 @@ def delete_workshop(workshop_id: int, db: Session = Depends(get_db), admin: User
     if shop is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     _require(areas.of(db, admin).plant_ok(shop.plant))
-    if db.scalar(select(Department.id).where(Department.workshop_id == workshop_id).limit(1)):
+    if db.scalar(select(Department.id).where(Department.workshop_id == workshop_id).limit(1)) \
+            or db.scalar(select(Worker.id).where(Worker.workshop_id == workshop_id).limit(1)):
         raise HTTPException(status.HTTP_409_CONFLICT, "workshop in use")
     audit.log(db, user_id=admin.id, action="delete", entity="workshop", entity_id=workshop_id,
               old={"name_zh": shop.name_zh})
@@ -337,7 +338,8 @@ def delete_plant(plant_id: int, db: Session = Depends(get_db), admin: User = Dep
     if plant is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "plant not found")
     # 选矿厂下面挂着 MPP MES 和全厂导航，不能删
-    if plant.code == "concentrator" or db.scalar(select(Workshop.id).where(Workshop.plant == plant.code).limit(1)):
+    if plant.code == "concentrator" or db.scalar(select(Workshop.id).where(Workshop.plant == plant.code).limit(1)) \
+            or db.scalar(select(Worker.id).where(Worker.plant_id == plant_id).limit(1)):
         raise HTTPException(status.HTTP_409_CONFLICT, "division in use")
     audit.log(db, user_id=admin.id, action="delete", entity="plant", entity_id=plant.id,
               old={"name_zh": plant.name_zh, "code": plant.code})

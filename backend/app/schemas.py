@@ -183,6 +183,8 @@ class WorkerOut(ORM):
     avatar_url: str | None = None  # 没有头像时为空，前端显示名字
     role_id: int | None = None  # 空 = 成员
     department_id: int | None = None
+    plant_id: int | None = None  # 厂部直属
+    workshop_id: int | None = None  # 车间直属
 
     @model_validator(mode="before")
     @classmethod
@@ -192,6 +194,7 @@ class WorkerOut(ORM):
 
             return {"id": v.id, "name": v.name, "team_id": v.team_id, "is_active": v.is_active,
                     "role_id": v.role_id, "department_id": v.department_id,
+                    "plant_id": v.plant_id, "workshop_id": v.workshop_id,
                     "avatar_url": avatar_url(v.id, v.avatar_path) if v.avatar_path else None}
         return v
 
@@ -214,6 +217,10 @@ class WorkerCreate(BaseModel):
     employee_no: str | None = Field(default=None, max_length=50)
     team_id: int | None = None
     department_id: int | None = None  # 没有班组时属于哪个车间（空 = 当前车间）
+    direct: bool = False  # 公司 / 厂部 / 车间直属：workshop_id、plant_id 最多填一个
+    plant_id: int | None = None
+    workshop_id: int | None = None
+    role_id: int | None = None
     extra: dict[str, str] = {}
 
 
@@ -228,6 +235,9 @@ class WorkerUpdate(BaseModel):
     employee_no: str | None = Field(default=None, max_length=50)
     team_id: int | None = None
     department_id: int | None = None  # 只对没有班组的人有用（有班组时跟着班组）
+    direct: bool = False  # 调去公司 / 厂部 / 车间直属
+    plant_id: int | None = None
+    workshop_id: int | None = None
     is_active: bool | None = None
     extra: dict[str, str] | None = None  # 只改给出的列；值为空字符串 = 清空
 

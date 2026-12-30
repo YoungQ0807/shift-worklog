@@ -12,11 +12,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import app_settings, audit, departments, permissions, worker_history
+from .. import app_settings, areas, audit, departments, permissions, worker_history
 from ..departments import get_dept
 from ..schedule_service import check_cycle, local_now, night_start
 from ..db import begin_sqlite_write, get_db
-from ..models import Department, Role, Team, User, Worker, WorkerField, WorkerSchedule, utcnow
+from ..models import Department, Plant, Role, Team, User, Worker, WorkerField, WorkerSchedule, Workshop, utcnow
 from ..schemas import RosterWorkerOut, WorkerBulkCreate, WorkerCreate, WorkerOut, WorkerUpdate
 from ..config import get_settings
 from ..images import InvalidImage, process_avatar
@@ -44,6 +44,40 @@ def _manager(db: Session, user: User, dept_id: int | None, perm="worker.manage")
     return w
 
 
+def _covers(db: Session, user: User, w) -> bool:
+    """厂部 / 车间管理员的范围里有没有这个人（w 也可以是还没存的 Worker）。"""
+    return areas.covers(db, areas.of(db, user), w.department_id, w.workshop_id, w.plant_id)
+
+
+def _guard_protected(db: Session, user: User, w: Worker) -> None:
+    if user.role != "admin" and user.worker_id != w.id and areas.protected(db, w):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "only the system administrator can change a manager")
+
+
+def _edit_ok(db: Session, user: User, who: "permissions.Who", w, perm: str) -> str:
+    """能不能按 perm 改这个位置上的人。返回 "own"（自己角色的权限）或 "area"（厂部 / 车间管理员）。"""
+    if who.dept_ok(perm, w.department_id):
+        return "own"
+    if _covers(db, user, w):
+        # 范围内也不能动权限比「班组管理员」高的人
+        role = permissions.role_of(db, w) if w.id else None
+        if role is not None and not areas.role_within_limit(db, role.permissions):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot edit a factory-wide account")
+        return "area"
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "not your department")
+
+
+def _place(db: Session, body, team_id: int | None) -> tuple[int | None, int | None]:
+    """直属人员的位置 (workshop_id, plant_id)；都空 = 公司直属。"""
+    if team_id is not None or body.department_id is not None or (body.workshop_id and body.plant_id):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "choose only one place")
+    if body.workshop_id is not None and db.get(Workshop, body.workshop_id) is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "workshop not found")
+    if body.plant_id is not None and db.get(Plant, body.plant_id) is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "plant not found")
+    return body.workshop_id, body.plant_id
+
+
 def _team_dept(db: Session, team_id: int | None, fallback: int | None) -> int | None:
     """员工属于哪个车间：有班组 = 班组的车间，否则 fallback。"""
     if team_id is not None:
@@ -56,7 +90,7 @@ def _team_dept(db: Session, team_id: int | None, fallback: int | None) -> int | 
     return fallback
 
 
-def _role_ok(db: Session, who: "permissions.Who", role_id: int | None, dept: int | None) -> None:
+def _role_ok(db: Session, who: "permissions.Who", role_id: int | None, dept: int | None, how: str = "own") -> None:
     """先看角色适不适用于员工所在车间，再看分配人能否授予全厂权限。"""
     if role_id is None:
         return
@@ -65,6 +99,10 @@ def _role_ok(db: Session, who: "permissions.Who", role_id: int | None, dept: int
         raise HTTPException(400, "role not found")
     if r.department_id is not None and r.department_id != dept:
         raise HTTPException(400, "role belongs to another department")
+    if how == "area":
+        if not areas.role_within_limit(db, r.permissions):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot grant more than your own permissions")
+        return
     # 「分配角色 = 全厂」只有系统管理员能授予，是公司级的授权，不受下面两条限制
     if who.scope("worker.assign_role") == "all":
         return
@@ -189,7 +227,9 @@ def list_workers(include_inactive: bool = False, db: Session = Depends(get_db),
     q = select(Worker).order_by(Worker.team_id, Worker.name)
     if not include_inactive:
         q = q.where(Worker.is_active.is_(True))
-    return [w if full or departments.sees(who, w.department_id) else WorkerOut.model_validate(w).model_dump()
+    scope = areas.of(db, user)
+    return [w if full or departments.sees(who, w.department_id)
+            or areas.covers(db, scope, w.department_id, w.workshop_id, w.plant_id) else WorkerOut.model_validate(w).model_dump()
             for w in db.scalars(q)]
 
 
@@ -198,15 +238,28 @@ def create_worker(body: WorkerCreate, db: Session = Depends(get_db), admin: User
                   dept: int | None = Depends(get_dept)):
     no = (body.employee_no or "").strip() or None
     _check(db, body.team_id, no)
-    dept_id = _team_dept(db, body.team_id, body.department_id or dept)
-    _manager(db, admin, dept_id)
+    who = permissions.who(db, admin)
+    if body.direct:
+        shop, plant = _place(db, body, body.team_id)
+        dept_id = None
+    else:
+        shop = plant = None
+        dept_id = _team_dept(db, body.team_id, body.department_id or dept)
     w = Worker(name=body.name.strip(), employee_no=no, team_id=body.team_id, department_id=dept_id,
-               extra=_clean_extra(db, body.extra))
+               workshop_id=shop, plant_id=plant, extra=_clean_extra(db, body.extra))
+    how = _edit_ok(db, admin, who, w, "worker.manage")
+    # 不能分角色的人带了 role_id：和以前一样忽略
+    if body.role_id is not None and (how == "area" or who.scope("worker.assign_role") == "all"
+                                     or who.dept_ok("worker.assign_role", dept_id)):
+        _role_ok(db, who, body.role_id, dept_id, how)
+        w.role_id = body.role_id
     db.add(w)
     db.flush()
     worker_history.ensure_baseline(db, w, w.team_id)
     audit.log(db, user_id=admin.id, action="create", entity="worker", entity_id=w.id,
-              new={"name": w.name, "employee_no": no, "team_id": w.team_id, **({"extra": w.extra} if w.extra else {})})
+              new={"name": w.name, "employee_no": no, "team_id": w.team_id, **({"extra": w.extra} if w.extra else {}),
+                   **({"role_id": w.role_id} if w.role_id else {}),
+                   **({"direct": True, "plant_id": plant, "workshop_id": shop} if body.direct else {})})
     ensure_account(db, w, admin.id)
     db.commit()
     return w
@@ -242,8 +295,10 @@ def delete_worker(worker_id: int, db: Session = Depends(get_db), admin: User = D
     w = db.get(Worker, worker_id)
     if w is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    who = _manager(db, admin, w.department_id)
-    if _wide(db, w) and who.scope("worker.manage") != "all":
+    who = permissions.who(db, admin)
+    how = _edit_ok(db, admin, who, w, "worker.manage")
+    _guard_protected(db, admin, w)
+    if how == "own" and _wide(db, w) and who.scope("worker.manage") != "all":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot edit a factory-wide account")
     refs = usage.worker_refs(db, w.id)
     u = db.scalar(select(User).where(User.worker_id == w.id))
@@ -285,25 +340,43 @@ def update_worker(worker_id: int, body: WorkerUpdate, db: Session = Depends(get_
         required.append("worker.manage")
     if role_changed:
         required.append("worker.assign_role")
+    _guard_protected(db, admin, w)
     wide = _wide(db, w)
+    how = "own"
     for perm in required:
-        permissions.require(who.dept_ok(perm, w.department_id), "not your department")
-        if wide and who.scope(perm) != "all":
+        how = _edit_ok(db, admin, who, w, perm)
+        if how == "own" and wide and who.scope(perm) != "all":
             raise HTTPException(403, "cannot edit a factory-wide account")
-    if "team_id" in changes or "department_id" in changes:  # 换到别的车间：那个车间也要能管
-        new_dept = _team_dept(db, changes.get("team_id", w.team_id), changes.get("department_id") or w.department_id)
+    direct = changes.pop("direct", False)
+    old_mode = permissions.account_mode(db, w)
+    if direct:  # 调去公司 / 厂部 / 车间直属
+        if body.team_id is not None or body.department_id is not None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "choose only one place")
+        shop, plant = _place(db, body, None)
+        changes.update(team_id=None, department_id=None, workshop_id=shop, plant_id=plant)
+        target = Worker(department_id=None, workshop_id=shop, plant_id=plant)
         for perm in required:
-            permissions.require(who.dept_ok(perm, new_dept), "not your department")
-        changes["department_id"] = new_dept
-        if new_dept == w.department_id:
-            changes.pop("department_id")
+            _edit_ok(db, admin, who, target, perm)
+    else:
+        changes.pop("plant_id", None)
+        changes.pop("workshop_id", None)
+        if "team_id" in changes or "department_id" in changes:  # 换到别的车间：那个车间也要能管
+            new_dept = _team_dept(db, changes.get("team_id", w.team_id), changes.get("department_id") or w.department_id)
+            target = Worker(department_id=new_dept, workshop_id=w.workshop_id, plant_id=w.plant_id)
+            for perm in required:
+                how = _edit_ok(db, admin, who, target, perm)
+            changes["department_id"] = new_dept
+            if new_dept == w.department_id:
+                changes.pop("department_id")
     if "employee_no" in changes:
         changes["employee_no"] = (changes["employee_no"] or "").strip() or None
     if "name" in changes:
         changes["name"] = changes["name"].strip()
     extra = changes.pop("extra", None)
     if role_changed or ("role_id" in changes and "department_id" in changes):
-        _role_ok(db, who, changes["role_id"], changes.get("department_id", w.department_id))
+        if how == "area" and admin.worker_id == w.id:
+            raise HTTPException(403, "cannot edit your own role")
+        _role_ok(db, who, changes["role_id"], changes.get("department_id", w.department_id), how)
     _check(db, changes.get("team_id", w.team_id), changes.get("employee_no"), exclude_id=w.id)
     new_team = changes.pop("team_id", w.team_id)
     if new_team != w.team_id:  # 换班组：从今天起生效，以前的出勤还按原班组算
@@ -313,8 +386,12 @@ def update_worker(worker_id: int, body: WorkerUpdate, db: Session = Depends(get_
     if extra is not None:
         _set_extra(db, w, _clean_extra(db, extra, w.extra), admin.id)
     worker_history.sync_account(db, w)
-    if "role_id" in changes:
+    if "role_id" in changes or direct:
         _auto_username(db, w)
+    if old_mode == "pin" and permissions.account_mode(db, w) == "password":
+        u = db.scalar(select(User).where(User.worker_id == w.id))
+        if u is not None:  # 原来是 4 位的个人密码：改用个人账号后要换
+            u.must_change_password = True
     db.commit()
     return w
 
@@ -322,8 +399,7 @@ def update_worker(worker_id: int, body: WorkerUpdate, db: Session = Depends(get_
 def _auto_username(db: Session, w: Worker) -> None:
     """角色改成个人账号（班长等）时，自动生成的用户名 w<编号> 换成工号（工号可用且没人占用时）。"""
     u = db.scalar(select(User).where(User.worker_id == w.id))
-    role = permissions.role_of(db, w)
-    if u is None or role is None or role.login_mode != "password" or not re.fullmatch(r"w\d+", u.username):
+    if u is None or permissions.account_mode(db, w) != "password" or not re.fullmatch(r"w\d+", u.username):
         return
     no = w.employee_no or ""
     if re.fullmatch(r"[A-Za-z0-9_.-]{2,50}", no) and db.scalar(select(User.id).where(User.username == no)) is None:
@@ -337,8 +413,7 @@ def ensure_account(db: Session, w: Worker, actor_id: int | None) -> User | None:
     班组账号（成员）：点头像 + 这个密码；个人账号（班长等）：用户名 = 工号（没有或重复就用 w<编号>）。"""
     if db.scalar(select(User).where(User.worker_id == w.id)) is not None:
         return None
-    role = permissions.role_of(db, w)
-    mode = role.login_mode if role else "pin"
+    mode = permissions.account_mode(db, w)
     username = f"w{w.id}"
     if mode == "password" and w.employee_no and re.fullmatch(r"[A-Za-z0-9_.-]{2,50}", w.employee_no) \
             and db.scalar(select(User.id).where(User.username == w.employee_no)) is None:
@@ -372,8 +447,7 @@ def _account_out(db: Session, w: Worker) -> AccountOut:
     from .auth import login_mode
 
     u = db.scalar(select(User).where(User.worker_id == w.id))
-    role = permissions.role_of(db, w)
-    mode = role.login_mode if role else "pin"
+    mode = permissions.account_mode(db, w)
     if u is None:
         return AccountOut(user_id=None, username=None, login_mode=mode, is_active=False, locked=False, last_login_at=None)
     lk = u.locked_until
@@ -384,20 +458,29 @@ def _account_out(db: Session, w: Worker) -> AccountOut:
                       must_change_password=u.must_change_password)
 
 
-def _can_manage_account(db: Session, user: User, w: Worker) -> bool:
+def _can_manage_account(db: Session, user: User, w: Worker, who=None, scope=None, protected=None) -> bool:
     """系统管理员：任何人；车间管理员（员工名册权限）：本车间的人（全厂范围角色的人除外）；
     有「重设成员个人密码」权限的班长：本班组用班组账号登录的人。"""
     if user.role == "admin":
         return True
-    who = permissions.who(db, user)
+    if user.worker_id != w.id and (areas.protected(db, w) if protected is None else w.id in protected):
+        return False
+    who = who or permissions.who(db, user)
+    role = permissions.role_of(db, w)
+    covered = areas.covers(db, scope or areas.of(db, user), w.department_id, w.workshop_id, w.plant_id)
+    if covered and (role is None or areas.role_within_limit(db, role.permissions)):
+        return True
     if who.dept_ok("worker.account", w.department_id) and (who.scope("worker.account") == "all" or not _wide(db, w)):
         return True
-    role = permissions.role_of(db, w)
-    return (role is not None and role.login_mode == "pin" and who.team_ok("worker.pin", w.team_id))
+    return (role is not None and permissions.account_mode(db, w) == "pin" and who.team_ok("worker.pin", w.team_id))
 
 
 def _can_rename_account(db: Session, user: User, w: Worker) -> bool:
-    return user.role == "admin" or permissions.who(db, user).dept_ok("worker.account", w.department_id)
+    if user.role == "admin":
+        return True
+    if not _can_manage_account(db, user, w):
+        return False
+    return permissions.who(db, user).dept_ok("worker.account", w.department_id) or _covers(db, user, w)
 
 
 @router.get("/{worker_id}/account", response_model=AccountOut)
@@ -418,8 +501,7 @@ def put_account(worker_id: int, body: AccountIn, db: Session = Depends(get_db), 
     if w is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     permissions.require(_can_manage_account(db, user, w))
-    role = permissions.role_of(db, w)
-    mode = role.login_mode if role else "pin"
+    mode = permissions.account_mode(db, w)
     u = db.scalar(select(User).where(User.worker_id == w.id))
     if mode == "password":
         if body.username and body.username != (u.username if u else None):

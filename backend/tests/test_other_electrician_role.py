@@ -1,4 +1,5 @@
 """「其他电工」：0034 建成内置角色，0062 起是普通自定义角色。"""
+from datetime import datetime
 import importlib.util
 
 from alembic import command
@@ -36,12 +37,17 @@ def test_0034_preserves_existing_roles_workers_and_independent_settings(engine, 
     class Role0033(HistoricalRole):
         __table__ = sa.Table("roles", HistoricalRole.metadata, autoload_with=engine)
 
+    class Worker0033(HistoricalRole):
+        __table__ = sa.Table("workers", HistoricalRole.metadata, autoload_with=engine)
+
     monkeypatch.setitem(globals(), "Role", Role0033)
+    monkeypatch.setitem(globals(), "Worker", Worker0033)
     with Session(engine) as db:
         member = _roles(db)["member"]
         member.permissions = MEMBER_PERMS | {"task.create": "team", "spare.manage": "dept"}
         member.name_zh, member.login_mode, member.show_on_top = "普通电工", "password", True
-        db.add(Worker(name="Synthetic existing worker", role_id=member.id, department_id=1))
+        db.add(Worker(name="Synthetic existing worker", role_id=member.id, department_id=1,
+                      is_active=True, created_at=datetime(2026, 1, 1)))
         if already_present:
             db.add(Role(code="other_electrician", name_zh="现场专用角色", name_sr="Lokalna uloga", name_en="Local role",
                         permissions=MEMBER_PERMS | {"task.edit": "dept"}, login_mode="pin", show_on_top=False,

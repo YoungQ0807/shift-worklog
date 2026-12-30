@@ -28,8 +28,7 @@ def login_mode(db: Session, user: User) -> str:
     """这个账号怎么登录：admin / password（个人账号）/ pin（班组公共账号 + 个人密码）。"""
     if user.role == "admin":
         return "password"
-    role = permissions.role_of(db, db.get(Worker, user.worker_id) if user.worker_id else None)
-    return role.login_mode if role else "pin"
+    return permissions.account_mode(db, db.get(Worker, user.worker_id) if user.worker_id else None)
 
 
 def me_out(db: Session, user: User) -> MeOut:

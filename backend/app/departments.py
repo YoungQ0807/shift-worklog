@@ -27,6 +27,8 @@ def _sync_worker_department(session: Session, _ctx, _instances) -> None:
             team = session.get(Team, obj.team_id)
             if team is not None and obj.department_id != team.department_id:
                 obj.department_id = team.department_id
+        if obj.department_id is not None and (obj.plant_id is not None or obj.workshop_id is not None):
+            obj.plant_id = obj.workshop_id = None
         # 也包括无班组员工直接调车间、整个班组换车间时已写入的新值。
         state = inspect(obj)
         if not state.persistent or not state.attrs.department_id.history.has_changes():
