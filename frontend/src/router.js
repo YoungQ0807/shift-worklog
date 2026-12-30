@@ -14,7 +14,7 @@ function oldSchedule({ query: { tab, ...query } }) {
 const routes = [
   { path: '/login', name: 'login', component: () => import('./views/Login.vue'), meta: { public: true } },
   { path: '/portal', name: 'portal', component: () => import('./views/Portal.vue'), meta: { public: true } }, // 选矿厂的全厂导航：车间 → 单位
-  { path: '/plant/:plant(mining|concentrator|market)', name: 'plant', component: () => import('./views/Portal.vue'), meta: { public: true } },
+  { path: '/plant/:plant([a-z0-9]+)', name: 'plant', component: () => import('./views/Portal.vue'), meta: { public: true } },
   { path: '/mica', name: 'mica', component: () => import('./views/Overview.vue') }, // MICA 首页：按权限转到总览或选矿厂
   { path: '/wincc', name: 'wincc', component: () => import('./views/Mes.vue'), meta: { perms: ['wincc.view', 'wincc.edit'] } }, // MPP MES（原 WinCC 监控）
   { path: '/overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view' } }, // 运营总览（全公司）

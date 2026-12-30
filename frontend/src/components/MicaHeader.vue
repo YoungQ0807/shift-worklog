@@ -1,22 +1,22 @@
 <script setup>
 // 总览、各厂看板、MPP MES 共用的顶栏：总览 / 采矿厂 / 选矿厂 / 市场处固定在最上面。
-import { computed, onMounted, onUnmounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElButton } from 'element-plus'
 import { appTitle } from '../branding'
-import { PLANTS } from '../plants'
+import { localName } from '../i18n'
+import { useLogout } from '../logout'
 import { useAuth } from '../stores/auth'
 import LangSwitch from './LangSwitch.vue'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
 const route = useRoute()
-const router = useRouter()
 
 const tabs = computed(() => [
   ...(auth.can('overview.view') ? [{ key: 'overview', to: { name: 'overview' } }] : []),
-  ...PLANTS.map((p) => ({ key: p, to: { name: 'plant', params: { plant: p } } })),
+  ...auth.plants.map((p) => ({ key: p.code, label: localName(p), to: { name: 'plant', params: { plant: p.code } } })),
   ...(auth.user && auth.isAdmin ? [{ key: 'admin', to: { name: 'settings' } }] : []),
 ])
 const current = computed(() => {
@@ -25,31 +25,15 @@ const current = computed(() => {
   return 'concentrator' // /portal、MPP MES
 })
 
-function logout() {
-  auth.logout()
-  router.push({ name: 'login' })
-}
-// 班组账号（共用手机）和里面的页面一样：30 分钟没操作自动退出
-let lastActive = Date.now()
-const touch = () => { lastActive = Date.now() }
-let timer
-onMounted(() => {
-  ;['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, touch, { passive: true }))
-  timer = setInterval(() => {
-    if (auth.user?.role_info?.login_mode === 'pin' && Date.now() - lastActive > 30 * 60 * 1000) logout()
-  }, 60 * 1000)
-})
-onUnmounted(() => {
-  ;['pointerdown', 'keydown'].forEach((ev) => window.removeEventListener(ev, touch))
-  clearInterval(timer)
-})
+const logout = useLogout()
+onMounted(() => { auth.loadNav() })
 </script>
 
 <template>
   <header class="mica-header">
     <span class="name">{{ appTitle(locale) }}</span>
     <nav>
-      <router-link v-for="x in tabs" :key="x.key" :to="x.to" :class="['tab', { on: x.key === current }]">{{ t('plant.' + x.key) }}</router-link>
+      <router-link v-for="x in tabs" :key="x.key" :to="x.to" :class="['tab', { on: x.key === current }]">{{ x.label || t('plant.' + x.key) }}</router-link>
     </nav>
     <span class="right">
       <LangSwitch />

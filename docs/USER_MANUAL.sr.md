@@ -824,6 +824,8 @@ Cela fabrika koristi jedan sistem. Svaki pogon, na primer elektroodržavanje, pr
 
 **MICA početna**: ko vidi celu fabriku (administrator, ko može da menja pogon ili vidi pregled poslovanja) posle prijave dolazi na „Pregled poslovanja / Rudnik / Flotacija / Prodaja”; naziv gore levo vraća na tu stranu. „Flotacija” prikazuje pogone, a u pogonu se bira ekipa. Nazivi pogona i pripadnost ekipa menjaju se u „Sistemska podešavanja”. Ostali posle prijave ulaze pravo na svoju stranu. Dnevni podaci o proizvodnji su još u izradi.
 
+Administrator sistema u „Sistemska podešavanja” dodaje, preimenuje i briše celine preduzeća i pogone, a redosled menja sa „Gore” i „Dole”. Celina sa pogonima i pogon sa ekipama ne mogu se obrisati; „Flotacija” uvek ostaje.
+
 ### 12.1 Upravljanje pogonima (administratori sistema)
 Otvorite „Podešavanja" → „Pogoni". Dodajte pogon (unesite naziv na jednom jeziku i sistem će ga prevesti), preimenujte ga, isključite ili obrišite.
 - Ako ima samo jedan pogon, nazivi i komande za pogone se ne prikazuju, kao ranije. Kad dodate drugi pogon, iznad prijave se pojavljuju naziv pogona i „Promeni pogon”.

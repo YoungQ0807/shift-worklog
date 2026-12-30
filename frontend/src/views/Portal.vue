@@ -39,6 +39,7 @@ onMounted(() => {
 onUnmounted(() => clearInterval(timer))
 
 const plant = computed(() => route.params.plant || 'concentrator')
+const plantName = computed(() => localName((data.value?.plants || auth.plants).find((p) => p.code === plant.value)))
 const active = computed(() => (data.value?.departments || []).filter((d) => d.is_active))
 const shops = computed(() => (data.value?.workshops || []).filter((w) => w.plant === plant.value))
 const unitsOf = (id) => active.value.filter((d) => d.workshop_id === id)
@@ -74,11 +75,11 @@ async function enter(d) {
   <main>
     <ShopRow v-if="shops.length || plant === 'concentrator'" :plant="plant" :shops="shops" :active="shop ? shop.id : 'all'" />
     <div class="dash-card head">
-      <h1>{{ shop ? localName(shop) : t('plant.' + plant) }}</h1>
+      <h1>{{ shop ? localName(shop) : plantName }}</h1>
       <span>{{ shop ? t('plant.chooseUnit') : shops.length ? t('dept.choose') : '' }}</span>
     </div>
     <template v-if="!shop && overview">
-      <div class="dash-grid"><Kpi v-for="k in KPIS[plant]" :key="k" :name="k" /></div>
+      <div class="dash-grid"><Kpi v-for="k in KPIS[plant] || []" :key="k" :name="k" /></div>
       <LiveCounts v-if="liveUnits.length" :units="liveUnits" />
     </template>
     <el-empty v-if="!loading && !deps.length && (shop || !shops.length)" :description="shop ? t('plant.noUnits') : t('plant.empty')" />

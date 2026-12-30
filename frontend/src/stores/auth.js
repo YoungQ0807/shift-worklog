@@ -4,10 +4,15 @@ import { i18n, localName, setLang } from '../i18n'
 import { clearOfflineData } from '../net'
 import { getDept, setDeptId } from '../dept'
 
+// 厂部名称记在本机，下次打开顶栏不会先空着再跳出来
+function cachedPlants() {
+  try { return JSON.parse(localStorage.getItem('plants')) || [] } catch { return [] }
+}
+
 export const useAuth = defineStore('auth', {
   // lastSecret：刚登录时输入的密码，强制改密码页预先填好「原密码」（只在内存里）
   // allTeams：所有车间的班组；teams（getter）：当前车间的班组；dept：当前车间 id；departments：所有车间
-  state: () => ({ user: null, allTeams: [], departments: [], workshops: [], dept: getDept(), lastSecret: null }),
+  state: () => ({ user: null, allTeams: [], departments: [], workshops: [], plants: cachedPlants(), dept: getDept(), lastSecret: null }),
   getters: {
     // 「为什么？」（排班是怎么来的）：角色权限 schedule.why「看排班原因」（成员默认不能）。和后端 routers/explain.py 一致
     canWhy: (s) => s.user?.role === 'admin' || (s.user?.perms?.['schedule.why'] || 'none') !== 'none',
@@ -132,8 +137,22 @@ export const useAuth = defineStore('auth', {
       if (deps) {
         this.departments = deps.data.departments
         this.workshops = deps.data.workshops
+        this.setPlants(deps.data.plants)
       }
       this.fixDept()
+    },
+    setPlants(plants) {
+      this.plants = plants
+      try { localStorage.setItem('plants', JSON.stringify(plants)) } catch { /* 存不了就下次再读 */ }
+    },
+    /** 顶栏和车间栏要的厂部、车间（不登录也能读） */
+    async loadNav() {
+      try {
+        const { data } = await api.get('/departments', { silent: true })
+        this.departments = data.departments
+        this.workshops = data.workshops
+        this.setPlants(data.plants)
+      } catch { /* 断网时用记住的厂部 */ }
     },
     /** 当前车间：不能切换的人永远是自己的车间；能切换的人用上次选的（没有或已停用就用自己的 / 第一个在用的） */
     fixDept() {

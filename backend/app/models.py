@@ -36,6 +36,19 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class Plant(Base):
+    """厂部（迁移 0087）：顶栏上的采矿厂、选矿厂、市场处……。code 不改（车间按它归属），concentrator 不能删。"""
+
+    __tablename__ = "plants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(20), unique=True)
+    name_zh: Mapped[str] = mapped_column(String(100))
+    name_sr: Mapped[str] = mapped_column(String(100))
+    name_en: Mapped[str] = mapped_column(String(100))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Workshop(Base):
     """车间（迁移 0086）：厂和单位之间的一层，只用于导航分组，不影响权限、排班和数据范围。
     下面挂若干「单位」（departments 表：电工班组、机械班组……）。界面上别处说的「车间」仍指 departments。"""
