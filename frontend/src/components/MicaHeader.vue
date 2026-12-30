@@ -59,10 +59,10 @@ nav { display: flex; flex-wrap: wrap; gap: 4px; }
 .user { font-size: 14px; }
 @media (min-width: 1700px) { .mica-header { zoom: 1.2; } }
 @media (min-width: 2300px) { .mica-header { zoom: 1.5; } }
-/* 手机：名称和语言一行，四个标签另起一行横着滑 */
+/* 手机：名称和语言一行，标签另起一行，放不下就换行（不横着滑，免得有的标签看不见） */
 @media (max-width: 767px) {
   .mica-header { padding-top: calc(8px + env(safe-area-inset-top)); }
-  nav { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; }
+  nav { order: 3; width: 100%; }
   .tab { white-space: nowrap; padding: 7px 10px; }
   .user { display: none; }
 }

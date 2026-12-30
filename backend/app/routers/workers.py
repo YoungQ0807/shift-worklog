@@ -70,6 +70,8 @@ def _role_ok(db: Session, who: "permissions.Who", role_id: int | None, dept: int
     # 能改拓扑图的角色也只有他们能设（看是人人都有的）；已经是这个角色的人，车间管理员照样能管
     if permissions.factory_wide(r.permissions, {"topology.view", "camera.view", "wincc.view"}):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot assign a factory-wide role")
+    if not who.is_admin and not permissions.within(who, r.permissions):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot grant more than your own permissions")
 
 
 def _wide(db: Session, w: Worker) -> bool:

@@ -824,7 +824,9 @@ Cela fabrika koristi jedan sistem. Svaki pogon, na primer elektroodržavanje, pr
 
 **MICA početna**: ko vidi celu fabriku (administrator, ko može da menja pogon ili vidi pregled poslovanja) posle prijave dolazi na „Pregled poslovanja / Rudnik / Flotacija / Prodaja”; naziv gore levo vraća na tu stranu. „Flotacija” prikazuje pogone, a u pogonu se bira ekipa. Nazivi pogona i pripadnost ekipa menjaju se u „Sistemska podešavanja”. Ostali posle prijave ulaze pravo na svoju stranu. Dnevni podaci o proizvodnji su još u izradi.
 
-Funkcije na nivou preduzeća su gore u „Upravljanje sistemom”: celine i pogoni, sistemska podešavanja, nalozi i prava, rečnik, evidencija izmena, povratne informacije. Gde uputstvo kaže „Upravljanje → …” za ove stavke, ulazi se odavde.
+Funkcije na nivou preduzeća su gore u „Upravljanje sistemom”: celine preduzeća, sistemska podešavanja, nalozi i prava, rečnik, evidencija izmena, povratne informacije. Gde uputstvo kaže „Upravljanje → …” za ove stavke, ulazi se odavde.
+
+Upravljanje po nivoima: administrator sistema određuje administratore celine i pogona na njihovim stranicama (samo nalozi sa lozinkom). Administrator celine na stranici celine otvara „Upravljanje celinom” (pogoni i grupe), administrator pogona na stranici pogona „Upravljanje pogonom” (grupe). Administrator grupe u svojoj grupi otvara „Upravljanje → Uloge i prava” i podešava uloge te grupe, najviše sa pravima koja sam ima.
 
 Administrator sistema u „Sistemska podešavanja” dodaje, preimenuje i briše celine preduzeća i pogone, a redosled menja sa „Gore” i „Dole”. Celina sa pogonima i pogon sa ekipama ne mogu se obrisati; „Flotacija” uvek ostaje.
 

@@ -14,7 +14,7 @@ const route = useRoute()
 const router = useRouter()
 
 const items = computed(() => [
-  { name: 'org', label: t('plant.org') }, { name: 'settings', label: t('sys.title') },
+  { name: 'org', label: t('plant.divisions') }, { name: 'settings', label: t('sys.title') },
   { name: 'accounts', label: t('people.accounts') }, { name: 'glossary', label: t('nav2.glossary') },
   { name: 'audit', label: t('nav.audit') }, { name: 'feedback', label: t('fb.title') },
 ])
@@ -50,5 +50,5 @@ async function switchUnit(id) {
 .chip.on { background: #5b2a86; border-color: #5b2a86; color: #ffe08a; }
 .unit { width: 200px; margin-left: auto; }
 main { padding: 16px; }
-@media (max-width: 767px) { .sub { flex-wrap: nowrap; overflow-x: auto; } .unit { flex: none; } main { padding: 10px; } }
+@media (max-width: 767px) { .sub { gap: 6px; } .chip { padding: 6px 10px; } .unit { width: 100%; } main { padding: 10px; } }
 </style>

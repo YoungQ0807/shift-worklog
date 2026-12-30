@@ -44,7 +44,7 @@ def worker_refs(db: Session, worker_id: int) -> dict[str, int]:
 def user_refs(db: Session, user_id: int) -> dict[str, int]:
     """账号被用过的地方（登录、录入、修改……都会留下记录）。"""
     # 个人曲线偏好随账号级联删除，实际操作仍由审计记录判断。
-    return _refs(db, "users.id", user_id, {("wincc_trend_groups", "user_id")})
+    return _refs(db, "users.id", user_id, {("wincc_trend_groups", "user_id"), ("area_admins", "user_id")})
 
 
 def equipment_refs(db: Session, equipment_id: int) -> dict[str, int]:

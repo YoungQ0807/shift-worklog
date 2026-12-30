@@ -77,6 +77,8 @@ async function enter(d) {
     <div class="dash-card head">
       <h1>{{ shop ? localName(shop) : plantName }}</h1>
       <span>{{ shop ? t('plant.chooseUnit') : shops.length ? t('dept.choose') : '' }}</span>
+      <router-link v-if="shop && auth.canShop(shop.id)" class="manage" :to="{ name: 'shop-manage', params: { id: shop.id } }">{{ t('plant.shopManage') }}</router-link>
+      <router-link v-else-if="!shop && auth.canPlant(plant)" class="manage" :to="{ name: 'plant-manage', params: { plant } }">{{ t('plant.manage') }}</router-link>
     </div>
     <template v-if="!shop && overview">
       <div class="dash-grid"><Kpi v-for="k in KPIS[plant] || []" :key="k" :name="k" /></div>
@@ -125,4 +127,5 @@ async function enter(d) {
 .foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; }
 .go { color: #b79cff; }
 .muted { color: #a99cc9; }
+.manage { margin-left: auto; padding: 6px 16px; border: 1px solid #c9a227; border-radius: 5px; color: #ffe08a; text-decoration: none; white-space: nowrap; }
 </style>

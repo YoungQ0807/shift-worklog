@@ -74,6 +74,8 @@ GROUPS = {
         "worker.pin": ("none", "team", "dept", "all"),  # 重设成员的个人密码
         "team.manage": ("none", "dept", "all"),  # 班组管理：新增 / 修改 / 删除班组
         "menu.manage": ("none", "dept", "all"),  # 菜单设置：本车间顶部菜单改名、隐藏 / 显示
+        # 班组权限下放（用户 2026-12-30）：增删改本班组专用的角色，给出的权限不能超过自己的
+        "role.manage": ("none", "dept"),
     },
     "exam": {"exam.manage": ("none", "dept", "all"), "exam.assign": ("none", "dept", "all"),
              "exam.grade": ("none", "dept", "all"),
@@ -103,6 +105,16 @@ PERMS = {key: scopes for group in GROUPS.values() for key, scopes in group.items
 NO_DEPT = {*GROUPS["wincc"], "overview.view", "topology.view", "topology.edit", "camera.view", "camera.edit"}
 
 
+# 人人都有的「看」：分配角色、建角色时不拿它们比较
+EVERYONE_VIEWS = {"topology.view", "camera.view", "wincc.view"}
+
+
+def within(who: "Who", perms: dict | None) -> bool:
+    """这张权限表有没有超过这个人自己的权限（下级管理员分权限不能超过自己的）。"""
+    return all(RANK[v] <= RANK[who.scope(k)] for k, v in normalize(perms or {}).items()
+               if v != "none" and k not in EVERYONE_VIEWS)
+
+
 def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
     """这张权限表有没有「全厂」范围的权限。"""
     return any(v == "all" and k not in ignore for k, v in (perms or {}).items())
@@ -121,7 +133,7 @@ LEADER_PERMS = {
     "inspection.manage": "team", "export": "team", "worker.avatar": "team", "worker.pin": "team",
     "project.manage": "team", "equipment.manage": "dept", "equipment.docs_upload": "dept",
     "equipment.docs_delete": "dept", "equipment.import": "dept", "equipment.retire": "dept",
-    "planning.manage": "none", "worker.assign_role": "none", "worker.account": "none", "worker.schedule": "none", "worker.manage": "none", "team.manage": "none", "menu.manage": "none",
+    "planning.manage": "none", "worker.assign_role": "none", "worker.account": "none", "worker.schedule": "none", "worker.manage": "none", "team.manage": "none", "menu.manage": "none", "role.manage": "none",
     "analysis": "none", "ai.ask": "dept", "ai.import": "none",
     "topology.view": "all", "topology.edit": "none", "camera.view": "all", "camera.edit": "none",
     "overview.view": "none",
@@ -144,7 +156,7 @@ BUILTIN_ROLES = [
     ("leader", "班长", "Šef smene", "Shift leader", LEADER_PERMS, "password", True),
     ("deputy", "副班长", "Zamenik šefa", "Deputy leader", LEADER_PERMS, "password", True),
     ("member", "成员", "Član ekipe", "Team member", MEMBER_PERMS, "pin", False),
-    ("dept_admin", "车间管理员", "Upravnik pogona", "Workshop manager", DEPT_ADMIN_PERMS, "password", False),
+    ("dept_admin", "班组管理员", "Upravnik grupe", "Team group manager", DEPT_ADMIN_PERMS, "password", False),
 ]
 
 

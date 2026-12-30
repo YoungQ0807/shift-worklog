@@ -824,7 +824,9 @@ The whole factory uses one system. Each workshop (for example, electrical, miner
 
 **MICA home**: people who see the whole factory (administrators, those who can switch workshops or view the operations overview) land on “Operations overview / Mine / Concentrator / Marketing” after signing in; the name at the top left brings them back. “Concentrator” lists the workshops; open one and pick a team group. Workshop names and which group belongs where are edited under “System settings”. Everyone else goes straight to their own page. Daily production data is still under development.
 
-Company-wide functions are under “System” in the top bar: organization (divisions, workshops, team groups), system settings, accounts and permissions, glossary, audit log, feedback. Where this manual says “Management → …” for these items, open them here.
+Company-wide functions are under “System” in the top bar: divisions, system settings, accounts and permissions, glossary, audit log, feedback. Where this manual says “Management → …” for these items, open them here.
+
+Management by level: the system administrator appoints division and workshop admins on their pages (password accounts only). A division admin uses “Division management” on the division page (workshops and team groups); a workshop admin uses “Workshop management” on the workshop page (team groups). A group admin uses “Management → Roles and permissions” inside the group to set up that group’s roles, granting no more than their own permissions.
 
 The system administrator can add, rename and delete divisions and workshops under “System settings”, and reorder them with “Up” and “Down”. A division with workshops or a workshop with team groups cannot be deleted; the concentrator always stays.
 

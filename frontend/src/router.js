@@ -54,8 +54,11 @@ const routes = [
       { path: 'assistant', name: 'assistant', component: () => import('./views/Assistant.vue'), meta: { perms: ['ai.ask'] } },
       { path: 'analysis', name: 'analysis', component: () => import('./views/Analysis.vue'), meta: { perms: ['analysis'] } },
       { path: 'menus', name: 'menus', component: () => import('./views/Menus.vue'), meta: { perm: 'menu.manage' } },
+      { path: 'unit-roles', name: 'unit-roles', component: () => import('./views/Roles.vue'), meta: { deptPerm: 'role.manage' } },
     ],
   },
+  { path: '/plant/:plant([a-z0-9]+)/manage', name: 'plant-manage', component: () => import('./views/AreaManage.vue') },
+  { path: '/workshop/:id(\\d+)/manage', name: 'shop-manage', component: () => import('./views/AreaManage.vue') },
   { // 系统管理（公司级）：地址和以前一样，只是换了外框
     path: '/',
     component: () => import('./views/AdminLayout.vue'),
