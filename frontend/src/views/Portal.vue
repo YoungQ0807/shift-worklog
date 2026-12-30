@@ -42,10 +42,10 @@ const plant = computed(() => route.params.plant || 'concentrator')
 const plantName = computed(() => localName((data.value?.plants || auth.plants).find((p) => p.code === plant.value)))
 const active = computed(() => (data.value?.departments || []).filter((d) => d.is_active))
 const shops = computed(() => (data.value?.workshops || []).filter((w) => w.plant === plant.value))
+const unitsOf = (id) => active.value.filter((d) => d.workshop_id === id)
 // 车间栏：还没读到时先用已有的，按钮不会晚一步才出来
 const rowShops = computed(() => (data.value?.workshops || auth.workshops).filter((w) => w.plant === plant.value))
-const unitsOf = (id) => active.value.filter((d) => d.workshop_id === id)
-const shop = computed(() => shops.value.find((w) => w.id === Number(route.query.w)))
+const shop = computed(() => rowShops.value.find((w) => w.id === Number(route.query.w)))
 const deps = computed(() => {
   if (shop.value) return unitsOf(shop.value.id)
   return plant.value === 'concentrator' ? active.value.filter((d) => !d.workshop_id) : []

@@ -85,7 +85,7 @@ On a computer, use the top navigation bar. The top bar order is Home, Tasks, Pro
 | "Spare parts" | Parts catalog, pending material, stock records, issues and Excel | Users with spare viewing permission, in the current workshop |
 | "Topology" (drop-down) | "Network topology": network devices, connections and fibre routes of the whole plant; "Camera topology": cameras, switches, IPs and photos | Everyone can view; editing needs a separate permission |
 | "MPP MES" | Process diagrams, live values, trends and alarms (view only, see 10.5) | Users with MPP MES permission |
-| "Admin" (drop-down) | "Glossary", "Accounts & permissions" ("Accounts" / "Roles & permissions"), "Audit log", "Feedback", "Menu settings", "Settings"… | System administrators (workshop managers see only the items they can use) |
+| "Admin" (drop-down) | "Roles and permissions", "Training & exams", "Menu settings"…; at the bottom, "System (whole company)" links to "Settings", "Accounts & permissions", "Glossary", "Audit log" and "Feedback" | System administrators (a team group admin sees only what they may use, without "System") |
 
 > With multiple workshops, the current workshop appears beside the system name in the top bar. Home, handover, tasks, attendance, schedule, projects, inspections and equipment show only the current workshop (see section 12).
 
@@ -843,7 +843,7 @@ The whole factory uses one system. Each workshop (for example, electrical, miner
 
 **MICA home**: people who see the whole factory (administrators, those who can switch workshops or view the operations overview) land on “Operations overview / Mine / Concentrator / Marketing” after signing in; the name at the top left brings them back. “Concentrator” lists the workshops; open one and pick a team group. Workshop names and which group belongs where are edited under “System settings”. Everyone else goes straight to their own page. Daily production data is still under development.
 
-Company-wide functions are under “System” in the top bar: divisions, system settings, accounts and permissions, glossary, audit log, feedback. Where this manual says “Management → …” for these items, open them here.
+Company-wide functions are under “System” in the top bar: divisions, system settings, accounts and permissions, glossary, audit log, feedback. The last five can also be opened from the bottom of the “Admin” menu on a team group page (on a phone, “More”); use “← Back to …” to return.
 
 Management by level: the system administrator appoints division and workshop admins on their pages (password accounts only). A division admin uses “Division management” on the division page (workshops and team groups); a workshop admin uses “Workshop management” on the workshop page (team groups). A group admin uses “Management → Roles and permissions” inside the group to set up that group’s roles, granting no more than their own permissions.
 

@@ -40,7 +40,7 @@ export function checkCss(css) {
 /** 模板里的 style="…" 和 :style="…" */
 export function checkTemplate(html) {
   const out = []
-  for (const m of html.matchAll(/(?<![-\w:])(:|v-bind:)?style=(?:"([^"]*)"|'([^']*)')/g)) {
+  for (const m of html.matchAll(/(?<![-\w:])(:|v-bind:)?style\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
     const line = html.slice(0, m.index).split('\n').length
     const text = m[2] ?? m[3]
     if (m[1]) for (const q of text.matchAll(/['"`]([^'"`]*)['"`]/g)) { // 只看引号里写死的值；属性名 = 它前面最近的「名称:」
@@ -71,7 +71,7 @@ function selfTest() {
     [checkTemplate('<el-table :row-style="rowStyle" header-row-style="x"/>').length, 0],
     [checkTemplate(`<i style='color:#abc' :style="{ color: '#123456' }"/>`).length, 2],
     [checkTemplate(`<i :style="{ background: 'rgb(255,255,255)', borderColor: '#ffff' }"/>`).length, 2], [checkTemplate(`<i :style="{ color: '#fff' }"/>`).length, 0],
-    [checkTemplate(`<i :style="'color:#123456'"/>`).length, 1],
+    [checkTemplate(`<i :style="'color:#123456'"/>`).length, 1], [checkTemplate('<i style = "color:#123456"/>').length, 1],
     [checkTemplate(`<i :style="{ width: w + 'px', background: on ? '#123456' : 'var(--page-bg)' }"/>`).length, 1],
   ]
   cases.forEach(([got, want], i) => { if (got !== want) throw new Error(`检查脚本自测第 ${i + 1} 条不对：${got} ≠ ${want}`) })

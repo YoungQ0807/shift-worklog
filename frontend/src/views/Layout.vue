@@ -67,7 +67,6 @@ const main = computed(() => [
 // 员工名册平时在「人员与排班」里；本车间把那个菜单隐藏了，能管名册的人从「管理」进
 const roster = computed(() => (menuHidden('people') && canSeeRoster(auth) && (auth.isAdmin || auth.canRoster) ? [{ name: 'workers', label: t('nav2.workers') }] : []))
 const admin = computed(() => auth.isAdmin ? [
-  // 公司级的（系统设置、账号与权限、术语表、操作记录、意见反馈）在顶部「系统管理」里（用户 2026-12-30）
   ...roster.value, { name: 'unit-roles', label: t('plant.unitRoles') }, { name: 'exams', label: t('exam.title') }, { name: 'analysis', label: t('ai.title') }, { name: 'menus', label: t('mm.title') },
 ] : [ // 车间管理员：本车间的名册、AI 分析
   ...roster.value,
@@ -76,6 +75,11 @@ const admin = computed(() => auth.isAdmin ? [
   ...(auth.deptOk('role.manage') ? [{ name: 'unit-roles', label: t('plant.unitRoles') }] : []),
   ...(auth.deptOk('menu.manage') ? [{ name: 'menus', label: t('mm.title') }] : []),
 ])
+// 公司级的几页在「系统管理」里（用户 2026-12-30），这里只放入口：点了到那边，那边有「← 返回班组」。只给系统管理员
+const company = computed(() => (auth.isAdmin ? [
+  { name: 'settings', label: t('sys.title') }, { name: 'users', label: t('people.accounts') }, { name: 'glossary', label: t('nav2.glossary') },
+  { name: 'audit', label: t('nav.audit') }, { name: 'feedback', label: t('fb.title') },
+] : []))
 const flat = computed(() => main.value.flatMap((m) => m.children || [m])) // 手机没有悬停：下拉里的直接列出来
 const tabs = computed(() => flat.value.filter((m) => m.name !== 'unit-mes').slice(0, 4)) // 手机底部标签栏；MPP MES 只在「更多」里
 // 正开着这个菜单（或者它里面的标签）
@@ -153,6 +157,10 @@ async function changePassword() {
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item v-for="m in admin" :key="m.name" :command="m.name">{{ m.label }}</el-dropdown-item>
+              <template v-if="company.length">
+                <el-dropdown-item divided disabled class="co-title">{{ t('plant.adminAll') }}</el-dropdown-item>
+                <el-dropdown-item v-for="m in company" :key="m.name" :command="m.name">{{ m.label }}</el-dropdown-item>
+              </template>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -220,6 +228,12 @@ async function changePassword() {
         <div v-rove="'.dlink'" class="links">
           <router-link v-for="m in drawerLinks" :key="m.name" :to="{ name: m.name }" :class="['dlink', { on: isOn(m.name) }]">{{ m.label }}</router-link>
         </div>
+        <div v-if="company.length">
+          <div class="muted co-head">{{ t('plant.adminAll') }}</div>
+          <div v-rove="'.dlink'" class="links">
+            <router-link v-for="m in company" :key="m.name" :to="{ name: m.name }" class="dlink">{{ m.label }}</router-link>
+          </div>
+        </div>
         <div v-rove="'.dlink'" class="links">
           <button type="button" class="dlink theme" @click="toggleTheme"><el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>{{ t(isDark ? 'theme.toDay' : 'theme.toDark') }}</button>
           <a v-if="!auth.isAdmin" class="dlink" @click="openFeedback">{{ t('fb.title') }}</a>
@@ -286,6 +300,8 @@ async function changePassword() {
 .drawer { display: flex; flex-direction: column; gap: 16px; padding-top: env(safe-area-inset-top); }
 .who { display: flex; flex-direction: column; gap: 2px; font-size: 16px; }
 .muted { color: var(--el-text-color-secondary); font-size: 13px; }
+.co-head { padding-bottom: 6px; }
+:global(.el-dropdown-menu__item.co-title) { font-size: 12px; cursor: default; }
 .links { display: flex; flex-direction: column; border-top: 1px solid var(--el-border-color-lighter); }
 .dlink { padding: 14px 4px; color: var(--el-text-color-primary); text-decoration: none; border-bottom: 1px solid var(--line-soft); font-size: 15px; cursor: pointer; }
 .dlink.on { color: var(--el-color-primary); font-weight: 600; }

@@ -4,6 +4,7 @@ import { ensureMenus } from './branding'
 import { getDept } from './dept'
 import { ROSTER_PERMS, peopleTabs } from './people'
 import { useAuth } from './stores/auth'
+import { trackUnit } from './unitBack'
 
 // 「排班」以前是一个页面带 ?tab=，现在每个标签一个地址；旧链接按标签转过去，其余参数照带
 const SCHEDULE_TABS = { teams: 'schedule-teams', config: 'schedule-config', holidays: 'schedule-holidays' }
@@ -24,6 +25,7 @@ const routes = [
   {
     path: '/',
     component: () => import('./views/Layout.vue'),
+    meta: { unit: true }, // 班组页面
     children: [
       { path: '', name: 'home', component: () => import('./views/Home.vue') },
       { path: 'board', redirect: '/' }, // 交接班已合并到首页
@@ -140,5 +142,7 @@ router.beforeEach(async (to, from) => {
   }
   return true
 })
+
+trackUnit(router)
 
 export default router
