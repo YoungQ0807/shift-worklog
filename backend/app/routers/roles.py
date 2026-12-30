@@ -153,6 +153,9 @@ def _grant_ok(w: Who, dept: int | None, perms: dict, login_mode: str) -> None:
         return
     require(dept == w.dept_id, "only your own group's roles")
     require(within(w, perms), "cannot grant more than your own permissions")
+    # 「全厂」范围只有系统管理员能给（自己手里有也不能转授）；人人都有的看拓扑图除外
+    require(all(v != "all" or MEMBER_PERMS[k] == "all" for k, v in normalize(perms).items()),
+            "cannot grant more than your own permissions")
     # 点头像 + 个人密码登录的角色不给账号和权限的管理权
     sensitive = ("role.manage", "worker.account", "worker.assign_role")
     require(login_mode != "pin" or all(normalize(perms)[k] == "none" for k in sensitive),

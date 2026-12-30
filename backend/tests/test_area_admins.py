@@ -133,3 +133,14 @@ def test_grant_limits_include_views(client, admin_h, rollback_case):
     pin = role(login_mode="pin", permissions={"role.manage": "dept"})
     client.patch(f"/api/workers/{unit_w['id']}", headers=admin_h, json={"role_id": pin["id"]})
     assert client.post("/api/roles", headers=unit, json={"name_zh": "y"}).status_code == 403
+
+
+def test_group_admin_cannot_pass_on_plant_wide_rights(client, admin_h, rollback_case):
+    _, h, me = account(client, admin_h)
+    dept = client.get("/api/auth/me", headers=h).json()["department_id"]
+    perms = {"role.manage": "dept", "worker.assign_role": "all"}
+    r = client.post("/api/roles", headers=admin_h, json={"name_zh": "厂级分角色", "department_id": dept,
+                    "login_mode": "password", "permissions": perms})
+    client.patch(f"/api/workers/{me['id']}", headers=admin_h, json={"role_id": r.json()["id"]})
+    again = client.post("/api/roles", headers=h, json={"name_zh": "x", "permissions": {"worker.assign_role": "all"}})
+    assert again.status_code == 403, again.text
