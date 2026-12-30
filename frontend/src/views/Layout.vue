@@ -7,29 +7,27 @@ import { useI18n } from 'vue-i18n'
 import {
   ElButton, ElDialog, ElDrawer, ElDropdown, ElDropdownItem,
   ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput,
-  ElLoading, ElMessage, ElRadioButton, ElRadioGroup,
+  ElMessage, ElRadioButton, ElRadioGroup,
 } from 'element-plus'
-import { ArrowDown, Box, Calendar, ChatDotRound, ChatLineSquare, Connection, Document, Folder, House, Menu, Monitor, Reading, Setting, User, VideoCamera } from '@element-plus/icons-vue'
+import { ArrowDown, Box, Calendar, ChatDotRound, ChatLineSquare, Connection, Document, Folder, House, Menu, Reading, Setting, User, VideoCamera } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import api from '../api'
 import { LANGS, localName } from '../i18n'
-import { net } from '../net'
 import { inApp, openAppSetup } from '../nativeApp'
 import AppUpdate from '../components/AppUpdate.vue'
 import FeedbackDialog from '../components/FeedbackDialog.vue'
 import { canSeeRoster, peopleTabs } from '../people'
 import { useAuth } from '../stores/auth'
 import { enterDept } from '../plants'
-import { useOutbox, waitForSync } from '../stores/outbox'
+import { useLogout } from '../logout'
+import { net } from '../net'
 import LangSwitch from '../components/LangSwitch.vue'
 import OutboxButton from '../components/OutboxButton.vue'
 import KeyboardHelp from '../components/KeyboardHelp.vue'
 import { desktop } from '../keyboard'
-import { confirmBox } from '../confirm'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
-const outbox = useOutbox()
 const router = useRouter()
 const route = useRoute()
 
@@ -59,7 +57,6 @@ const main = computed(() => [
   ...item('spares', Box, auth.can('spare.view')),
   ...item('assistant', ChatDotRound, auth.can('ai.ask')),
   ...(topology.value.length ? [{ name: 'topo_menu', label: menuName('topo_menu'), children: topology.value }] : []), // 下拉（用户 2026-12-22：放在出勤前面）
-  ...item('wincc', Monitor, auth.can('wincc.view') || auth.can('wincc.edit')), // WinCC 监控（用户 2026-12-26）
   ...item('people', Calendar, peopleTabs(auth).length > 0), // 出勤 / 排班 / 员工名册
   ...(examTotal.value && !examAdmin.value ? [{ name: 'exams', label: t('exam.title'), icon: Reading }] : []), // 被安排过考试的人；管理的人在「管理」下拉里
   ...(menuHidden('people') && !auth.isAdmin && !auth.canRoster && canSeeRoster(auth) ? [{ name: 'workers', label: t('nav2.workers'), icon: User }] : []), // 班长：给成员重设个人密码、看成绩
@@ -87,62 +84,11 @@ const drawer = ref(false)
 watch(() => route.fullPath, () => { drawer.value = false })
 function go(name) { router.push({ name }) }
 
-let loggingOut = false
-const logout = () => finishLogout()
-async function finishLogout(idle = false) {
-  if (loggingOut || !auth.user) return
-  loggingOut = true
-  const session = localStorage.getItem('token')
-  try {
-    if (outbox.count) {
-      const loading = ElLoading.service({ fullscreen: true, text: t('outbox.logoutSending') })
-      try {
-        await waitForSync(outbox.syncAll(), 8000)
-      } catch {
-        // 发送失败时保留待发送记录，并继续退出流程。
-      } finally {
-        loading.close()
-      }
-
-      const n = outbox.count
-      if (n && !idle && localStorage.getItem('token') === session) {
-        try {
-          const title = t(outbox.online && net.online ? 'outbox.title' : 'outbox.offline')
-          await confirmBox(t('outbox.logoutPending', { n }), title, {
-            type: 'warning',
-            confirmButtonText: t('outbox.logoutAnyway'),
-            cancelButtonText: t('common.cancel'),
-            lockScroll: false,
-          })
-        } catch {
-          return
-        }
-      }
-    }
-    if (localStorage.getItem('token') !== session) return
-    auth.logout()
-    await router.push({ name: 'login' }) // 先离开当前页面，免得它在没有登录用户时又去加载数据
-    await outbox.refresh()
-  } finally {
-    loggingOut = false
-  }
-}
-// 班组账号（共用手机）：30 分钟没操作自动退出，下一个人点自己的头像登录
-const teamLogin = computed(() => auth.user?.role_info?.login_mode === 'pin')
-let lastActive = Date.now()
-const touch = () => { lastActive = Date.now() }
-let idleTimer
-onMounted(() => {
-  ;['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, touch, { passive: true }))
-  idleTimer = setInterval(() => { if (teamLogin.value && Date.now() - lastActive > 30 * 60 * 1000) finishLogout(true) }, 60 * 1000)
-})
+const logout = useLogout()
+const teamLogin = computed(() => auth.user?.role_info?.login_mode === 'pin') // 共用手机：菜单里叫「切换用户」
 // 安卓 App：有新版本时弹窗「更新 / 以后再说」，菜单「检查更新」（components/AppUpdate.vue）
 const appUpdate = ref(null)
 const checkUpdate = () => { drawer.value = false; appUpdate.value?.check(true) }
-onUnmounted(() => {
-  ;['pointerdown', 'keydown'].forEach((ev) => window.removeEventListener(ev, touch))
-  clearInterval(idleTimer)
-})
 const roleName = computed(() => auth.roleName(locale.value))
 
 // 车间：多个车间时顶栏显示当前车间；能切换的人（系统管理员、全厂范围的角色）可以切换
@@ -173,7 +119,7 @@ async function changePassword() {
 <template>
   <div :class="['layout', { narrow }]">
     <header class="topbar">
-      <router-link v-if="auth.isWide" :to="{ name: 'mica' }" class="brand">{{ appTitle(locale) }}</router-link>
+      <router-link v-if="auth.hasHome" :to="{ name: 'mica' }" class="brand">{{ appTitle(locale) }}</router-link>
       <div v-else class="brand">{{ appTitle(locale) }}</div>
       <el-dropdown v-if="auth.multiDept" trigger="click" :disabled="!auth.canSwitchDept" @command="switchDept">
         <span :class="['dept', { fixed: !auth.canSwitchDept }]">

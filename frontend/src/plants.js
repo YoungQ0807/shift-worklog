@@ -1,6 +1,4 @@
-// 厂（车间的上一级，只用于导航分组）和「进入某个车间」。
-export const PLANTS = ['mining', 'concentrator', 'market']
-
+// 进入某个单位。
 // 先到首页再换车间：当前页面有没保存的改动时会先问，取消就不换
 export async function enterDept(auth, router, id) {
   const off = router.afterEach((to, from, failure) => {

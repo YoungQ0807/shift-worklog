@@ -611,8 +611,8 @@ Permissions are in "Roles & permissions": everyone has "Network topology: view";
 
 The exported files (the downloaded HTML too) contain real IP addresses and site photos. Do not share them publicly.
 
-### 10.5 WinCC monitoring
-Menu "WinCC monitoring". The collector sends WinCC data to this server in one direction only, and you view it on this page. **You can only look; equipment cannot be controlled from here.** At first only the system administrator sees it. Give other roles access under "Roles & permissions → WinCC monitoring".
+### 10.5 MPP MES (formerly WinCC monitoring)
+"MPP MES", first in the workshop row on the "Concentrator" page (if you may view it, click the name at the top left of your unit page to get there). The collector sends WinCC data to this server in one direction only, and you view it on this page. **You can only look; equipment cannot be controlled from here.** At first only the system administrator sees it. Give other roles access under "Roles & permissions → MPP MES".
 
 - **Top right** shows the state of each source and how much data arrived in the last hour. When it says "Offline" or "Data not updating", the equipment fades and values show "—". Old values are never shown as current.
 - **Process diagram**: green is running (and moves), grey is stopped, blinking red is a fault, faded means no data. Zoom with the wheel or two fingers, drag to move (you can zoom out only as far as the whole diagram, and cannot drag past its edges). Click a machine for its values, then "Show trend". "Full screen" keeps just the diagram and the row for switching diagrams; on a phone it turns to landscape by itself (hold the phone sideways). Return with "Exit full screen" or the back key. The numbers next to "Running", "Stopped" and "Fault" count the devices on this diagram; click to jump to one, click again for the next. A ⚠ after a diagram name shows how many faults it has. "‹" and "›" change the diagram. On a computer, tablet or unfolded foldable phone, full screen (when there is more than one diagram) lists all diagrams as buttons above the diagram; click one to switch to it, and the red number is its fault count. Buttons with a dashed border are data panels and open in a window.
@@ -644,7 +644,7 @@ If you chose the wrong file (password book, raw WinCC export, a file that still 
 
 **Manage diagrams**: order, rename, export one, delete (a backup is downloaded first). "Back up all" saves everything in one file that "Import diagram files" can restore. "New diagram" and "Import HTML / image" are here too.
 
-**Data panels and the parameter button**: a diagram with readings only and no drawing is a data panel. Choose it in the diagram list under "Data panels"; readings are arranged by tab and group. A blue dot and 1 = the signal is 1, a grey dot and 0 = the signal is 0, "—" = no data. To open a panel from a diagram: "Edit diagram" → "Parameter button" on the left → drag it next to the device → choose "Panel to open" on the right → save. If the panel has an alarm or a fault, the button shows "!". To use it in another web page, open the panel, click "Embed elsewhere" and copy the address or the code. Viewers must be signed in and allowed to view WinCC monitoring.
+**Data panels and the parameter button**: a diagram with readings only and no drawing is a data panel. Choose it in the diagram list under "Data panels"; readings are arranged by tab and group. A blue dot and 1 = the signal is 1, a grey dot and 0 = the signal is 0, "—" = no data. To open a panel from a diagram: "Edit diagram" → "Parameter button" on the left → drag it next to the device → choose "Panel to open" on the right → save. If the panel has an alarm or a fault, the button shows "!". To use it in another web page, open the panel, click "Embed elsewhere" and copy the address or the code. Viewers must be signed in and allowed to view MPP MES.
 
 **Importing an existing picture**: click "Manage diagrams → Import HTML / image" and choose an HTML, SVG or image file; it is saved as a new diagram. Click a text or shape on it and choose a signal on the right: the value replaces the text, and running and fault change the colour. If the selection is too small, click "Select the group around it". Scripts and external images are removed; if something is missing, save the page from your browser as a single file and import that. WinCC picture files (.pdl) cannot be opened: import a screenshot, then add "Value box" and equipment from the left.
 
@@ -700,7 +700,7 @@ Open "Admin" → "Accounts & permissions" → "Roles & permissions".
 You set up one role at a time, in the same way on a phone and a computer.
 
 1. Choose the role: on the left on a computer, in the list at the top on a phone.
-2. Permissions are in 10 groups (Tasks, Projects & inspections, Equipment, Spare parts, Attendance & schedule, People & teams, Training & exams, AI, Topology, WinCC monitoring). Click a group to open it. The number on the right shows how many are allowed.
+2. Permissions are in 10 groups (Tasks, Projects & inspections, Equipment, Spare parts, Attendance & schedule, People & teams, Training & exams, AI, Topology, MPP MES). Click a group to open it. The number on the right shows how many are allowed.
 3. Set permissions in any of these ways:
    - **"Quick set"**: common levels for the group, for example "View only", "Daily upkeep" and "Full control" for equipment.
    - **Choose a scope** for each permission.
@@ -823,6 +823,8 @@ Open "Manage" → "Training & exams" → "Exams". It is visible to system admini
 The whole factory uses one system. Each workshop (for example, electrical, mineral processing or mechanical repair) uses it like its own system. Workshops can hand over tasks and lend staff to one another.
 
 **MICA home**: people who see the whole factory (administrators, those who can switch workshops or view the operations overview) land on “Operations overview / Mine / Concentrator / Marketing” after signing in; the name at the top left brings them back. “Concentrator” lists the workshops; open one and pick a team group. Workshop names and which group belongs where are edited under “System settings”. Everyone else goes straight to their own page. Daily production data is still under development.
+
+The system administrator can add, rename and delete divisions and workshops under “System settings”, and reorder them with “Up” and “Down”. A division with workshops or a workshop with team groups cannot be deleted; the concentrator always stays.
 
 ### 12.1 Workshops (system administrators)
 Open "Settings" → "Workshops". Add a workshop (enter its name in one language and the system translates it), rename, disable or delete it.

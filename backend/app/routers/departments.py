@@ -1,16 +1,17 @@
 """单位（界面上叫车间）和它们的上一级车间（workshops）：导航页的列表（不需要登录）、新增 / 修改 / 删除（系统管理员）。"""
 
-from typing import Literal
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit, inspection_service, translation_service
 from ..db import Base, begin_sqlite_write, get_db
 from ..departments import all_departments
-from ..models import Department, Team, User, Workshop
+from ..models import Department, Plant, Team, User, Workshop
 from ..schedule_service import load_schedule, local_now
 from ..schemas import DepartmentOut, FaultCategory
 from ..security import require_admin
@@ -18,7 +19,7 @@ from ..security import require_admin
 router = APIRouter(prefix="/api/departments", tags=["departments"])
 workshop_router = APIRouter(prefix="/api/workshops", tags=["departments"])
 
-Plant = Literal["mining", "concentrator", "market"]
+plant_router = APIRouter(prefix="/api/plants", tags=["departments"])
 
 
 class WorkshopOut(BaseModel):
@@ -45,10 +46,21 @@ class PortalDept(DepartmentOut):
     on_duty_teams: list[TeamName]  # 同上，带名字（导航页没登录，拿不到班组列表）
 
 
+class PlantOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: int
+    code: str
+    name_zh: str
+    name_sr: str
+    name_en: str
+
+
 class PortalOut(BaseModel):
     shift_kind: str  # 此刻是哪个班次
     departments: list[PortalDept]
     workshops: list[WorkshopOut]
+    plants: list[PlantOut]
 
 
 @router.get("", response_model=PortalOut)
@@ -67,7 +79,8 @@ def portal(db: Session = Depends(get_db)):
                               on_duty_teams=[TeamName(id=t.id, name_zh=names[t.id].name_zh, name_sr=names[t.id].name_sr,
                                                       name_en=names[t.id].name_en) for t in on]))
     shops = db.scalars(select(Workshop).order_by(Workshop.sort_order, Workshop.id)).all()
-    return PortalOut(shift_kind=k, departments=out, workshops=[WorkshopOut.model_validate(w) for w in shops])
+    return PortalOut(shift_kind=k, departments=out, workshops=[WorkshopOut.model_validate(w) for w in shops],
+                     plants=[PlantOut.model_validate(p) for p in db.scalars(select(Plant).order_by(Plant.sort_order, Plant.id))])
 
 
 class DepartmentIn(BaseModel):
@@ -174,25 +187,60 @@ class WorkshopIn(BaseModel):
     name_zh: str = Field(default="", max_length=100)
     name_sr: str = Field(default="", max_length=100)
     name_en: str = Field(default="", max_length=100)
-    plant: Plant = "concentrator"
+    plant: str = Field(default="concentrator", max_length=20)
 
 
-def _shop_fields(body: WorkshopIn) -> dict:
+def _commit(db: Session, status_code: int, message: str) -> None:
+    """外键挡下的并发操作（一边删厂部、一边往里放车间）：报成普通的错误，不是 500。"""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code, message) from None
+
+
+def _shop_fields(body: WorkshopIn, db: Session) -> dict:
+    if db.scalar(select(Plant.id).where(Plant.code == body.plant)) is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "plant not found")
     names = _names(body)
     if names is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "workshop name required")
     return {**names, "plant": body.plant}
 
 
+class OrderIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=200)
+
+
+def _reorder(db: Session, model, entity: str, ids: list[int], admin: User) -> None:
+    """按给出的顺序重排这几项：它们原来占的几个排序号按新顺序分给它们，别的项不动。"""
+    rows = {r.id: r for r in db.scalars(select(model).where(model.id.in_(ids)))}
+    if len(rows) != len(ids):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "order list is out of date")
+    for row_id, order in zip(ids, sorted(r.sort_order for r in rows.values())):
+        audit.log_changes(db, rows[row_id], {"sort_order": order}, user_id=admin.id, entity=entity, entity_id=row_id)
+        rows[row_id].sort_order = order
+    db.commit()
+
+
+@workshop_router.put("/order", status_code=204)
+def order_workshops(body: OrderIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    _reorder(db, Workshop, "workshop", body.ids, admin)
+
+
 @workshop_router.post("", response_model=WorkshopOut, status_code=201)
 def create_workshop(body: WorkshopIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
-    f = {**_shop_fields(body),
+    f = {**_shop_fields(body, db),
          "sort_order": (db.scalar(select(func.max(Workshop.sort_order))) or 0) + 1}
     shop = Workshop(**f)
     db.add(shop)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(400, "plant not found") from None
     audit.log(db, user_id=admin.id, action="create", entity="workshop", entity_id=shop.id, new=f)
-    db.commit()
+    _commit(db, 400, "plant not found")
     return shop
 
 
@@ -202,9 +250,9 @@ def update_workshop(workshop_id: int, body: WorkshopIn, db: Session = Depends(ge
     shop = db.get(Workshop, workshop_id)
     if shop is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    f = _shop_fields(body)
+    f = _shop_fields(body, db)
     audit.log_changes(db, shop, f, user_id=admin.id, entity="workshop", entity_id=shop.id)
-    db.commit()
+    _commit(db, 400, "plant not found")
     return shop
 
 
@@ -221,3 +269,59 @@ def delete_workshop(workshop_id: int, db: Session = Depends(get_db), admin: User
               old={"name_zh": shop.name_zh})
     db.delete(shop)
     db.commit()
+
+
+class PlantIn(BaseModel):
+    name_zh: str = Field(default="", max_length=100)
+    name_sr: str = Field(default="", max_length=100)
+    name_en: str = Field(default="", max_length=100)
+
+
+def _plant_names(body: PlantIn) -> dict:
+    names = _names(body)
+    if names is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "division name required")
+    return names
+
+
+@plant_router.put("/order", status_code=204)
+def order_plants(body: OrderIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    _reorder(db, Plant, "plant", body.ids, admin)
+
+
+@plant_router.post("", response_model=PlantOut, status_code=201)
+def create_plant(body: PlantIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    f = {**_plant_names(body), "sort_order": (db.scalar(select(func.max(Plant.sort_order))) or 0) + 1}
+    plant = Plant(code=f"p{uuid.uuid4().hex[:8]}", **f)
+    db.add(plant)
+    db.flush()
+    audit.log(db, user_id=admin.id, action="create", entity="plant", entity_id=plant.id, new=f)
+    db.commit()
+    return plant
+
+
+@plant_router.put("/{plant_id}", response_model=PlantOut)
+def update_plant(plant_id: int, body: PlantIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    plant = db.get(Plant, plant_id)
+    if plant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "plant not found")
+    f = _plant_names(body)
+    audit.log_changes(db, plant, f, user_id=admin.id, entity="plant", entity_id=plant.id)
+    for key, value in f.items():
+        setattr(plant, key, value)
+    db.commit()
+    return plant
+
+
+@plant_router.delete("/{plant_id}", status_code=204)
+def delete_plant(plant_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    plant = db.get(Plant, plant_id)
+    if plant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "plant not found")
+    # 选矿厂下面挂着 MPP MES 和全厂导航，不能删
+    if plant.code == "concentrator" or db.scalar(select(Workshop.id).where(Workshop.plant == plant.code).limit(1)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "division in use")
+    audit.log(db, user_id=admin.id, action="delete", entity="plant", entity_id=plant.id,
+              old={"name_zh": plant.name_zh, "code": plant.code})
+    db.delete(plant)
+    _commit(db, 409, "division in use")

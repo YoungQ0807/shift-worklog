@@ -15,7 +15,7 @@ from .seed import seed, seed_glossary
 from .security import require_admin
 from .routers import exam_mine, exam_papers, exam_results, exam_scores, exams, team_preview
 from .routers import work_planning, spares, spares_excel, spare_issues
-from .routers import document_reviews, equipment_docs, assistant as assistant_router, topology as topology_router, camera_topology, feedback
+from .routers import document_reviews, equipment_docs, assistant as assistant_router, topology as topology_router, camera_topology, dashboard, feedback
 from .routers import equipment_points, experience, fault_snapshots, wincc
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"  # 前端构建产物
@@ -58,6 +58,7 @@ app.include_router(server_address_router.router)
 app.include_router(system_update.router)
 app.include_router(departments_router.router)
 app.include_router(departments_router.workshop_router)
+app.include_router(departments_router.plant_router)
 app.include_router(branding.router)
 app.include_router(overtime.router)
 app.include_router(users.router)
@@ -95,6 +96,7 @@ app.include_router(wincc.router)
 app.include_router(fault_snapshots.router)
 app.include_router(experience.router)
 app.include_router(feedback.router)
+app.include_router(dashboard.router)
 
 
 @app.get("/api/health")
