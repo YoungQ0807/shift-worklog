@@ -19,7 +19,7 @@ from pydantic import (
 from sqlalchemy import func, or_, select, text, tuple_, update
 from sqlalchemy.orm import Session
 
-from .. import analysis, audit, feishu, llm_config, permissions, secretbox, translation_service, translator
+from .. import analysis, audit, feishu, llm_config, permissions, secretbox, translation_service, translations, translator
 from ..config import get_settings
 from ..db import begin_sqlite_write, get_db
 from ..models import (
@@ -118,9 +118,8 @@ class Names(BaseModel):
     name_en: str = Field("", max_length=1024)
 
 
-class PointPatch(Names):
+class PointFields(Names):
     id: int
-    alias: str = Field("", max_length=1024)
     unit: str = Field("", max_length=1024)
     decimals: int = Field(2, ge=0, le=15)
     lo: FiniteFloat | None = None
@@ -138,8 +137,105 @@ class PointPatch(Names):
         return v
 
 
+class PointPatch(PointFields):
+    alias: str = Field("", max_length=1024)
+
+
+class ImportPoint(PointFields, extra="forbid"):
+    text: str = Field("", min_length=1, max_length=1024)
+    base: tuple[str, str, str] = ("", "", "")
+
+    @field_validator("text", "name_zh", "name_sr", "name_en", "unit", mode="before")
+    @classmethod
+    def clean(cls, value, info):
+        if not isinstance(value, str):
+            return value
+        if "\0" in value:
+            raise ValueError("NUL")
+        if info.field_name == "text":
+            return translator.to_latin(" ".join(value.split()))
+        return translator.to_latin(value) if info.field_name == "name_sr" else value
+
+    @model_validator(mode="after")
+    def one_format(self):
+        if self.text and self.model_fields_set.intersection(Names.model_fields):
+            raise ValueError("text and name")
+        return self
+
+
+class ImportPoints(BaseModel, extra="forbid"):
+    items: list[ImportPoint] = Field(min_length=1, max_length=5000)
+
+    @field_validator("items")
+    @classmethod
+    def unique_ids(cls, items):
+        if len({p.id for p in items}) != len(items):
+            raise ValueError("duplicate id")
+        return items
+
+
+def _lock_points(db, body):
+    begin_sqlite_write(db)
+    ids = {p.id for p in body}
+    query = select(WinccPoint).where(WinccPoint.id.in_(ids)).order_by(WinccPoint.id).with_for_update()
+    rows = {p.id: p for p in db.scalars(query)}
+    if len(rows) != len(ids):
+        raise HTTPException(404)
+    retired = _retired(db)
+    if any(p.source in retired for p in rows.values()):
+        raise HTTPException(409, "wincc point source is retired")
+    return rows, retired
+
+
+def _update_point(db, uid, row, changes):
+    changed = audit.log_changes(db, row, changes, user_id=uid, entity="wincc_point", entity_id=row.id)
+    if changes.keys() & {"lo", "hi", "alarm"}:
+        if row.lo is not None and row.hi is not None and row.lo >= row.hi:
+            raise HTTPException(422, "wincc low limit must be below high limit")
+        if row.alarm and row.lo is None and row.hi is None:
+            raise HTTPException(422, "wincc alarm requires a limit")
+    return changed
+
+
+def _save_points(db, named):
+    pending = {text for row in named if (text := texts.point_source(row))}
+    translations.register_wincc(db, pending, wincc=False)
+    db.commit()
+    if pending:
+        # 和翻译队列各自提交后都查一次，谁先提交都能补上。
+        translation_service.fill_point_names(pending, {p.id: texts.point_names(p) for p in named})
+        translation_service.enqueue_translations()
+
+
+@router.post("/points/import")
+def import_points(body: ImportPoints, db: DB, uid: Edit):
+    rows, _ = _lock_points(db, body.items)
+    named, updated = [], 0
+    for item in body.items:
+        row = rows[item.id]
+        changes = item.model_dump(exclude_unset=True, exclude={"id", "text", "base"})
+        if item.text or item.model_fields_set.intersection(Names.model_fields):
+            # 预览后译文刚写回来也算改过，整批重新核对。
+            if "base" in item.model_fields_set and item.base != texts.point_names(row):
+                raise HTTPException(409, "wincc point was changed by someone else")
+            named.append(row)
+            if item.text:
+                if item.text not in texts.point_names(row):
+                    changes.update(dict.fromkeys(Names.model_fields, item.text))
+            else:
+                names = {k: changes.get(k, getattr(row, k)) for k in Names.model_fields}
+                original = next((v for v in names.values() if v.strip()), "")
+                changes.update({k: v if v.strip() else original for k, v in names.items()})
+        updated += _update_point(db, uid, row, changes)
+    _save_points(db, named)
+    return {"updated": updated}
+
+
 def _fill_point_names(fields, saved):
     if any(k.startswith("name_") for k in fields):
+        # 先转写，翻译失败时三个栏位才能用同一段原文排队。
+        if "name_sr" in fields:
+            fields["name_sr"] = translator.to_latin(fields["name_sr"])
         names = translation_service.fill_names(
             {k: fields.get("name_" + k, saved["name_" + k]) for k in ("zh", "sr", "en")}
         )
@@ -159,30 +255,22 @@ def put_points(body: list[PointPatch], db: DB, uid: Edit):
         for patch, fields in zip(body, changesets):
             if patch.id in saved:
                 _fill_point_names(fields, saved[patch.id])
-    begin_sqlite_write(db)
-    rows = {
-        p.id: p
-        for p in db.scalars(
-            select(WinccPoint).where(WinccPoint.id.in_([x.id for x in body])).order_by(WinccPoint.id).with_for_update()
-        )
-    }
-    retired = _retired(db)
+    rows, retired = _lock_points(db, body)
+    retry = []
     for patch, changes in zip(body, changesets):
-        row = rows.get(patch.id)
-        if not row:
-            raise HTTPException(404)
-        if row.source in retired:
-            raise HTTPException(409, "wincc point source is retired")
+        row = rows[patch.id]
         for key in changes.keys() - patch.model_fields_set:
             if getattr(row, key) != saved[patch.id][key]:
                 del changes[key]  # 等翻译期间有人填过了
-        audit.log_changes(db, row, changes, user_id=uid, entity="wincc_point", entity_id=row.id)
-        if changes.keys() & {"lo", "hi", "alarm"}:
-            if row.lo is not None and row.hi is not None and row.lo >= row.hi:
-                raise HTTPException(422, "wincc low limit must be below high limit")
-            if row.alarm and row.lo is None and row.hi is None:
-                raise HTTPException(422, "wincc alarm requires a limit")
-    db.commit()
+        old = texts.point_names(row)
+        _update_point(db, uid, row, changes)
+        if row.name_zh and row.name_zh == row.name_sr == row.name_en and old != texts.point_names(row):
+            retry.append(row)
+    _save_points(db, retry)
+    if retry:
+        # 命中已有译文时，回填在另一个事务里完成，返回前一起刷新。
+        query = select(WinccPoint).where(WinccPoint.id.in_([p.id for p in retry]))
+        db.scalars(query.execution_options(populate_existing=True)).all()
     return [_point(rows[p.id], retired) for p in body]
 
 

@@ -127,7 +127,7 @@ backend/app/wincc/            WinCC 接收和存储：protocol（V4 加密编解
   reports.preview 按历史周期计算两率和 analysis_allowed。ai.payload 在分配代号前过滤本期并独立检查上期。试写和飞书的跳过数由程序给出，不发给模型。三语定义见 WINCC_DESIGN.md。
 backend/app/wincc/parts.py    部件定义白名单、Pillow 图片校验、版本和回收（0081，用户 2026-12-28）。wincc_parts、wincc_part_versions、wincc_part_images 随主库备份。写先锁部件集合，删除再锁画面集合查引用，提交前不释放。历史含当前共 20 版，回收图片必须同时查两张表。名称本地补齐，不调翻译。
 backend/app/wincc/screens.py  画面导入、等待接点、核对摘要。wincc_screen_checks（0080）随主库备份，账号引用由 usage.user_refs 自动统计。图形和管线共用信号规则，自动接点只改返回副本；普通保存和导入覆盖都要清理已删图形的核对记录
-frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、backdrop（导入的 HTML / 图片底图：清洗、隔离、绑定）、chart（曲线）、pages（列表、报表、设置）、i18n
+frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、backdrop（导入的 HTML / 图片底图：清洗、隔离、绑定）、chart（曲线）、vars（变量导入导出）、pages（列表、报表、设置）、i18n
 frontend/public/camera-app/  监控视频拓扑图：原生 JS 静态程序，由 views/CameraTopology.vue 用 iframe 嵌入（地址 /camera-topology）
   host.js                 和系统的连接（/api/camera-topology、照片、语言、冲突提示、历史、导入 JSON 或单机版 HTML）
   app.js、app.css         图、编辑、移动、搜索、Excel、CAD（由单机版拆出，之后直接改这里）

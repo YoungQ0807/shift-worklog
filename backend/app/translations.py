@@ -1,4 +1,4 @@
-"""共用短译文。术语表优先，机器只能补空，只有画面用到的缺译才排队。"""
+"""共用短译文。术语表优先，机器只能补空，WinCC 画面和测点用到的缺译才排队。"""
 
 import hashlib
 
@@ -85,7 +85,7 @@ def remember(db, text, values):
     cols = Translation.__table__.c
     merged = {k: case((cols[k] == "", stmt.excluded[k]), else_=cols[k]) for k in LANGS}
     complete = and_(*(v != "" for v in merged.values()))
-    status = case((complete, "done"), (cols.wincc, cols.status), else_="partial")
+    status = case((complete, "done"), (or_(cols.wincc, cols.status == "pending"), cols.status), else_="partial")
     stmt = stmt.on_conflict_do_update(
         index_elements=["key"], set_=dict(merged, status=status, updated_at=utcnow()),
         where=and_(~cols.manual, or_(*(cols[k] == "" for k, v in data.items() if v))))
@@ -95,7 +95,8 @@ def remember(db, text, values):
                   new={k: getattr(row, k) for k in LANGS})
 
 
-def register_wincc(db, texts):
+def register_wincc(db, texts, *, wincc=True):
+    """画面和测点共用队列，只有画面需要把译文发给所有看画面的人。"""
     by_key = {key_of(t): t for t in texts if eligible(t)}
     if not by_key:
         return
@@ -104,16 +105,16 @@ def register_wincc(db, texts):
     cols = Translation.__table__.c
     status = case((cols.status == "partial", "pending"), else_=cols.status)
     stmt = _insert(db, Translation.__table__).on_conflict_do_update(
-        index_elements=["key"], set_=dict(wincc=True, status=status, updated_at=utcnow()),
-        where=or_(~cols.wincc, cols.status == "partial"))
+        index_elements=["key"], set_=dict(wincc=or_(cols.wincc, wincc), status=status, updated_at=utcnow()),
+        where=or_(and_(wincc, ~cols.wincc), cols.status == "partial"))
     for i in range(0, len(keys), 500):
         batch = keys[i:i + 500]
         # 启动时跳过已经登记的，避免重复消耗 PostgreSQL 序列。
         existing = db.execute(select(cols.key, cols.wincc, cols.status,
                                      or_(*(cols[k] != "" for k in LANGS)).label("translated"))
                               .where(cols.key.in_(batch))).all()
-        have = {r.key for r in existing if r.wincc and r.status != "partial"}
-        rows = [dict(key=k, text=by_key[k], wincc=True) for k in batch if k not in have]
+        have = {r.key for r in existing if (r.wincc or not wincc) and r.status != "partial"}
+        rows = [dict(key=k, text=by_key[k], wincc=wincc) for k in batch if k not in have]
         if rows:
             db.execute(stmt, rows)
         # 新原文仍由队列处理；已登记过的也可能留有旧机器译文。

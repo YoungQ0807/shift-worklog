@@ -6,7 +6,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 bad = []
-for p in sorted((root / "deploy" / "windows").glob("*.ps1")):
+for p in [*sorted((root / "deploy" / "windows").glob("*.ps1")), root / "frontend/public/wincc-app/wincc-comments.ps1"]:
     b = p.read_bytes()
     if not b.startswith(b"\xef\xbb\xbf"):
         bad.append(f"{p.relative_to(root)}: 没有 UTF-8 BOM")

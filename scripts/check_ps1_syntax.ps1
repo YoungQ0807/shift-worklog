@@ -8,6 +8,7 @@ if (($env:CI -or $env:GITHUB_ACTIONS) -and $PSVersionTable.PSVersion.Major -ne 5
 
 $deployPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'deploy/windows'
 $files = @(Get-ChildItem -LiteralPath $deployPath -Filter '*.ps1' -File | Sort-Object Name)
+$files += Get-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'frontend/public/wincc-app/wincc-comments.ps1')
 $parseErrorCount = 0
 
 foreach ($file in $files) {
@@ -43,14 +44,14 @@ try {
 
 if ($analyzerStatus -eq 'completed') {
     try {
-        $analyzerErrors = @(Invoke-ScriptAnalyzer -Path $deployPath -Severity Error)
+        $analyzerErrors = @($files | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Error })
         $analyzerErrorCount = $analyzerErrors.Count
         foreach ($diagnostic in $analyzerErrors) {
             Write-Host ('{0}:{1}:{2} [{3}] {4}' -f $diagnostic.ScriptPath,
                 $diagnostic.Line, $diagnostic.Column, $diagnostic.RuleName, $diagnostic.Message)
         }
 
-        $analyzerWarnings = @(Invoke-ScriptAnalyzer -Path $deployPath -Severity Warning)
+        $analyzerWarnings = @($files | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Warning })
         Write-Host ('PSScriptAnalyzer warnings: {0}' -f $analyzerWarnings.Count)
         foreach ($group in ($analyzerWarnings | Group-Object -Property RuleName | Sort-Object Name)) {
             Write-Host ('  {0}: {1}' -f $group.Name, $group.Count)

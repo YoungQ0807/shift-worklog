@@ -612,6 +612,7 @@ const RULES = [
   [/^part is linked to wincc points/, 'epts_part'],
   [/^equipment is linked to wincc points/, 'epts_eq'],
   [/^wincc screen was changed by someone else/, 'wincc_conflict'],
+  [/^wincc point was changed by someone else/, 'wincc_changed'],
   [/^wincc (?:settings|reports|bots) were changed by someone else/, 'wincc_changed'],
   [/^wincc bot not found/, 'wincc_bot'],
   [/^invalid wincc bot sources/, 'wincc_bot_src'],

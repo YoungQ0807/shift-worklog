@@ -157,7 +157,7 @@ def test_wait_checks(api, request):
         return len(queries), {r["id"]: r["data"] for r in rows}
 
     assert reads()[0] == 0
-    data = dict(items=[dict(id="one", bind=dict(runBit=0, fault=7), wait=dict(run=PAIR, fault=PAIR))],
+    data = dict(items=[dict(id="one", bind=dict(runBit=0, fault=990007), wait=dict(run=PAIR, fault=PAIR))],
                 pipes=[dict(id="pipe", wait=dict(run=PAIR))])
     row = api("POST", body=dict(data=data))
     sid = row["id"]
@@ -182,7 +182,7 @@ def test_wait_checks(api, request):
     assert n == 1
     layout = rows[sid]
     shape = layout["items"][0]
-    assert "wait" not in shape and shape["bind"] == dict(run=pid, runBit=0, fault=7)
+    assert "wait" not in shape and shape["bind"] == dict(run=pid, runBit=0, fault=990007)
     assert layout["pipes"][0] == dict(id="pipe", bind=dict(run=pid))
     assert not current()[0]["stale"]
     api("PUT", path + "/checks", check)
