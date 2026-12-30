@@ -105,14 +105,11 @@ PERMS = {key: scopes for group in GROUPS.values() for key, scopes in group.items
 NO_DEPT = {*GROUPS["wincc"], "overview.view", "topology.view", "topology.edit", "camera.view", "camera.edit"}
 
 
-# 人人都有的「看」：分配角色、建角色时不拿它们比较
-EVERYONE_VIEWS = {"topology.view", "camera.view", "wincc.view"}
-
-
 def within(who: "Who", perms: dict | None) -> bool:
-    """这张权限表有没有超过这个人自己的权限（下级管理员分权限不能超过自己的）。"""
-    return all(RANK[v] <= RANK[who.scope(k)] for k, v in normalize(perms or {}).items()
-               if v != "none" and k not in EVERYONE_VIEWS)
+    """这张权限表有没有超过这个人自己的权限（下级管理员分权限不能超过自己的）。
+    内置成员人人都有的那几项（MEMBER_PERMS，例如看拓扑图）自己没有也能给。"""
+    return all(RANK[v] <= max(RANK[who.scope(k)], RANK[MEMBER_PERMS[k]])
+               for k, v in normalize(perms or {}).items() if v != "none")
 
 
 def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:

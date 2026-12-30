@@ -23,10 +23,12 @@ def upgrade():
 
     roles = sa.table("roles", sa.column("id", sa.Integer), sa.column("code", sa.String),
                      sa.column("name_zh", sa.String), sa.column("name_sr", sa.String),
-                     sa.column("name_en", sa.String), sa.column("permissions", sa.JSON))
+                     sa.column("name_en", sa.String), sa.column("permissions", sa.JSON),
+                     sa.column("login_mode", sa.String))
     conn = op.get_bind()
     for r in conn.execute(sa.select(roles).where(roles.c.code == "dept_admin")).mappings().all():
-        values = {"permissions": {**(r["permissions"] or {}), "role.manage": "dept"}}
+        # 现场改成点头像登录的角色不给角色管理权
+        values = {"permissions": {**(r["permissions"] or {}), "role.manage": "none" if r["login_mode"] == "pin" else "dept"}}
         if (r["name_zh"], r["name_sr"], r["name_en"]) == ("车间管理员", "Upravnik pogona", "Workshop manager"):
             values |= {"name_zh": "班组管理员", "name_sr": "Upravnik grupe", "name_en": "Team group manager"}
         conn.execute(roles.update().where(roles.c.id == r["id"]).values(**values))

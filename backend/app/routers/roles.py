@@ -131,7 +131,10 @@ def list_roles(include_all: bool = Query(False, alias="all"), db: Session = Depe
 
 def _manager(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Who:
     w = who(db, user)
-    require(w.is_admin or (w.has("role.manage") and w.dept_id is not None))
+    if not w.is_admin:
+        mine = role_of(db, db.get(Worker, w.worker_id)) if w.worker_id else None
+        require(w.has("role.manage") and w.dept_id is not None)
+        require(mine is not None and mine.login_mode != "pin", "this permission needs password login")
     return w
 
 

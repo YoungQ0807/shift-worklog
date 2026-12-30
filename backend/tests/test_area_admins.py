@@ -114,3 +114,22 @@ def test_group_admin_cannot_assign_more_than_own(client, admin_h, rollback_case)
     w = client.post("/api/workers", headers=h, json={"name": "Novi"}).json()
     r = client.patch(f"/api/workers/{w['id']}", headers=h, json={"role_id": big["id"]})
     assert r.status_code == 403
+
+
+def test_grant_limits_include_views(client, admin_h, rollback_case):
+    """只读的全厂权限（看 WinCC）同样受「不超过自己」限制；点头像角色不能管角色。"""
+    _, unit, unit_w = account(client, admin_h)
+    dept = client.get("/api/auth/me", headers=unit).json()["department_id"]
+
+    def role(**fields):
+        r = client.post("/api/roles", headers=admin_h, json={"name_zh": uuid4().hex[:6], "department_id": dept, **fields})
+        assert r.status_code == 201, r.text
+        return r.json()
+
+    big = role(permissions={"wincc.view": "all"})
+    w = client.post("/api/workers", headers=unit, json={"name": uuid4().hex[:6]}).json()
+    assert client.patch(f"/api/workers/{w['id']}", headers=unit, json={"role_id": big["id"]}).status_code == 403
+    assert client.post("/api/roles", headers=unit, json={"name_zh": "x", "permissions": {"wincc.view": "all"}}).status_code == 403
+    pin = role(login_mode="pin", permissions={"role.manage": "dept"})
+    client.patch(f"/api/workers/{unit_w['id']}", headers=admin_h, json={"role_id": pin["id"]})
+    assert client.post("/api/roles", headers=unit, json={"name_zh": "y"}).status_code == 403

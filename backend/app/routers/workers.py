@@ -65,12 +65,14 @@ def _role_ok(db: Session, who: "permissions.Who", role_id: int | None, dept: int
         raise HTTPException(400, "role not found")
     if r.department_id is not None and r.department_id != dept:
         raise HTTPException(400, "role belongs to another department")
+    # 「分配角色 = 全厂」只有系统管理员能授予，是公司级的授权，不受下面两条限制
     if who.scope("worker.assign_role") == "all":
         return
     # 能改拓扑图的角色也只有他们能设（看是人人都有的）；已经是这个角色的人，车间管理员照样能管
     if permissions.factory_wide(r.permissions, {"topology.view", "camera.view", "wincc.view"}):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot assign a factory-wide role")
-    if not who.is_admin and not permissions.within(who, r.permissions):
+    # 下级管理员不能分出超过自己的权限
+    if not permissions.within(who, r.permissions):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot grant more than your own permissions")
 
 
