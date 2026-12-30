@@ -23,29 +23,32 @@ public sealed class Delivery
     record Retry(Packet Packet, ulong Sequence, long First, int Next);
     readonly PriorityQueue<Retry, (long Due, ulong Sequence)> queue = new();
     // 点表单独排队，和实时数据、心跳交替发。点多时点表有几百包，排在前面会让报警判定迟到。
-    readonly Channel<Packet> incoming = Channel.CreateBounded<Packet>(4096);
+    readonly Channel<Packet> incoming = Channel.CreateBounded<Packet>(16384);
     readonly Channel<Packet> tables;
     readonly Source source;
     readonly Action<byte[]> send;
     readonly Action<string> log;
     readonly Sealer seal;
     readonly ulong session;
+    public ulong Session => session;
     readonly double rate;
     readonly int replayBatch;
     readonly TimeProvider clock;
     ulong sequence;
     long failures;
     bool preferRetry, preferData;
+    volatile bool hurry;
     public long Failures => Interlocked.Read(ref failures);
 
-    public Delivery(Source source, Action<byte[]> send, Action<string> log, TimeProvider? clock = null)
+    public Delivery(Source source, Action<byte[]> send, Action<string> log, TimeProvider? clock = null, ulong after = 0)
     {
         this.source = source;
         this.send = send;
         this.log = log;
         this.clock = clock ?? TimeProvider.System;
         seal = new Sealer(Convert.FromBase64String(source.Key), source.Code);
-        session = (ulong)this.clock.GetUtcNow().ToUnixTimeMilliseconds();
+        // after = 上次的会话号：本机时钟往回调过，新会话也要比旧的大，否则接收端当成旧消息。
+        session = Math.Max((ulong)this.clock.GetUtcNow().ToUnixTimeMilliseconds(), after + 1);
         (rate, replayBatch) = Pace(source);
         // 开头几轮陆续识别出新类型时，会连着排进几份点表。
         tables = Channel.CreateBounded<Packet>(4096 + 2 * Math.Max(0, source.Tags.Length - 1000));
@@ -75,6 +78,12 @@ public sealed class Delivery
             if (!(p.Type == 2 ? tables : incoming).Writer.TryWrite(p)) Failed("发送队列已满");
     }
 
+    /// <summary>要退出了：先发没发过的，每秒 1000 包，低于转发端的限速</summary>
+    public void Hurry() => hurry = true;
+
+    /// <summary>还没首发的包都发完了没有</summary>
+    public bool Drained => incoming.Reader.Count + tables.Reader.Count == 0;
+
     void Emit(Packet p, ulong seq, ushort flags)
     {
         try
@@ -96,7 +105,7 @@ public sealed class Delivery
     {
         var due = queue.TryPeek(out _, out var priority) && priority.Due <= elapsedMs;
         Retry job;
-        if ((!due || !preferRetry) && TryNext(out var p))
+        if ((!due || !preferRetry || hurry) && TryNext(out var p))
         {
             job = new Retry(p, ++sequence, elapsedMs, 0);
             preferRetry = true;
@@ -109,7 +118,7 @@ public sealed class Delivery
         else return false;
 
         Emit(job.Packet, job.Sequence, (ushort)(job.Next == 0 ? 0 : 1));
-        if (job.Packet.Type == 1 && job.Next < source.RepeatSeconds.Length)
+        if (job.Packet.Type is 1 or 4 && job.Next < source.RepeatSeconds.Length)
         {
             if (queue.Count >= 350_000) Failed("重发队列已满");
             else queue.Enqueue(job with { Next = job.Next + 1 },
@@ -126,6 +135,7 @@ public sealed class Delivery
         {
             // 按实际经过的时间算能发几个，计时器精度变差也不减速。最多攒 50 毫秒，休眠后不追赶。
             long now = clock.GetTimestamp();
+            double rate = hurry ? Math.Max(1000, this.rate) : this.rate;
             credit = Math.Min(credit + clock.GetElapsedTime(last, now).TotalSeconds * rate, Math.Max(1, rate * 0.05));
             last = now;
             while (credit >= 1 && !token.IsCancellationRequested && Step((long)clock.GetElapsedTime(start).TotalMilliseconds)) credit--;
