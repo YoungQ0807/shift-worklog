@@ -24,6 +24,7 @@
   }
   const MAX_SIZE = 3000; // 图形宽高上限：拖拽、输入框、读取都用它，不然保存后再打开会变小
   const newId = () => Math.random().toString(36).slice(2, 9);
+  let clipboard = []; // 编辑时复制的设备、管线；换一张画面也能粘贴
 
   /** 画面数据只认这些字段、数字必须是数字，按白名单重建：从服务器、文件、离线快照来的都先过一遍（会拼进 SVG） */
   function clean(d) {
@@ -358,6 +359,7 @@
     let html = await backOf(s); if (!here()) return; A.cleanup?.(); A.cleanup = null; // 看画面时的快捷键先撤掉。底图单独放，撤回只记是第几份，不把几 MB 正文复制一百遍
     const data = structuredClone(s.data), names = { name_zh: s.name_zh, name_sr: s.name_sr, name_en: s.name_en }, c = canvas(data), stage = h('div', { class: 'stage editing' }, c.svg), side = h('div', { class: 'side' });
     let off = [0, 0]; // 改宽高时内容一共挪了多少：撤销时，还没画完的管线照着挪回去
+    let many = []; // 多选的编号（2 个以上时 sel = null）
     let sel = null, drag = null, pipe = null, tap = 0, dirty = false, past = [], future = [], cand = null; // cand = 点中了、还没绑信号的底图元素
     const backs = html ? ['', html] : ['']; let impSeq = 0, saving = false; // impSeq：换底图要读文件、排版，后一次操作开始后前一次作废
     const snap = () => JSON.stringify({ data, names, bg: backs.indexOf(html), off }), over = document.createElementNS(NS, 'g'); let last = snap();
@@ -367,6 +369,35 @@
     /** 底图元素绑了信号才存进画面，全部解绑就去掉 */
     function sync() { if (cand && bound(cand)) { data.items.push(cand); cand = null; } const o = get(); if (o?.type === 'html' && o !== cand && !bound(o)) { data.items = data.items.filter(i => i !== o); cand = o; } }
     const round = n => Math.round(n / SNAP) * SNAP;
+    // ---- 多选：Ctrl / Shift 点选或框选；底图元素挪不动，不参加 ----
+    const find = id => data.items.find(i => i.id === id) || data.pipes.find(p => p.id === id);
+    const objs = () => many.map(find).filter(Boolean);
+    const chosen = () => many.length ? objs() : [get()].filter(o => o && o.type !== 'html');
+    const moveBy = (o, dx, dy) => { if (o.pts) o.pts = o.pts.map(p => [p[0] + dx, p[1] + dy]); else { o.x += dx; o.y += dy; } };
+    function select(ids) { cand = null; if (ids.length > 1) { sel = null; many = ids; } else { many = []; sel = ids[0] || null; } marks(); props(); }
+    const toggle = id => { if (find(id)?.type === 'html') return; const now = chosen().map(o => o.id); select(now.includes(id) ? now.filter(x => x !== id) : [...now, id]); };
+    const selectAll = () => select([...data.items, ...data.pipes].filter(o => o.type !== 'html').map(o => o.id));
+    /** 对齐到选中内容整体的边或中线（按看到的外框，转过的图形和管线也算） */
+    function align(how) {
+      const list = objs(), boxes = list.map(o => c.rect(o)), x1 = Math.min(...boxes.map(r => r.x)), x2 = Math.max(...boxes.map(r => r.x + r.w)), y1 = Math.min(...boxes.map(r => r.y)), y2 = Math.max(...boxes.map(r => r.y + r.h));
+      list.forEach((o, i) => { const r = boxes[i], dx = { left: x1 - r.x, center: (x1 + x2 - r.w) / 2 - r.x, right: x2 - r.w - r.x }[how] ?? 0, dy = { top: y1 - r.y, middle: (y1 + y2 - r.h) / 2 - r.y, bottom: y2 - r.h - r.y }[how] ?? 0; moveBy(o, Math.round(dx), Math.round(dy)); });
+      changed();
+    }
+    /** 均匀分布：两头的不动，中间的挪到间隙相等 */
+    function spread(axis) {
+      const size = axis === 'x' ? 'w' : 'h', list = objs().map(o => ({ o, r: c.rect(o) })).sort((a, b) => a.r[axis] + a.r[size] / 2 - b.r[axis] - b.r[size] / 2); if (list.length < 3) return;
+      const first = list[0].r, last_ = list.at(-1).r, gap = (last_[axis] + last_[size] - first[axis] - list.reduce((n, q) => n + q.r[size], 0)) / (list.length - 1); let at = first[axis] + first[size] + gap;
+      for (const { o, r } of list.slice(1, -1)) { const d = Math.round(at - r[axis]); moveBy(o, axis === 'x' ? d : 0, axis === 'y' ? d : 0); at += r[size] + gap; }
+      changed();
+    }
+    /** 和第一个选中的图形一样宽 / 高（中心不动） */
+    function same(k) { const [ref, ...rest] = objs().filter(o => !o.pts); for (const o of rest) { const d = ref[k] - o[k]; o[k] = ref[k]; o[k === 'w' ? 'x' : 'y'] -= Math.round(d / 2); } changed(); props(); }
+    function copy() { const list = chosen(); if (list.length) clipboard = structuredClone(list); }
+    function paste(from = clipboard) {
+      if (!from.length) return; const ids = new Map(from.map(o => [o.id, newId()])), made = structuredClone(from);
+      for (const o of made) { o.id = ids.get(o.id); if (ids.has(o.g)) o.g = ids.get(o.g); moveBy(o, 20, 20); (o.pts ? data.pipes : data.items).push(o); }
+      sel = null; many = made.map(o => o.id); if (made.length === 1) { sel = many[0]; many = []; } changed(); props();
+    }
     /** 每改一处调一次：记进撤回、重画 */
     /** 改了画面宽高：全部内容整体挪到中间（一次撤销就退回）。有底图的画面不挪，元素是对着底图摆的 */
     function resize(k, x) {
@@ -385,13 +416,15 @@
     function jump(from, to) { if (!from.length) return; to.push(last); last = from.pop(); const o = JSON.parse(last), resized = o.data.w !== data.w || o.data.h !== data.h; shift(o.off[0] - off[0], o.off[1] - off[1]); for (const k of Object.keys(data)) delete data[k]; Object.assign(data, o.data); Object.assign(names, o.names); dirty = true; cand = null; if (!get()) sel = null; impSeq++; if (backs[o.bg] !== html) { html = backs[o.bg]; showBack(); } paint(); props(); buttons(); if (resized) c.fit(); }
     const showBack = () => c.setBack(stage, html).then(() => { paint(); props(); });
     function paint() { c.draw(); marks(); }
+    const frameOf = o => `<g ${spun(o, o.x + o.w / 2, o.y + o.h / 2)}><rect class="sel" x="${o.x - 4}" y="${o.y - 4}" width="${o.w + 8}" height="${o.h + 8}"/></g>`;
     function marks() {
+      if (!pipe && many.length) { over.innerHTML = objs().map(o => o.pts ? `<path class="sel" d="${DRAW.pipePath(o.pts)}"/>` : frameOf(o)).join(''); return; }
       const o = get(); if (pipe) { over.innerHTML = `<path class="sel" d="${DRAW.pipePath(pipe)}"/>` + pipe.map(p => `<circle class="handle pt" cx="${p[0]}" cy="${p[1]}" r="5"/>`).join(''); return; }
       over.innerHTML = !o ? '' : o.pts ? o.pts.map((p, i) => `<circle class="handle pt" data-pt="${i}" cx="${p[0]}" cy="${p[1]}" r="7"/>`).join('') : `<g ${spun(o, o.x + o.w / 2, o.y + o.h / 2)}><rect class="sel" x="${o.x - 4}" y="${o.y - 4}" width="${o.w + 8}" height="${o.h + 8}"/>` + (o.type === 'html' ? '' : `<rect class="handle" data-size="1" x="${o.x + o.w - 2}" y="${o.y + o.h - 2}" width="13" height="13" rx="2"/>`) + '</g>';
     }
-    const pick = id => { if (sel === id) return; if (cand?.id !== id) cand = null; sel = id; marks(); props(); };
+    const pick = id => { if (sel === id && !many.length) return; many = []; if (cand?.id !== id) cand = null; sel = id; marks(); props(); };
     /** 选中底图上的元素：绑过的直接选那一项 */
-    function pickEl(e) { if (!e) return; const old = data.items.find(i => i.type === 'html' && i.el === e.el); cand = old ? null : { id: newId(), type: 'html', bind: {}, ...e }; sel = old?.id || cand.id; marks(); props(); }
+    function pickEl(e) { if (!e) return; many = []; const old = data.items.find(i => i.type === 'html' && i.el === e.el); cand = old ? null : { id: newId(), type: 'html', bind: {}, ...e }; sel = old?.id || cand.id; marks(); props(); }
 
     const second = e => e.pointerType === 'touch' && !e.isPrimary; // 第二根手指只用来缩放，不选、不拖、不加拐点
     c.svg.onpointerdown = e => {
@@ -399,10 +432,16 @@
       if (second(e)) { if (!drag && !pipe) c.down(e); return; }
       const [x, y] = c.at(e);
       if (pipe) { const fast = e.timeStamp - tap < 400; tap = e.timeStamp; addPt(x, y); if (fast && pipe.length > 1) endPipe(true); return; } // 每点一下都重画，浏览器的 dblclick 不一定来，自己算
-      const o = get(), d = e.target.dataset;
-      if (d.size) drag = { o, size: true, x, y, w: o.w, h: o.h, cx: o.x + o.w / 2, cy: o.y + o.h / 2 };
+      const o = get(), d = e.target.dataset, adding = e.ctrlKey || e.metaKey || e.shiftKey;
+      const hitId = () => e.target.closest('[data-id]')?.dataset.id || data.items.filter(i => i.type === 'frame' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + 34).at(-1)?.id;
+      if (adding && !d.size && !d.pt) {
+        const id = hitId(); if (id) { toggle(id); return; }
+        drag = { box: true, x, y, x2: x, y2: y, id: e.pointerId }; try { c.svg.setPointerCapture(e.pointerId); } catch { /* 模拟事件没有指针 */ } return;
+      }
+      if (many.length && many.includes(hitId())) drag = { group: objs().map(q => ({ q, from: structuredClone(q) })), hit: hitId(), x, y };
+      else if (d.size) drag = { o, size: true, x, y, w: o.w, h: o.h, cx: o.x + o.w / 2, cy: o.y + o.h / 2 };
       else if (d.pt) drag = { o, pt: +d.pt };
-      else { let id = e.target.closest('[data-id]')?.dataset.id; if (!id) { const f = data.items.filter(i => i.type === 'frame' && x > i.x && x < i.x + i.w && y > i.y && y < i.y + 34).at(-1); id = f?.id; } pick(id || null); const n = get(); if (n?.type === 'html') return; if (n) drag = n.pts ? { o: n, x, y, all: structuredClone(n.pts) } : { o: n, x, y, ox: n.x, oy: n.y }; else { c.down(e); return; } }
+      else { pick(hitId() || null); const n = get(); if (n?.type === 'html') return; if (n) drag = n.pts ? { o: n, x, y, all: structuredClone(n.pts) } : { o: n, x, y, ox: n.x, oy: n.y }; else { c.down(e); return; } }
       drag.id = e.pointerId; try { c.svg.setPointerCapture(e.pointerId); } catch { /* 模拟事件没有指针 */ }
     };
     c.svg.onpointermove = e => {
@@ -411,6 +450,8 @@
       if (pipe) { if (!pipe.length) return; const p = ortho(pipe.at(-1), x, y); over.firstChild?.setAttribute('d', DRAW.pipePath([...pipe, p])); return; }
       if (!drag) { c.move(e); return; }
       if (e.pointerId !== drag.id) return;
+      if (drag.box) { drag.x2 = x; drag.y2 = y; marks(); over.insertAdjacentHTML('beforeend', `<rect class="sel box" x="${Math.min(x, drag.x)}" y="${Math.min(y, drag.y)}" width="${Math.abs(x - drag.x)}" height="${Math.abs(y - drag.y)}"/>`); return; }
+      if (drag.group) { const dx = round(x - drag.x), dy = round(y - drag.y); if (!drag.moved && !dx && !dy) return; drag.moved = true; for (const { q, from } of drag.group) { if (q.pts) q.pts = from.pts; else { q.x = from.x; q.y = from.y; } moveBy(q, dx, dy); } paint(); return; }
       const o = drag.o;
       if (drag.size) { // 按图形自己的方向算宽高；转过的图形改大小时，它的左上角留在原地
         const dx = x - drag.x, dy = y - drag.y, [ux, uy] = turn(o.rot, dx, dy, -1), [ax, ay] = turn(o.rot, -drag.w / 2, -drag.h / 2), px = drag.cx + ax, py = drag.cy + ay, side = n => Math.min(MAX_SIZE, Math.max(20, round(n)));
@@ -422,23 +463,30 @@
       else { o.x = drag.ox + round(x - drag.x); o.y = drag.oy + round(y - drag.y); }
       paint();
     };
-    c.svg.onpointerup = c.svg.onpointercancel = e => { if (second(e)) { c.up(e); return; } if (drag) { if (e.pointerId !== drag.id) return; drag = null; changed(); props(); return; } const click = c.back && !sel && !pipe && !c.moved && e.type === 'pointerup' && !e.button; c.up(e); if (click) pickEl(c.back.at(...c.at(e))); };
+    c.svg.onpointerup = c.svg.onpointercancel = e => { if (second(e)) { c.up(e); return; } if (drag) { if (e.pointerId !== drag.id) return; const done = drag; drag = null;
+      if (done.box) { // 整个框进去的才算选中
+        const [x1, x2] = [done.x, done.x2].sort((a, b) => a - b), [y1, y2] = [done.y, done.y2].sort((a, b) => a - b);
+        const inside = [...data.items, ...data.pipes].filter(o => { if (o.type === 'html') return false; const r = c.rect(o); return r.x >= x1 && r.y >= y1 && r.x + r.w <= x2 && r.y + r.h <= y2; }).map(o => o.id);
+        select([...new Set([...chosen().map(o => o.id), ...inside])]); return;
+      }
+      if (done.group && !done.moved) { pick(done.hit); return; } // 只点一下其中一个：改成单选
+      changed(); props(); return; } const click = c.back && !sel && !pipe && !c.moved && e.type === 'pointerup' && !e.button; c.up(e); if (click) pickEl(c.back.at(...c.at(e))); };
     const ortho = (a, x, y) => Math.abs(x - a[0]) > Math.abs(y - a[1]) ? [round(x), a[1]] : [a[0], round(y)]; // 管线横平竖直
     function addPt(x, y) { const p = pipe.length ? ortho(pipe.at(-1), x, y) : [round(x), round(y)], q = pipe.at(-1); if (!q || q[0] !== p[0] || q[1] !== p[1]) pipe.push(p); marks(); }
     function endPipe(keep) { const p = pipe; pipe = null; pipeBtn.classList.remove('on'); hint.textContent = t('addHint'); if (keep && p.length > 1) { const n = { id: newId(), pts: p, medium: 'slurry', thick: 8, bind: {} }; data.pipes.push(n); sel = n.id; changed(); props(); } else marks(); }
     function add(type) { const [w, hh] = DRAW.size(type), [x, y, bw, bh] = c.box, n = { id: newId(), type, x: round(x + bw / 2 - w / 2), y: round(y + bh / 2 - hh / 2), w, h: hh, bind: {} }; const base = TXT['t_' + type]; if (!['value', 'lamp', 'frame', 'button'].includes(type)) [n.label_zh, n.label_sr, n.label_en] = base; if (type === 'button' && A.panel.all().length === 1) n.open = A.panel.all()[0].data.panel; while (data.items.some(i => i.x === n.x && i.y === n.y)) { n.x += 20; n.y += 20; } data.items.push(n); sel = n.id; changed(); props(); }
-    function remove() { if (!sel) return; cand = null; for (const i of data.items) if (i.g === sel) delete i.g; data.items = data.items.filter(i => i.id !== sel); data.pipes = data.pipes.filter(i => i.id !== sel); sel = null; changed(); props(); }
+    function remove() { const gone = new Set(many.length ? many : [sel]); if (!sel && !many.length) return; cand = null; for (const i of data.items) if (gone.has(i.g)) delete i.g; data.items = data.items.filter(i => !gone.has(i.id)); data.pipes = data.pipes.filter(i => !gone.has(i.id)); sel = null; many = []; changed(); props(); }
     function dup() { const o = structuredClone(get()); o.id = newId(); if (o.pts) { o.pts = o.pts.map(p => [p[0] + 20, p[1] + 20]); data.pipes.push(o); } else { o.x += 20; o.y += 20; if (o.row != null) { const used = new Set(data.items.filter(i => i.g === o.g && (i.col ?? 0) === (o.col ?? 0)).map(i => i.row ?? 0)); let r = Math.min(200, Math.max(...used) + 1); while (r > 0 && used.has(r)) r--; if (used.has(r)) { A.toast(t('pnFull'), 5000); return; } o.row = r; } /* 表格里另找空行，不和原来的挤一格 */ data.items.push(o); } sel = o.id; changed(); props(); }
-    function order(front) { const a = get().pts ? data.pipes : data.items, i = a.findIndex(x => x.id === sel), [o] = a.splice(i, 1); front ? a.push(o) : a.unshift(o); changed(); }
+    function order(front) { const move = new Set(many.length ? many : [sel]); for (const k of ['items', 'pipes']) { const hit = data[k].filter(o => move.has(o.id)), rest = data[k].filter(o => !move.has(o.id)); data[k] = front ? [...rest, ...hit] : [...hit, ...rest]; } changed(); }
 
     async function importBack() {
       const my = ++impSeq, b = await pickBack(); if (!b || !here() || my !== impSeq) return; const before = data.items.length;
       if (!backs.includes(b.html)) backs.push(b.html); html = b.html; data.w = b.w; data.h = b.h;
       const gone = await c.setBack(stage, html); if (my !== impSeq || !here()) return; data.items = data.items.filter(i => !gone.includes(i));
       for (const n of autoBind(b.tags)) if (!data.items.some(i => i.type === 'html' && i.el === n.el)) data.items.push(Object.assign(n, c.back?.box(n.el)));
-      sel = cand = null; changed(); props(); c.fit(); if (gone.length && before) A.toast(t('bgGone', { x: gone.length }), 8000);
+      sel = cand = null; many = []; changed(); props(); c.fit(); if (gone.length && before) A.toast(t('bgGone', { x: gone.length }), 8000);
     }
-    async function dropBack() { if (!await A.ask(t('bgDropAsk'), t('bgDrop'), true)) return; impSeq++; html = ''; await c.setBack(stage, ''); data.items = data.items.filter(i => i.type !== 'html'); sel = cand = null; changed(); props(); }
+    async function dropBack() { if (!await A.ask(t('bgDropAsk'), t('bgDrop'), true)) return; impSeq++; html = ''; await c.setBack(stage, ''); data.items = data.items.filter(i => i.type !== 'html'); sel = cand = null; many = []; changed(); props(); }
 
     // 属性面板
     const field = (k, el) => [h('label', {}, t(k), el)], num = (o, k, def, opt = {}) => A.number(o[k] ?? def, x => { if (x == null) delete o[k]; else o[k] = x; changed(); }, { required: ['w', 'h'].includes(k), ...opt });
@@ -450,10 +498,21 @@
     /** 没自己写译文的语言，写明现在自动显示成什么。译文来了只换这一段，不动正在填的框 */
     let note = null; const renote = () => { const o = get(); if (o && note?.isConnected) note.replaceWith(autoNote(o)); };
     const autoNote = o => { const a = [['nZh', 'zh'], ['nSr', 'sr'], ['nEn', 'en']].map(([k, c]) => [k, A.texts.source(o, 'label_', c), A.texts.pick(o, 'label_', c)]).filter(([, own, now]) => own != null && now !== own); return note = h('p', { class: 'muted' }, a.length > 0 && t('txAuto'), a.flatMap(([k, , now]) => [h('br'), `${t(k)}: ${now}`])); };
+    function multiProps() {
+      const list = objs(), shapes = list.filter(o => !o.pts), btn = (k, fn, off) => h('button', { onclick: fn, disabled: off }, t(k));
+      side.replaceChildren(h('h3', {}, t('multiN', { x: list.length })),
+        h('h3', {}, t('alignH')), h('div', { class: 'alignGrid' }, btn('alLeft', () => align('left')), btn('alCenter', () => align('center')), btn('alRight', () => align('right')), btn('alTop', () => align('top')), btn('alMiddle', () => align('middle')), btn('alBottom', () => align('bottom'))),
+        h('h3', {}, t('spreadH')), h('div', { class: 'row' }, btn('spreadX', () => spread('x'), list.length < 3), btn('spreadY', () => spread('y'), list.length < 3)),
+        h('h3', {}, t('sameH')), h('div', { class: 'row' }, btn('sameW', () => same('w'), shapes.length < 2), btn('sameHt', () => same('h'), shapes.length < 2)),
+        h('div', { class: 'form', style: 'margin-top:14px' }, h('label', {}, t('fontSize')), A.number(shapes.every(o => o.size === shapes[0]?.size) ? shapes[0]?.size : null, x => { for (const o of shapes) if (x == null) delete o.size; else o.size = x; changed(); }, { min: 8, max: 80 })),
+        h('div', { class: 'row', style: 'margin-top:14px' }, btn('copy', () => paste(structuredClone(list))), btn('front', () => order(true)), btn('back', () => order(false)), h('button', { class: 'danger', onclick: remove }, t('del'))),
+        h('p', { class: 'muted' }, t('multiKeys')));
+    }
     function props() {
+      if (sel) many = []; else if (many.length) { const ids = objs().map(o => o.id); if (ids.length > 1) { many = ids; multiProps(); return; } many = []; sel = ids[0] || null; marks(); }
       const o = get(); if (o) o.bind ||= {};
       const f = (...x) => h('div', { class: 'form' }, x.flat(Infinity));
-      if (!o) { side.replaceChildren(h('p', { class: 'muted' }, t('pickOne')), h('h3', {}, t('screenProps')), f(field('nZh', text(names, 'name_zh')), field('nSr', text(names, 'name_sr')), field('nEn', text(names, 'name_en')), field('width', A.number(data.w, x => resize('w', x), { min: 300, max: 6000, required: true })), field('height', A.number(data.h, x => resize('h', x), { min: 200, max: 6000, required: true })), data.panel && A.panel.all().some(q => q.id !== s.id && q.data.panel === s.data.panel) /* 只有重了才让改：随便改，按钮和嵌入网址会指错 */ && field('pnKey', h('input', { value: data.panel, maxLength: 40, onchange: e => { const x = e.target.value.trim(); if (!A.panel.KEY.test(x) || A.panel.all().some(q => q.id !== s.id && q.data.panel === x)) { A.toast(t('pnKeyBad'), 6000); e.target.value = data.panel; return; } data.panel = x; changed(); } }))),
+      if (!o) { side.replaceChildren(h('p', { class: 'muted' }, t('pickOne')), h('p', { class: 'muted' }, t('multiHint')), h('h3', {}, t('screenProps')), f(field('nZh', text(names, 'name_zh')), field('nSr', text(names, 'name_sr')), field('nEn', text(names, 'name_en')), field('width', A.number(data.w, x => resize('w', x), { min: 300, max: 6000, required: true })), field('height', A.number(data.h, x => resize('h', x), { min: 200, max: 6000, required: true })), data.panel && A.panel.all().some(q => q.id !== s.id && q.data.panel === s.data.panel) /* 只有重了才让改：随便改，按钮和嵌入网址会指错 */ && field('pnKey', h('input', { value: data.panel, maxLength: 40, onchange: e => { const x = e.target.value.trim(); if (!A.panel.KEY.test(x) || A.panel.all().some(q => q.id !== s.id && q.data.panel === x)) { A.toast(t('pnKeyBad'), 6000); e.target.value = data.panel; return; } data.panel = x; changed(); } }))),
         h('h3', {}, t('bg')), h('p', { class: 'muted' }, t(html ? 'bgPick' : 'bgHint')), h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => importBack().catch(A.fail) }, t(html ? 'bgChange' : 'bgImport')), html && h('button', { class: 'danger', onclick: dropBack }, t('bgDrop'))),
         h('h3', {}, ' '), h('div', { class: 'row' }, h('button', { onclick: exportFile }, t('exportData')), h('button', { onclick: importFile }, t('importData')), h('button', { class: 'danger', onclick: delScreen }, t('del')))); return; }
       const tools = h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { onclick: dup }, t('copy')), h('button', { onclick: () => order(true) }, t('front')), h('button', { onclick: () => order(false) }, t('back')), h('button', { class: 'danger', onclick: remove }, t('del')));
@@ -495,12 +554,12 @@
       const got = A.manage.parse(await f.files[0].text()); if (got.error || got.screens.length !== 1) { A.toast(t(got.error || 'imOne'), 9000); return; } const d = got.screens[0];
       if (got.parts.length) { await A.parts.send(got.parts, false); fillPalette(); }
       for (const o of [...d.data.items, ...d.data.pipes]) for (const k of SIG) if (o.bind?.[k] != null) { const g = d.tags?.[o.bind[k]], p = g && A.points.find(x => x.source === g[0] && x.item_id === g[1]); if (p) o.bind[k] = p.id; else { delete o.bind[k]; if (g) (o.wait ||= {})[k] = [g[0], g[1]]; } } // 点按位号重新对上，别的服务器编号不同
-      for (const k of Object.keys(data)) delete data[k]; Object.assign(data, d.data); html = typeof d.html === 'string' && BACK.bytes(d.html) <= BACK.MAX ? d.html : ''; if (!backs.includes(html)) backs.push(html); const my = ++impSeq; await c.setBack(stage, html); if (my !== impSeq || !here()) return; sel = cand = null; changed(); props(); c.fit(); } catch { A.toast(t('badFile'), 5000); } } }); f.click(); }
+      for (const k of Object.keys(data)) delete data[k]; Object.assign(data, d.data); html = typeof d.html === 'string' && BACK.bytes(d.html) <= BACK.MAX ? d.html : ''; if (!backs.includes(html)) backs.push(html); const my = ++impSeq; await c.setBack(stage, html); if (my !== impSeq || !here()) return; sel = cand = null; many = []; changed(); props(); c.fit(); } catch { A.toast(t('badFile'), 5000); } } }); f.click(); }
     async function delScreen() { if (await A.ask(t('delScreen', { x: A.name(names) }), t('del'), true)) try { await A.manage.backup([s]); await A.call('/screens/' + s.id, { method: 'DELETE' }); dirty = false; A.go('flow'); } catch (e) { A.fail(e); } }
     async function save() { if (saving) return; saving = true; buttons(); const sent = last, o = JSON.parse(sent), bg = backs[o.bg]; try { const r = await A.call('/screens/' + s.id, { method: 'PUT', slow: true, body: { base_version: s.version, ...o.names, data: o.data, ...(bg !== (s.html || '') ? { html: bg } : {}) } }); s.version = r.version; Object.assign(s, o.names, { data: o.data, html: bg, has_html: !!bg }); dirty = last !== sent; A.toast(t('saved')); A.texts.renew(); } catch (e) { if (e.status === 409) A.dialog(t('title'), h('p', {}, t('conflict')), [[t('close'), '', null], [t('dlMine'), 'primary', exportFile]]); else A.fail(e); } saving = false; buttons(); }
 
     const hint = h('span', { class: 'muted' }, t('addHint')), saveBtn = h('button', { class: 'primary', onclick: save }, t('save')), undoBtn = h('button', { onclick: () => jump(past, future) }, t('undo')), redoBtn = h('button', { onclick: () => jump(future, past) }, t('redo'));
-    const pipeBtn = h('button', { class: 'wide', onclick: () => { if (pipe) { endPipe(false); return; } sel = null; props(); pipe = []; marks(); pipeBtn.classList.add('on'); hint.textContent = t('pipeHint'); } }, t('drawPipe'));
+    const pipeBtn = h('button', { class: 'wide', onclick: () => { if (pipe) { endPipe(false); return; } sel = null; many = []; props(); pipe = []; marks(); pipeBtn.classList.add('on'); hint.textContent = t('pipeHint'); } }, t('drawPipe'));
     const exitBtn = h('button', { onclick: () => A.go('flow') }, t('exitEdit')), words = () => { for (const [b, k] of [[saveBtn, 'save'], [undoBtn, 'undo'], [redoBtn, 'redo'], [exitBtn, 'exitEdit'], [pipeBtn, 'drawPipe'], [partsBtn, 'partsBtn'], [hint, pipe ? 'pipeHint' : 'addHint']]) b.textContent = t(k); };
     const buttons = () => { saveBtn.disabled = !dirty || saving; undoBtn.disabled = !past.length; redoBtn.disabled = !future.length; };
     /** 自己加的部件排在最前面；开着部件库改完，回来就能用 */
@@ -508,8 +567,10 @@
     const fillPalette = () => palette.replaceChildren(pipeBtn, partsBtn, ...[...DRAW.TYPES].sort((a, b) => DRAW.isPart(b) - DRAW.isPart(a)).map(k => { const b = h('button', { onclick: () => add(k) }), [w, hh] = DRAW.size(k); b.innerHTML = `<svg viewBox="-4 -4 ${w + 8} ${hh + 8}" class="stop">${k === 'text' ? `<text x="${w / 2}" y="${hh}" text-anchor="middle" font-size="34">Aa</text>` : DRAW.shape(k, w, hh)}</svg>`; b.append(t('t_' + k)); return b; })); fillPalette();
     v.replaceChildren(h('div', { class: 'flowBar' }, saveBtn, undoBtn, redoBtn, exitBtn, hint), h('div', { class: 'flowArea' }, palette, stage, side));
     const keys = e => {
-      if (e.target.closest?.('input,select,dialog')) return; const o = get(), a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (e.key === 'Escape') { if (pipe) endPipe(false); else pick(null); } else if (e.key === 'Enter' && pipe) endPipe(true); else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') jump(...(e.shiftKey ? [future, past] : [past, future])); else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') jump(future, past); else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { if (dirty) save(); } else if (o && (e.key === 'Delete' || e.key === 'Backspace')) remove(); else if (o && a && o.type !== 'html') { const m = e.shiftKey ? 1 : SNAP; if (o.pts) o.pts = o.pts.map(p => [p[0] + a[0] * m, p[1] + a[1] * m]); else { o.x += a[0] * m; o.y += a[1] * m; } changed(); } else return; e.preventDefault();
+      if (e.target.closest?.('input,select,dialog')) return; const list = chosen(), a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+      if (e.key === 'Escape') { if (pipe) endPipe(false); else pick(null); } else if (e.key === 'Enter' && pipe) endPipe(true); else if (ctrl && k === 'z') jump(...(e.shiftKey ? [future, past] : [past, future])); else if (ctrl && k === 'y') jump(future, past); else if (ctrl && k === 's') { if (dirty) save(); }
+      else if (ctrl && k === 'a' && !pipe) selectAll(); else if (ctrl && k === 'c' && !pipe && list.length && !String(getSelection())) copy(); else if (ctrl && k === 'v' && !pipe) paste(); else if (ctrl && k === 'd' && !pipe && list.length) { if (many.length) paste(structuredClone(list)); else dup(); }
+      else if ((get() || many.length) && (e.key === 'Delete' || e.key === 'Backspace')) remove(); else if (list.length && a) { const m = e.shiftKey ? 1 : SNAP; for (const o of list) moveBy(o, a[0] * m, a[1] * m); changed(); } else return; e.preventDefault();
     };
     const unload = e => { if (dirty) e.preventDefault(); };
     addEventListener('keydown', keys); addEventListener('beforeunload', unload);
