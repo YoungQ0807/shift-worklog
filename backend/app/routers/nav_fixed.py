@@ -4,6 +4,8 @@
 名称全空 = 用系统默认名；index = 插在这一排的第几个位置，空 = 默认位置。
 """
 
+import threading
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -15,6 +17,7 @@ from ..security import require_admin
 
 KEY = "nav_fixed"
 BUTTONS = ("overview", "ask", "admin", "mes", "whole")
+_lock = threading.Lock()
 
 router = APIRouter(prefix="/api/nav-fixed", tags=["departments"])
 
@@ -36,23 +39,27 @@ def load(db: Session) -> dict[str, Button]:
 @router.put("", response_model=dict[str, Button])
 def save(body: dict[str, Button], db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     """只传要改的按钮。"""
-    old = load(db)
-    new = dict(old)
+    before = load(db)
+    changes = {}
     for key, b in body.items():
         if key not in BUTTONS:
             continue
         names = {f: getattr(b, f).strip() for f in ("name_zh", "name_sr", "name_en")}
-        if any(names.values()) and names != {f: getattr(old[key], f) for f in names}:
+        if any(names.values()) and names != {f: getattr(before[key], f) for f in names}:
             names = translation_service.fill_names(names)  # 只填了一种语言：翻译其他的
-        new[key] = b.model_copy(update={**names, "hidden": b.hidden and key != "admin"})
-    value = {k: v.model_dump() for k, v in new.items()}
-    row = db.get(AppSetting, KEY)
-    if row is None:
-        db.add(AppSetting(key=KEY, value=value))
-    else:
-        row.value = value
-    if new != old:
-        audit.log(db, user_id=admin.id, action="update", entity="app_setting", entity_id=0,
-                  old={KEY: {k: v.model_dump() for k, v in old.items()}}, new={KEY: value})
-    db.commit()
+        changes[key] = b.model_copy(update={**names, "hidden": b.hidden and key != "admin"})
+    # 整排按钮存在一行里：锁住「重读 → 合并 → 提交」，两个管理员同时改不会互相覆盖（只支持单进程）
+    with _lock:
+        row = db.get(AppSetting, KEY, populate_existing=True)
+        old = load(db)
+        new = {**old, **changes}
+        value = {k: v.model_dump() for k, v in new.items()}
+        if row is None:
+            db.add(AppSetting(key=KEY, value=value))
+        else:
+            row.value = value
+        if new != old:
+            audit.log(db, user_id=admin.id, action="update", entity="app_setting", entity_id=0,
+                      old={KEY: {k: v.model_dump() for k, v in old.items()}}, new={KEY: value})
+        db.commit()
     return new
