@@ -1,6 +1,6 @@
 'use strict';
 /* ===== 设备图形库 =====
-   每种设备一个函数，按宽高画出 SVG；会动的部分加 class：spin 转、slide 皮带走、bubble 冒泡、shake 振动、flow 流动。
+   每种设备一个函数，按宽高画出 SVG；会动的部分加 class：spin 转、beltMove / beltTurn 皮带走、bubble 冒泡、shake 振动、flow 流动。
    状态只切换最外层的 class（run / stop / fault / na / free），动画全在 app.css 里，刷新数据不重画图形。
    liq = 液位：高度由 DRAW.apply 按 0～1 改。 */
 const DRAW = (() => {
@@ -37,12 +37,13 @@ const DRAW = (() => {
     // 振动给料机：斜的料槽，低的一头是篦条，下面两个振动电机
     feeder: [150, 100, (w, h) => `<g class="shake">` + P(`M${w * .3} ${h * .3}L${w * .96} ${h * .06}V${h * .42}L${w * .3} ${h * .66}Z`, 'body') + P(`M${w * .3} ${h * .3}L${w * .04} ${h * .5}V${h * .74}L${w * .3} ${h * .66}Z`, 'steel')
       + [0, 1, 2, 3].map(i => P(`M${w * (.27 - i * .055)} ${h * (.36 + i * .043)}L${w * (.27 - i * .055)} ${h * (.63 + i * .022)}`, 'bar')).join('') + P(`M${w * .32} ${h * .36}L${w * .94} ${h * .135}`, 'mesh')
-      + `<g transform="translate(${w * .92} ${h * .07}) rotate(${-Math.atan2(h * .24, w * .66) * 180 / Math.PI}) scale(-1 1)"><g class="ore">` + [.08, .24, .4].map(x => P(`M${w * x} 0l5 -7l7 -2l6 9z`, 'rock')).join('') + `</g></g>` + [[.5, .5], [.7, .43]].map(([x, y]) => C(w * x, h * y, h * .13, 'motor') + spin(w * x, h * y, P(`M0 0L${-h * .09} ${h * .03}A${h * .095} ${h * .095} 0 0 1 ${h * .09} ${h * .03}Z`, 'hub'))).join('') + `</g>`
+      + `<g transform="translate(${w * .92} ${h * .07}) rotate(${-Math.atan2(h * .24, w * .66) * 180 / Math.PI}) scale(-1 1)">` + ore(0, Math.hypot(w * .62, h * .225), 0, h * .009) + `</g>` + [[.5, .5], [.7, .43]].map(([x, y]) => C(w * x, h * y, h * .13, 'motor') + spin(w * x, h * y, P(`M0 0L${-h * .09} ${h * .03}A${h * .095} ${h * .095} 0 0 1 ${h * .09} ${h * .03}Z`, 'hub'))).join('') + `</g>`
       + [[.16, .72], [.88, .46]].map(([x, y]) => P(`M${w * x} ${h * y}l5 4l-10 5l10 5l-10 5l5 4V${h * .95}`, 'spring') + R(w * x - 9, h * .94, 18, h * .06, 'steel')).join(''), 'run'],
     // 板式给料机：一块块钢板连成的履带，慢慢往低的一头走
     apronfeeder: [200, 100, (w, h) => { const a = [w * .1, h * .28], b = [w * .9, h * .6], q = h * .15, g = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      return `<g transform="translate(${a[0]} ${a[1]}) rotate(${g})">` + P(`M0 ${-q}H${len}A${q} ${q} 0 0 1 ${len} ${q}H0A${q} ${q} 0 0 1 0 ${-q}Z`, 'body') + P(`M0 ${-q}H${len}A${q} ${q} 0 0 1 ${len} ${q}H0A${q} ${q} 0 0 1 0 ${-q}Z`, 'pans slide')
-        + [.2, .4, .6, .8].map(f => C(len * f, -q * .35, q * .28, 'roller')).join('') + [0, len].map(x => spin(x, 0, gear(q * .6))).join('') + `<g class="ore">` + [.12, .3, .48, .66, .8].map(f => P(`M${len * f} ${-q - 4}l5 -8l8 -2l6 10z`, 'rock')).join('') + `</g></g>`
+      const T = track(0, len, 0, q, Math.max(4, 2 * Math.round(Math.PI * q / 10)), 7, .2, 'pans', 18);
+      return `<g transform="translate(${a[0]} ${a[1]}) rotate(${g})">` + P(`M0 ${-q}H${len}A${q} ${q} 0 0 1 ${len} ${q}H0A${q} ${q} 0 0 1 0 ${-q}Z`, 'body') + T.marks
+        + [.2, .4, .6, .8].map(f => C(len * f, -q * .35, q * .28, 'roller')).join('') + [0, len].map(x => turn(x, 0, T.round, gear(q * .6))).join('') + ore(0, len, -q - 3.5, h * .009, 18) + `</g>`
         + P(`M0 0H${w * .1}L${w * .2} ${h * .14}H${w * .08}Z`, 'steel') + legs(w, h * .56, h * .44, [.24]) + legs(w, h * .74, h * .26, [.72]); }, 'run'],
     conveyor: [220, 60, conveyor, 'run'],
     cyclone: [70, 130, (w, h) => R(w * .12, h * .14, w * .76, h * .26, 'body', 4) + P(`M${w * .12} ${h * .4}h${w * .76}L${w * .58} ${h * .94}h${-w * .16}z`, 'body') + R(w * .4, 0, w * .2, h * .14, 'steel') + R(0, h * .18, w * .16, h * .1, 'steel') + P(`M${w * .24} ${h * .3}c${w * .5} ${h * .04} ${w * .5} ${h * .1} ${w * .04} ${h * .12}c${w * .42} ${h * .02} ${w * .4} ${h * .1} ${w * .06} ${h * .12}c${w * .3} ${h * .03} ${w * .26} ${h * .08} ${w * .1} ${h * .12}`, 'swirl flow') + R(w * .43, h * .94, w * .14, h * .06, 'dark'), 'run'],
@@ -89,38 +90,63 @@ const DRAW = (() => {
   const bow = (w, h) => P(`M0 ${h * .5}L${w} ${h * .95}V${h * .5}L0 ${h * .95}Z`, 'body indicator');
   function gear(r) { return Array.from({ length: 8 }, (_, i) => `<rect transform="rotate(${i * 45})" x="${-r * .18}" y="${-r * 1.15}" width="${r * .36}" height="${r * .4}" class="blade"/>`).join('') + C(0, 0, r * .85, 'blade') + C(0, 0, r * .3, 'hub'); }
 
-  /* 皮带：带面、矿石、滚筒、托辊按同一个带速 V（像素/秒）走。每样都正好走完自己的一个循环才重来，所以看不出接头：
+  /* ===== 输送类（皮带、板式给料机、振动给料机）=====
+     带面、矿石、滚筒按同一个带速走，每样都正好走完自己的一个循环才重来，所以看不出接头：
      带面记号在直段平移一个间距、在两头跟着滚筒转（一圈 M 个，直段正好整数个，交接处对得上）；滚筒一圈的时间 = 间距时间 × M，
-     必须是整倍数，各自四舍五入的话跑一两个小时就错开了；
-     矿石是重复的花样，每次走一个花样的长度，两头用斜坡裁掉（一头落料，一头卸料）。
-     只用 transform 动画：改 stroke-dashoffset 要主线程逐帧重绘，皮带多的画面占用会翻倍。 */
-  function conveyor(w, h) {
-    const V = 30, f = n => +n.toFixed(2), dur = d => Math.round(d / V * 1000), ms = n => `animation-duration:${n}ms`, r = Math.min(h * .22, w * .22), y = h * .5, k = r / 13.2, t = Math.max(1.5, 4 * k), a = r + t / 2, b = w - a, len = b - a, id = 'c' + (++uid);
-    const loop = `M${a} ${y - r}H${b}A${r} ${r} 0 0 1 ${b} ${y + r}H${a}A${r} ${r} 0 0 1 ${a} ${y - r}Z`, fit = m => { const g = 2 * Math.PI * r / m; return len / Math.max(1, Math.round(len / g)) / g; }, M = [4, 6, 8, 10].find(m => Math.abs(fit(m) - 1) < .08) || 12, arc = 2 * Math.PI * r / M, gap = arc * fit(M), beat = dur(arc); // 短皮带把记号排密些，直段和滚筒上的速度才接近
-    const turn = (x, cy, time, inner) => `<g transform="translate(${f(x)} ${f(cy)})"><g class="beltTurn" style="${ms(time)}">${inner}</g></g>`;
-    const dash = g => `style="stroke-width:${f(t * .4)};stroke-dasharray:${g * .3} ${g * .7}"`, belt = (y0, x0, go) => `<g class="beltMove" style="--go:${go}px;${ms(beat)}">` + P(`M${x0} ${y0}h${len + gap}`, 'beltMark', dash(gap)) + `</g>`;
-    const drum = C(0, 0, r - t / 2, 'roller') + [0, 120, 240].map(d => `<circle transform="rotate(${d})" cx="0" cy="${f(-r * .48)}" r="${f(r * .17)}" class="hub"/>`).join('') + C(0, 0, r * .16, 'hub');
-    const q = r * .28, n = Math.min(6, Math.max(1, Math.round(len / (40 * k)) - 1)), idler = C(0, 0, q, 'roller') + R(f(-q * .2), f(-q * .8), f(q * .4), f(q * 1.6), 'hub');
-    // 一个花样 = 8 段料层（上沿起伏 + 石块），只画一次，其余用 <use> 引用；头尾两段一样高，接得上
-    const top = y - r - t / 2, step = 9 * k, tall = 10 * k, H = [.6, .86, .7, 1, .78, .92, .64, .82], P0 = f(step * H.length);
-    let bed = `M0 0V${f(-tall * H[0])}`, rocks = '';
+     必须是整倍数，各自四舍五入的话跑一两个小时就错开了；矿石是重复的花样，每次走一个花样的长度，两头用斜坡裁掉。
+     只用 transform 动画：改 stroke-dashoffset 要主线程逐帧重绘，皮带多的画面占用会翻倍。反向运行只加 rev 这个 class。 */
+  const fx = n => +n.toFixed(2), SPEED = 30, time = (d, v = SPEED) => Math.round(d / v * 1000), ms = n => `animation-duration:${n}ms`;
+  const turn = (x, y, n, inner) => `<g transform="translate(${fx(x)} ${fx(y)})"><g class="beltTurn" style="${ms(n)}">${inner}</g></g>`;
+  /** 绕着两个滚筒走的一圈记号。a、b = 两个滚筒的圆心，r = 带子的半径，m = 一圈至少几个（双数），duty = 记号占间距多少 */
+  function track(a, b, y, r, m, thick, duty, cls, v) {
+    const id = 'c' + (++uid), len = b - a, fit = n => { const g = 2 * Math.PI * r / n; return len / Math.max(1, Math.round(len / g)) / g; };
+    const M = [0, 2, 4, 6].map(n => m + n).find(n => Math.abs(fit(n) - 1) < .08) || m + 8, arc = 2 * Math.PI * r / M, gap = arc * fit(M), beat = time(arc, v); // 短的把记号排密些，直段和滚筒上的速度才接近
+    const dash = g => `style="stroke-width:${fx(thick)};stroke-dasharray:${g * duty} ${g * (1 - duty)}"`, line = `<g class="beltMove" style="--go:${gap}px;${ms(beat)}">` + P(`M${a - gap} ${y - r}h${len + gap}`, cls, dash(gap)) + `</g>`;
+    return { round: beat * M, marks: `<clipPath id="${id}s"><rect x="${a}" y="${y - 2 * r}" width="${len}" height="${4 * r}"/></clipPath><clipPath id="${id}e"><path d="M${a} ${y - 2 * r}V${y + 2 * r}H${a - 2 * r}V${y - 2 * r}ZM${b} ${y - 2 * r}V${y + 2 * r}H${b + 2 * r}V${y - 2 * r}Z"/></clipPath>`
+      + `<g clip-path="url(#${id}s)">${line}<g transform="rotate(180 ${(a + b) / 2} ${y})">${line}</g></g><g clip-path="url(#${id}e)">` + [a, b].map(x => turn(x, y, beat * M, P(`M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${r} ${r} 0 0 1 0 ${-r}`, cls, dash(arc)))).join('') + `</g>` };
+  }
+  /** 一层往右走的矿石，底边在 y。一个花样 = 8 段（上沿起伏 + 石块），只画一次，其余用 <use> 引用；头尾两段一样高，接得上 */
+  function ore(a, b, y, k, v) {
+    const id = 'c' + (++uid), step = 9 * k, tall = 10 * k, H = [.6, .86, .7, 1, .78, .92, .64, .82], P0 = fx(step * H.length), len = b - a, s = Math.min(tall * 1.6, len / 2);
+    let bed = `M0 0V${fx(-tall * H[0])}`, rocks = '';
     for (let i = 0; i < 8; i++) {
       const x = i * step, c = H[i], d = H[(i + 1) % 8], z = k * (1 + (i * 3 % 8) / 12), cy = -tall * c * (i % 2 ? .62 : .38);
-      bed += `Q${f(x + step * .35)} ${f(-tall * Math.max(c, d) * 1.08)} ${f(x + step)} ${f(-tall * d)}`;
-      rocks += `M${f(x + step * .15)} ${f(cy + z)}l${f(z)} ${f(-3 * z)}l${f(2.6 * z)} ${f(-.6 * z)}l${f(1.8 * z)} ${f(2.4 * z)}l${f(-1.6 * z)} ${f(1.8 * z)}Z`;
+      bed += `Q${fx(x + step * .35)} ${fx(-tall * Math.max(c, d) * 1.08)} ${fx(x + step)} ${fx(-tall * d)}`;
+      rocks += `M${fx(x + step * .15)} ${fx(cy + z)}l${fx(z)} ${fx(-3 * z)}l${fx(2.6 * z)} ${fx(-.6 * z)}l${fx(1.8 * z)} ${fx(2.4 * z)}l${fx(-1.6 * z)} ${fx(1.8 * z)}Z`;
     }
-    const s = Math.min(tall * 1.6, len / 2), more = Array.from({ length: Math.ceil(len / P0) }, (_, i) => `<use href="#${id}o" x="${f((i + 1) * P0)}"/>`).join('');
-    return legs(w, y, h * .5, [.14, .86]) + R(a, f(y - r * .1), len, f(r * .5), 'body', 1) + Array.from({ length: n }, (_, i) => turn(a + len * (i + 1) / (n + 1), y - r + t / 2 + q, dur(2 * Math.PI * q), idler)).join('') + turn(a, y, beat * M, drum) + turn(b, y, beat * M, drum)
-      + P(loop, 'beltLoop', `style="stroke-width:${f(t)}"`) + `<clipPath id="${id}s"><rect x="${a}" y="0" width="${len}" height="${h}"/></clipPath><clipPath id="${id}e"><path d="M${a} ${y - 2 * r}V${y + 2 * r}H${a - 2 * r}V${y - 2 * r}ZM${b} ${y - 2 * r}V${y + 2 * r}H${b + 2 * r}V${y - 2 * r}Z"/></clipPath>`
-      + `<g clip-path="url(#${id}s)">` + belt(y - r, a - gap, gap) + `<g transform="rotate(180 ${w / 2} ${y})">` + belt(y - r, a - gap, gap) + `</g></g><g clip-path="url(#${id}e)">` + [a, b].map(x => turn(x, y, beat * M, P(`M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${r} ${r} 0 0 1 0 ${-r}`, 'beltMark', dash(arc)))).join('') + `</g>`
-      + `<clipPath id="${id}"><path d="M${a} ${top}L${a + s} ${top - tall * 1.4}H${b - s}L${b} ${top}Z"/></clipPath><g class="beltOre" clip-path="url(#${id})"><g transform="translate(${a - P0} ${top})"><g class="beltMove" style="--go:${P0}px;${ms(dur(P0))}"><g id="${id}o">` + P(bed + `h${f(.6 * k)}V0Z`, 'beltBed') /* 多画一点压住下一段，不露缝 */ + P(rocks, 'rock') + `</g>${more}</g></g></g>`;
+    const more = Array.from({ length: Math.ceil(len / P0) }, (_, i) => `<use href="#${id}o" x="${fx((i + 1) * P0)}"/>`).join('');
+    return `<clipPath id="${id}"><path d="M${a} ${y}L${a + s} ${y - tall * 1.4}H${b - s}L${b} ${y}Z"/></clipPath><g class="beltOre" clip-path="url(#${id})"><g transform="translate(${a - P0} ${y})"><g class="beltMove" style="--go:${P0}px;${ms(time(P0, v))}"><g id="${id}o">`
+      + P(bed + `h${fx(.6 * k)}V0Z`, 'beltBed') /* 多画一点压住下一段，不露缝 */ + P(rocks, 'rock') + `</g>${more}</g></g></g>`;
   }
+  const beltSize = (w, h) => { const r = Math.min(h * .22, w * .22), k = r / 13.2, t = Math.max(1.5, 4 * k); return { r, k, t, a: r + t / 2, b: w - r - t / 2, y: h * .5 }; };
+  function conveyor(w, h, stand = true) {
+    const { r, k, t, a, b, y } = beltSize(w, h), len = b - a, T = track(a, b, y, r, 4, t * .4, .3, 'beltMark');
+    const drum = C(0, 0, r - t / 2, 'roller') + [0, 120, 240].map(d => `<circle transform="rotate(${d})" cx="0" cy="${fx(-r * .48)}" r="${fx(r * .17)}" class="hub"/>`).join('') + C(0, 0, r * .16, 'hub');
+    const q = r * .28, n = Math.min(6, Math.max(1, Math.round(len / (40 * k)) - 1)), idler = C(0, 0, q, 'roller') + R(fx(-q * .2), fx(-q * .8), fx(q * .4), fx(q * 1.6), 'hub');
+    return (stand ? legs(w, y, h * .5, [.14, .86]) : '') + R(a, fx(y - r * .1), len, fx(r * .5), 'body', 1) + Array.from({ length: n }, (_, i) => turn(a + len * (i + 1) / (n + 1), y - r + t / 2 + q, time(2 * Math.PI * q), idler)).join('') + turn(a, y, T.round, drum) + turn(b, y, T.round, drum)
+      + P(`M${a} ${y - r}H${b}A${r} ${r} 0 0 1 ${b} ${y + r}H${a}A${r} ${r} 0 0 1 ${a} ${y - r}Z`, 'beltLoop', `style="stroke-width:${fx(t)}"`) + T.marks + ore(a, b, y - r - t / 2, k);
+  }
+
+  /* ===== 角度 =====
+     全厂只用这几档，画面才整齐：皮带只有一种坡度 ±15°，其他设备横平竖直（给料机本身就带坡度）。旧画面里别的角度照原样画，改了才换成档位。
+     neat = 按新排法画：皮带的支腿保持竖直、落在同一条地面线上，名称和读数让到转过以后的图形下面。只有点了角度按钮才有，旧画面不变样。 */
+  const TILT = 15, angles = type => type === 'conveyor' ? [0, -TILT, TILT, -90, 90] : ['text', 'frame', 'value', 'button', 'html'].includes(type) ? [0] /* 不用转；旧画面里转过的还能转回来 */ : [0, 90, 180, -90];
+  const lean = it => { const a = (it.rot || 0) * Math.PI / 180; return [Math.sin(a), Math.cos(a)]; };
+  const foot = it => { if (!it.neat || !it.rot) return it.h; const [s, c] = lean(it); return it.h / 2 + (Math.abs(it.w * s) + Math.abs(it.h * c)) / 2; };
+  const sloped = it => !!it.neat && it.type === 'conveyor' && !!it.rot && Math.abs(lean(it)[0]) < .8; // 有竖直支腿的斜皮带
+  /** 倾斜皮带的支腿：长的多放几条 */
+  function trestle(it) {
+    const { w, h } = it, [s, c] = lean(it), { r } = beltSize(w, h), n = Math.min(6, Math.max(2, Math.round(w / 200) + 1)), ground = foot(it);
+    return Array.from({ length: n }, (_, i) => { const d = w * (-.36 + .72 * i / (n - 1)), x = fx(w / 2 + d * c), y = fx(h / 2 + d * s), b = Math.min(8, 4 + (ground - y) * .06); return P(`M${x - 4} ${y}h8L${fx(x + b)} ${fx(ground)}H${fx(x - b)}Z`, 'steel'); }).join('');
+  }
+  // 能反向运行的：有转动件或带面的。上下搅的（搅拌槽、浮选机）看不出方向，不列
+  const REV = ['pump', 'motor', 'ballmill', 'sagmill', 'crusher', 'vscreen', 'feeder', 'apronfeeder', 'conveyor', 'fan', 'compressor'], turns = type => REV.includes(type) || !!added.get(type)?.turns;
 
   const OWN = Object.keys(S).filter(k => k !== 'html'), added = new Map(); // added：部件库里的，type → {active, open}
   /** 部件库（parts.js）登记进来，之后和自带的一样用。库里没有的部件画一个问号，画面上不会悄悄少一台 */
   const MISSING = [100, 80, (w, h) => R(0, 0, w, h, 'partGone', 6) + `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" class="pText" style="font-size:${h * .4}px">?</text>`, 'run level value'];
   const of = type => S[type] || (/^part_/.test(type) ? MISSING : S.frame);
-  const addPart = (type, spec, open, active) => { S[type] = spec; added.set(type, { open, active }); }, clearParts = () => { for (const k of added.keys()) delete S[k]; added.clear(); };
+  const addPart = (type, spec, open, active, turns) => { S[type] = spec; added.set(type, { open, active, turns }); }, clearParts = () => { for (const k of added.keys()) delete S[k]; added.clear(); };
   const partLiquid = (d, top, bottom) => P(d, 'inside') + liquid(d, 4000, 0, top, bottom).replace('x="0"', 'x="-2000"') + P(d, 'shell');
   const VALVES = ['valve', 'motorvalve', 'airvalve', 'gatevalve'], opens = type => VALVES.includes(type) || !!added.get(type)?.open; // 状态说「打开 / 关闭」，不说「运行 / 停止」
   const LIQUID = '#5d9fd6', COLOR = /^#[0-9a-f]{6}$/i, tint = type => can(type, 'level') && type !== 'bin' && type !== 'html'; // 料仓画的是矿石，不换颜色
@@ -129,7 +155,7 @@ const DRAW = (() => {
 
   /** 一台设备的静态部分。label = 当前语言的名称，k = 名称的字缩到几成（译文太长时） */
   function item(it, label, k = 1) {
-    const { w, h } = it, m = it.flip ? ` translate(${w} 0) scale(-1 1)` : '';
+    const { w } = it, h = foot(it) /* 名称、读数从这里往下排 */, m = it.flip ? ` translate(${w} 0) scale(-1 1)` : '', spin_ = `rotate(${it.rot || 0} ${w / 2} ${it.h / 2})${m}`, slope = it.neat && it.rot && it.type === 'conveyor';
     const size = it.size || (it.type === 'text' ? 18 : 13);
     const cap = it.type === 'text' ? `<text class="cap free" x="0" y="${h / 2}" dominant-baseline="central" style="font-size:${(size) * k}px">${esc(label)}</text>`
       : it.type === 'frame' ? `<text class="cap frameCap" x="12" y="22" style="font-size:${(size + 1) * k}px">${esc(label)}</text>`
@@ -137,10 +163,10 @@ const DRAW = (() => {
       : it.type === 'button' ? `<text class="cap btnCap" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${size * k}px">${esc(label)}</text>`
       : it.type === 'value' ? `<text class="cap" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${(size - 1) * k}px">${esc(label)}</text><text class="num" x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="central" style="font-size:${Math.min(18, h * .55)}px"></text>`
       // 仪表装在管道上，文字让开管道：变送器写在上面，竖管上的流量计写在右边
-      : it.type === 'transmitter' ? `<text class="cap" x="${w / 2}" y="${-size - 7}" text-anchor="middle" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="-5" text-anchor="middle" style="font-size:${size}px"></text>`
-      : it.type === 'flowmeter' && Math.abs(it.rot || 0) % 180 === 90 ? `<text class="cap" x="${w / 2 + h / 2 + 6}" y="${h / 2 - 4}" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2 + h / 2 + 6}" y="${h / 2 + size + 1}" style="font-size:${size}px"></text>`
+      : it.type === 'transmitter' ? `<text class="cap" x="${w / 2}" y="${it.h - h - size - 7}" text-anchor="middle" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${it.h - h - 5}" text-anchor="middle" style="font-size:${size}px"></text>`
+      : it.type === 'flowmeter' && Math.abs(it.rot || 0) % 180 === 90 ? `<text class="cap" x="${w / 2 + it.h / 2 + 6}" y="${it.h / 2 - 4}" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2 + it.h / 2 + 6}" y="${it.h / 2 + size + 1}" style="font-size:${size}px"></text>`
       : `<text class="cap" x="${w / 2}" y="${h + size + 3}" text-anchor="middle" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${h + 2 * size + 6}" text-anchor="middle" style="font-size:${size}px"></text>`;
-    return `<g class="shape" ${COLOR.test(it.liquid || '') ? `style="--liq:${it.liquid}"` : ''} transform="rotate(${it.rot || 0} ${w / 2} ${h / 2})${m}">${shape(it.type, w, h)}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
+    return `<g class="shape${it.rev ? ' rev' : ''}" ${COLOR.test(it.liquid || '') ? `style="--liq:${it.liquid}"` : ''} ${slope ? `>${sloped(it) ? trestle(it) : ''}<g transform="${spin_}">${conveyor(w, it.h, false)}</g>` : `transform="${spin_}">${shape(it.type, w, it.h)}`}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
   }
   /** 刷新动态部分。st = {state, level:0~1|null, text, flag} */
   function apply(g, st) {
@@ -156,5 +182,5 @@ const DRAW = (() => {
   }
   const pipePath = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join('');
   const pipe = p => `<path class="pipeBody" d="${pipePath(p.pts)}"/><path class="pipeFlow" d="${pipePath(p.pts)}"/>`;
-  return { esc, get TYPES() { return [...OWN, ...[...added].filter(([, p]) => p.active).map(([k]) => k)]; }, isPart: type => /^part_/.test(type), opens, addPart, clearParts, liquid: partLiquid, LIQUID, COLOR, tint, can, size: t => [of(t)[0], of(t)[1]], shape, item, apply, pipe, pipePath };
+  return { esc, get TYPES() { return [...OWN, ...[...added].filter(([, p]) => p.active).map(([k]) => k)]; }, isPart: type => /^part_/.test(type), opens, addPart, clearParts, liquid: partLiquid, LIQUID, COLOR, tint, can, size: t => [of(t)[0], of(t)[1]], shape, item, foot, sloped, angles, turns, apply, pipe, pipePath };
 })();

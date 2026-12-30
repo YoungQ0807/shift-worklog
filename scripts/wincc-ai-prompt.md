@@ -29,7 +29,7 @@
 ```
 
 ## 图形类型（`type` 只能用这些，括号里是合适的宽×高）
-pump 泵(90×70)、subpump 液下泵(100×150)（自带泵坑，原图里的坑不用另画）、motor 电机(80×50)、ballmill 球磨机(200×110)、sagmill 半自磨机(170×140)、crusher 破碎机(110×110)、vscreen 振动筛(150×80)、feeder 振动给料机(150×100)（低的一头在左）、apronfeeder 板式给料机(200×100)（低的一头在右，方向相反加 `"flip": true`）、conveyor 皮带(220×60)、cyclone 旋流器(70×130)、flotation 浮选槽(150×120)、flotbox 方形浮选槽(100×130)、flottank 圆形浮选机(120×150)、mixer 搅拌槽(100×130)、thickener 浓密机(240×110)、tank 储罐(90×120)、sump 泵池(100×80)、bin 料仓(100×130)、fan 风机(90×90)、compressor 空压机(140×80)、filterpress 压滤机(220×90)、valve 阀门(50×50)、motorvalve 电动阀(50×64)、airvalve 气动阀(50×64)、gatevalve 闸板阀(50×84)、flowmeter 流量计(70×56)、transmitter 变送器(44×70)（压力、液位、温度变送器都用它）、lamp 指示灯(30×30)、value 数值框(110×34)、text 文字(140×30)、frame 分区框。
+pump 泵(90×70)、subpump 液下泵(100×150)（自带泵坑，原图里的坑不用另画）、motor 电机(80×50)、ballmill 球磨机(200×110)、sagmill 半自磨机(170×140)、crusher 破碎机(110×110)、vscreen 振动筛(150×80)、feeder 振动给料机(150×100)（低的一头在左）、apronfeeder 板式给料机(200×100)（低的一头在右，方向相反加 `"flip": true`）、conveyor 皮带(220×60)（默认往右走，往左走加 `"rev": true`；原图是斜的，不管多斜都只用一种坡度：右边高加 `"rot": -15, "neat": true`，左边高加 `"rot": 15, "neat": true`）、cyclone 旋流器(70×130)、flotation 浮选槽(150×120)、flotbox 方形浮选槽(100×130)、flottank 圆形浮选机(120×150)、mixer 搅拌槽(100×130)、thickener 浓密机(240×110)、tank 储罐(90×120)、sump 泵池(100×80)、bin 料仓(100×130)、fan 风机(90×90)、compressor 空压机(140×80)、filterpress 压滤机(220×90)、valve 阀门(50×50)、motorvalve 电动阀(50×64)、airvalve 气动阀(50×64)、gatevalve 闸板阀(50×84)、flowmeter 流量计(70×56)、transmitter 变送器(44×70)（压力、液位、温度变送器都用它）、lamp 指示灯(30×30)、value 数值框(110×34)、text 文字(140×30)、frame 分区框。
 
 没有合适类型的设备用 `frame`，名称写在标签里，不要自己发明类型。
 
