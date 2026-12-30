@@ -57,7 +57,7 @@ const last = getDept()
 
 async function enter(d) {
   const loggedIn = !!localStorage.getItem('token') && (await auth.restore())
-  if (loggedIn && auth.user.department_id !== d.id && !auth.canSwitchDept) {
+  if (loggedIn && !auth.allowedDept(d.id)) {
     auth.logout() // 别的车间的账号：退出后用那个车间的账号登录
   }
   auth.setDept(d.id)

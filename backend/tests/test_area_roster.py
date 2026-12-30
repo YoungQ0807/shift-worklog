@@ -125,3 +125,51 @@ def test_import_cannot_change_a_manager(client, admin_h, rollback_case):
     assert r.status_code == 200 and r.json()["errors"], r.text
     names = {w["name"]: w["is_active"] for w in client.get("/api/workers", headers=admin_h).json()}
     assert names[me["name"]] and "导入的新人" not in names
+
+
+def test_area_admin_is_group_admin_inside_own_area_only(client, admin_h, rollback_case):
+    """进下属班组相当于班组管理员：任务、排班、出勤；范围外、别人的权限不变。"""
+    h, _, shop, group, me = setup(client, admin_h, "workshop")
+    outside = client.post("/api/departments", headers=admin_h, json=body("别的班组")).json()
+    team = client.post("/api/teams", headers={**admin_h, "X-Department": str(group["id"])},
+                       json={"name_zh": "下属1班", "name_sr": "s1", "name_en": "s1", "kind": "manual"})
+    assert team.status_code == 201, team.text
+
+    here = {**h, "X-Department": str(group["id"])}
+    info = client.get("/api/auth/me", headers=here).json()
+    assert info["department_id"] == group["id"] and info["area_departments"] == [group["id"]]
+    assert info["home_department"] != group["id"] and info["group_team_ids"] == []
+    for perm in ("task.create", "task.edit", "attendance.edit", "schedule.team_shift", "worker.schedule"):
+        assert info["perms"][perm] == "dept", perm
+    assert info["perms"]["overview.view"] == "none"
+    assert team.json()["id"] in [t["id"] for t in client.get("/api/teams", headers=here).json()]
+
+    # 任务、排班、出勤：真的能做
+    tid = team.json()["id"]
+    member = client.post("/api/workers", headers=here, json={"name": "下属员工", "team_id": tid})
+    assert member.status_code == 201, member.text
+    made = client.post("/api/tasks", headers=here, json={"client_id": str(uuid4()), "team_id": tid, "team_chosen": True, "content": "下属任务", "lang": "zh"})
+    assert made.status_code == 201, made.text
+    day = client.get(f"/api/workers/{member.json()['id']}/day", headers=here, params={"day": "2026-11-21"})
+    assert day.status_code == 200, day.text
+    assert made.json()["team_id"] == tid
+    # 不带下属班组的请求头时够不到下属班组：任务只会记到自己班组
+    r = client.post("/api/tasks", headers=h, json={"client_id": str(uuid4()), "team_id": tid, "team_chosen": True,
+                                                   "content": "x", "lang": "zh"})
+    assert r.status_code != 201 or r.json()["team_id"] != tid, r.text
+    assert client.patch(f"/api/tasks/{made.json()['id']}", headers=h, json={"status": "done"}).status_code in (403, 404)
+    there = {**h, "X-Department": str(outside["id"])}
+    assert client.get("/api/auth/me", headers=there).json()["department_id"] == info["home_department"]
+    # 不带请求头 = 自己的班组，权限照旧
+    assert client.get("/api/auth/me", headers=h).json()["department_id"] == info["home_department"]
+
+
+def test_plain_member_area_admin_gets_nothing_at_home(client, admin_h, rollback_case):
+    uid, h, w = account(client, admin_h, "leader")
+    shop = client.post("/api/workshops", headers=admin_h, json=body("A", plant="mining")).json()
+    group = client.post("/api/departments", headers=admin_h, json=body("G", workshop_id=shop["id"])).json()
+    client.post("/api/area-admins", headers=admin_h, json={"user_id": uid, "workshop_id": shop["id"]})
+    home = client.get("/api/auth/me", headers=h).json()
+    away = client.get("/api/auth/me", headers={**h, "X-Department": str(group["id"])}).json()
+    assert home["perms"]["team.manage"] == "none" and away["perms"]["team.manage"] == "dept"
+    assert home["perms"]["task.create"] == "team"

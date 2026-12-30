@@ -837,6 +837,8 @@ Upravljanje po nivoima: administrator sistema određuje administratore celine i 
 
 Spisak radnika ima četiri nivoa: administrator sistema u „Upravljanje sistemom → Spisak radnika” vidi i uređuje sve; administratori celine i pogona u „Spisak radnika” na stranicama „Upravljanje celinom” i „Upravljanje pogonom” dodaju radnike, otvaraju naloge i dodeljuju uloge (najviše administrator grupe). Radnik može biti direktno u preduzeću, celini ili pogonu (nije u rasporedu ni zadacima) i prijavljuje se korisničkim imenom i lozinkom. Naloge administratora menja samo administrator sistema.
 
+Administratori celine i pogona u grupama svoje celine imaju ista prava kao administrator grupe (zadaci, raspored, prisustvo i ostalo); grupa se menja preko naziva grupe u gornjem levom uglu.
+
 Stalnu dugmad u gornjem redu i redu pogona (pregled poslovanja, upravljanje sistemom, MPP MES, cela flotacija) administrator sistema u „Upravljanje sistemom → Celine preduzeća”, kartica „Stalna dugmad”, preimenuje, sakriva i pomera („Upravljanje sistemom” se ne može sakriti).
 
 Administrator sistema u „Sistemska podešavanja” dodaje, preimenuje i briše celine preduzeća i pogone, a redosled menja sa „Gore” i „Dole”. Celina sa pogonima i pogon sa ekipama ne mogu se obrisati; „Flotacija” uvek ostaje.

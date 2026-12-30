@@ -151,7 +151,7 @@ def _entry_slot(db: Session, sched, w: permissions.Who, local: datetime, team_id
     """预览和创建共用班组权限、默认班次和候选。过期选择在预览时回到默认，保存时提示冲突。"""
     user = w.user
     if team_id is None or not w.team_ok("task.create", team_id):
-        team_id, chosen = None if w.is_admin else user.team_id, False
+        team_id, chosen = None if w.is_admin else w.my_team, False
     team = sched.team(team_id)
     if team is None:
         raise HTTPException(400, "team_id required")
@@ -206,7 +206,7 @@ def assignment_options(db: Session, w: permissions.Who, team_id: int | None, tas
     sched = w.sched or load_schedule(db)
     options: list[SlotOption] = []
     if at is not None:
-        team_id = team_id if team_id is not None else user.team_id
+        team_id = team_id if team_id is not None else w.my_team
         if team_id is None:
             raise HTTPException(400, "team_id required")
         _check_plan_permission(w, team_id, None)
@@ -474,7 +474,7 @@ def create_task(body: TaskCreate, db: Session = Depends(get_db),
     if planned is not None:
         _check_plan_time(planned, now)
         _check_booking_times(body.status, body.start_at, body.end_at)
-        fixed = None if plan_auto else (body.team_id if body.team_id is not None else user.team_id)
+        fixed = None if plan_auto else (body.team_id if body.team_id is not None else w.my_team)
         if not plan_auto and fixed is None:
             raise HTTPException(400, "team_id required")
         slot = _booking_slot(db, sched, w, planned, fixed, dept)

@@ -48,6 +48,7 @@ def get_current_user(request: Request, token: str = Depends(oauth2_scheme), db: 
         raise err
     if user.must_change_password and request.url.path not in ALLOWED_BEFORE_CHANGE:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "password change required")
+    user.acting_header = request.headers.get("X-Department")  # 厂部 / 车间管理员正在看的班组（permissions.who）
     return user
 
 

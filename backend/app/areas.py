@@ -82,6 +82,14 @@ def role_within_limit(db: Session, perms: dict | None) -> bool:
     return True
 
 
+def departments_of(db: Session, user: User) -> set[int]:
+    """厂部 / 车间管理员范围里的班组单位（在这些单位里相当于班组管理员）。系统管理员返回空（本来就都能管）。"""
+    scope = of(db, user)
+    if scope.everything or not (scope.plants or scope.workshops):
+        return set()
+    return {d.id for d in db.scalars(select(Department)) if scope.shop_ok(d.workshop_id)}
+
+
 def of(db: Session, user: User) -> Areas:
     if user.role == "admin":
         return Areas(everything=True)

@@ -837,6 +837,8 @@ Management by level: the system administrator appoints division and workshop adm
 
 People lists exist at four levels: the system administrator uses “System → People” for the whole company; division and workshop admins use “People” on “Division management” and “Workshop management” to add people, open accounts and assign roles (up to group admin). A person can belong directly to the company, a division or a workshop (not scheduled, no tasks) and signs in with a username and password. Only the system administrator can change an administrator’s account.
 
+Inside a team group of their area, division and workshop admins have the same rights as that group’s admin (tasks, schedule, attendance and so on); switch groups with the group name at the top left.
+
 The fixed buttons in the top row and workshop row (overview, System, MPP MES, whole plant) can be renamed, hidden and moved by the system administrator under “System → Divisions”, card “Fixed buttons” (“System” cannot be hidden).
 
 The system administrator can add, rename and delete divisions and workshops under “System settings”, and reorder them with “Up” and “Down”. A division with workshops or a workshop with team groups cannot be deleted; the concentrator always stays.
