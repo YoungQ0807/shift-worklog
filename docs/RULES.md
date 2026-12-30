@@ -447,7 +447,7 @@
   - **更新记录**（用户 2026-12-25：每次更新改了什么，管理员都能看到，每次都保存）：系统更新卡片的「更新记录」，仅系统管理员。装过的每个版本在 `system_updates` 记一行（时间、谁更新的、从哪个版本到哪个版本、改了什么），永久保留、不能删；网页更新和服务器上运行脚本都记，失败退回的不记（操作记录里有）。内容是 GitHub 上的提交标题（中文），取不到时可以「重新获取」。所以**提交标题要写成使用者看得懂的话**。
 - 改访问地址：「系统设置 → 访问地址」（管理员；`app/server_address.py`：写 `data\site-hosts-request.txt` → `schtasks /Run` 计划任务 `WorkRecordSetAddress`（install / update 注册，SYSTEM 运行 `set-address.ps1 -FromFile`）→ 结果 `data\site-hosts-status.json`；格式检查和脚本一致；提交 30 秒后请求文件还在 = 任务没启动，页面报「没有改成」；只改系统地址、不改 Windows 的 IP；页面列出本机 IP，填的 IP 不在本机上时提醒），或在服务器上 `set-address.ps1 <IP>`。根证书不变，手机不用重装。电脑 IP 已经改了、旧地址打不开时，在服务器上开 `http://127.0.0.1:8000`（程序直接提供页面）来改。
 - **所有计划任务都要带 `-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries`**：Windows 默认用电池时不启动，任务一直排队（Queued），而 `schtasks /Run` 照样返回成功（`tests/test_server_address.py` 会查）。
-- 脚本规则（UTF-8 BOM + CRLF、PowerShell 5.1 的引号和错误处理坑、icacls 用 SID、`alembic.ini` 纯 ASCII）见 AI_GUIDE 不变量 9 和常见坑。CI 的「Windows 脚本语法（PowerShell 5.1）」在 windows-latest 上用 5.1 的解析器解析全部部署脚本、再跑 PSScriptAnalyzer（Error 级别失败，`scripts/check_ps1_syntax.ps1`）；安装和更新另有 CI「Windows 安装和更新」（`.github/workflows/windows-update.yml`，改了部署脚本才跑）：在真的 Windows 上装一遍、用计划任务更新一遍、再用坏版本测自动退回（`scripts/test_windows_update.ps1`）。其他脚本的实际运行效果（改地址、看门狗报警等）还是要请用户在服务器上跑一次留意输出。
+- 脚本规则（UTF-8 BOM + CRLF、PowerShell 5.1 的引号和错误处理坑、icacls 用 SID、`alembic.ini` 纯 ASCII）见 AI_GUIDE 不变量 9 和常见坑。CI 的「Windows 脚本语法（PowerShell 5.1）」在 windows-latest 上用 5.1 的解析器解析全部部署脚本、再跑 PSScriptAnalyzer（Error 级别失败，`scripts/check_ps1_syntax.ps1`）；安装和更新另有 CI「Windows 安装和更新」（`.github/workflows/windows-update.yml`，改了部署脚本、`requirements.txt` 或服务启动入口才跑）：在真的 Windows 上装一遍、用计划任务更新一遍、再用坏版本测自动退回（`scripts/test_windows_update.ps1`）。其他脚本的实际运行效果（改地址、看门狗报警等）还是要请用户在服务器上跑一次留意输出。
 
 
 ## 前端与开发细节
@@ -469,7 +469,7 @@
 - **手机上收起下拉框**（用户 2026-12-26，`selectClose.js`，只在触屏上）：点别处、点它的标题、再点一次框、滑动页面都收起；多选选完一个仍然开着；已经打了搜索字时点输入框不收。
 - **中 / SR / EN 三语输入框**（带前缀的 `el-input`）加 class `lang-input`，前缀一样宽。
 - **塞语最长**：界面改完用塞语在电脑和手机上各看一遍。通用规则在 `style.css`（工具栏按钮折行不缩进、按钮式单选折行有边框、表单说明正常行高、手机上弹窗的标签放在上面）；**人名显示用 `$pn(name)`**（系统自带管理员「管理员」跟着界面语言显示 Administrator）。
-- 在 PostgreSQL 上跑测试：容器里有 PG 16（`pg_ctlcluster 16 main start`），空库 `wrtest` / `wrmig`（账号 wrtest/wrtest，没有就先建），设 `TEST_DATABASE_URL` / `TEST_PG_URL`；库要先清空。
+- 在 PostgreSQL 上跑测试：容器里有 PG 16（`pg_ctlcluster 16 main start`），空库 `wrtest` / `wrmig`（账号 wrtest/wrtest，没有就先建），设 `TEST_DATABASE_URL` / `TEST_PG_URL`；测试自动另建 `wrtest_随机名` 的库来用、跑完删掉，不用先清空，账号要有建库权限（`CREATEDB`）。加 `-n 4 --dist loadfile` 并行跑。
 - **初始数据**（`seed.py`，只在第一次启动建）：默认车间、班次时间、内置角色、系统管理员。**正式安装没有班组和班长账号**，用户自己加（2026-11-27 用户要求）。示例数据（1～4 班、常白班，`t1_leader1`…`t4_leader1`、`day_leader1`…`day_leader3`，密码同用户名）只在 `.env` 的 `SEED_DEMO=true` 时建；测试（conftest）打开，开发 / 试用自己打开。管理员：`admin` / `.env` 的 `ADMIN_PASSWORD`。
 
 
