@@ -46,7 +46,7 @@ const accepted = (v) => v.map((g) => g.join(' / ')).join(' | ')
       <p v-if="!shown.length" class="xr-muted">{{ t('exam.noWrong') }}</p>
       <article v-for="i in shown" :key="i.id" class="xr-item">
         <div class="xr-head"><span class="xr-stem"><b>{{ i.no }}.</b> {{ tri(i.stem) }}</span><el-tag size="small" :type="STATE[i.state]">{{ t('exam.itemState.' + i.state) }}</el-tag></div>
-        <el-image v-if="i.image_url" :src="i.image_url" :preview-src-list="[i.image_url]" fit="contain" class="xr-img" preview-teleported lazy />
+        <el-image v-press v-if="i.image_url" :src="i.image_url" :preview-src-list="[i.image_url]" fit="contain" class="xr-img" preview-teleported lazy />
         <ul v-if="i.options.length" class="xr-opts"><li v-for="o in i.options" :key="o.key" :class="{ mine: chosen(i, o.key), ok: right(i, o.key) }"><b>{{ o.key }}</b><span>{{ tri(o) }}</span><small v-if="chosen(i, o.key)">{{ t('exam.chosen') }}</small><small v-if="right(i, o.key)">✓ {{ t('exam.rightAnswer') }}</small></li></ul>
         <template v-else><div>{{ t('exam.chosen') }}: {{ i.type === 'tf' ? yes(i.value) : typed(i.value) }}</div><div v-if="i.answer != null" class="xr-ok">{{ t('exam.rightAnswer') }}: {{ i.type === 'tf' ? yes(i.answer) : accepted(i.answer) }}</div></template>
         <p v-if="tri(i.explanation)" class="xr-exp">{{ tri(i.explanation) }}</p>

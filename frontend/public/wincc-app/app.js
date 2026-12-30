@@ -104,7 +104,7 @@ const APP = (() => {
 
   // ---- 顶栏 ----
   const TABS = () => A.offline ? ['flow', 'list'] : [...A.disp.tabs(), ...(A.meta.can_edit ? ['display'] : []), ...(A.meta.is_admin ? ['settings'] : [])];
-  function drawTabs() { $('#tabs').replaceChildren(...TABS().map(k => h('button', { role: 'tab', 'aria-selected': String(k === A.tab), onclick: () => go(k) }, t(k)))); document.title = t('title'); document.documentElement.lang = locale(); }
+  function drawTabs() { $('#tabs').replaceChildren(...TABS().map(k => h('button', { role: 'tab', 'aria-selected': String(k === A.tab), onclick: () => go(k) }, t(k)))); document.title = t('title'); document.documentElement.lang = locale(); const kb = $('#keysBtn'); if (kb) { kb.title = t('kb'); kb.setAttribute('aria-label', t('kb')); } }
   const srcEls = new Map();
   function drawSources() {
     const box = $('#sources'), list = A.live.sources;
@@ -121,10 +121,10 @@ const APP = (() => {
   async function go(tab, arg) {
     if (A.leave && !await A.leave()) return;
     if (tab !== 'flow') A.leaveFull?.(); // 全屏只给工艺流程图
-    if (tab === 'trend') A.twin?.close();
-    A.cleanup?.(); A.cleanup = A.leave = A.onLive = A.onPoints = A.onTexts = null; A.tab = tab; drawTabs(); const nav = ++A.nav, here = () => nav === A.nav && !A.denied, v = $('#view'); v.className = ''; v.replaceChildren();
+    if (tab === 'trend') A.twin?.close(); const refocus = A.kb.keep();
+    A.cleanup?.(); A.cleanup = A.leave = A.onLive = A.onPoints = A.onTexts = null; A.tab = tab; drawTabs(); refocus(); const nav = ++A.nav, here = () => nav === A.nav && !A.denied, v = $('#view'); v.className = ''; v.replaceChildren();
     // here()：等服务器回答时用户已经切走了，旧页面就不能再画
-    try { await A.pages[tab](v, arg, here); } catch (e) { if (!here()) return; v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => go(tab, arg) }, t('retry'))))); }
+    try { await A.pages[tab](v, arg, here); if (here()) refocus(); } catch (e) { if (!here()) return; v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => go(tab, arg) }, t('retry'))))); }
   }
 
   const refresh = () => { newest(); drawSources(); A.tail?.(); A.twin?.live(); A.faults?.live(); /* 离线快照里没有 */ A.onLive?.(); A.panel.live(); };

@@ -53,6 +53,7 @@ function closed() { reset(); file.value = null }
 </script>
 
 <template>
+  <!-- kb-ok: 要先选文件、检查，再点导入；按钮都能用 Tab 到，不给快捷导入 -->
   <el-dialog v-model="visible" :title="t('exam.importTitle')" width="min(960px,96vw)" append-to-body :close-on-click-modal="false"
              :show-close="!busy" :close-on-press-escape="!busy" @closed="closed">
     <p class="ximp-hint">{{ t('exam.importHint') }}</p>

@@ -38,7 +38,7 @@ onNetworkRecovery(load)
 </script>
 
 <template>
-  <div class="exam-mine">
+  <div v-rove class="exam-mine">
     <p v-if="loaded && !rows.length" class="xm-muted">{{ t('exam.mineNone') }}</p>
     <article v-for="r in sorted" :key="r.id" class="xm-card">
       <div class="xm-head"><b>{{ triText(r.title, locale) }}</b><el-tag size="small" :type="tag(r)">{{ t(state(r)) }}</el-tag></div>

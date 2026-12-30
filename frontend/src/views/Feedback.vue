@@ -72,7 +72,7 @@ async function save() {
         <el-option v-for="k in ['problem', 'suggestion']" :key="k" :value="k" :label="t(`fb.kind.${k}`)" />
       </el-select>
     </div>
-    <div v-loading="loading" class="fb-list">
+    <div v-rove v-loading="loading" class="fb-list">
       <div v-if="!rows.length && !loading" class="fb-none">{{ t('fb.none') }}</div>
       <FeedbackItem v-for="x in rows" :key="x.id" :item="x" admin>
         <template #action><el-button size="small" type="primary" plain @click="edit(x)">{{ t('fb.handle') }}</el-button></template>
