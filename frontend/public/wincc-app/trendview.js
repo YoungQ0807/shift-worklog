@@ -168,7 +168,7 @@ Object.assign(TXT, {
   W.isOpen = () => !!win;
   W.live = () => win?.plot.live();
   /** 点表变了、换语言、显示设置变了 */
-  W.redraw = () => { if (!win) return; const { sig } = win, { span, end, follow } = win.plot, back = win.back, boxes = () => [...win.el.querySelectorAll('input[type=checkbox]')], inside = win.el.contains(document.activeElement), at = boxes().indexOf(document.activeElement); W.close(true); create(); win.back = back; win.sig = sig.filter(s => A.byId.has(s.id)); if (!win.sig.length) { W.close(); return; } if (!follow) Object.assign(win.plot, { span, end, follow }); else win.plot.span = span; win.sync(); host(); if (inside) (boxes()[at] || win.el.querySelector('.lane canvas') || win.el.querySelector('button'))?.focus(); };
+  W.redraw = () => { if (!win) return; const { sig } = win, { span, end, follow } = win.plot, back = win.back, inside = win.el.contains(document.activeElement), at = inside && document.activeElement.dataset.k; W.close(true); create(); win.back = back; win.sig = sig.filter(s => A.byId.has(s.id)); if (!win.sig.length) { W.close(); return; } if (!follow) Object.assign(win.plot, { span, end, follow }); else win.plot.span = span; win.sync(); host(); if (inside) ((at && win.el.querySelector(`input[data-k="${at}"]`)) || win.el.querySelector('.lane canvas') || win.el.querySelector('button'))?.focus(); };
 
   /** 参数面板是模态弹窗，曲线窗要放进它里面才点得到；它关了再挪出来 */
   function host() {
@@ -199,7 +199,7 @@ Object.assign(TXT, {
     const ro = new ResizeObserver(() => { if (!from) remember(); });
     const sync = () => {
       const many = new Set(win.sig.map(s => s.title)).size > 1; title.textContent = [...new Set(win.sig.map(s => s.title))].join(' / ');
-      chips.replaceChildren(...win.sig.map(s => h('label', { class: 'check', title: A.pname(A.byId.get(s.id)) }, h('input', { type: 'checkbox', checked: s.on, onchange: e => { if (e.target.checked && win.sig.filter(x => x.on).length >= 8) { e.target.checked = false; A.toast(t('max8')); return; } s.on = e.target.checked; plot.setIds(win.sig.filter(x => x.on).map(x => x.id)); } }), (many ? s.title + ' · ' : '') + (s.name ? s.name() : t({ value: 'bValue', level: 'bLevel', run: 'bRun', fault: 'bFault' }[s.kind])))));
+      chips.replaceChildren(...win.sig.map(s => h('label', { class: 'check', title: A.pname(A.byId.get(s.id)) }, h('input', { type: 'checkbox', 'data-k': s.id, checked: s.on, onchange: e => { if (e.target.checked && win.sig.filter(x => x.on).length >= 8) { e.target.checked = false; A.toast(t('max8')); return; } s.on = e.target.checked; plot.setIds(win.sig.filter(x => x.on).map(x => x.id)); } }), (many ? s.title + ' · ' : '') + (s.name ? s.name() : t({ value: 'bValue', level: 'bLevel', run: 'bRun', fault: 'bFault' }[s.kind])))));
       plot.setIds(win.sig.filter(x => x.on).map(x => x.id));
     };
     win = { el, plot, sync, ro, back, sig: [] }; document.body.append(el); place(); ro.observe(el);
