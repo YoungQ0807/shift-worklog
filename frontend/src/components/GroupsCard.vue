@@ -1,9 +1,8 @@
 <script setup>
-// 系统设置 → 车间管理（系统管理员）：新增 / 改名 / 停用 / 删除车间。
-// 新车间的班组在「排班 → 班组管理」里加（先在顶栏切换到那个车间）。
+// 车间页面 → 车间管理：本车间的班组（车间管理员、厂部管理员、系统管理员）。workshop 为 null = 直接归选矿厂的班组。
 import RowActions from './RowActions.vue'
 import { useActionsWidth } from '../rowActions'
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ElButton, ElCard, ElCheckbox, ElDialog, ElForm,
@@ -19,19 +18,20 @@ import { confirmBox } from '../confirm'
 const { t } = useI18n()
 const actW = useActionsWidth(() => [t('common.edit'), t('common.delete')])
 const auth = useAuth()
+const props = defineProps({ workshop: { type: Number, default: null } })
+const groups = computed(() => auth.departments.filter((d) => (d.workshop_id ?? null) === props.workshop))
 
 const open = ref(false)
 const editing = ref(null)
-const form = reactive({ name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, plant: 'concentrator' })
-const PLANTS = ['mining', 'concentrator', 'market']
+const form = reactive({ name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, workshop_id: null })
 const CATEGORIES = ['electrical', 'mechanical', 'hydraulic', 'lubrication', 'instrument', 'other']
 const teamsOf = (id) => auth.allTeams.filter((x) => x.department_id === id).length
 
 function edit(d) {
   editing.value = d
   Object.assign(form, d ? { name_zh: d.name_zh, name_sr: d.name_sr, name_en: d.name_en, is_active: d.is_active,
-    default_fault_category: d.default_fault_category ?? null, plant: d.plant }
-    : { name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, plant: 'concentrator' })
+    default_fault_category: d.default_fault_category ?? null, workshop_id: d.workshop_id }
+    : { name_zh: '', name_sr: '', name_en: '', is_active: true, default_fault_category: null, workshop_id: props.workshop })
   open.value = true
 }
 async function save() {
@@ -42,7 +42,7 @@ async function save() {
   ElMessage.success(t('common.saved'))
 }
 async function remove(d) {
-  await confirmBox(t('dept.delConfirm', { n: localName(d) }), t('common.delete'), { type: 'warning' })
+  await confirmBox(t('plant.groupDel', { n: localName(d) }), t('common.delete'), { type: 'warning' })
   await api.delete(`/departments/${d.id}`)
   await auth.loadTeams()
 }
@@ -51,19 +51,16 @@ async function remove(d) {
 <template>
   <el-card shadow="never" class="mb">
     <template #header>
-      <div class="hd"><b>{{ t('dept.manage') }}</b><el-button size="small" type="primary" @click="edit(null)">{{ t('dept.add') }}</el-button></div>
+      <div class="hd"><b>{{ t('plant.groups') }}</b><el-button size="small" type="primary" @click="edit(null)">{{ t('plant.groupAdd') }}</el-button></div>
     </template>
-    <p class="muted small">{{ t('dept.hint') }}</p>
-    <el-table :data="auth.departments" size="small" border>
-      <el-table-column :label="t('dept.name')" min-width="200">
+    <p class="muted small">{{ t('plant.groupHint') }}</p>
+    <el-table :data="groups" size="small" border>
+      <el-table-column :label="t('plant.groupName')" min-width="200">
         <template #default="{ row }">
           <b>{{ localName(row) }}</b>
           <el-tag v-if="!row.is_active" size="small" type="info" class="ml">{{ t('dept.inactive') }}</el-tag>
           <div class="muted small">{{ [row.name_zh, row.name_sr, row.name_en].filter((x) => x !== localName(row)).join(' / ') }}</div>
         </template>
-      </el-table-column>
-      <el-table-column :label="t('plant.of')" min-width="110">
-        <template #default="{ row }">{{ t('plant.' + row.plant) }}</template>
       </el-table-column>
       <el-table-column :label="t('dept.defaultCategory')" min-width="130">
         <template #default="{ row }">
@@ -82,12 +79,13 @@ async function remove(d) {
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="open" data-enter="save" :title="editing ? t('common.edit') : t('dept.add')" width="min(520px, 94vw)" append-to-body>
+    <el-dialog v-model="open" data-enter="save" :title="editing ? t('common.edit') : t('plant.groupAdd')" width="min(520px, 94vw)" append-to-body>
       <el-form label-position="top">
-        <el-form-item :label="t('dept.name')"><TriNames v-model="form" :maxlength="100" /></el-form-item>
-        <el-form-item :label="t('plant.of')">
-          <el-select v-model="form.plant" class="dept-card-cat">
-            <el-option v-for="p in PLANTS" :key="p" :value="p" :label="t('plant.' + p)" />
+        <el-form-item :label="t('plant.groupName')"><TriNames v-model="form" :maxlength="100" /></el-form-item>
+        <!-- 换车间只有系统管理员能做 -->
+        <el-form-item v-if="auth.isAdmin" :label="t('plant.shop')">
+          <el-select v-model="form.workshop_id" class="dept-card-cat" :value-on-clear="null" clearable :placeholder="t('plant.none')">
+            <el-option v-for="w in auth.workshops" :key="w.id" :value="w.id" :label="localName(w)" />
           </el-select>
         </el-form-item>
         <el-form-item :label="t('dept.defaultCategory')">

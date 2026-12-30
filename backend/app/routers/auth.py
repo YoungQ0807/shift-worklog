@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import app_settings, audit, departments, permissions
+from .. import app_settings, areas, audit, departments, permissions
 from ..db import get_db
 from ..models import Department, Role, Team, User, Worker, utcnow
 from ..schemas import MeOut, MeUpdate, PasswordChange, RoleBrief, TokenOut
@@ -34,15 +34,18 @@ def login_mode(db: Session, user: User) -> str:
 
 def me_out(db: Session, user: User) -> MeOut:
     w = permissions.who(db, user)
+    scope = areas.of(db, user)
     role = None
     if user.role != "admin":
         r = permissions.role_of(db, db.get(Worker, user.worker_id) if user.worker_id else None)
         role = RoleBrief.model_validate(r, from_attributes=True) if r else None
     perms = {k: "all" for k in permissions.PERMS} if w.is_admin else w.perms
     return MeOut(**MeOut.model_validate(user, from_attributes=True).model_dump(
-        exclude={"role_info", "perms", "group_team_ids", "department_id", "can_switch_dept"}),
+        exclude={"role_info", "perms", "group_team_ids", "department_id", "can_switch_dept",
+                 "manage_plants", "manage_workshops"}),
                  role_info=role, perms=perms, group_team_ids=sorted(w.group or []), department_id=w.dept_id,
-                 can_switch_dept=departments.can_switch(db, user))
+                 can_switch_dept=departments.can_switch(db, user),
+                 manage_plants=sorted(scope.plants), manage_workshops=sorted(scope.workshops))
 
 
 def _check_password(db: Session, user: User | None, password: str) -> User:

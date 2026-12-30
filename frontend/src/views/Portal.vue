@@ -1,20 +1,25 @@
 <script setup>
-// 全厂导航页：列出所有在用的车间和此刻在班的班组，点一个进入（没登录就去登录页，登录页只列这个车间的班组账号）。
-// 只有一个车间时不会用到这个页面。
+// 一个厂的看板（/portal = 选矿厂）：车间栏 + 全厂指标；先列车间，点进车间列出它的单位和此刻在班的班组，点单位进入
+// （没登录就去登录页，登录页只列这个单位的班组账号）。不归任何车间的单位直接列在选矿厂下面。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import api from '../api'
-import { appTitle } from '../branding'
 import { getDept } from '../dept'
 import { localName } from '../i18n'
 import { useAuth } from '../stores/auth'
-import LangSwitch from '../components/LangSwitch.vue'
+import MicaHeader from '../components/MicaHeader.vue'
 import ShiftTag from '../components/ShiftTag.vue'
+import ShopRow from '../components/ShopRow.vue'
+import Kpi from '../components/Kpi.vue'
+import LiveCounts from '../components/LiveCounts.vue'
+import '../dashboard.css'
+import { ElEmpty } from 'element-plus'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const auth = useAuth()
 const router = useRouter()
+const route = useRoute()
 
 const data = ref(null)
 const loading = ref(true)
@@ -27,12 +32,27 @@ async function load() {
 }
 let timer
 onMounted(() => {
+  if (localStorage.getItem('token')) auth.restore()
   load()
   timer = setInterval(load, 60 * 1000)
 })
 onUnmounted(() => clearInterval(timer))
 
-const deps = computed(() => (data.value?.departments || []).filter((d) => d.is_active))
+const plant = computed(() => route.params.plant || 'concentrator')
+const plantName = computed(() => localName((data.value?.plants || auth.plants).find((p) => p.code === plant.value)))
+const active = computed(() => (data.value?.departments || []).filter((d) => d.is_active))
+const shops = computed(() => (data.value?.workshops || []).filter((w) => w.plant === plant.value))
+const unitsOf = (id) => active.value.filter((d) => d.workshop_id === id)
+const shop = computed(() => shops.value.find((w) => w.id === Number(route.query.w)))
+const deps = computed(() => {
+  if (shop.value) return unitsOf(shop.value.id)
+  return plant.value === 'concentrator' ? active.value.filter((d) => !d.workshop_id) : []
+})
+const openShop = (w) => router.push({ name: route.name, params: route.params, query: { w: w.id } })
+const overview = computed(() => !!auth.user && auth.can('overview.view'))
+const liveUnits = computed(() => active.value.filter((d) => shops.value.some((w) => w.id === d.workshop_id)
+  || (plant.value === 'concentrator' && !d.workshop_id)).map((d) => d.id))
+const KPIS = { mining: ['oreOut'], concentrator: ['ore', 'cuGrade', 'cuRec', 'auRec', 'conc'], market: ['cuSale', 'auSale'] }
 const last = getDept()
 
 async function enter(d) {
@@ -50,13 +70,32 @@ async function enter(d) {
 </script>
 
 <template>
-  <div class="portal">
-    <header class="head">
-      <h1>{{ appTitle(locale) }}</h1>
-      <LangSwitch />
-    </header>
-    <p class="sub">{{ t('dept.choose') }}</p>
-    <div v-loading="loading" class="grid">
+  <div class="dash-page">
+  <MicaHeader />
+  <main>
+    <ShopRow v-if="shops.length || plant === 'concentrator'" :plant="plant" :shops="shops" :active="shop ? shop.id : 'all'" />
+    <div class="dash-card head">
+      <h1>{{ shop ? localName(shop) : plantName }}</h1>
+      <span>{{ shop ? t('plant.chooseUnit') : shops.length ? t('dept.choose') : '' }}</span>
+      <router-link v-if="shop && auth.canShop(shop.id)" class="manage" :to="{ name: 'shop-manage', params: { id: shop.id } }">{{ t('plant.shopManage') }}</router-link>
+      <router-link v-else-if="!shop && auth.canPlant(plant)" class="manage" :to="{ name: 'plant-manage', params: { plant } }">{{ t('plant.manage') }}</router-link>
+    </div>
+    <template v-if="!shop && overview">
+      <div class="dash-grid"><Kpi v-for="k in KPIS[plant] || []" :key="k" :name="k" /></div>
+      <LiveCounts v-if="liveUnits.length" :units="liveUnits" />
+    </template>
+    <el-empty v-if="!loading && !deps.length && (shop || !shops.length)" :description="shop ? t('plant.noUnits') : t('plant.empty')" />
+    <div v-loading="loading" class="grid" element-loading-background="transparent">
+      <template v-if="!shop">
+        <button v-for="w in shops" :key="'w' + w.id" type="button" class="card shop" @click="openShop(w)">
+          <div class="name">{{ localName(w) }}</div>
+          <div class="duty muted">{{ unitsOf(w.id).map(localName).join('、') || t('plant.noUnits') }}</div>
+          <div class="foot">
+            <span class="muted">{{ t('plant.units', { n: unitsOf(w.id).length }) }}</span>
+            <span class="go">{{ t('dept.enter') }} →</span>
+          </div>
+        </button>
+      </template>
       <button v-for="d in deps" :key="d.id" type="button" :class="['card', { last: d.id === last }]" @click="enter(d)">
         <div class="name">{{ localName(d) }}</div>
         <div v-if="d.on_duty_teams.length" class="duty">
@@ -70,25 +109,23 @@ async function enter(d) {
         </div>
       </button>
     </div>
+  </main>
   </div>
 </template>
 
 <style scoped>
-.portal { max-width: 960px; margin: 0 auto; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); box-sizing: border-box; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.head h1 { margin: 0; font-size: 22px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sub { color: #606266; margin: 8px 0 16px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; min-height: 120px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
 .card {
-  display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 18px; border-radius: 10px;
-  border: 1px solid #e4e7ed; background: #fff; cursor: pointer; font-family: inherit; font-size: 14px;
-  transition: border-color .15s, box-shadow .15s;
+  display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 14px; border-radius: 8px;
+  border: 1px solid #38285f; background: #1a1335; color: #eee9fb; cursor: pointer; font-family: inherit; font-size: 14px;
 }
-.card:hover { border-color: #409eff; box-shadow: 0 2px 10px rgba(64, 158, 255, .15); }
-.card.last { border-color: #a0cfff; }
-.name { font-size: 18px; font-weight: 600; color: #303133; }
+.card:hover { border-color: #8a5cf6; }
+.card.last { border-color: #8a5cf6; }
+.card.shop { border-top: 3px solid #c9a227; }
+.name { font-size: 18px; font-weight: 600; }
 .duty { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 24px; }
 .foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; }
-.go { color: #409eff; }
-.muted { color: #909399; }
+.go { color: #b79cff; }
+.muted { color: #a99cc9; }
+.manage { margin-left: auto; padding: 6px 16px; border: 1px solid #c9a227; border-radius: 5px; color: #ffe08a; text-decoration: none; white-space: nowrap; }
 </style>

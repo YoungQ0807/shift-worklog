@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { START_LOCATION, createRouter, createWebHistory } from 'vue-router'
 import api from './api'
 import { ensureMenus } from './branding'
 import { getDept } from './dept'
@@ -13,7 +13,11 @@ function oldSchedule({ query: { tab, ...query } }) {
 
 const routes = [
   { path: '/login', name: 'login', component: () => import('./views/Login.vue'), meta: { public: true } },
-  { path: '/portal', name: 'portal', component: () => import('./views/Portal.vue'), meta: { public: true } }, // 全厂导航（多个车间时）
+  { path: '/portal', name: 'portal', component: () => import('./views/Portal.vue'), meta: { public: true } }, // 选矿厂的全厂导航：车间 → 单位
+  { path: '/plant/:plant([a-z0-9]+)', name: 'plant', component: () => import('./views/Portal.vue'), meta: { public: true } },
+  { path: '/mica', name: 'mica', component: () => import('./views/Overview.vue') }, // MICA 首页：按权限转到总览或选矿厂
+  { path: '/wincc', name: 'wincc', component: () => import('./views/Mes.vue'), meta: { perms: ['wincc.view', 'wincc.edit'] } }, // MPP MES（原 WinCC 监控）
+  { path: '/overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view' } }, // 运营总览（全公司）
   { path: '/change-password', name: 'change-password', component: () => import('./views/ChangePassword.vue') },
   { path: '/exams/take/:id', name: 'exam-take', component: () => import('./views/ExamTake.vue') }, // 答题：全屏，不带菜单
   {
@@ -22,15 +26,12 @@ const routes = [
     children: [
       { path: '', name: 'home', component: () => import('./views/Home.vue') },
       { path: 'board', redirect: '/' }, // 交接班已合并到首页
-      { path: 'overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view' } }, // 运营总览（全公司）
-      { path: 'plant/:plant(mining|concentrator|market)', name: 'plant', component: () => import('./views/Plant.vue') }, // 厂：车间列表
       { path: 'tasks', name: 'tasks', component: () => import('./views/Tasks.vue') },
       { path: 'projects', name: 'projects', component: () => import('./views/Projects.vue') },
       { path: 'equipment', name: 'equipment', component: () => import('./views/Equipment.vue') },
       { path: 'spares', name: 'spares', component: () => import('./views/SpareParts.vue'), meta: { perm: 'spare.view' } },
       { path: 'topology', name: 'topology', component: () => import('./views/Topology.vue'), meta: { perm: 'topology.view' } },
       { path: 'camera-topology', name: 'camera-topology', component: () => import('./views/CameraTopology.vue'), meta: { perm: 'camera.view' } },
-      { path: 'wincc', name: 'wincc', component: () => import('./views/Wincc.vue'), meta: { perms: ['wincc.view', 'wincc.edit'] } },
       { path: 'exams', name: 'exams', component: () => import('./views/Exams.vue') },
       { // 人员与排班：meta.tab = 所在的标签；meta.back = 没权限时退回哪里（默认首页）
         path: 'people', name: 'people', component: () => import('./views/People.vue'),
@@ -43,6 +44,27 @@ const routes = [
           { path: 'workers', name: 'workers', component: () => import('./views/Workers.vue'), meta: { tab: 'workers', perms: ROSTER_PERMS } },
         ],
       },
+      // 合并前的地址（收藏、发给别人的链接）：转到对应的标签，参数照带
+      { path: 'attendance', redirect: (to) => ({ name: 'attendance', query: to.query }) },
+      { path: 'schedule', redirect: oldSchedule },
+      { path: 'workers', redirect: (to) => ({ name: 'workers', query: to.query }) },
+      { path: 'users', redirect: { name: 'users' } },
+      { path: 'roles', redirect: { name: 'roles' } },
+      { path: 'inspections', redirect: { name: 'projects', query: { tab: 'inspections' } } }, // 定期巡查已并入「项目」页
+      { path: 'assistant', name: 'assistant', component: () => import('./views/Assistant.vue'), meta: { perms: ['ai.ask'] } },
+      { path: 'analysis', name: 'analysis', component: () => import('./views/Analysis.vue'), meta: { perms: ['analysis'] } },
+      { path: 'menus', name: 'menus', component: () => import('./views/Menus.vue'), meta: { perm: 'menu.manage' } },
+      { path: 'unit-roles', name: 'unit-roles', component: () => import('./views/Roles.vue'), meta: { deptPerm: 'role.manage' } },
+    ],
+  },
+  { path: '/plant/:plant([a-z0-9]+)/manage', name: 'plant-manage', component: () => import('./views/AreaManage.vue') },
+  { path: '/workshop/:id(\\d+)/manage', name: 'shop-manage', component: () => import('./views/AreaManage.vue') },
+  { // 系统管理（公司级）：地址和以前一样，只是换了外框
+    path: '/',
+    component: () => import('./views/AdminLayout.vue'),
+    meta: { system: true },
+    children: [
+      { path: 'org', name: 'org', component: () => import('./views/Org.vue'), meta: { admin: true } },
       { // 账号与权限
         path: 'accounts', name: 'accounts', component: () => import('./views/Accounts.vue'), meta: { admin: true },
         children: [
@@ -50,18 +72,8 @@ const routes = [
           { path: 'roles', name: 'roles', component: () => import('./views/Roles.vue'), meta: { tab: 'roles' } },
         ],
       },
-      // 合并前的地址（收藏、发给别人的链接）：转到对应的标签，参数照带
-      { path: 'attendance', redirect: (to) => ({ name: 'attendance', query: to.query }) },
-      { path: 'schedule', redirect: oldSchedule },
-      { path: 'workers', redirect: (to) => ({ name: 'workers', query: to.query }) },
-      { path: 'users', redirect: { name: 'users' } },
-      { path: 'roles', redirect: { name: 'roles' } },
       { path: 'glossary', name: 'glossary', component: () => import('./views/Glossary.vue'), meta: { admin: true } },
-      { path: 'inspections', redirect: { name: 'projects', query: { tab: 'inspections' } } }, // 定期巡查已并入「项目」页
-      { path: 'assistant', name: 'assistant', component: () => import('./views/Assistant.vue'), meta: { perms: ['ai.ask'] } },
-      { path: 'analysis', name: 'analysis', component: () => import('./views/Analysis.vue'), meta: { perms: ['analysis'] } },
       { path: 'settings', name: 'settings', component: () => import('./views/Settings.vue'), meta: { admin: true } },
-      { path: 'menus', name: 'menus', component: () => import('./views/Menus.vue'), meta: { perm: 'menu.manage' } },
       { path: 'feedback', name: 'feedback', component: () => import('./views/Feedback.vue'), meta: { admin: true } },
       { path: 'audit', name: 'audit', component: () => import('./views/Audit.vue'), meta: { admin: true } },
     ],
@@ -83,7 +95,20 @@ async function ensureDept(auth) {
   if (auth.multiDept && !active.some((d) => d.id === getDept())) auth.setDept(active[0].id)
 }
 
-router.beforeEach(async (to) => {
+/** 能看全厂的人刚登录、或新开一页打开首页时先到 MICA 首页；进过某个单位以后，这个标签页刷新不再跳走。 */
+const ENTERED = 'mica.entered'
+function toMica(auth, to, from) {
+  if (to.name !== 'home' || !auth.isWide) return false
+  // 第一次登录先改密码的，改完（带 next）也算刚登录
+  if (from.name === 'login' || (from.name === 'change-password' && from.query.next)) return true
+  try { return from === START_LOCATION && !sessionStorage.getItem(ENTERED) } catch { return false }
+}
+router.afterEach((to) => {
+  if (to.name !== 'home') return
+  try { sessionStorage.setItem(ENTERED, '1') } catch { /* 存不了就每次新打开都到 MICA 首页 */ }
+})
+
+router.beforeEach(async (to, from) => {
   // 已经登录的人回到登录页（例如 App 里按返回退到了这里）：直接去首页
   if (to.name === 'login' && localStorage.getItem('token') && (await useAuth().restore())) return { name: 'home' }
   if (to.name === 'login') await ensureDept(useAuth())
@@ -95,6 +120,8 @@ router.beforeEach(async (to) => {
   // 用默认密码 / 别人重设的密码登录：先改密码
   if (auth.user?.must_change_password && to.name !== 'change-password') return { name: 'change-password', query: { next: to.fullPath } }
   if (to.name === 'change-password' && !auth.user?.must_change_password) return { name: 'home' }
+  if (toMica(auth, to, from)) return { name: 'mica' }
+  if (to.name === 'mica') return auth.can('overview.view') ? { name: 'overview' } : { name: 'plant', params: { plant: 'concentrator' } }
   const back = { name: to.meta.back || 'home' }
   if (to.meta.admin && !auth.isAdmin) return back
   if (to.meta.perm && !auth.can(to.meta.perm)) return back
