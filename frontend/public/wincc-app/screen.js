@@ -393,18 +393,20 @@
     /** 和第一个选中的图形一样宽 / 高（中心不动） */
     function same(k) { const [ref, ...rest] = objs().filter(o => !o.pts); for (const o of rest) { const d = ref[k] - o[k]; o[k] = ref[k]; o[k === 'w' ? 'x' : 'y'] -= Math.round(d / 2); } changed(); props(); }
     /** 数据面板：同一组里粘贴的几项整块往下（放不下就往上）挪到空行，相互位置不变；放不下返回 false，画面不动 */
-    function freeRows(made) {
-      for (const g of new Set(made.filter(o => o.row != null).map(o => o.g))) {
-        const mine = made.filter(o => o.row != null && o.g === g), used = new Set(data.items.filter(i => i.g === g && i.row != null).map(i => i.row + '/' + (i.col ?? 0))), rows = mine.map(o => o.row), lo = -Math.min(...rows), hi = 200 - Math.max(...rows);
-        const k = [...Array.from({ length: hi + 1 }, (_, n) => n), ...Array.from({ length: -lo }, (_, n) => -n - 1)].find(k => mine.every(o => !used.has(o.row + k + '/' + (o.col ?? 0)))); if (k == null) return false; for (const o of mine) o.row += k;
+    function freeRows(made, src) {
+      const placed = [];
+      for (const from of new Set(made.filter(o => o.row != null).map(o => src.get(o)))) {
+        const mine = made.filter(o => o.row != null && src.get(o) === from), g = mine[0].g, used = new Set([...data.items, ...placed].filter(i => i.g === g && i.row != null).map(i => i.row + '/' + (i.col ?? 0))), rows = mine.map(o => o.row), lo = -Math.min(...rows), hi = 200 - Math.max(...rows);
+        const k = [...Array.from({ length: hi + 1 }, (_, n) => n), ...Array.from({ length: -lo }, (_, n) => -n - 1)].find(k => mine.every(o => !used.has(o.row + k + '/' + (o.col ?? 0)))); if (k == null) return false; for (const o of mine) o.row += k; placed.push(...mine);
       }
       return true;
     }
     function copy() { const list = chosen(); if (list.length) clipboard = structuredClone(list); }
     function paste(from = clipboard) {
       if (!from.length) return; const ids = new Map(from.map(o => [o.id, newId()])), made = structuredClone(from);
+      const src = new Map(made.map(o => [o, o.g])); // 原来在哪一组：从两组粘过来的要分开排，不能落在同一格
       for (const o of made) { o.id = ids.get(o.id); if (ids.has(o.g)) o.g = ids.get(o.g); else if (o.g != null && !data.items.some(i => i.type === 'frame' && i.id === o.g)) delete o.g; /* 从别的画面粘来的分组这里没有 */ moveBy(o, 20, 20); }
-      if (data.panel && !freeRows(made)) { A.toast(t('pnFull'), 5000); return; }
+      if (data.panel && !freeRows(made, src)) { A.toast(t('pnFull'), 5000); return; }
       for (const o of made) (o.pts ? data.pipes : data.items).push(o);
       sel = null; many = made.map(o => o.id); if (made.length === 1) { sel = many[0]; many = []; } changed(); props();
     }
