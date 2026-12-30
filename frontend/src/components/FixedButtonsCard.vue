@@ -72,7 +72,7 @@ async function save() {
     <el-dialog v-model="open" data-enter="save" :title="t('plant.rename')" width="min(480px, 94vw)">
       <el-form label-position="top" @submit.prevent="save">
         <el-form-item :label="DEFAULT_LABEL[editing]?.()">
-          <TriNames :form="form" />
+          <TriNames v-model="form" :maxlength="30" />
         </el-form-item>
       </el-form>
       <template #footer>
