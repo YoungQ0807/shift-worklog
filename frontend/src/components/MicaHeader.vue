@@ -7,6 +7,7 @@ import { ElButton } from 'element-plus'
 import { appTitle } from '../branding'
 import { localName } from '../i18n'
 import { useLogout } from '../logout'
+import { fixedName, navRow } from '../navRow'
 import { useAuth } from '../stores/auth'
 import LangSwitch from './LangSwitch.vue'
 
@@ -14,11 +15,15 @@ const { t, locale } = useI18n()
 const auth = useAuth()
 const route = useRoute()
 
-const tabs = computed(() => [
-  ...(auth.can('overview.view') ? [{ key: 'overview', to: { name: 'overview' } }] : []),
-  ...auth.plants.map((p) => ({ key: p.code, label: localName(p), to: { name: 'plant', params: { plant: p.code } } })),
-  ...(auth.user && auth.isAdmin ? [{ key: 'admin', to: { name: 'org' } }] : []),
-])
+const tabs = computed(() => navRow(
+  auth.plants.map((p) => ({ key: p.code, label: localName(p), to: { name: 'plant', params: { plant: p.code } } })),
+  ['overview', 'admin'], auth.fixed,
+).flatMap((x) => {
+  if (!x.fixed) return [x]
+  const show = x.key === 'overview' ? auth.can('overview.view') : !!auth.user && auth.isAdmin
+  if (!show || auth.fixed[x.key]?.hidden) return []
+  return [{ ...x, label: fixedName(auth.fixed, x.key, locale.value), to: { name: x.key === 'overview' ? 'overview' : 'org' } }]
+}))
 const current = computed(() => {
   if (route.meta.system) return 'admin'
   if (route.name === 'overview') return 'overview'

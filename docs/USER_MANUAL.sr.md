@@ -835,6 +835,8 @@ Funkcije na nivou preduzeća su gore u „Upravljanje sistemom”: celine preduz
 
 Upravljanje po nivoima: administrator sistema određuje administratore celine i pogona na njihovim stranicama (samo nalozi sa lozinkom). Administrator celine na stranici celine otvara „Upravljanje celinom” (pogoni i grupe), administrator pogona na stranici pogona „Upravljanje pogonom” (grupe). Administrator grupe u svojoj grupi otvara „Upravljanje → Uloge i prava” i podešava uloge te grupe, najviše sa pravima koja sam ima.
 
+Stalnu dugmad u gornjem redu i redu pogona (pregled poslovanja, upravljanje sistemom, MPP MES, cela flotacija) administrator sistema u „Upravljanje sistemom → Celine preduzeća”, kartica „Stalna dugmad”, preimenuje, sakriva i pomera („Upravljanje sistemom” se ne može sakriti).
+
 Administrator sistema u „Sistemska podešavanja” dodaje, preimenuje i briše celine preduzeća i pogone, a redosled menja sa „Gore” i „Dole”. Celina sa pogonima i pogon sa ekipama ne mogu se obrisati; „Flotacija” uvek ostaje.
 
 ### 12.1 Upravljanje pogonima (administratori sistema)

@@ -12,7 +12,7 @@ function cachedPlants() {
 export const useAuth = defineStore('auth', {
   // lastSecret：刚登录时输入的密码，强制改密码页预先填好「原密码」（只在内存里）
   // allTeams：所有车间的班组；teams（getter）：当前车间的班组；dept：当前车间 id；departments：所有车间
-  state: () => ({ user: null, allTeams: [], departments: [], workshops: [], plants: cachedPlants(), dept: getDept(), lastSecret: null }),
+  state: () => ({ user: null, allTeams: [], departments: [], workshops: [], plants: cachedPlants(), fixed: {}, dept: getDept(), lastSecret: null }),
   getters: {
     // 「为什么？」（排班是怎么来的）：角色权限 schedule.why「看排班原因」（成员默认不能）。和后端 routers/explain.py 一致
     canWhy: (s) => s.user?.role === 'admin' || (s.user?.perms?.['schedule.why'] || 'none') !== 'none',
@@ -141,6 +141,7 @@ export const useAuth = defineStore('auth', {
       if (deps) {
         this.departments = deps.data.departments
         this.workshops = deps.data.workshops
+        this.fixed = deps.data.fixed || {}
         this.setPlants(deps.data.plants)
       }
       this.fixDept()
@@ -155,6 +156,7 @@ export const useAuth = defineStore('auth', {
         const { data } = await api.get('/departments', { silent: true })
         this.departments = data.departments
         this.workshops = data.workshops
+        this.fixed = data.fixed || {}
         this.setPlants(data.plants)
       } catch { /* 断网时用记住的厂部 */ }
     },

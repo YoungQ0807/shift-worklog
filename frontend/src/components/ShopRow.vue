@@ -1,8 +1,9 @@
 <script setup>
-// 选矿厂的车间栏：MPP MES 在最前面，然后是全厂和各车间。
+// 选矿厂的车间栏：各车间，加上 MPP MES 和「全厂」两个固定按钮（默认排最前）。
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { localName } from '../i18n'
+import { fixedName, navRow } from '../navRow'
 import { useAuth } from '../stores/auth'
 
 const props = defineProps({
@@ -10,17 +11,25 @@ const props = defineProps({
   shops: { type: Array, default: () => [] },
   active: { type: [String, Number], default: 'all' },
 })
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useAuth()
 const mes = computed(() => props.plant === 'concentrator' && (auth.can('wincc.view') || auth.can('wincc.edit')) && !!auth.user)
 const to = (query) => ({ name: 'plant', params: { plant: props.plant }, query })
+const chips = computed(() => navRow(
+  props.shops.map((w) => ({ key: w.id, label: localName(w), to: to({ w: w.id }) })),
+  ['mes', 'whole'], auth.fixed,
+).flatMap((x) => {
+  if (!x.fixed) return [x]
+  if (auth.fixed[x.key]?.hidden || (x.key === 'mes' && !mes.value)) return []
+  const label = fixedName(auth.fixed, x.key, locale.value) || (x.key === 'mes' ? 'MPP MES' : t('plant.allPlant'))
+  return [{ key: x.key, label, to: x.key === 'mes' ? { name: 'wincc' } : to({}) }]
+}))
+const isOn = (key) => props.active === (key === 'whole' ? 'all' : key)
 </script>
 
 <template>
   <nav class="shop-row">
-    <router-link v-if="mes" :to="{ name: 'wincc' }" :class="['chip', { on: active === 'mes' }]">MPP MES</router-link>
-    <router-link :to="to({})" :class="['chip', { on: active === 'all' }]">{{ t('plant.allPlant') }}</router-link>
-    <router-link v-for="w in shops" :key="w.id" :to="to({ w: w.id })" :class="['chip', { on: active === w.id }]">{{ localName(w) }}</router-link>
+    <router-link v-for="c in chips" :key="c.key" :to="c.to" :class="['chip', { on: isOn(c.key) }]">{{ c.label }}</router-link>
   </nav>
 </template>
 
