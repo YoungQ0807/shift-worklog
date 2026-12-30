@@ -44,8 +44,7 @@ const DRAW = (() => {
       return `<g transform="translate(${a[0]} ${a[1]}) rotate(${g})">` + P(`M0 ${-q}H${len}A${q} ${q} 0 0 1 ${len} ${q}H0A${q} ${q} 0 0 1 0 ${-q}Z`, 'body') + P(`M0 ${-q}H${len}A${q} ${q} 0 0 1 ${len} ${q}H0A${q} ${q} 0 0 1 0 ${-q}Z`, 'pans slide')
         + [.2, .4, .6, .8].map(f => C(len * f, -q * .35, q * .28, 'roller')).join('') + [0, len].map(x => spin(x, 0, gear(q * .6))).join('') + `<g class="ore">` + [.12, .3, .48, .66, .8].map(f => P(`M${len * f} ${-q - 4}l5 -8l8 -2l6 10z`, 'rock')).join('') + `</g></g>`
         + P(`M0 0H${w * .1}L${w * .2} ${h * .14}H${w * .08}Z`, 'steel') + legs(w, h * .56, h * .44, [.24]) + legs(w, h * .74, h * .26, [.72]); }, 'run'],
-    conveyor: [220, 60, (w, h) => { const r = h * .22, y = h * .5; return `<path d="M${r} ${y - r}H${w - r}A${r} ${r} 0 0 1 ${w - r} ${y + r}H${r}A${r} ${r} 0 0 1 ${r} ${y - r}Z" class="belt"/><path d="M${r} ${y - r}H${w - r}A${r} ${r} 0 0 1 ${w - r} ${y + r}H${r}A${r} ${r} 0 0 1 ${r} ${y - r}Z" class="beltmark slide"/>`
-      + [r, w * .5, w - r].map(x => spin(x, y, C(0, 0, r * .72, 'roller') + R(-1.5, -r * .6, 3, r * 1.2, 'hub'))).join('') + `<g class="ore">` + Array.from({ length: Math.max(2, Math.floor(w / 26)) }, (_, i, n = Math.max(2, Math.floor(w / 26))) => P(`M${r + 6 + i * (w - 2 * r - 20) / n} ${y - r - 1}l5 -7l7 -2l6 9z`, 'rock')).join('') + `</g>` + legs(w, y + r, h * .5 - r, [.14, .86]); }, 'run'],
+    conveyor: [220, 60, conveyor, 'run'],
     cyclone: [70, 130, (w, h) => R(w * .12, h * .14, w * .76, h * .26, 'body', 4) + P(`M${w * .12} ${h * .4}h${w * .76}L${w * .58} ${h * .94}h${-w * .16}z`, 'body') + R(w * .4, 0, w * .2, h * .14, 'steel') + R(0, h * .18, w * .16, h * .1, 'steel') + P(`M${w * .24} ${h * .3}c${w * .5} ${h * .04} ${w * .5} ${h * .1} ${w * .04} ${h * .12}c${w * .42} ${h * .02} ${w * .4} ${h * .1} ${w * .06} ${h * .12}c${w * .3} ${h * .03} ${w * .26} ${h * .08} ${w * .1} ${h * .12}`, 'swirl flow') + R(w * .43, h * .94, w * .14, h * .06, 'dark'), 'run'],
     flotation: [150, 120, (w, h) => { const t = h * .3, b = h * .94, d = `M0 ${t}H${w}V${h * .72}L${w * .86} ${b}H${w * .14}L0 ${h * .72}Z`; return P(d, 'inside') + liquid(d, w, h, t + 4, b, bubbles(w, t, b, 11) + P(`M0 ${t + 8}q${w * .05} -9 ${w * .1} 0` + `t${w * .1} 0`.repeat(9) + `V${t}H0Z`, 'froth')) + P(d, 'shell') + R(w * .48, h * .18, w * .04, h * .56, 'steel') + spin(w * .5, h * .76, R(-w * .15, -h * .035, w * .3, h * .07, 'hub', 3), 'flip') + motor(w * .4, h * .02, w * .2, h * .17); }, 'run level'],
     // 方形浮选槽：两边是直的，几台挨着放就连成一排
@@ -89,6 +88,33 @@ const DRAW = (() => {
   }
   const bow = (w, h) => P(`M0 ${h * .5}L${w} ${h * .95}V${h * .5}L0 ${h * .95}Z`, 'body indicator');
   function gear(r) { return Array.from({ length: 8 }, (_, i) => `<rect transform="rotate(${i * 45})" x="${-r * .18}" y="${-r * 1.15}" width="${r * .36}" height="${r * .4}" class="blade"/>`).join('') + C(0, 0, r * .85, 'blade') + C(0, 0, r * .3, 'hub'); }
+
+  /* 皮带：带面、矿石、滚筒、托辊按同一个带速 V（像素/秒）走。每样都正好走完自己的一个循环才重来，所以看不出接头：
+     带面记号在直段平移一个间距、在两头跟着滚筒转（一圈 M 个，直段正好整数个，交接处对得上）；滚筒一圈的时间 = 间距时间 × M，
+     必须是整倍数，各自四舍五入的话跑一两个小时就错开了；
+     矿石是重复的花样，每次走一个花样的长度，两头用斜坡裁掉（一头落料，一头卸料）。
+     只用 transform 动画：改 stroke-dashoffset 要主线程逐帧重绘，皮带多的画面占用会翻倍。 */
+  function conveyor(w, h) {
+    const V = 30, f = n => +n.toFixed(2), dur = d => Math.round(d / V * 1000), ms = n => `animation-duration:${n}ms`, r = Math.min(h * .22, w * .22), y = h * .5, k = r / 13.2, t = Math.max(1.5, 4 * k), a = r + t / 2, b = w - a, len = b - a, id = 'c' + (++uid);
+    const loop = `M${a} ${y - r}H${b}A${r} ${r} 0 0 1 ${b} ${y + r}H${a}A${r} ${r} 0 0 1 ${a} ${y - r}Z`, fit = m => { const g = 2 * Math.PI * r / m; return len / Math.max(1, Math.round(len / g)) / g; }, M = [4, 6, 8, 10].find(m => Math.abs(fit(m) - 1) < .08) || 12, arc = 2 * Math.PI * r / M, gap = arc * fit(M), beat = dur(arc); // 短皮带把记号排密些，直段和滚筒上的速度才接近
+    const turn = (x, cy, time, inner) => `<g transform="translate(${f(x)} ${f(cy)})"><g class="beltTurn" style="${ms(time)}">${inner}</g></g>`;
+    const dash = g => `style="stroke-width:${f(t * .4)};stroke-dasharray:${g * .3} ${g * .7}"`, belt = (y0, x0, go) => `<g class="beltMove" style="--go:${go}px;${ms(beat)}">` + P(`M${x0} ${y0}h${len + gap}`, 'beltMark', dash(gap)) + `</g>`;
+    const drum = C(0, 0, r - t / 2, 'roller') + [0, 120, 240].map(d => `<circle transform="rotate(${d})" cx="0" cy="${f(-r * .48)}" r="${f(r * .17)}" class="hub"/>`).join('') + C(0, 0, r * .16, 'hub');
+    const q = r * .28, n = Math.min(6, Math.max(1, Math.round(len / (40 * k)) - 1)), idler = C(0, 0, q, 'roller') + R(f(-q * .2), f(-q * .8), f(q * .4), f(q * 1.6), 'hub');
+    // 一个花样 = 8 段料层（上沿起伏 + 石块），只画一次，其余用 <use> 引用；头尾两段一样高，接得上
+    const top = y - r - t / 2, step = 9 * k, tall = 10 * k, H = [.6, .86, .7, 1, .78, .92, .64, .82], P0 = f(step * H.length);
+    let bed = `M0 0V${f(-tall * H[0])}`, rocks = '';
+    for (let i = 0; i < 8; i++) {
+      const x = i * step, c = H[i], d = H[(i + 1) % 8], z = k * (1 + (i * 3 % 8) / 12), cy = -tall * c * (i % 2 ? .62 : .38);
+      bed += `Q${f(x + step * .35)} ${f(-tall * Math.max(c, d) * 1.08)} ${f(x + step)} ${f(-tall * d)}`;
+      rocks += `M${f(x + step * .15)} ${f(cy + z)}l${f(z)} ${f(-3 * z)}l${f(2.6 * z)} ${f(-.6 * z)}l${f(1.8 * z)} ${f(2.4 * z)}l${f(-1.6 * z)} ${f(1.8 * z)}Z`;
+    }
+    const s = Math.min(tall * 1.6, len / 2), more = Array.from({ length: Math.ceil(len / P0) }, (_, i) => `<use href="#${id}o" x="${f((i + 1) * P0)}"/>`).join('');
+    return legs(w, y, h * .5, [.14, .86]) + R(a, f(y - r * .1), len, f(r * .5), 'body', 1) + Array.from({ length: n }, (_, i) => turn(a + len * (i + 1) / (n + 1), y - r + t / 2 + q, dur(2 * Math.PI * q), idler)).join('') + turn(a, y, beat * M, drum) + turn(b, y, beat * M, drum)
+      + P(loop, 'beltLoop', `style="stroke-width:${f(t)}"`) + `<clipPath id="${id}s"><rect x="${a}" y="0" width="${len}" height="${h}"/></clipPath><clipPath id="${id}e"><path d="M${a} ${y - 2 * r}V${y + 2 * r}H${a - 2 * r}V${y - 2 * r}ZM${b} ${y - 2 * r}V${y + 2 * r}H${b + 2 * r}V${y - 2 * r}Z"/></clipPath>`
+      + `<g clip-path="url(#${id}s)">` + belt(y - r, a - gap, gap) + `<g transform="rotate(180 ${w / 2} ${y})">` + belt(y - r, a - gap, gap) + `</g></g><g clip-path="url(#${id}e)">` + [a, b].map(x => turn(x, y, beat * M, P(`M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${r} ${r} 0 0 1 0 ${-r}`, 'beltMark', dash(arc)))).join('') + `</g>`
+      + `<clipPath id="${id}"><path d="M${a} ${top}L${a + s} ${top - tall * 1.4}H${b - s}L${b} ${top}Z"/></clipPath><g class="beltOre" clip-path="url(#${id})"><g transform="translate(${a - P0} ${top})"><g class="beltMove" style="--go:${P0}px;${ms(dur(P0))}"><g id="${id}o">` + P(bed + `h${f(.6 * k)}V0Z`, 'beltBed') /* 多画一点压住下一段，不露缝 */ + P(rocks, 'rock') + `</g>${more}</g></g></g>`;
+  }
 
   const OWN = Object.keys(S).filter(k => k !== 'html'), added = new Map(); // added：部件库里的，type → {active, open}
   /** 部件库（parts.js）登记进来，之后和自带的一样用。库里没有的部件画一个问号，画面上不会悄悄少一台 */
