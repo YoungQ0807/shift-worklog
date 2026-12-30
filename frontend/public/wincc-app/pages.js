@@ -9,11 +9,11 @@
   const L = { q: '', src: '', bad: false, off: false, sel: new Set(), selOff: new Set() }; // off = 看停用的点，勾选另记一份
   const picked = () => L.off ? L.selOff : L.sel;
   A.pages.list = v => {
-    let limit = 200, rows = new Map();
+    let limit = 200, rows = new Map(); const cols = A.disp.get('columns').filter(k => A.disp.COLS[k]);
     const count = h('span', { class: 'muted' }), body = h('tbody'), more = h('button', { onclick: () => { limit += 200; build(); } }, t('loadMore')), trend = h('button', { class: 'primary', onclick: () => { if (picked().size > 8) A.toast(t('max8')); else A.go('trend', [...picked()]); } }), offBtn = h('button', { onclick: () => setActive().catch(A.fail) });
     const all = h('input', { type: 'checkbox', 'aria-label': t('pickAll'), title: t('pickAll'), onchange: e => { for (const id of rows.keys()) picked()[e.target.checked ? 'add' : 'delete'](id); build(); } });
     const q = h('input', { type: 'search', placeholder: t('search'), 'aria-label': t('search'), value: L.q, oninput: e => { L.q = e.target.value; limit = 200; build(); } });
-    const head = [!A.offline && all, t('comment'), t('tag'), t('value'), t('quality'), t('time'), t('sources'), A.meta.can_edit && ''].filter(x => x !== false);
+    const head = [!A.offline && all, ...cols.map(k => t(A.disp.COLS[k])), A.meta.can_edit && ''].filter(x => x !== false);
     v.append(h('div', { class: 'row gap' }, q, select([['', t('all')], ...A.meta.sources.map(s => [s.code, srcName(s.code)])], L.src, x => { L.src = x; build(); }, { 'aria-label': t('sources') }), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: L.bad, onchange: e => { L.bad = e.target.checked; build(); } }), t('onlyBad')), !A.offline && h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: L.off, onchange: e => { L.off = e.target.checked; limit = 200; build(); } }), t('showOff')), count, h('span', { class: 'grow' }), !A.offline && h('button', { onclick: () => A.vars.save(match()) }, t('vExport')), A.meta.can_edit && !A.offline && [h('button', { onclick: () => A.vars.open(() => { if (body.isConnected) build(); }) }, t('vImport')), offBtn], !A.offline && trend),
       h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, head.map((x, i) => h('th', { class: x === t('value') ? 'num' : '' }, x)))), body)), h('div', { class: 'row', style: 'margin-top:10px' }, more));
     const problem = n => !n.fresh || n.over || n.out;
@@ -34,11 +34,11 @@
       const m = match(); rows = new Map(); count.textContent = t('shown', { a: Math.min(limit, m.length), b: pool().length }); more.hidden = m.length <= limit;
       body.replaceChildren(...m.slice(0, limit).map(p => {
         const c = { val: h('td', { class: 'num' }), q: h('td'), at: h('td', { class: 'nw' }) };
-        c.tr = h('tr', {}, !A.offline && h('td', {}, h('input', { type: 'checkbox', 'aria-label': A.pname(p), checked: picked().has(p.id), onchange: e => { picked()[e.target.checked ? 'add' : 'delete'](p.id); showSel(); } })), h('td', {}, A.name(p)), h('td', { class: 'tagcode' }, p.item_id), c.val, c.q, c.at, h('td', { class: 'nw' }, srcName(p.source)), A.meta.can_edit && h('td', {}, h('button', { onclick: () => editPoint(p, build) }, t('editR'))));
+        c.tr = h('tr', {}, !A.offline && h('td', {}, h('input', { type: 'checkbox', 'aria-label': A.pname(p), checked: picked().has(p.id), onchange: e => { picked()[e.target.checked ? 'add' : 'delete'](p.id); showSel(); } })), cols.map(k => ({ name: () => h('td', {}, A.name(p)), tag: () => h('td', { class: 'tagcode' }, p.item_id), value: () => c.val, unit: () => h('td', {}, p.unit), limits: () => h('td', { class: 'nw' }, p.lo == null && p.hi == null ? '' : `${p.lo == null ? '' : A.fmt(p.lo, p, false)} ～ ${p.hi == null ? '' : A.fmt(p.hi, p, false)}`), quality: () => c.q, time: () => c.at, source: () => h('td', { class: 'nw' }, srcName(p.source)) })[k]()), A.meta.can_edit && h('td', {}, h('button', { onclick: () => editPoint(p, build) }, t('editR'))));
         rows.set(p.id, c); return c.tr;
       })); fill(); showSel();
     }
-    function fill() { for (const [id, c] of rows) { const n = A.now(id), k = n.q == null ? 'none' : !n.fresh && n.good ? 'none' : n.good ? 'good' : (n.q & 192) === 64 ? 'unc' : 'bad', lim = n.over || n.out, key = [n.v, n.q, n.at, k, n.over, n.out].join(); if (c.key === key) continue; c.key = key; c.val.textContent = n.fresh || n.v == null ? A.fmt(n.v, n.p) : `(${A.fmt(n.v, n.p)})`; c.tr.className = n.fresh ? '' : 'bad'; c.q.replaceChildren(h('span', { class: 'pill ' + (n.over ? 'bad' : lim ? 'warn' : { good: 'good', bad: 'bad', unc: 'warn', none: '' }[k]) }, lim ? t('e_' + lim) : k === 'none' && n.q != null ? t('st_stale') : t('q_' + k))); c.at.textContent = A.time(n.at); } }
+    function fill() { for (const [id, c] of rows) { const n = A.now(id), k = n.q == null ? 'none' : !n.fresh && n.good ? 'none' : n.good ? 'good' : (n.q & 192) === 64 ? 'unc' : 'bad', lim = n.over || n.out, key = [n.v, n.q, n.at, k, n.over, n.out].join(); if (c.key === key) continue; c.key = key; c.val.textContent = n.fresh || n.v == null ? A.fmt(n.v, n.p) : `(${A.fmt(n.v, n.p)})`; c.tr.className = n.fresh ? '' : 'bad'; c.val.classList.toggle('over', !!n.over); c.val.classList.toggle('out', !n.over && !!n.out); /* 质量那一列可以不显示，报警要在数值上也看得出 */ c.q.replaceChildren(h('span', { class: 'pill ' + (n.over ? 'bad' : lim ? 'warn' : { good: 'good', bad: 'bad', unc: 'warn', none: '' }[k]) }, lim ? t('e_' + lim) : k === 'none' && n.q != null ? t('st_stale') : t('q_' + k))); c.at.textContent = A.time(n.at); } }
     build(); A.onPoints = build; A.onLive = () => { if (L.bad && !L.off) { const now = match().slice(0, limit).map(p => p.id).join(); if (now !== [...rows.keys()].join()) { build(); return; } } fill(); };
   };
   function editPoint(p, done) {
@@ -61,10 +61,10 @@
   }
 
   // ---- 曲线 ----
-  const T = { ids: [], span: 3600e3, start: null, end: null, follow: true, group: null };
+  const T = { ids: [], span: null, start: null, end: null, follow: true, group: null };
   // 曲线组和上次看的点跟账号走，换电脑也一样
   let groups = [], lastSaved = '', lastTimer = 0;
-  const lastBody = () => ({ point_ids: T.ids, span: T.span / 1000 });
+  const lastBody = () => ({ point_ids: T.ids, span: (T.span ?? 3600e3) / 1000 });
   let lastBusy = false;
   /** 一次只发一个，发完再看有没有更新的；失败 10 秒后再试 */
   async function saveLast() {
@@ -78,15 +78,19 @@
   A.loadGroups = async () => {
     try { const r = await A.call('/trend-groups'); groups = r.groups; if (r.last) { T.ids = r.last.point_ids.filter(i => A.byId.has(i)); T.span = r.last.span * 1000; L.sel = new Set(T.ids.filter(i => A.usable(A.byId.get(i)))); } lastSaved = JSON.stringify(lastBody()); } catch { /* 下次打开再读 */ }
   };
-  const SPANS = [['h1', 3600e3], ['h8', 8 * 3600e3], ['h24', 86400e3], ['d7', 7 * 86400e3], ['d30', 30 * 86400e3]];
   A.pages.trend = async (v, ids, here) => {
+    T.span ??= A.disp.get('span') * 1000;
     if (ids) { T.ids = ids.slice(0, 8); T.group = null; } T.ids = T.ids.filter(i => A.byId.has(i));
-    const lanes = h('div'), chips = h('div', { class: 'chips' }), info = h('span', { class: 'muted' }), view = { start: 0, end: 0, hover: null }; let cur = [], seq = 0, lastAt = 0;
+    const chips = h('div', { class: 'chips' }), info = h('span', { class: 'muted' });
     const local = ms => { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
     const from = h('input', { type: 'datetime-local', 'aria-label': t('from') }), to = h('input', { type: 'datetime-local', 'aria-label': t('to') });
-    const spans = SPANS.map(([k, ms]) => h('button', { onclick: () => { T.span = ms; T.follow = true; saveSoon(); load(); } }, t(k)));
+    const plot = A.plot({ ids: T.ids, span: T.span, onRange: P => {
+      T.follow = P.follow; if (P.follow && A.SPANS.some(x => x[1] === P.span) && T.span !== P.span) { T.span = P.span; saveSoon(); } // 只记常用的几档，缩放出来的不记
+      const [a, b] = P.range(); if (!P.follow) { T.start = a; T.end = b; } if (document.activeElement !== from && document.activeElement !== to) { from.value = local(a); to.value = local(b); } mark(P); drawGroups();
+    }, onLoad: P => { csvBtn.disabled = !P.got; info.textContent = P.got ? A.stepText(P.got.step) : ''; } });
+    const [btns, mark] = A.plotBar(() => plot, span => { T.span = span; saveSoon(); plot.show({ span }); });
     const add = A.picker(null, id => { if (id == null || T.ids.includes(id)) return; if (T.ids.length >= 8) { A.toast(t('max8')); return; } setIds([...T.ids, id]); }, { clear: true, all: true, placeholder: t('addPoint'), label: t('addPoint') }); // 已删来源的历史也能查
-    const setIds = x => { T.ids = x; L.sel = new Set(x.filter(i => A.usable(A.byId.get(i)))); saveSoon(); load(); };
+    const setIds = x => { T.ids = x; L.sel = new Set(x.filter(i => A.usable(A.byId.get(i)))); saveSoon(); csvBtn.disabled = true; heads(); plot.setIds(x); };
     // ---- 曲线组 ----
     let boxKey = ''; const box = h('div', { class: 'row gap' }), group = () => groups.find(g => g.id === T.group);
     function drawGroups() {
@@ -94,7 +98,7 @@
       const key = JSON.stringify([groups, T.group, T.ids, T.span]); if (key === boxKey) return; boxKey = key; // 自动刷新时不重画，免得正在点的下拉框被关掉
       box.replaceChildren(h('b', {}, t('groups')), select([['', t(groups.length ? 'pickGroup' : 'noGroups')], ...groups.map(x => [String(x.id), x.name])], String(T.group ?? ''), x => {
         const n = groups.find(y => String(y.id) === x); T.group = n?.id ?? null; if (!n) { drawGroups(); return; }
-        T.span = n.span * 1000; T.follow = true; setIds(n.point_ids.filter(i => A.byId.has(i)));
+        T.span = n.span * 1000; plot.span = T.span; plot.follow = true; setIds(n.point_ids.filter(i => A.byId.has(i)));
       }, { 'aria-label': t('groups'), class: 'groupPick', disabled: !groups.length }),
       h('button', { disabled: !T.ids.length, onclick: () => groupForm() }, t('groupNew')), h('button', { disabled: !g || same || !T.ids.length, onclick: () => putGroup(g, g.name).then(() => A.toast(t('saved'))).catch(A.fail) }, t('groupUpdate')),
       h('button', { disabled: !g, onclick: () => groupForm(g) }, t('rename')), h('button', { class: 'danger', disabled: !g, onclick: () => delGroup(g).catch(A.fail) }, t('del')));
@@ -110,37 +114,12 @@
       name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); d.querySelector('.foot .primary').click(); } }; name.focus();
     }
     const csvBtn = h('button', { disabled: true, onclick: () => csv().catch(A.fail) }, t('csv'));
-    v.append(box, h('div', { class: 'row gap' }, add, spans, h('span', { class: 'row' }, from, '–', to, h('button', { onclick: () => { const a = new Date(from.value).getTime(), b = new Date(to.value).getTime(); if (!(a < b)) { A.toast(t('badRange')); return; } T.start = a; T.end = b; T.follow = false; load(); } }, t('show'))), h('span', { class: 'grow' }), info, csvBtn), h('div', { class: 'gap row' }, chips), lanes);
-    let got = null; // 屏幕上这份曲线的点、时间和步长，导出就用它
-    async function csv() { if (!got) return; const r = await A.call(`/export.csv?points=${got.ids}&start=${Math.round(got.start)}&end=${Math.round(got.end)}&step=${got.step}`, { raw: true, slow: true }); A.download(`WinCC_${A.stamp()}.csv`, await r.blob()); }
-    async function load() {
-      const my = ++seq; lastAt = Date.now(); drawGroups(); spans.forEach((b, i) => b.classList.toggle('on', T.follow && SPANS[i][1] === T.span));
-      const end = T.follow ? (A.live.now || Date.now()) : T.end, start = T.follow ? end - T.span : T.start; if (document.activeElement !== from && document.activeElement !== to) { from.value = local(start); to.value = local(end); }
-      chips.replaceChildren(...T.ids.map(id => h('span', { class: 'chip' }, A.name(A.byId.get(id)), h('button', { 'aria-label': t('del') + ' ' + A.name(A.byId.get(id)), onclick: () => setIds(T.ids.filter(x => x !== id)) }, '×'))));
-      const want = [T.ids, T.follow ? T.span : [T.start, T.end]].join('|'); if (got?.key !== want) { got = null; csvBtn.disabled = true; }
-      if (!T.ids.length) { cur = []; info.textContent = ''; lanes.replaceChildren(h('div', { class: 'empty' }, t('noTrend'))); view.start = start; view.end = end; return; }
-      let r; try { r = await A.call(`/trend?points=${T.ids}&start=${Math.round(start)}&end=${Math.round(end)}&max=1500`); } catch (e) { if (my === seq && here()) A.fail(e); return; }
-      if (my !== seq || !here()) return; view.start = start; view.end = end; const step = r.step; got = { key: want, ids: T.ids.join(), start, end, step }; csvBtn.disabled = false;
-      info.textContent = r.step < 60 ? t('stepS', { x: r.step }) : r.step < 3600 ? t('stepM', { x: r.step / 60 }) : t('stepH', { x: r.step / 3600 });
-      if (cur.map(c => c.id).join() !== T.ids.join()) { cur = T.ids.map(lane); lanes.replaceChildren(...cur.map(c => c.box)); }
-      for (const c of cur) c.series = r.series.find(s => s.id === c.id) || { t: [], avg: [], min: [], max: [] }; paint();
-    }
-    function lane(id) {
-      const p = A.byId.get(id), read = h('span', { class: 'read' }), canvas = h('canvas', { role: 'img', 'aria-label': A.pname(p) });
-      const c = { id, p, read, canvas, bool: p.kind === 'bool', lo: p.lo, hi: p.hi, loName: t('lo'), hiName: t('hi'), empty: t('noData'), fmt: x => A.fmt(x, p, false), series: { t: [], avg: [], min: [], max: [] } };
-      canvas.onpointermove = e => { view.hover = CHART.timeAt(canvas, e, view); paint(); }; canvas.onpointerleave = () => { view.hover = null; paint(); };
-      c.box = h('div', { class: 'lane' }, h('div', { class: 'laneHead' }, h('b', {}, A.name(p)), h('span', { class: 'muted' }, [p.unit, srcName(p.source)].filter(Boolean).join(' · ')), h('span', { class: 'grow' }), read), canvas); return c;
-    }
-    function paint() {
-      for (const c of cur) {
-        CHART.draw(c, view, A.locale()); const s = c.series; let i = view.hover != null && s.t.length ? CHART.near(s.t, view.hover) : -1; if (i < 0) for (i = s.t.length - 1; i >= 0 && s.avg[i] == null; i--);
-        c.read.textContent = i < 0 ? '' : `${A.time(s.t[i])}   ` + (s.avg[i] == null ? t('noData') : c.bool ? (s.avg[i] > 0 && s.avg[i] < 1 ? `${t('onT')} ${A.pct(s.avg[i])}` : A.fmt(s.avg[i], c.p)) : got?.step !== 1 ? `${t('avg')} ${A.fmt(s.avg[i], c.p)}   ${t('min')} ${c.fmt(s.min[i])}   ${t('max')} ${c.fmt(s.max[i])}` : A.fmt(s.avg[i], c.p));
-      }
-    }
-    const ro = new ResizeObserver(paint); ro.observe(lanes); A.cleanup = () => { ro.disconnect(); if (lastTimer) saveLast(); }; A.onPoints = () => { T.ids = T.ids.filter(i => A.byId.has(i)); cur = []; load(); };
-    A.onLive = () => { if (T.follow && T.ids.length && view.hover == null && Date.now() - lastAt > Math.max(5000, T.span / 720)) load(); };
+    v.append(box, h('div', { class: 'row gap' }, add, btns, h('span', { class: 'row' }, from, '–', to, h('button', { onclick: () => { const a = new Date(from.value).getTime(), b = new Date(to.value).getTime(); if (!(a < b)) { A.toast(t('badRange')); return; } plot.show({ start: a, end: b }); } }, t('show'))), h('span', { class: 'grow' }), info, csvBtn), h('div', { class: 'gap row' }, chips), h('p', { class: 'muted twHow' }, t('twHow')), plot.el);
+    async function csv() { const { got } = plot; if (!got) return; const [a, b] = plot.range(), r = await A.call(`/export.csv?points=${got.ids}&start=${Math.round(a)}&end=${Math.round(b)}&step=${got.step}`, { raw: true, slow: true }); A.download(`WinCC_${A.stamp()}.csv`, await r.blob()); } // 导出看得见的这一段
+    function heads() { drawGroups(); chips.replaceChildren(...T.ids.map(id => h('span', { class: 'chip' }, A.pshow(A.byId.get(id)), h('button', { 'aria-label': t('del') + ' ' + A.name(A.byId.get(id)), onclick: () => setIds(T.ids.filter(x => x !== id)) }, '×')))); }
+    A.cleanup = () => { plot.destroy(); if (lastTimer) saveLast(); }; A.onPoints = () => { T.ids = T.ids.filter(i => A.byId.has(i)); heads(); plot.ids = T.ids; plot.rebuild(); plot.load(); }; A.onLive = plot.live;
     if (ids) saveSoon();
-    await load();
+    heads(); await (T.follow || T.start == null ? plot.load() : plot.show({ start: T.start, end: T.end }));
   };
 
   // ---- 报警记录 ----
@@ -269,7 +248,7 @@
     v.append(h('div', { class: 'card' }, h('h2', {}, t('sources')), h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, [t('code'), t('name'), t('allowedIp'), t('key'), '', ''].map(x => h('th', {}, x)))), src)), h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: addSrc }, t('addSource')), row('port', num('port', 1024, 65535)))),
       h('div', { class: 'card' }, h('h2', {}, t('keep')), h('div', { class: 'form' }, row('keepSec', num('sec_days', 1, 365)), row('keepMin', num('minute_days', 1, 3650)), row('keepHour', num('hour_days', 0, 36500)), row('keepAlarm', num('alarm_days', 1, 3650))), h('p', { class: 'muted' }, t('usage', { a: size(use), b: size(u.disk_free) }))),
       h('div', { class: 'card' }, h('h2', {}, t('events')), h('div', { class: 'row' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.alarm_feishu, onchange: e => { o.alarm_feishu = e.target.checked; } }), t('alarmFeishu')), select([['zh', '中文'], ['sr', 'Srpski'], ['en', 'English']], o.alarm_lang, x => { o.alarm_lang = x; }, { 'aria-label': t('lang') }))),
-      h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: e => { const b = e.currentTarget; if (!A.valid(v)) return; b.disabled = true; save().catch(A.fail).finally(() => { b.disabled = false; }); } }, t('save'))), botCard);
+      h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: e => { const b = e.currentTarget; if (!A.valid(v)) return; b.disabled = true; save().catch(A.fail).finally(() => { b.disabled = false; }); } }, t('save'))), botCard, A.out.card(here));
     drawSrc(); drawBots(); loadDiag(); const dgTimer = setInterval(loadDiag, 5000); A.cleanup = () => clearInterval(dgTimer); if (arg === 'bots') botCard.scrollIntoView({ block: 'center' });
   };
 })();

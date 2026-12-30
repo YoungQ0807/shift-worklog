@@ -128,3 +128,18 @@ svg .show { display:none; } .run .show.s-run,.stop .show.s-stop,.fault .show.s-f
 dialog.pnBox { background:var(--plane); height:min(760px,92vh); } dialog.pnBox[open] { display:flex; flex-direction:column; overflow:hidden; } .pnBox .pn { flex:1; min-height:0; overflow:auto; } .pnLink { display:grid; gap:10px; }
 .pnNum.out { background:#fff0cc; color:#6f4d00; }
 .varTable { height:46vh; } .varTable + .imSum { min-height:42px; } .varTable + .imSum span { flex:1; }
+/* 曲线：手势和曲线窗 */
+.lane canvas { touch-action:pan-y; cursor:crosshair; user-select:none; -webkit-user-select:none; } .lane canvas.panning { cursor:grabbing; } button.icon { min-width:32px; padding:0 8px; } .twHow { margin:0 0 8px; font-size:12.5px; }
+.twin { position:fixed; z-index:30; display:flex; flex-direction:column; min-width:340px; min-height:240px; max-width:100vw; max-height:100vh; overflow:hidden; resize:both; background:var(--plane); color:var(--ink); border:1px solid #9aa4ae; border-radius:10px; box-shadow:0 12px 40px #0005; }
+.twHead { display:flex; align-items:center; gap:6px; padding:6px 8px 6px 12px; background:#fff; border-bottom:1px solid var(--line); cursor:move; touch-action:none; user-select:none; -webkit-user-select:none; } .twHead:focus-visible { outline-offset:-2px; } .twTitle { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .twHead button { flex:none; }
+.twBar,.twSig { display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; padding:6px 8px 0; font-size:13px; } .twSig { gap:2px 14px; padding:4px 10px; min-height:28px; max-height:84px; overflow:auto; flex:none; } .twBar button { min-height:28px; padding:0 8px; }
+.twin .plot { flex:1; min-height:0; overflow:auto; padding:0 8px 8px; } .twin .lane { margin-bottom:6px; } .twin .lane:only-child { height:100%; min-height:150px; display:flex; flex-direction:column; margin:0; box-sizing:border-box; } .twin .lane:only-child canvas { flex:1; min-height:0; height:0; }
+.it.tapped .hit { stroke:var(--blue); stroke-width:3; } [data-go] { cursor:pointer; }
+.noLabels .it:not(.t-text):not(.t-frame):not(.t-button)>.cap { display:none; } .noValues .it:not(.alarm)>.num,.noValues .t-value:not(.alarm) { display:none; }
+@media (max-width:760px) { .twin { left:0; right:0; bottom:0; top:auto; width:auto; height:62%; min-width:0; resize:none; border-radius:12px 12px 0 0; padding-bottom:env(safe-area-inset-bottom); } .twHead { cursor:default; } }
+/* 显示设置、数据输出 */
+.dsRow { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:flex-start; padding:8px 0; border-top:1px solid var(--line); } .dsRow:first-of-type { border-top:0; } .dsRow.off .grow { color:var(--ink2); } .dsOwn { width:100px; flex:none; } .dsName { margin-bottom:6px; } .dsRow .grow { min-width:min(100%,260px); }
+.dsOrder { max-width:420px; } .dsOrder .row { flex-wrap:nowrap; padding:2px 0; } .dsScreens { max-height:46vh; margin:8px 0; } .dsScreens td:first-child { width:28px; } .dsIntro { max-width:1100px; } .dsTop { position:sticky; top:0; z-index:3; background:var(--plane); padding:6px 0; }
+.outForm .chips { min-height:30px; } .outForm pre { margin:0; padding:8px; background:#f3f5f7; border-radius:6px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12.5px; }
+input[type=radio] { min-height:0; width:16px; height:16px; margin:0; flex:none; accent-color:var(--blue); } .form .check input { width:16px; }
+td.num.over { color:var(--bad); font-weight:700; background:#fde4e4; } td.num.out { color:#6f4d00; background:#fff0cc; }

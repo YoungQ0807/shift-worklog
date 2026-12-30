@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..audit import DeviceNames
 from ..config import get_settings
 from ..db import get_db
-from ..models import AiReport, AuditLog, Feedback, GlossaryTerm, InspectionTemplate, Project, Role, Overtime, Task, Team, User, Worker
+from ..models import AiReport, AuditLog, Feedback, GlossaryTerm, InspectionTemplate, Project, Role, Overtime, Task, Team, User, WinccOutClient, WinccOutPush, Worker
 from ..schemas import AuditOut
 from ..security import require_admin
 
@@ -80,6 +80,10 @@ def _labels(db: Session, rows: list[AuditLog], lang: str) -> dict[int, str]:
     for o in db.scalars(select(Overtime).where(Overtime.id.in_(ids("overtime")))):
         who = workers.get(o.worker_id) if o.worker_id else team_names.get(o.team_id)
         names[("overtime", str(o.id))] = f"{who} {o.day}"
+    for entity, model in (("wincc_out_client", WinccOutClient), ("wincc_out_push", WinccOutPush)):
+        if entity in want:
+            for ident, name in db.execute(select(model.id, model.name).where(model.id.in_(ids(entity)))):
+                names[(entity, str(ident))] = name
     for eid in want.get("attendance", ()):  # "员工id:日期"
         parts = str(eid).split(":")
         if len(parts) == 2 and parts[0].isdigit():

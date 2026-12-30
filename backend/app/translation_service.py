@@ -1080,6 +1080,9 @@ def start_scheduler() -> None:
 
     _scheduler.add_job(report_schedule.run_due, "interval", seconds=300, id="ai_report_schedule",
                        max_instances=1, coalesce=True)
+    from .wincc import push as wincc_push
+
+    wincc_push.start(_scheduler)
     _scheduler.start()
 
 
@@ -1097,5 +1100,8 @@ def _sync_workers() -> None:
 def stop_scheduler() -> None:
     global _scheduler
     if _scheduler is not None:
+        from .wincc import push as wincc_push
+
+        wincc_push.stop()
         _scheduler.shutdown(wait=False)
         _scheduler = None

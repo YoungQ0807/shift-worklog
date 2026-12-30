@@ -16,6 +16,7 @@ from ..models import Department, Plant, Team, User, Workshop
 from ..schedule_service import load_schedule, local_now
 from ..schemas import DepartmentOut, FaultCategory
 from ..security import get_current_user, require_admin
+from ..wincc import views as wincc_views
 
 router = APIRouter(prefix="/api/departments", tags=["departments"])
 workshop_router = APIRouter(prefix="/api/workshops", tags=["departments"])
@@ -285,6 +286,7 @@ def delete_workshop(workshop_id: int, db: Session = Depends(get_db), admin: User
         raise HTTPException(status.HTTP_409_CONFLICT, "workshop in use")
     audit.log(db, user_id=admin.id, action="delete", entity="workshop", entity_id=workshop_id,
               old={"name_zh": shop.name_zh})
+    wincc_views.discard(db, admin.id, shop=workshop_id)
     db.delete(shop)
     db.commit()
 

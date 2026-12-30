@@ -40,7 +40,8 @@ from ..models import (
     WinccTrendGroup,
 )
 from ..security import get_current_user, require_admin
-from ..wincc import ai, parts, protocol, reports, screens as drawings, store, texts
+from ..wincc import ai, parts, protocol, reports, screens as drawings, store, texts, views
+from ..wincc.views import revision as _revision
 from ..wincc.receiver import millis, source_version, state
 from . import translation
 
@@ -529,7 +530,7 @@ def delete_group(ident: int, db: DB, w: View):
     db.commit()
 
 
-def _range(db, points, start, end, limit, step=None):
+def _range(db, points, start, end, limit, step=None, *, max_samples=None):
     try:
         ids = list(dict.fromkeys(map(int, points.split(","))))
     except ValueError:
@@ -559,6 +560,8 @@ def _range(db, points, start, end, limit, step=None):
         base = 3600 if step % 3600 == 0 else 60 if step % 60 == 0 else 1
         if step < 1 or step > 2147483647 or (end - start) > step * limit or (end - start) // base > 2_000_000:
             raise HTTPException(422)
+    if max_samples is not None and math.ceil((end - start) / base) * len(ids) > max_samples:
+        raise HTTPException(422)
     # 桶以第一个可用的采样时间起算，不把范围之前的数据算进去。
     start = (start + base - 1) // base * base
     return store.history().trend(ids, start, end, step, base)
@@ -844,7 +847,7 @@ def import_parts(body: dict, db: DB, user_id: Edit):
 
 @router.get("/texts")
 def list_texts(db: DB, w: View):
-    return translation.list_rows(db, wincc=True)
+    return views.filter_texts(db, w, translation.list_rows(db, wincc=True))
 
 
 @router.put("/texts/{id}")
@@ -860,6 +863,7 @@ def retry_texts(db: DB, uid: Edit):
 @router.get("/screens")
 def screens(db: DB, w: View):
     query = select(WinccScreen, WinccScreen.html.is_not(None)).order_by(WinccScreen.sort, WinccScreen.id)
+    query = views.visible(db, w, query, WinccScreen.id)
     result = [_screen(row, present) for row, present in db.execute(query)]
     points = None
     for screen in result:
@@ -883,7 +887,8 @@ def _html_info(old, new):
 
 @router.get("/screens/{id}/html")
 def screen_html(id: int, db: DB, w: View):
-    row = db.execute(select(WinccScreen.version, WinccScreen.html).where(WinccScreen.id == id)).first()
+    query = select(WinccScreen.version, WinccScreen.html).where(WinccScreen.id == id)
+    row = db.execute(views.visible(db, w, query, WinccScreen.id)).first()
     if not row:
         raise HTTPException(404, "wincc screen not found")
     return dict(id=id, version=row.version, html=row.html or "")
@@ -1061,9 +1066,8 @@ class ScreenCheck(BaseModel):
 @router.get("/screens/checks")
 def screen_checks(db: DB, w: View):
     c = WinccScreenCheck
-    rows = db.execute(
-        select(c, User.full_name, User.username).join(User, c.user_id == User.id).order_by(c.screen_id, c.item_id)
-    ).all()
+    query = select(c, User.full_name, User.username).join(User, c.user_id == User.id).order_by(c.screen_id, c.item_id)
+    rows = db.execute(views.visible(db, w, query, c.screen_id)).all()
     result = []
     if rows:
         points = drawings.point_tags(db)
@@ -1151,6 +1155,7 @@ def delete_screen(id: int, db: DB, uid: Edit):
         old=_screen(row, bool(row.html)),
         extra=_html_info(row.html, None),
     )
+    views.discard(db, uid, screen=id)
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -1171,18 +1176,6 @@ class Report(BaseModel):
     feishu: bool = False
     enabled: bool = False
     ai: bool = False
-
-
-def _revision(db, key, *, lock=False):
-    # 整份替换必须锁同一行，空列表首次并发创建也不能同时通过版本检查。
-    if lock:
-        begin_sqlite_write(db)
-        db.execute(
-            text("INSERT INTO app_settings (key, value) VALUES (:key, '0') ON CONFLICT (key) DO NOTHING"),
-            {"key": key},
-        )
-    row = db.get(AppSetting, key, with_for_update=lock)
-    return row.value if row else 0
 
 
 class ReportList(BaseModel):
