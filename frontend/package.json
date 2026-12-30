@@ -6,6 +6,7 @@
     "dev": "vite",
     "check:element": "node scripts/check-element-imports.mjs",
     "check:theme": "node scripts/check-theme.mjs",
+    "check:keyboard": "node scripts/check-keyboard.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },

@@ -1,11 +1,12 @@
 <script setup>
 // 管理人员看一个人的成绩，改评语
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElButton, ElDialog, ElInput, ElMessage, ElTag } from 'element-plus'
 import api, { SLOW } from '../api'
 import { shuffled } from '../examTime'
 import { fmtFull } from '../format'
+import { byKeyboard } from '../keyboard'
 import ExamResult from './ExamResult.vue'
 
 const visible = defineModel({ type: Boolean })
@@ -22,7 +23,7 @@ let before = {}
 function edit() { for (const l of LANGS) form[l] = (r.value.comment?.manual || r.value.comment?.ai)?.[l] || ''; before = { ...form }; editing.value = true }
 async function run(fn, ok) {
   busy.value = true
-  try { await fn(); editing.value = false; emit('changed'); if (ok) ElMessage.success(ok) } catch { /* 已提示 */ } finally { busy.value = false }
+  try { await fn(); if (editing.value) { editing.value = false; if (byKeyboard()) nextTick(() => setTimeout(() => document.querySelector('.xpr-edit')?.focus())) } emit('changed'); if (ok) ElMessage.success(ok) } catch { /* 已提示 */ } finally { busy.value = false }
 }
 const save = (v) => run(async () => { r.value = (await api.put(url.value + '/comment', { text: v })).data }, t('common.saved'))
 // 只改了一种语言：另外两种跟着翻译，不能留着旧评语（考生看的是自己的语言）。/translate 每次最多 500 字，按句子分段
@@ -47,13 +48,13 @@ const again = () => run(async () => { await api.post(`/exams/papers/${props.pape
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="r ? $pn(r.name) : ' '" width="min(760px,96vw)" top="4vh" append-to-body>
+  <el-dialog v-model="visible" data-enter="ctrl" :title="r ? $pn(r.name) : ' '" width="min(760px,96vw)" top="4vh" append-to-body>
     <div v-loading="!r" class="xs-body">
       <exam-result v-if="r" :result="r" :comment="text" :notice="shuffled(paper) === 'none' ? '' : t('exam.paperOrder')">
         <template v-if="editing" #comment>
           <p class="xs-hint">{{ t('exam.cmtHint') }}</p>
           <label v-for="l in LANGS" :key="l" class="xs-lang">{{ t('exam.langs.' + l) }}<el-input v-model="form[l]" type="textarea" :rows="5" maxlength="4000" /></label>
-          <div class="xs-row"><el-button type="primary" :loading="busy" @click="saveEdit">{{ t('common.save') }}</el-button><el-button @click="editing = false">{{ t('common.cancel') }}</el-button></div>
+          <div class="xs-row"><el-button type="primary" class="kb-main" :loading="busy" @click="saveEdit">{{ t('common.save') }}</el-button><el-button @click="editing = false">{{ t('common.cancel') }}</el-button></div>
         </template>
       </exam-result>
     </div>
@@ -63,7 +64,7 @@ const again = () => run(async () => { await api.post(`/exams/papers/${props.pape
         <template v-if="paper.can.grade && r.score && !editing">
           <el-button v-if="source === 'manual'" :disabled="busy" @click="save({ zh: '', sr: '', en: '' })">{{ t('exam.cmtRestore') }}</el-button>
           <el-button v-else-if="closed && source === 'auto' && !r.score.pending && !['queued', 'running'].includes(r.comment?.status)" :disabled="busy" @click="again">{{ t('exam.cmtAgain') }}</el-button>
-          <el-button @click="edit">{{ t('exam.cmtEdit') }}</el-button>
+          <el-button class="xpr-edit" @click="edit">{{ t('exam.cmtEdit') }}</el-button>
         </template>
       </div>
     </template>

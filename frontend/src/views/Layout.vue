@@ -217,10 +217,10 @@ async function changePassword() {
             <el-radio-button v-for="l in LANGS" :key="l.code" :value="l.code">{{ l.label }}</el-radio-button>
           </el-radio-group>
         </div>
-        <div class="links">
+        <div v-rove="'.dlink'" class="links">
           <router-link v-for="m in drawerLinks" :key="m.name" :to="{ name: m.name }" :class="['dlink', { on: isOn(m.name) }]">{{ m.label }}</router-link>
         </div>
-        <div class="links">
+        <div v-rove="'.dlink'" class="links">
           <button type="button" class="dlink theme" @click="toggleTheme"><el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>{{ t(isDark ? 'theme.toDay' : 'theme.toDark') }}</button>
           <a v-if="!auth.isAdmin" class="dlink" @click="openFeedback">{{ t('fb.title') }}</a>
           <a class="dlink" @click="pwDialog = true; drawer = false">{{ t('nav.password') }}</a>

@@ -214,7 +214,7 @@ onMounted(async () => {
       </el-table>
     </template>
 
-    <el-dialog v-model="tsOpen" destroy-on-close :title="t('schedule.teamShift')" width="min(640px, 94vw)" append-to-body>
+    <el-dialog v-model="tsOpen" :data-enter="impact ? 'cancel' : 'ctrl'" destroy-on-close :title="t('schedule.teamShift')" width="min(640px, 94vw)" append-to-body>
       <TeamShiftPreview v-if="impact" :days="impact.days" />
       <template v-else>
       <p class="muted">{{ t('schedule.teamShiftHint') }}</p>

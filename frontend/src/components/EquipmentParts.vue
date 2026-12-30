@@ -226,7 +226,7 @@ function actions(row, index) {
         <el-table-column :label="t('eq.name')" min-width="120">
           <template #default="{ row }">
             <div class="ep-name">
-              <el-image v-if="narrow && row.photo_url" :src="row.photo_url" :preview-src-list="[row.photo_url]" fit="contain"
+              <el-image v-press v-if="narrow && row.photo_url" :src="row.photo_url" :preview-src-list="[row.photo_url]" fit="contain"
                         preview-teleported class="ep-thumb" :alt="localText(row.name).text" />
               <div>
                 {{ localText(row.name).text }}
@@ -258,7 +258,7 @@ function actions(row, index) {
         </el-table-column>
         <el-table-column v-if="!narrow" :label="t('parts.photo')" width="76" align="center">
           <template #default="{ row }">
-            <el-image v-if="row.photo_url" :src="row.photo_url" :preview-src-list="[row.photo_url]" fit="contain"
+            <el-image v-press v-if="row.photo_url" :src="row.photo_url" :preview-src-list="[row.photo_url]" fit="contain"
                       preview-teleported class="ep-thumb" :alt="localText(row.name).text" />
           </template>
         </el-table-column>
@@ -312,7 +312,7 @@ function actions(row, index) {
     </template>
   </el-dialog>
 
-  <el-dialog v-model="copier" :title="t('parts.copy')" width="min(460px, 94vw)" append-to-body>
+  <el-dialog v-model="copier" data-enter="ctrl" :title="t('parts.copy')" width="min(460px, 94vw)" append-to-body>
     <el-select v-model="sourceId" filterable :placeholder="t('eq.pick')" style="width: 100%">
       <el-option v-for="e in equipmentList" :key="e.id" :value="e.id" :label="label(e)" />
     </el-select>

@@ -109,8 +109,9 @@ onMounted(loadPast)
     <h2 class="asst-h">{{ props.company ? t('asst.companyTitle') : menuName('assistant') }}</h2>
     <DocumentPreview ref="preview" />
     <div class="asst-hint">{{ t(props.company ? 'asst.companyHint' : 'asst.hint') }}{{ !props.company && auth.can('topology.edit') ? ' ' + t('prop.hint') : '' }}</div>
+    <!-- kb-ok: 点的是回答里的链接，链接自己能用键盘 -->
     <div ref="box" class="asst-chat" @click="onClick">
-      <div v-if="!msgs.length" class="asst-empty">
+      <div v-if="!msgs.length" v-rove class="asst-empty">
         <div class="asst-try">{{ t('asst.try') }}</div>
         <button v-for="ex in examples" :key="ex" type="button" class="asst-chip" @click="send(ex)">{{ ex }}</button>
       </div>
@@ -150,6 +151,7 @@ onMounted(loadPast)
       <el-checkbox v-model="onlyBad" @change="loadPast">{{ t('asst.onlyBad') }}</el-checkbox>
     </div>
     <div v-if="!past.length" class="asst-none">{{ t('asst.noPast') }}</div>
+    <div v-rove="'summary'">
     <details v-for="p in past" :key="p.id" class="asst-past">
       <summary>
         <span class="asst-ptime">{{ fmtFull(p.created_at) }}</span>
@@ -158,9 +160,11 @@ onMounted(loadPast)
         <span v-if="p.rating === 1">👍</span><span v-if="p.rating === -1">👎</span>
         {{ p.question }}
       </summary>
+      <!-- kb-ok: 同上，点的是链接 -->
       <div class="asst-md" @click="onClick" v-html="render(p.status === 'ok' ? p.answer : p.error)" />
       <AiProposal v-if="p.proposal" v-model="p.proposal" :question-id="p.id" @open="openDevice" />
     </details>
+    </div>
     <TaskDetail v-model="detailOpen" :task-id="detailId" />
   </div>
 </template>

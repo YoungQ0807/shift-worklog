@@ -108,7 +108,7 @@ onNetworkRecovery(() => { if (!open.value) load() })
       </span>
     </div>
 
-    <div v-if="narrow" v-loading="loading" class="xb-cards">
+    <div v-if="narrow" v-rove="'.xb-card'" v-loading="loading" class="xb-cards">
       <p v-if="loaded && !rows.length" class="xb-hint">{{ t(counts.all ? 'exam.empty' : 'exam.emptyBank') }}</p>
       <article v-for="r in rows" :key="r.id" class="xb-card" @click="view(r)">
         <div class="xb-head"><el-checkbox :model-value="picked.has(r.id)" :aria-label="r.code" @click.stop @change="toggle(r)" /><b class="xb-code">{{ r.code }}</b><el-tag size="small" :type="TAG[r.status]">{{ t('exam.status.' + r.status) }}</el-tag></div>

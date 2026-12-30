@@ -96,14 +96,14 @@ const preview = computed(() => {
       <el-date-picker v-model="model.cycle_start" value-format="YYYY-MM-DD" :clearable="false" size="small" style="width: 150px" />
     </div>
     <div class="muted small">{{ t('cyc.clickHint') }}</div>
-    <el-dialog destroy-on-close v-model="hoursOpen" :title="t('cyc.hoursTitle', { n: hoursDay + 1 })" width="min(420px, 94vw)" append-to-body>
+    <el-dialog destroy-on-close v-model="hoursOpen" data-enter="ctrl" :title="t('cyc.hoursTitle', { n: hoursDay + 1 })" width="min(420px, 94vw)" append-to-body>
       <HoursRanges v-model="ranges" />
       <template #footer>
         <el-button :disabled="!hoursText" @click="applyHours(true)">{{ t('cyc.applyAll') }}</el-button>
         <el-button type="primary" :disabled="!hoursText" @click="applyHours(false)">{{ t('common.save') }}</el-button>
       </template>
     </el-dialog>
-    <div class="days">
+    <div v-rove class="days">
       <div v-for="(k, i) in model.pattern" :key="i" class="dwrap">
         <button type="button" :class="['d', isHours(k) ? 'k-hours' : `k-${k}`]" :title="isHours(k) ? fullHours(k) : ''" @click="toggle(i)">
           <small>{{ t('cyc.nth', { n: i + 1 }) }}<template v-if="model.pattern.length % 7 === 0"> · {{ dayLabel(i) }}</template></small>

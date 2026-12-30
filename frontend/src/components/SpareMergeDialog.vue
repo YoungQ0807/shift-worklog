@@ -52,7 +52,7 @@ async function confirm() {
 </script>
 
 <template>
-  <el-dialog :model-value="!!issue" :title="label('title')" width="min(900px,96vw)" append-to-body
+  <el-dialog :model-value="!!issue" data-enter="cancel" :title="label('title')" width="min(900px,96vw)" append-to-body
              :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving"
              @update:model-value="v => { if (!v) emit('close') }">
     <div v-loading="busy" class="preview">

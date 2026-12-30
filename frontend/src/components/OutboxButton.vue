@@ -1,6 +1,7 @@
 <script setup>
 // 顶栏的「待同步」提示：有离线草稿时显示数量，可手动同步或丢弃
-import { onMounted, onUnmounted } from 'vue'
+import { byKeyboard } from '../keyboard'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElBadge, ElButton, ElMessage, ElPopover, ElTag } from 'element-plus'
 import { Upload } from '@element-plus/icons-vue'
@@ -54,16 +55,20 @@ onUnmounted(() => {
   window.removeEventListener('offline', onOffline)
   clearInterval(timer)
 })
+
+/** 键盘点开的：焦点放到第一项 */
+const box = ref()
+const enter = () => { if (byKeyboard()) box.value?.querySelector('button')?.focus() }
 </script>
 
 <template>
-  <el-popover v-if="outbox.count || !outbox.online" trigger="click" :width="300" placement="bottom-end">
+  <el-popover v-if="outbox.count || !outbox.online" trigger="click" :width="300" placement="bottom-end" @after-enter="enter">
     <template #reference>
       <el-badge :value="outbox.count || ''" :hidden="!outbox.count" type="warning">
         <el-button size="small" :type="outbox.online ? 'warning' : 'danger'" :icon="Upload" :loading="outbox.syncing" circle />
       </el-badge>
     </template>
-    <div class="box">
+    <div ref="box" class="box">
       <div class="title">{{ t('outbox.title') }} <el-tag v-if="!outbox.online" type="danger" size="small">{{ t('outbox.offline') }}</el-tag></div>
       <div v-if="!outbox.count" class="muted">{{ t('outbox.none') }}</div>
       <div v-for="e in outbox.entries" :key="e.key" class="item">

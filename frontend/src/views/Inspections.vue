@@ -363,6 +363,7 @@ const runType = { created: 'success', manual: 'primary', skipped: 'info', failed
     </el-dialog>
 
     <el-drawer v-model="hist" :title="histOf ? `${t('insp.history')} · ${histOf.name}` : ''" :size="isNarrow() ? '100%' : '460px'" append-to-body>
+      <div v-rove>
       <div v-for="r in runs" :key="r.id" class="run">
         <div><b>{{ fmtFull(r.occurrence_at) }}</b> <el-tag :type="runType[r.status]" size="small">{{ t(`insp.st.${r.status}`) }}</el-tag></div>
         <div class="small muted">
@@ -371,6 +372,7 @@ const runType = { created: 'success', manual: 'primary', skipped: 'info', failed
           <el-button v-if="r.project_id" link type="primary" size="small" @click="hist = false; emit('open-project', r.project_id)">📁 {{ t('insp.openProject') }}</el-button>
           {{ r.note }}
         </div>
+      </div>
       </div>
     </el-drawer>
     <TaskDetail v-model="detailOpen" :task-id="detailId" />

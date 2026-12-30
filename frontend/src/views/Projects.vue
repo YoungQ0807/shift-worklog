@@ -348,7 +348,7 @@ const open = (s) => ['not_started', 'in_progress'].includes(s.status)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="asOpen" :title="t('proj.reassign')" width="min(480px, 94vw)" append-to-body>
+    <el-dialog v-model="asOpen" data-enter="ctrl" :title="t('proj.reassign')" width="min(480px, 94vw)" append-to-body>
       <p v-if="asTask" class="muted small">{{ localText(asTask.content, asTask.source_lang).text }}</p>
       <TargetPicker v-model="asTarget" :workers="workers" :slots="slots" :only="asOnly" />
       <p class="muted small">{{ t('proj.reassignHint') }}</p>

@@ -56,7 +56,7 @@ defineExpose({ load })
     </div>
     <article v-for="r in rows" :key="r.item_id" class="xv-item">
       <div><b>{{ r.no }}. {{ r.code }}</b> {{ tri(r.stem) }}</div>
-      <el-image v-if="r.image_url" :src="r.image_url" :preview-src-list="[r.image_url]" fit="contain" class="xv-img" preview-teleported />
+      <el-image v-press v-if="r.image_url" :src="r.image_url" :preview-src-list="[r.image_url]" fit="contain" class="xv-img" preview-teleported />
       <div class="xv-ok">{{ t('exam.rightAnswer') }}: {{ r.answer.map((g) => g.join(' / ')).join(' | ') }}</div>
       <div v-for="a in r.answers" :key="JSON.stringify(a.value)" class="xv-row">
         <span class="xv-text"><b>{{ a.value.join(' | ') }}</b><small>{{ t('exam.writtenBy', { n: a.count }) }}</small>

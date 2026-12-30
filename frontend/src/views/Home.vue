@@ -197,7 +197,7 @@ function open(id) {
     <HomeSection v-if="today" section="today" :title="t('home.today') + ' · ' + today.day"
                  :default-open="false" legacy-key="home_today_open" class="today">
         <div class="muted small">{{ t('home.todayHint') }}</div>
-        <div class="today-grid">
+        <div v-rove class="today-grid">
           <button v-for="team in todayTeams" :key="team.id" type="button" @click="viewTeam(team.id)"
                   :class="['today-item', { mine: team.id === auth.user?.team_id, on: team.id === boardTeam }]">
             <span>{{ localName(team) }}</span>
@@ -268,4 +268,5 @@ function open(id) {
   border: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .today-item:hover, .today-item.on { background: var(--el-color-primary-light-9); }
 .today-item.mine { outline: 1px solid var(--el-color-primary); font-weight: 600; }
+.today-item:focus-visible { outline: 3px solid var(--el-color-primary); outline-offset: 2px; }
 </style>

@@ -32,14 +32,14 @@ watch(visible, (v) => { if (v) { chosen.value = new Map(); reload() } })
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="t('exam.pickQ')" width="min(820px,96vw)" top="4vh" append-to-body>
+  <el-dialog v-model="visible" data-enter="ctrl" :title="t('exam.pickQ')" width="min(820px,96vw)" top="4vh" append-to-body>
     <div class="toolbar">
       <el-input v-model="q" clearable :placeholder="t('exam.search')" class="xp-q" @input="search" />
       <el-select v-model="category" clearable filterable :placeholder="t('exam.allCategory')" class="xp-q" @change="reload"><el-option v-for="c in categories" :key="c.en" :value="c.en" :label="tri(c)" /></el-select>
       <el-select v-model="type" clearable :placeholder="t('exam.allType')" class="xp-s" @change="reload"><el-option v-for="k in ['single', 'multi', 'tf', 'blank']" :key="k" :value="k" :label="t('exam.type.' + k)" /></el-select>
       <el-select v-model="difficulty" clearable :placeholder="t('exam.allDifficulty')" class="xp-s" @change="reload"><el-option v-for="k in ['easy', 'medium', 'hard']" :key="k" :value="k" :label="t('exam.difficulty.' + k)" /></el-select>
     </div>
-    <div v-loading="loading" class="xp-list">
+    <div v-rove v-loading="loading" class="xp-list">
       <p v-if="!rows.length && !loading">{{ t('exam.noChecked') }}</p>
       <label v-for="r in rows" :key="r.question_id" class="xp-row">
         <el-checkbox :model-value="chosen.has(r.question_id)" :aria-label="r.code" @change="toggle(r)" />

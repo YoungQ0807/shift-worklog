@@ -53,7 +53,7 @@ Object.assign(TXT, {
     /** 存之前检查，出错写在弹窗里 */
     function form(title, f, body, check, send) {
       const err = h('div', { class: 'err' }), box = h('div', { class: 'outForm' }, h('div', { class: 'form' }, body), err);
-      A.dialog(title, box, [[t('cancel'), '', null], [t('save'), 'primary', async () => { const bad = !f.name ? 'needName' : check() || (!f.all_points && !f.point_ids.length ? 'ouNoPoint' : null); err.textContent = bad ? t(bad) : ''; if (bad || !A.valid(box)) return false; try { await send(); } catch (e) { err.textContent = e.message; return false; } }]]).classList.add('wide');
+      A.dialog(title, box, [[t('cancel'), '', null], [t('save'), 'primary kb-ctrl', async () => { const bad = !f.name ? 'needName' : check() || (!f.all_points && !f.point_ids.length ? 'ouNoPoint' : null); err.textContent = bad ? t(bad) : ''; if (bad || !A.valid(box)) return false; try { await send(); } catch (e) { err.textContent = e.message; return false; } }]]).classList.add('wide');
     }
     function clientForm(c) {
       const f = c ? { name: c.name, enabled: c.enabled, scopes: [...c.scopes], all_points: c.all_points, point_ids: [...c.point_ids], sources: [...c.sources], expires_at: c.expires_at } : { name: '', enabled: true, scopes: ['status', 'points', 'latest', 'history'], all_points: true, point_ids: [], sources: [], expires_at: null }; let ips = c ? c.allowed_ips.join(', ') : '';

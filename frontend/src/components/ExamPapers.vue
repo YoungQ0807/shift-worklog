@@ -109,7 +109,7 @@ onNetworkRecovery(load)
 </script>
 
 <template>
-  <div class="exam-papers">
+  <div v-rove="'.xl-btns button'" class="exam-papers">
     <div class="toolbar"><el-button v-if="auth.can('exam.assign')" type="primary" @click="create">+ {{ t('exam.newPaper') }}</el-button><el-button @click="load">{{ t('exam.refresh') }}</el-button><el-checkbox v-model="showHidden" class="xl-hid">{{ t('exam.showHidden', { n: hiddenCount }) }}</el-checkbox><label v-if="ai" class="xl-ai"><el-switch :model-value="ai.on" @change="setAi" /> {{ t(ai.configured ? 'exam.aiSwitch' : 'exam.aiMissing') }}</label></div>
     <p v-if="loaded && !shown.length" class="xl-muted">{{ t(rows.length ? 'exam.allHidden' : 'exam.papersNone') }}</p>
     <article v-for="p in shown" :key="p.id" class="xl-card">
@@ -127,7 +127,7 @@ onNetworkRecovery(load)
         <label class="xl-ai xl-show"><el-switch :model-value="d.show_answers" :disabled="!d.can.assign" :loading="saving" @change="setShow" /> {{ t('exam.showAnswers') }}</label>
         <p v-if="res?.summary.submitted" class="xl-sum">{{ t('exam.sumLine', { a: res.summary.average ?? '—', p: res.summary.passed, f: res.summary.failed, u: res.summary.undecided }) }}</p>
         <el-tabs v-model="tab"><el-tab-pane name="progress" :label="`${t('exam.progress')} (${d.people.submitted}/${d.people.total})`" /><el-tab-pane v-if="d.can.grade" name="review" :label="`${t('exam.review')} (${d.pending})`" /><el-tab-pane name="paper" :label="`${t('exam.paper')} (${d.items.length})`" /></el-tabs>
-        <template v-if="tab === 'progress'">
+        <div v-if="tab === 'progress'" v-rove>
           <div v-for="w in d.people_list" :key="w.worker_id" class="xl-person">
             <div class="xl-main"><b>{{ $pn(w.name) }}</b> <span class="xl-muted">{{ tri(w.team) }}</span>
               <div class="xl-muted">{{ w.status === 'withdrawn' ? w.withdraw_reason : w.started_at ? `${t('exam.startedAt')} ${at(w.started_at)} · ${t('exam.answeredCol')} ${w.answered}/${d.item_count}` + (w.submitted_at ? ` · ${t('exam.submittedAt')} ${at(w.submitted_at)}${w.submit_kind === 'auto' ? ' (' + t('exam.autoSubmit') + ')' : ''}` : '') : '—' }}</div></div>
@@ -135,11 +135,11 @@ onNetworkRecovery(load)
             <el-tag v-else size="small" :type="PERSON_TAG[w.status]">{{ t('exam.person.' + w.status) }}</el-tag>
             <el-button v-if="live(d) && d.can.assign && w.status === 'assigned'" link type="danger" @click="withdraw(w)">{{ t('exam.withdraw') }}</el-button>
           </div>
-        </template>
+        </div>
         <exam-review v-else-if="tab === 'review'" ref="review" :paper-id="d.id" @changed="detail(d.id)" />
         <template v-else>
         <p class="xl-muted">{{ t('exam.shuffleFacts.' + shuffled(d)) }} {{ shuffled(d) === 'none' ? '' : t('exam.paperOrder') }}</p>
-        <ol class="xl-paper">
+        <ol v-rove class="xl-paper">
           <li v-for="it in d.items" :key="it.question_id"><b>{{ it.code }}</b> {{ tri(it.stem) }} <el-tag v-if="it.override" size="small" type="warning">{{ t('exam.override.' + it.override) }}</el-tag><img v-if="it.image_url" :src="it.image_url" alt="" loading="lazy" />
             <div v-for="o in it.options" :key="o.key" :class="['xl-muted', { ok: d.can.answers && [it.answer].flat().includes(o.key) }]">{{ o.key }}. {{ tri(o) }}</div>
             <div v-if="d.can.answers && !it.options.length" class="xl-muted ok">{{ t('exam.rightAnswer') }}: {{ it.type === 'tf' ? t(it.answer ? 'exam.yes' : 'exam.no') : it.answer.map((g) => g.join(' / ')).join(' | ') }}</div>
@@ -149,7 +149,7 @@ onNetworkRecovery(load)
         </template>
       </template>
     </el-drawer>
-    <el-dialog v-model="adding" :title="t('exam.addPeople')" width="min(640px,96vw)" append-to-body>
+    <el-dialog v-model="adding" data-enter="cancel" :title="t('exam.addPeople')" width="min(640px,96vw)" append-to-body>
       <div class="xl-add"><exam-people v-model:workers="more" :groups="groups" only-people :exclude="d?.people_list.filter((w) => w.status !== 'withdrawn').map((w) => w.worker_id)" /></div>
       <template #footer><el-button @click="adding = false">{{ t('common.cancel') }}</el-button><el-button type="primary" :disabled="!more.length" :loading="busy" @click="add">{{ t('exam.addPeople') }} ({{ more.length }})</el-button></template>
     </el-dialog>

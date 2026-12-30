@@ -178,14 +178,14 @@ const teamLabel = computed(() => teams.value.find((x) => x.id === teamId.value))
           <el-button size="small" :loading="teamsLoading" @click="retry">{{ t('login.retry') }}</el-button>
         </div>
         <div v-else-if="!teams.length && !teamsLoading" class="muted">{{ t('login.noTeams') }}</div>
-        <div class="teams">
+        <div v-rove class="teams">
           <button v-for="tm in teams" :key="tm.id" type="button" :class="['tbtn', { on: tm.id === teamId }]" @click="teamId = tm.id">
             {{ teamName(tm) }}
           </button>
         </div>
         <template v-if="teamId">
           <div class="muted small">{{ t('login.pickYou', { team: teamLabel ? teamName(teamLabel) : '' }) }}</div>
-          <div class="people">
+          <div v-rove class="people">
             <button v-for="p in people" :key="p.user_id" type="button" :class="['pbtn', { on: person?.user_id === p.user_id, locked: p.locked }]"
                     :aria-label="unsentCounts.has(p.user_id) ? p.name + ', ' + unsentLabel(p.user_id) : undefined" @click="pick(p)">
               <WorkerAvatar :worker="{ name: p.name, avatar_url: p.avatar_url }" :size="48" />

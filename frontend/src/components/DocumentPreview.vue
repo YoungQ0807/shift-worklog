@@ -298,6 +298,7 @@ defineExpose({ show, close })
 </script>
 
 <template>
+  <!-- kb-ok: 看文件的窗口，没有要保存的 -->
   <el-dialog :model-value="!!doc" width="min(1160px, 96vw)" top="4vh" append-to-body
     :title="doc?.title" :before-close="beforeClose" @update:model-value="value => { if (!value) close() }">
     <div v-if="doc" ref="box" class="preview-box" :class="{ full }">

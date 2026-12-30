@@ -36,7 +36,7 @@ function returned(row){actionUsage.value=row;actionOpen.value=true}
 function changed(){load();emit('changed')}
 </script>
 <template>
- <div v-loading="loading" class="spare-usage-list">
+ <div v-rove="'.sul-actions button:not(:disabled)'" v-loading="loading" class="spare-usage-list">
   <div v-if="!rows.length&&!loading" class="sul-none">{{t('spare.noRecords')}}</div>
   <article v-for="row in rows" :key="row.id" class="sul-row">
    <div class="sul-head"><b><small v-if="row.original_code">{{t('spare.merge.aliases')}} · {{row.original_code}}<br /></small>{{spareName(row.spare)}} <span class="sul-model">{{row.spare?.model}}</span></b><el-tag :type="row.status==='pending'?'warning':row.status==='confirmed'?'success':'info'" size="small">{{t('spare.'+row.status)}}</el-tag></div>

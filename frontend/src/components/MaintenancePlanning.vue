@@ -64,7 +64,7 @@ defineExpose({ load })
 </script>
 
 <template>
-  <div v-loading="loading" class="maintenance-planning">
+  <div v-rove="'.mp-window button'" v-loading="loading" class="maintenance-planning">
     <div class="mp-intro">
       <p>{{ t('workPlan.maintenanceHint') }}</p>
       <el-button v-if="canManage" type="primary" @click="open()">+ {{ t('workPlan.addWindow') }}</el-button>

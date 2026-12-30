@@ -140,7 +140,7 @@
   function askName(s) {
     return new Promise(res => {
       let ok = false; const f = h('div', { class: 'form' }, ['zh', 'sr', 'en'].map((c, i) => [h('label', { htmlFor: 'n' + c }, t(['nZh', 'nSr', 'nEn'][i])), h('input', { id: 'n' + c, maxLength: 80, value: s['name_' + c] || '', oninput: e => { s['name_' + c] = e.target.value.trim(); } })]).flat());
-      A.dialog(t('newScreen'), f, [[t('cancel'), '', null], [t('ok'), 'primary', () => { if (!s.name_zh && !s.name_sr && !s.name_en) { A.toast(t('needName')); return false; } ok = true; /* 没写的语言留空，服务器会翻译 */ }]]).addEventListener('close', () => res(ok));
+      A.dialog(t('newScreen'), f, [[t('cancel'), '', null], [t('ok'), 'primary kb-save', () => { if (!s.name_zh && !s.name_sr && !s.name_en) { A.toast(t('needName')); return false; } ok = true; /* 没写的语言留空，服务器会翻译 */ }]]).addEventListener('close', () => res(ok));
     });
   }
 
@@ -175,6 +175,8 @@
     /** 转到一台设备：放大到看得清，闪几下。win = 旁边会开小窗，给它留位置 */
     c.goto = (it, win = true) => { const r = c.rect(it), slim = innerWidth <= 760, k = svg.clientHeight / (svg.clientWidth || 1) || .6, w = slim ? Math.max(r.w * 1.7, r.h * 5 / k, 200) : Math.max(r.w * 5, Math.min(data.w, 520)); c.box = [r.x + r.w / 2 - w / 2, r.y + r.h / 2 - w * k * (slim ? .2 : .5), w, w * k]; /* 手机上小窗占下半边，设备放在上面 */ c.whole = false; c.room = !win ? null : slim ? { b: svg.clientHeight * .6 } : { r: 320 }; set(); root.querySelector('.found')?.remove(); const e = document.createElementNS(NS, 'rect'); e.setAttribute('class', 'found'); for (const [a, b] of [['x', r.x - 8], ['y', r.y - 8], ['width', r.w + 16], ['height', r.h + 16], ['rx', 8]]) e.setAttribute(a, b); root.append(e); };
     c.rect = it => { if (!it.pts) { if (!it.rot) return it; const [a, b] = turn(it.rot, it.w / 2, 0), [e, f] = turn(it.rot, 0, it.h / 2), w = 2 * (Math.abs(a) + Math.abs(e)), hh = 2 * (Math.abs(b) + Math.abs(f)); return { x: it.x + (it.w - w) / 2, y: it.y + (it.h - hh) / 2, w, h: hh }; } const x = it.pts.map(p => p[0]), y = it.pts.map(p => p[1]), a = Math.min(...x), b = Math.min(...y); return { x: a, y: b, w: Math.max(...x) - a, h: Math.max(...y) - b }; };
+    /** 键盘走到的设备不在视野里：平移过去，不改大小 */
+    c.reveal = it => { const r = c.rect(it), [x, y, w, hh] = c.box; if (r.x >= x && r.y >= y && r.x + r.w <= x + w && r.y + r.h <= y + hh) return; c.box = [r.x + r.w / 2 - w / 2, r.y + r.h / 2 - hh / 2, w, hh]; c.room = null; set(); };
     c.step = f => c.zoom(f, c.box[0] + c.box[2] / 2, c.box[1] + c.box[3] / 2);
     svg.addEventListener('wheel', e => { e.preventDefault(); c.zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, ...c.at(e)); }, { passive: false });
     c.down = e => { pts.set(e.pointerId, [e.clientX, e.clientY]); c.moved = false; pinch = 0; };
@@ -190,10 +192,10 @@
       c.els.clear(); c.cards = []; root.replaceChildren(); c.back?.reset(); c.back?.resize(data.w, data.h); clip?.setAttribute('width', data.w); clip?.setAttribute('height', data.h);
       const add = (o, cls, html) => { const g = document.createElementNS(NS, 'g'); g.dataset.id = o.id; g.setAttribute('class', cls); g.innerHTML = html; root.append(g); c.els.set(o.id, g); return g; };
       for (const it of data.items.filter(i => i.type === 'frame')) one(it);
-      for (const p of data.pipes) add(p, `pipeG ${MEDIA.includes(p.medium) ? p.medium : 'slurry'}`, DRAW.pipe(p) + `<path class="pipeHit" d="${DRAW.pipePath(p.pts)}"/>`).style.setProperty('--t', p.thick || 8);
+      for (const p of data.pipes) { const g = add(p, `pipeG ${MEDIA.includes(p.medium) ? p.medium : 'slurry'}`, DRAW.pipe(p) + `<path class="pipeHit" d="${DRAW.pipePath(p.pts)}"/>`); g.style.setProperty('--t', p.thick || 8); if (bound && opens(p)) { g.classList.add('dev'); for (const [k, x] of [['tabindex', -1], ['role', 'button'], ['aria-label', kindOf(p)]]) g.setAttribute(k, x); } }
       for (const it of data.items.filter(i => i.type !== 'frame')) one(it);
       for (const it of data.items.filter(i => onCard(i).length)) { const g = document.createElementNS(NS, 'g'), at = cardAt(it); g.dataset.id = it.id; g.setAttribute('class', 'vcard'); g.setAttribute('transform', `translate(${it.x + at.dx} ${it.y + at.dy})`); root.append(g); c.cards.push([it, g]); }
-      function one(it) { const g = add(it, 'it', `<rect class="hit" width="${it.w}" height="${it.h}" ${spun(it, it.w / 2, it.h / 2)} ${it.type === 'frame' ? 'style="pointer-events:none"' : ''}/>` + DRAW.item(it, label(it), shrink(it, label(it)))); g.setAttribute('transform', `translate(${it.x} ${it.y})`); g.classList.add('t-' + it.type); if (it.type === 'button' && bound) for (const [k, x] of [['tabindex', 0], ['role', 'button'], ['aria-label', label(it) || t('t_button')]]) g.setAttribute(k, x); }
+      function one(it) { const g = add(it, 'it', `<rect class="hit" width="${it.w}" height="${it.h}" ${spun(it, it.w / 2, it.h / 2)} ${it.type === 'frame' ? 'style="pointer-events:none"' : ''}/>` + DRAW.item(it, label(it), shrink(it, label(it)))); g.setAttribute('transform', `translate(${it.x} ${it.y})`); g.classList.add('t-' + it.type); if (bound && (it.type === 'button' || opens(it))) for (const [k, x] of [['tabindex', 0], ['role', 'button'], ['aria-label', label(it) || kindOf(it)]]) g.setAttribute(k, x); if (bound && it.type !== 'button' && opens(it)) g.classList.add('dev'); }
       c.refresh();
     };
     c.refresh = () => { for (const [it, g] of c.cards) { const svg_ = cardSvg(it)[0]; if (g.dataset.svg !== svg_) g.innerHTML = g.dataset.svg = svg_; } for (const it of data.items) { const st = stateOf(it); if (it.type === 'button' && it.open && A.panel.bad(it.open)) st.flag = '!'; if (it.type === 'html' && c.back?.apply(it, st)) st.text = ''; DRAW.apply(c.els.get(it.id), st); } for (const p of data.pipes) { const s = stateOf(p).state, g = c.els.get(p.id); for (const k of ['run', 'stop', 'na', 'free']) g.classList.toggle(k, s === k); } };
@@ -270,7 +272,7 @@
       !A.offline && h('button', { class: 'hideS', onclick: () => A.panel.link(s.data.panel) }, t('pnEmbed')),
       edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))]), h('div', { class: 'pnPage' }, box));
     A.panel.mount(box, () => list.find(x => x.id === s.id), focus); A.onTexts = () => A.panel.redraw(); if (edits) A.manage.drop(v);
-    const keys = e => { if (e.repeat || e.target.closest?.('input,select,dialog') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === '/') A.manage.find(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else return; e.preventDefault(); };
+    const keys = e => { if (e.repeat || e.target.closest?.('input,select,dialog,.twin') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === '/') A.manage.find(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else return; e.preventDefault(); };
     addEventListener('keydown', keys); A.cleanup = () => removeEventListener('keydown', keys);
   }
   function view(v, here = () => true, focus = null) {
@@ -290,6 +292,7 @@
     fsWide = s.data.w > s.data.h; if (isFull) { tell(); orient(); } // 全屏时换画面，横竖跟着画面走
     const zoom = h('div', { class: 'zoom' }, [['+', 'zoomIn', () => c.step(1 / 1.3)], ['−', 'zoomOut', () => c.step(1.3)], ['⤢', 'zoomAll', () => c.fit()]].map(([x, k, fn]) => h('button', { title: t(k), 'aria-label': t(k), onclick: fn }, x))); stage.append(zoom);
     v.replaceChildren(bar, nav || '', checking && edits ? checkBar() : '', h('div', { class: 'flowArea' }, stage));
+    A.kb.rove(c.root, '.dev,.t-button', g => { const it = parts(s).find(i => i.id === g.dataset.id); if (it) c.reveal(it); });
     let info = null, open = null, sync = null; const notes = new Map(); // 写了一半的说明
     const redraw = () => { c.draw(); badges(); tally(); };
     const top = navTop; redraw();
@@ -309,15 +312,17 @@
       const fill = () => { for (const [, fn] of rows) fn(); }; fill();
       return [rows.length > 0 && h('div', { class: 'vlist' }, h('h4', {}, t('vars')), rows.map(r => r[0])), fill];
     }
-    function show(it) {
-      open = it; info?.remove(); info = sync = null; if (!it) { if (c.room) { c.room = null; c.set(); } return; }
+    /** 键盘打开的（或焦点本来就在小窗里）：焦点进小窗，关了还给设备 */
+    function show(it, quiet) { // quiet：只是重画，不去抢焦点
+      const box = document.activeElement, pos = quiet && box?.tagName === 'INPUT' && info?.contains(box) ? [box.selectionStart, box.selectionEnd] : null, from = open, inside = !!info?.contains(document.activeElement); open = it; info?.remove(); info = sync = null; if (inside && !it && from) c.els.get(from.id)?.focus({ preventScroll: true }); if (!it) { if (c.room) { c.room = null; c.set(); } return; }
       const rows = sigs(it), st = shown(it), ids = [...new Set(rows.map(r => r[1]).filter(x => x != null))];
       const [vl, fill] = varRows(it), all_ = [...new Set([...ids, ...(it.vars || []).map(v => v.point).filter(x => x != null && A.byId.has(x))])];
       info = h('div', { class: it.vars?.length ? 'info wideInfo' : 'info' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, title(s, it)), h('button', { onclick: () => show(null) }, t('close'))),
         ids.length || rows.length ? facts(it) : null, vl, /* 只有变量的设备不写「没绑信号」 */
         checking && edits && checkBox(it, st), h('div', { class: 'row' }, !A.offline && all_.length > 0 && h('button', { class: checking ? '' : 'primary', onclick: () => A.twin.open(it, title(s, it)) }, t('openTrend')), edits && hasVars(it.type) && h('button', { class: 'hideS', onclick: () => edit(v, s, here, it.id).catch(A.fail) }, t('editVars'))));
-      stage.append(info);
+      stage.append(info); const same = pos && info.querySelector('.checkBox input'); if (same) { same.focus(); same.setSelectionRange(...pos); } else if (A.kb.on && (inside || !quiet && (A.kb.idle() || document.activeElement?.closest?.('.dev,.checkBar')))) { const main = !checking && info.querySelector('.primary'); if (main) main.focus(); else { info.tabIndex = -1; info.focus(); } } // 核对时不停在「一致」上，免得误按
       if (it.vars?.length) { const check = sync; sync = () => { fill(); if (check) check(); else info?.querySelector('dl')?.replaceWith(facts(it)); }; }
+      sync ||= () => info?.querySelector('dl')?.replaceWith(facts(it));
     }
 
     // 现场核对：一台台看「图上显示的」和「现场的」是不是一样
@@ -359,20 +364,21 @@
       tapped = hit; tapAt = e.timeStamp; far = [e.clientX, e.clientY]; c.els.get(hit.id)?.classList.add('tapped'); wait = setTimeout(() => { untap(); if (here()) show(hit); }, 300);
     };
     const keys = e => {
-      if (e.target.closest?.('input,select,dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || e.target.closest?.('input,select,dialog,.twin') || e.ctrlKey || e.metaKey || e.altKey) return;
+      const dev = (e.key === 'Enter' || e.key === ' ') && document.activeElement?.closest?.('.dev'); if (dev) { e.preventDefault(); if (!e.repeat) { untap(); show(parts(s).find(i => i.id === dev.dataset.id)); } return; }
       const btn = (e.key === 'Enter' || e.key === ' ') && document.activeElement?.closest?.('.t-button'); if (btn) { e.preventDefault(); if (!e.repeat) A.panel.open(s.data.items.find(i => i.id === btn.dataset.id)?.open); return; }
-      if (e.key === '/') A.manage.find(); else if (e.key === 'Escape' && open) show(null); else if (e.key === 'Escape' && isFull) leaveFull(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else if (e.key === '+') c.step(1 / 1.3); else if (e.key === '-') c.step(1.3); else if (e.key === '0') c.fit(); else return; e.preventDefault();
+      if (e.key === '/') A.manage.find(); else if (e.key === 'Escape' && open) show(null); else if (e.key === 'Escape' && A.twin.isOpen()) A.twin.close(); else if (e.key === 'Escape' && isFull) leaveFull(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else if (e.key === '+') c.step(1 / 1.3); else if (e.key === '-') c.step(1.3); else if (e.key === '0') c.fit(); else return; e.preventDefault();
     };
     addEventListener('keydown', keys); A.cleanup = () => { untap(); removeEventListener('keydown', keys); };
     let seen = A.pointsAt; // 点表重新取过，看看等着的信号有没有来
-    A.onLive = () => { if (seen !== A.pointsAt) { seen = A.pointsAt; if (!A.offline && adopt(s)) redraw(); } c.refresh(); tally(); if (!open) return; if (info?.contains(document.activeElement) || open.vars?.length) sync?.(); /* 正在填说明、或变量很多滚到一半：只更新读数 */ else show(open); };
+    A.onLive = () => { if (seen !== A.pointsAt) { seen = A.pointsAt; const was = open && JSON.stringify(open); if (!A.offline && adopt(s)) { redraw(); if (open && JSON.stringify(open) !== was) show(open, true); /* 别的设备接上了，不动正在看的 */ } } c.refresh(); tally(); if (!open) return; sync?.(); /* 只更新读数：小窗重建会丢掉正在填的、滚到的和焦点 */ };
   }
   /** 下载单个 HTML：程序 + 画面 + 此刻的数值，不联网也能看 */
   async function saveHtml() {
     await A.flow.load(); if (A.denied) return; // 能看的画面可能刚改过
     const all = list; for (const s of all) await backOf(s); // 等的时候切换画面会换掉 list
     const get = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return r.text(); });
-    const [css, ...js] = await Promise.all(['app.css', 'i18n.js', 'draw.js', 'backdrop.js', 'chart.js', 'app.js', 'display.js', 'trendview.js', 'parts.js', 'texts.js', 'screen.js', 'panel.js', 'manage.js', 'pages.js'].map(get)), safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+    const [css, ...js] = await Promise.all(['app.css', 'i18n.js', 'draw.js', 'backdrop.js', 'chart.js', 'app.js', 'keys.js', 'display.js', 'trendview.js', 'parts.js', 'texts.js', 'screen.js', 'panel.js', 'manage.js', 'pages.js'].map(get)), safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
     const data = JSON.stringify({ lang: A.lang, view: A.disp.mine, meta: { sources: A.meta.sources }, points: A.points, screens: all, parts: A.parts.used(all.flatMap(s => s.data.items)), texts: A.texts.used(all), live: { ...A.live, faults: undefined }, lost: A.lost }).replace(/</g, '\\u003c');
     const page = `<!doctype html><html lang="${A.locale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WinCC</title><style>${css}</style></head><body><header id="bar"><nav id="tabs" role="tablist"></nav><div id="sources"></div></header><p id="notice" hidden></p><main id="view"></main><div id="toast"></div><datalist id="pointList"></datalist><datalist id="pointListAll"></datalist><script id="offlineData" type="application/json">${data}<\/script>${js.map(x => `<script>${safe(x)}<\/script>`).join('')}<script>APP.start()<\/script></body></html>`;
     if (A.denied) return; A.download(`WinCC_${A.stamp()}.html`, page, 'text/html');
@@ -404,7 +410,7 @@
     let sel = null, drag = null, pipe = null, tap = 0, dirty = false, past = [], future = [], cand = null; // cand = 点中了、还没绑信号的底图元素
     const backs = html ? ['', html] : ['']; let impSeq = 0, saving = false; // impSeq：换底图要读文件、排版，后一次操作开始后前一次作废
     const snap = () => JSON.stringify({ data, names, bg: backs.indexOf(html), off }), over = document.createElementNS(NS, 'g'); let last = snap();
-    c.svg.append(over);
+    c.svg.append(over); c.svg.setAttribute('tabindex', 0); c.svg.setAttribute('aria-label', t('flow'));
     const get = () => data.items.find(i => i.id === sel) || data.pipes.find(p => p.id === sel) || (cand?.id === sel ? cand : undefined);
     const bound = o => SIG.some(k => o.bind?.[k] != null || o.wait?.[k]);
     /** 底图元素绑了信号才存进画面，全部解绑就去掉 */
@@ -604,7 +610,7 @@
         const line = h('div', { class: 'varLine' }, name, point, unit, dec, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!v.show, onchange: e => { if (e.target.checked) v.show = true; else delete v.show; } }), t('varShow')), h('button', { class: 'danger', onclick: () => { list_.splice(list_.indexOf(v), 1); line.remove(); } }, t('del'))); return line; };
       box.append(...list_.map(row));
       const add_ = h('button', { onclick: () => { if (list_.length >= MAX_VARS) return; const v = { id: newId() }; list_.push(v); box.append(row(v)); box.lastChild.querySelector('input').focus(); } }, t('addVar'));
-      const d = A.dialog(t('vars') + ' · ' + title({ data }, o), h('div', {}, h('p', { class: 'muted' }, t('varsHint')), box, add_), [[t('cancel'), '', null], [t('ok'), 'primary', () => { if (box.querySelector(':invalid')) return false; const keep = list_.filter(v => v.point != null || v.wait || ['zh', 'sr', 'en'].some(k => v['label_' + k])); if (keep.length) o.vars = keep; else delete o.vars; changed(); props(); }]]); d.classList.add('wide');
+      const d = A.dialog(t('vars') + ' · ' + title({ data }, o), h('div', {}, h('p', { class: 'muted' }, t('varsHint')), box, add_), [[t('cancel'), '', null], [t('ok'), 'primary kb-ctrl', () => { if (box.querySelector(':invalid')) return false; const keep = list_.filter(v => v.point != null || v.wait || ['zh', 'sr', 'en'].some(k => v['label_' + k])); if (keep.length) o.vars = keep; else delete o.vars; changed(); props(); }]]); d.classList.add('wide');
     }
     /** 旧画面上单独的数值框：按距离给出归到哪台设备、叫什么名字，人工确认后才改 */
     function absorb() {
@@ -671,15 +677,25 @@
     const partsBtn = h('button', { class: 'wide', onclick: () => A.parts.open(() => { if (!here()) return; fillPalette(); paint(); props(); }).catch(A.fail) }, t('partsBtn')), palette = h('div', { class: 'palette' });
     const fillPalette = () => palette.replaceChildren(pipeBtn, partsBtn, ...[...DRAW.TYPES].sort((a, b) => DRAW.isPart(b) - DRAW.isPart(a)).map(k => { const b = h('button', { onclick: () => add(k) }), [w, hh] = DRAW.size(k); b.innerHTML = `<svg viewBox="-4 -4 ${w + 8} ${hh + 8}" class="stop">${k === 'text' ? `<text x="${w / 2}" y="${hh}" text-anchor="middle" font-size="34">Aa</text>` : DRAW.shape(k, w, hh)}</svg>`; b.append(t('t_' + k)); return b; })); fillPalette();
     v.replaceChildren(h('div', { class: 'flowBar' }, saveBtn, undoBtn, redoBtn, exitBtn, hint), h('div', { class: 'flowArea' }, palette, stage, side));
+    /* 用 Tab 走出画面以后，方向键、删除不动图形，回到画面才动；鼠标点按钮的和以前一样，接着按就是动选中的图形 */
+    let away = false; v.onpointerdown = () => { away = false; };
+    side.addEventListener('click', () => setTimeout(A.kb.keep()), true); // 属性区重画后，焦点还给刚才按的按钮
     const keys = e => {
-      if (e.target.closest?.('input,select,dialog')) return; const list = chosen(), a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+      if (e.defaultPrevented || e.target.closest?.('#bar')) return; // 在顶栏上按方向键是换标签，不能把图形也挪了
+      if (e.key === 'Tab') { away = true; return; }
+      const off = away && !stage.contains(e.target);
+      if (e.key === 'Escape' && side.contains(e.target)) { e.preventDefault(); c.svg.focus(); return; } // 从属性回到画面，还选着原来那个
+      if (e.target.closest?.('input,select,dialog')) return;
+      if (!pipe && (e.key === 'PageDown' || e.key === 'PageUp')) { const all = [...data.items.filter(i => i.type !== 'html'), ...data.pipes], i = all.findIndex(o => o.id === sel), d = e.key === 'PageDown' ? 1 : -1; e.preventDefault(); if (all.length) { const o = all[i < 0 ? (d > 0 ? 0 : all.length - 1) : (i + d + all.length) % all.length]; pick(o.id); c.reveal(o); c.svg.focus({ preventScroll: true }); } return; }
+      if (e.key === 'Enter' && !pipe && get() && (e.target === c.svg || e.target === document.body)) { e.preventDefault(); away = true; side.querySelector('input:not(:disabled),select,button')?.focus(); return; }
+      const list = chosen(), a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
       if (e.key === 'Escape') { if (pipe) endPipe(false); else pick(null); } else if (e.key === 'Enter' && pipe) endPipe(true); else if (ctrl && k === 'z') jump(...(e.shiftKey ? [future, past] : [past, future])); else if (ctrl && k === 'y') jump(future, past); else if (ctrl && k === 's') { if (dirty) save(); }
       else if (ctrl && k === 'a' && !pipe) selectAll(); else if (ctrl && k === 'c' && !pipe && list.length && !String(getSelection())) copy(); else if (ctrl && k === 'v' && !pipe) paste(); else if (ctrl && k === 'd' && !pipe && list.length) { if (many.length) paste(structuredClone(list)); else dup(); }
-      else if ((get() || many.length) && (e.key === 'Delete' || e.key === 'Backspace')) remove(); else if (list.length && a) { const m = e.shiftKey ? 1 : SNAP; for (const o of list) moveBy(o, a[0] * m, a[1] * m); changed(); } else return; e.preventDefault();
+      else if (!off && (get() || many.length) && (e.key === 'Delete' || e.key === 'Backspace')) remove(); else if (!off && list.length && a) { const m = e.shiftKey ? 1 : SNAP; for (const o of list) moveBy(o, a[0] * m, a[1] * m); changed(); } else return; e.preventDefault();
     };
     const unload = e => { if (dirty) e.preventDefault(); };
     addEventListener('keydown', keys); addEventListener('beforeunload', unload);
-    A.cleanup = () => { removeEventListener('keydown', keys); removeEventListener('beforeunload', unload); A.isDirty = A.relang = A.onTexts = null; };
+    A.cleanup = () => { v.onpointerdown = null; removeEventListener('keydown', keys); removeEventListener('beforeunload', unload); A.isDirty = A.relang = A.onTexts = null; };
     const leave = async () => { if (dirty && !await A.ask(t('leaveEdit'), t('discard'), true)) return false; dirty = false; return true; };
     A.leave = leave; A.isDirty = () => dirty; A.onLive = () => { if (!drag) c.refresh(); }; A.onTexts = () => { if (!drag) paint(); renote(); }; A.relang = () => { words(); fillPalette(); paint(); props(); }; // 换语言不能丢掉没保存的修改
     paint(); props(); buttons(); if (html) await showBack();

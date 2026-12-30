@@ -51,7 +51,7 @@ function reasons(r) {
 <template>
   <div class="trec-box">
     <el-button size="small" link type="primary" @click="toggle">{{ open ? t('rec.hide') : t('rec.btn') }}</el-button>
-    <div v-if="open" v-loading="loading" class="trec-list">
+    <div v-if="open" v-loading="loading" v-rove class="trec-list">
       <div class="trec-hint muted small">{{ t('rec.hint') }}</div>
       <div v-if="error" class="trec-err small">{{ error }}</div>
       <div v-else-if="!loading && !items.length" class="muted small">{{ t('rec.none') }}</div>

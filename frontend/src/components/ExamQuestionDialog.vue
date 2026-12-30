@@ -138,7 +138,7 @@ async function dropImage() {
       <template v-if="!editing">
         <p class="xq-meta">{{ [q.category[lang] || q.category.en, t('exam.type.' + q.type), t('exam.difficulty.' + (q.difficulty || 'none'))].filter(Boolean).join(' · ') }}</p>
         <el-alert v-if="q.warnings.length" type="warning" :closable="false" class="xq-gap"><div v-for="w in q.warnings" :key="w">{{ t('exam.warn.' + w) }}<template v-if="w === 'note'">: {{ q.note }}</template></div></el-alert>
-        <el-image v-if="q.image_url" :src="q.image_url" :preview-src-list="[q.image_url]" fit="contain" class="xq-img" preview-teleported />
+        <el-image v-press v-if="q.image_url" :src="q.image_url" :preview-src-list="[q.image_url]" fit="contain" class="xq-img" preview-teleported />
         <p class="xq-stem">{{ text(q.stem) || t('exam.missingLang') }}</p>
         <ul v-if="q.options.length" class="xq-opts"><li v-for="o in q.options" :key="o.key" :class="{ right: right(o.key) }"><b>{{ o.key }}</b><span>{{ text(o) || '—' }}</span><i>{{ right(o.key) ? '✓' : '' }}</i></li></ul>
         <ul v-else-if="q.type === 'tf'" class="xq-opts"><li :class="{ right: q.answer === true }"><span>{{ t('exam.yes') }}</span><i>{{ q.answer === true ? '✓' : '' }}</i></li><li :class="{ right: q.answer === false }"><span>{{ t('exam.no') }}</span><i>{{ q.answer === false ? '✓' : '' }}</i></li></ul>

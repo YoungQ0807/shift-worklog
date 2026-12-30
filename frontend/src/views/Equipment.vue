@@ -230,7 +230,7 @@ const fileInput = ref(null)
         <div class="eq-acts"><el-button v-for="a in rowActions(row)" :key="a.label" size="small" :type="a.type || ''" plain @click="a.onClick()">{{ a.label }}</el-button></div>
       </article>
     </div>
-    <el-table v-else v-loading="loading" :data="list" size="small" border class="eqt" :empty-text="t('eq.none')">
+    <el-table v-else v-rove v-loading="loading" :data="list" size="small" border class="eqt" :empty-text="t('eq.none')">
       <el-table-column prop="code" :label="t('eq.code')" width="120" fixed>
         <template #default="{ row }"><b>{{ row.code }}</b></template>
       </el-table-column>

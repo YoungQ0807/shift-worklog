@@ -26,7 +26,7 @@ const dept = computed(() => (auth.multiDept ? localName(auth.deptById(props.item
     </div>
     <TransText :tri="item.content" :src-lang="item.content_lang" field="content" />
     <div v-if="item.photos.length" class="fb-photos">
-      <el-image v-for="(p, i) in item.photos" :key="i" :src="p" fit="cover" lazy :preview-src-list="item.photos" :initial-index="i" preview-teleported />
+      <el-image v-press v-for="(p, i) in item.photos" :key="i" :src="p" fit="cover" lazy :preview-src-list="item.photos" :initial-index="i" preview-teleported />
     </div>
     <div v-if="admin" class="fb-muted fb-from">
       <router-link :to="item.page">{{ item.page }}</router-link> · <span :title="item.user_agent">{{ t(`fb.device.${item.device}`) }}</span>

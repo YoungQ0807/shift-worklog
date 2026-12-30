@@ -230,7 +230,7 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
     </template>
 
     <div v-else-if="draft && base" class="rp-body">
-      <nav v-if="!narrow" class="rp-list">
+      <nav v-if="!narrow" v-rove class="rp-list">
         <template v-for="l in lists" :key="l.key">
           <div v-if="l.title" class="rp-lt">{{ l.title }}</div>
           <button v-for="r in l.rows" :key="r.id" type="button" :class="{ on: r.id === draft.id }" @click="select(r.id)">
@@ -300,7 +300,7 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
       </div>
     </div>
 
-    <el-dialog v-model="reviewOpen" :title="t('rp.reviewTitle', { n: name(base) })" width="min(560px, 94vw)" append-to-body>
+    <el-dialog v-model="reviewOpen" data-enter="cancel" :title="t('rp.reviewTitle', { n: name(base) })" width="min(560px, 94vw)" append-to-body>
       <template v-if="base">
         <p class="muted">{{ t('rp.affects', { n: base.people }) }}</p>
         <ul class="rp-changes">
@@ -322,7 +322,7 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
       </template>
     </el-dialog>
 
-    <el-dialog v-model="settingsOpen" :title="t('rp.settings')" width="min(480px, 94vw)" append-to-body>
+    <el-dialog v-model="settingsOpen" data-enter="ctrl" :title="t('rp.settings')" width="min(480px, 94vw)" append-to-body>
       <el-form v-if="draft" label-position="top" @submit.prevent>
         <el-form-item :label="t('rp.name')"><TriNames v-model="draft" /></el-form-item>
         <el-form-item :label="t('rp.loginMode')">
@@ -345,7 +345,7 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
       </template>
     </el-dialog>
 
-    <el-dialog v-model="copyOpen" :title="t('rp.copy')" width="min(420px, 94vw)" append-to-body>
+    <el-dialog v-model="copyOpen" data-enter="ctrl" :title="t('rp.copy')" width="min(420px, 94vw)" append-to-body>
       <p class="muted">{{ t('rp.copyHint', { n: name(draft) }) }}</p>
       <el-select v-model="copyId" :placeholder="t('rp.copyFrom')" style="width: 100%">
         <el-option v-for="r in usable.filter((x) => x.id !== draft?.id)" :key="r.id" :value="r.id" :label="name(r)" />

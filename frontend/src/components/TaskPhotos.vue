@@ -17,7 +17,7 @@ const previews = computed(() => props.photos.map((p) => p.url_view))
 <template>
   <div v-if="photos.length" class="grid">
     <div v-for="(p, i) in photos" :key="p.id" class="cell">
-      <el-image :src="p.url_thumb" :preview-src-list="previews" :initial-index="i" fit="cover" lazy preview-teleported hide-on-click-modal />
+      <el-image v-press :src="p.url_thumb" :preview-src-list="previews" :initial-index="i" fit="cover" lazy preview-teleported hide-on-click-modal />
       <div class="time" :title="`${t('photo.takenAt')} ${fmtFull(p.taken_at)} · ${t('photo.src_' + p.taken_at_source)}`">
         <span :class="['dot', p.taken_at_source]" />{{ fmtTime(p.taken_at) }}
       </div>
