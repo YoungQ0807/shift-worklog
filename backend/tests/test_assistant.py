@@ -13,6 +13,7 @@ from app import assistant, dispatch, knowledge, task_equipment, translation_serv
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import AiQuestion, AuditLog, Equipment, EquipmentDoc, Task, Team, Worker
+from app.schedule_service import local_now
 
 from .conftest import login
 
@@ -204,7 +205,7 @@ def test_ask_uses_tools_and_permissions(client, admin_h, leader_h, equip, llm):
     assert r.json()["answer"] == "Faults: 2 [#1]" and r.json()["tools"] == ["equipment_history"]
     # 发给 AI 的：系统提示有今天日期、工具定义；没有把数据库直接给它
     first = llm.bodies[0]
-    assert date.today().isoformat() in first["messages"][0]["content"] and len(first["tools"]) == 11
+    assert local_now().date().isoformat() in first["messages"][0]["content"] and len(first["tools"]) == 11
     assert first["model"] == "deepseek-flash" and first["thinking"] == {"type": "disabled"}
     # 记录下来，能打分
     qid = r.json()["id"]
