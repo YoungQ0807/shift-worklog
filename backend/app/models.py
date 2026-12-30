@@ -59,7 +59,7 @@ class Workshop(Base):
     name_zh: Mapped[str] = mapped_column(String(100))
     name_sr: Mapped[str] = mapped_column(String(100))
     name_en: Mapped[str] = mapped_column(String(100))
-    plant: Mapped[str] = mapped_column(String(20), default="concentrator")  # mining / concentrator / market
+    plant: Mapped[str] = mapped_column(String(20), ForeignKey("plants.code"), default="concentrator")  # 厂部 code
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

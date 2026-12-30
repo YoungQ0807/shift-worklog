@@ -668,3 +668,20 @@ def test_0086_keeps_plant_of_units_outside_concentrator(engine, teams):
         command.downgrade(cfg, "0085")
         assert c.execute(text("SELECT plant FROM departments ORDER BY id")).scalars().all() == [
             "concentrator", "mining", "market"]
+
+
+def test_0087_downgrade_moves_shops_of_added_divisions(engine):
+    """0087：车间必须归一个现有厂部（外键）；降级时新增厂部下的车间归到选矿厂。"""
+    cfg = migrate.alembic_config()
+    migrate.upgrade(engine)
+    insert = ("INSERT INTO workshops (name_zh, name_sr, name_en, plant, sort_order, created_at) "
+              "VALUES (:n, :n, :n, :p, 9, CURRENT_TIMESTAMP)")
+    with engine.connect() as c:
+        keys = inspect(c).get_foreign_keys("workshops")
+        assert [(k["constrained_columns"], k["referred_table"]) for k in keys] == [(["plant"], "plants")]
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO plants (code, name_zh, name_sr, name_en, sort_order) VALUES ('p1', 'x', 'x', 'x', 9)"))
+        c.execute(text(insert), {"n": "锅炉", "p": "p1"})
+        cfg.attributes["connection"] = c
+        command.downgrade(cfg, "0086")
+        assert c.execute(text("SELECT plant FROM workshops WHERE name_zh = '锅炉'")).scalar() == "concentrator"

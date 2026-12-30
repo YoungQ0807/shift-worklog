@@ -24,7 +24,14 @@ def upgrade():
         for i, (code, zh, sr, en) in enumerate([("mining", "采矿厂", "Rudnik", "Mine"),
                                                 ("concentrator", "选矿厂", "Flotacija", "Concentrator"),
                                                 ("market", "市场处", "Prodaja", "Marketing")], 1)])
+    # 外键：两个管理员同时「删厂部」和「加车间」时，由数据库保证不会留下没有厂部的车间
+    with op.batch_alter_table("workshops") as b:
+        b.create_foreign_key("fk_workshops_plant_plants", "plants", ["plant"], ["code"])
 
 
 def downgrade():
+    # 旧版只认三个固定的厂部：新增厂部下面的车间归到选矿厂（要原样退回请用升级前备份）
+    op.execute("UPDATE workshops SET plant = 'concentrator' WHERE plant NOT IN ('mining', 'concentrator', 'market')")
+    with op.batch_alter_table("workshops") as b:
+        b.drop_constraint("fk_workshops_plant_plants", type_="foreignkey")
     op.drop_table("plants")

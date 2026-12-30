@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit, inspection_service, translation_service
@@ -189,6 +190,15 @@ class WorkshopIn(BaseModel):
     plant: str = Field(default="concentrator", max_length=20)
 
 
+def _commit(db: Session, status_code: int, message: str) -> None:
+    """外键挡下的并发操作（一边删厂部、一边往里放车间）：报成普通的错误，不是 500。"""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code, message) from None
+
+
 def _shop_fields(body: WorkshopIn, db: Session) -> dict:
     if db.scalar(select(Plant.id).where(Plant.code == body.plant)) is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "plant not found")
@@ -224,9 +234,13 @@ def create_workshop(body: WorkshopIn, db: Session = Depends(get_db), admin: User
          "sort_order": (db.scalar(select(func.max(Workshop.sort_order))) or 0) + 1}
     shop = Workshop(**f)
     db.add(shop)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(400, "plant not found") from None
     audit.log(db, user_id=admin.id, action="create", entity="workshop", entity_id=shop.id, new=f)
-    db.commit()
+    _commit(db, 400, "plant not found")
     return shop
 
 
@@ -238,7 +252,7 @@ def update_workshop(workshop_id: int, body: WorkshopIn, db: Session = Depends(ge
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     f = _shop_fields(body, db)
     audit.log_changes(db, shop, f, user_id=admin.id, entity="workshop", entity_id=shop.id)
-    db.commit()
+    _commit(db, 400, "plant not found")
     return shop
 
 
@@ -310,4 +324,4 @@ def delete_plant(plant_id: int, db: Session = Depends(get_db), admin: User = Dep
     audit.log(db, user_id=admin.id, action="delete", entity="plant", entity_id=plant.id,
               old={"name_zh": plant.name_zh, "code": plant.code})
     db.delete(plant)
-    db.commit()
+    _commit(db, 409, "division in use")
