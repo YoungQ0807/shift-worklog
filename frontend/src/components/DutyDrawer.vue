@@ -239,21 +239,21 @@ function addTask() {
   .work-counts { gap: 4px; }
   .work-counts .el-tag { padding-inline: 3px; font-size: 11px; }
 }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; margin-bottom: 8px; }
-.team.top { background: #f5f9ff; border-radius: 8px; padding: 2px 10px 6px; }
+.team.top { background: var(--row-hint); border-radius: 8px; padding: 2px 10px 6px; }
 .team h4 { margin: 14px 0 6px; display: flex; gap: 6px; align-items: center; }
-.person { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid #f2f3f5; }
+.person { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
 .person.s-leave, .person.s-sick, .person.s-absent, .person.s-off, .person.s-off_hours { opacity: .6; }
-.hrs { color: #1d7a66; border-color: #8fd4c4; }
+.hrs { color: var(--teal-text); border-color: var(--teal-line); }
 .nocheck { width: 14px; flex: none; }
 .person :deep(.el-checkbox) { margin-top: 10px; height: auto; }
 .info { flex: 1; min-width: 0; }
 .name { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.task { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: #606266; margin-top: 3px; cursor: pointer; }
-.task:hover .tt { color: #409eff; }
+.task { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--el-text-color-regular); margin-top: 3px; cursor: pointer; }
+.task:hover .tt { color: var(--el-color-primary); }
 .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: #c0c4cc; flex: none; }
-.dot.in_progress { background: #e6a23c; }
-.lead { color: #e6a23c; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--el-text-color-disabled); flex: none; }
+.dot.in_progress { background: var(--el-color-warning); }
+.lead { color: var(--el-color-warning); }
 </style>

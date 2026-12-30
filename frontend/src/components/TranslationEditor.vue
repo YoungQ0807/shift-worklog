@@ -70,10 +70,10 @@ async function save() {
 </template>
 
 <style scoped>
-.field + .field { margin-top: 16px; border-top: 1px solid #eee; padding-top: 8px; }
+.field + .field { margin-top: 16px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
 h4 { margin: 4px 0 8px; }
-.src { background: #f4f4f5; padding: 8px; border-radius: 4px; margin-bottom: 8px; font-size: 13px; }
+.src { background: var(--el-color-info-light-9); padding: 8px; border-radius: 4px; margin-bottom: 8px; font-size: 13px; }
 .pre { white-space: pre-wrap; margin-top: 4px; }
 .row { margin-bottom: 8px; }
-.row label { display: flex; gap: 6px; align-items: center; font-size: 13px; color: #606266; margin-bottom: 4px; }
+.row label { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--el-text-color-regular); margin-bottom: 4px; }
 </style>

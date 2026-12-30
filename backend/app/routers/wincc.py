@@ -657,6 +657,8 @@ class Shape(BaseModel):
     w: Num | None = None
     h: Num | None = None
     rot: Num | None = None
+    neat: StrictBool = False  # 按新排法画（支腿竖直、名称让开），点过角度按钮才有
+    rev: StrictBool = False  # 反向运行，只改动画方向
     size: Num | None = None
     thick: Num | None = None
     pts: list[tuple[Num, Num]] = []

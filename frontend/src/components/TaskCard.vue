@@ -78,25 +78,25 @@ const planned = computed(() => props.task.visible_from && (props.task.status ===
 </template>
 
 <style scoped>
-.card { background: #fff; border-radius: 8px; padding: 10px 12px; border-left: 4px solid #c0c4cc; cursor: pointer; }
+.card { background: var(--el-bg-color); border-radius: 8px; padding: 10px 12px; border-left: 4px solid var(--el-text-color-disabled); cursor: pointer; }
 .card:hover { box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-.st-in_progress { border-left-color: #e6a23c; }
-.st-done { border-left-color: #67c23a; }
-.st-discarded { border-left-color: #f56c6c; opacity: .75; }
+.st-in_progress { border-left-color: var(--el-color-warning); }
+.st-done { border-left-color: var(--el-color-success); }
+.st-discarded { border-left-color: var(--el-color-danger); opacity: .75; }
 .pause-placeholder { visibility: hidden; }
 .st-continued { opacity: .8; }
-.st-handed_over { border-left-color: #409eff; opacity: .8; }
-.card.overdue { border-left-color: #f56c6c; background: #fef0f0; }
+.st-handed_over { border-left-color: var(--el-color-primary); opacity: .8; }
+.card.overdue { border-left-color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
 .row1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .team { font-weight: 600; }
 .spacer { flex: 1; }
 .content { margin: 6px 0 4px; line-height: 1.5; }
 .content :deep(.text) { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.lead { color: #b88230; }
-.orig { color: #b1b3b8; font-size: 12px; }
-.leftover { color: #b88230; font-size: 13px; margin-bottom: 4px; }
+.lead { color: var(--warn-text); }
+.orig { color: var(--el-text-color-placeholder); font-size: 12px; }
+.leftover { color: var(--warn-text); font-size: 13px; margin-bottom: 4px; }
 .row3 { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; }
-.muted { color: #909399; display: inline-flex; align-items: center; gap: 2px; }
+.muted { color: var(--el-text-color-secondary); display: inline-flex; align-items: center; gap: 2px; }
 .ptag { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 .equipment-tag :deep(.el-tag__content) { display: flex; min-width: 0; gap: 5px; }
 .equipment-tag span { overflow: hidden; text-overflow: ellipsis; }

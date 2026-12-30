@@ -56,6 +56,6 @@ async function close(done) {
 </template>
 
 <style scoped>
-.rce-hint { color: #909399; font-size: 12px; margin: 0 0 8px; }
+.rce-hint { color: var(--el-text-color-secondary); font-size: 12px; margin: 0 0 8px; }
 .rcard-edit .el-form-item { margin-bottom: 12px; }
 </style>

@@ -121,6 +121,9 @@ jobs:
         working-directory: frontend
       - run: npm run check:element
         working-directory: frontend
+      # 颜色只用 src/theme.css 的变量（日间 / 黑夜）
+      - run: npm run check:theme
+        working-directory: frontend
       - run: npm run check:keyboard
         working-directory: frontend
       - run: npm run build

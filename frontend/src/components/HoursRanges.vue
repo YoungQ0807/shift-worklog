@@ -30,5 +30,5 @@ const hours = computed(() => joinRanges(ranges.value))
 <style scoped>
 .hours-ranges { width: 100%; }
 .range { display: flex; align-items: center; gap: 6px; margin: 6px 0; max-width: 310px; }
-.hours-hint { margin-top: 6px; color: #909399; font-size: 12px; line-height: 1.5; }
+.hours-hint { margin-top: 6px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.5; }
 </style>

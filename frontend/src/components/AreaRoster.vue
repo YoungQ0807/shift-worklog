@@ -167,7 +167,7 @@ const actions = (w) => [
 .unit-filter { width: 240px; }
 .search { width: 220px; }
 .inactive { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 @media (max-width: 767px) { .unit-filter, .search { width: 100%; } }
 </style>

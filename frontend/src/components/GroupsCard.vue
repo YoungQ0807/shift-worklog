@@ -106,10 +106,10 @@ async function remove(d) {
 
 <style scoped>
 .hd { display: flex; justify-content: space-between; align-items: center; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 .dept-card-cat { width: 100%; }
-.dept-card-cat-hint { color: #909399; font-size: 12px; line-height: 1.5; margin-top: 4px; }
+.dept-card-cat-hint { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.5; margin-top: 4px; }
 .ml { margin-left: 6px; }
 .mb { margin-bottom: 16px; }
 </style>

@@ -50,7 +50,7 @@ export default defineConfig({
       filename: 'sw.js',
       registerType: 'prompt',
       injectRegister: false, // 在 main.js 里自己注册，以便提示「有新版本」
-      injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], globIgnores: ['pdfjs/**', 'cad/**', 'assets/cad*', 'topology-app/**', 'camera-app/**'], // 拓扑图程序较大，打开那一页时才下载
+      injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'], globIgnores: ['pdfjs/**', 'cad/**', 'assets/cad*', 'topology-app/**', 'camera-app/**', 'wincc-app/theme-frame.js'], // 拓扑图程序较大，打开那一页时才下载
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
       includeAssets: ['favicon.png', 'icons/apple-touch-icon.png'],
       manifest: {

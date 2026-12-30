@@ -10,7 +10,7 @@ const color = computed(() => COLORS[[...(props.worker.name || '')].reduce((a, c)
 </script>
 
 <template>
-  <span class="worker-avatar" :style="{ width: size + 'px', height: size + 'px', fontSize: size * 0.42 + 'px', background: worker.avatar_url ? '#eee' : color }">
+  <span class="worker-avatar" :style="{ width: size + 'px', height: size + 'px', fontSize: size * 0.42 + 'px', background: worker.avatar_url ? 'var(--line-soft)' : color }">
     <img v-if="worker.avatar_url" :src="worker.avatar_url" :alt="worker.name" loading="lazy" />
     <span v-else>{{ initial }}</span>
   </span>

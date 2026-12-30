@@ -60,6 +60,6 @@ const back = computed(() => ({ name: 'plant', params: { plant: code.value || 'co
 main { padding: 16px; }
 .bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
 h1 { font-size: 20px; margin: 0; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 @media (max-width: 767px) { main { padding: 10px; } }
 </style>

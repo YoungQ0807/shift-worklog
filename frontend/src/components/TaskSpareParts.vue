@@ -27,4 +27,4 @@ function changed(){list.value?.load();emit('changed')}
   <SpareUsageRequest v-model="requestOpen" :task="task" @saved="changed" />
  </section>
 </template>
-<style scoped>.task-spare-parts{margin:18px 0}.tsp-title{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}.tsp-title h4{margin:0}.tsp-hint{color:#909399;font-size:13px;line-height:1.6}</style>
+<style scoped>.task-spare-parts{margin:18px 0}.tsp-title{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}.tsp-title h4{margin:0}.tsp-hint{color:var(--el-text-color-secondary);font-size:13px;line-height:1.6}</style>

@@ -17,7 +17,7 @@ const narrow = useNarrow()
 const KEEP = ['home', 'admin'] // 只能改名，和后端 MENU_KEEP 一致
 const PARENT = { topology: 'topo_menu', camera_topology: 'topo_menu', attendance: 'people', schedule: 'people' } // 「拓扑图」下拉里的、「人员与排班」的标签
 
-const rows = computed(() => Object.keys(MENU_NAMES).filter((k) => k !== 'wincc').map((key) => ({
+const rows = computed(() => Object.keys(MENU_NAMES).map((key) => ({
   key, child: key in PARENT, name: menuName(key), def: defaultMenuName(key), hidden: menuHidden(key),
   parentHidden: key in PARENT && menuHidden(PARENT[key]),
 })))
@@ -96,9 +96,9 @@ async function save() {
 </template>
 
 <style scoped>
-.menus-hint { color: #909399; font-size: 13px; line-height: 1.6; margin: 0 0 12px; max-width: 820px; }
+.menus-hint { color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.6; margin: 0 0 12px; max-width: 820px; }
 .menus-table { max-width: 820px; }
 .child { display: inline-block; padding-left: 20px; }
-.off { color: #a8abb2; }
-.note { color: #909399; font-size: 12px; line-height: 1.4; }
+.off { color: var(--el-text-color-placeholder); }
+.note { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.4; }
 </style>

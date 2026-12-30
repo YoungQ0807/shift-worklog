@@ -95,6 +95,8 @@ frontend/src/
   offline.js + stores/outbox.js  ★ 离线发件箱（IndexedDB）
   sw.js                   Service Worker（预缓存 + API 网络优先）
   photo.js                手机端压缩、读 EXIF
+  src/theme.css / theme.js          日间 / 黑夜两套颜色和切换（规则见 RULES.md）
+  scripts/check-theme.mjs           检查写死的颜色（npm run check:theme，CI 会跑）
   scripts/check-element-imports.mjs  检查每个 .vue 用到的 <el-*> 都 import 了（Element Plus 按需引入，CI 在构建前跑）
   components/DateTimeField.vue  选「日期 + 时间」：手机用系统自带选择器 + 「现在」，电脑用 el-date-picker + 数字快速输入（新加的时间框都用它）；min / max 两边都管，max 可写 'now'
   components/TimeField.vue      只选「几点几分」：手机用系统自带选择器，电脑打字（0715）或点半点列表；认不出 = 框变红、值为空

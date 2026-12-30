@@ -105,13 +105,13 @@ async function remove(r) {
 </template>
 
 <style scoped>
-.hist { display: flex; flex-direction: column; border: 1px solid #ebeef5; border-radius: 6px; }
-.h { display: grid; grid-template-columns: 130px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid #f2f3f5; }
+.hist { display: flex; flex-direction: column; border: 1px solid var(--el-border-color-lighter); border-radius: 6px; }
+.h { display: grid; grid-template-columns: 130px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
 .h:last-child { border-bottom: 0; }
-.h.cur { background: #f0f9eb; }
+.h.cur { background: var(--el-color-success-light-9); }
 .when { display: flex; gap: 6px; align-items: center; }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 h4 { margin: 16px 0 4px; }
 </style>

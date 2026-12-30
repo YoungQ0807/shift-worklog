@@ -301,8 +301,10 @@ function showTip(tip, wrap, e, html) {
 const linkById = id => rows('links').find(l => l._id === id);
 const isPending = l => str(l['状态']) === '待核实';
 function resolvedCssVars() {
+  const root = document.documentElement, was = root.dataset.theme; root.dataset.theme = 'light'; // 导出的图永远是日间的颜色
   const cs = getComputedStyle(document.documentElement); const m = {};
-  for (const k of ['--bg', '--panel', '--ink', '--muted', '--line', '--line2', '--accent', '--accent-soft', '--fiber', '--copper', '--other', '--warn', '--warn-soft', '--idle', '--idle-ink', '--font-body', '--font-mono']) m[k] = cs.getPropertyValue(k).trim();
+  for (const k of ['--bg', '--panel', '--ink', '--muted', '--line', '--line2', '--accent', '--accent-soft', '--fiber', '--copper', '--other', '--warn', '--warn-soft', '--ok', '--idle', '--idle-ink', '--font-body', '--font-mono']) m[k] = cs.getPropertyValue(k).trim();
+  if (was) root.dataset.theme = was; else delete root.dataset.theme;
   return m;
 }
 async function exportSvg(sel, filename) {

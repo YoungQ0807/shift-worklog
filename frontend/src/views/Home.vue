@@ -220,22 +220,22 @@ function open(id) {
 <style scoped>
 .sys-alert { margin-bottom: 10px; }
 .sys-alert a { color: var(--el-color-primary); text-decoration: none; }
-.overdue { margin-bottom: 12px; border: 1px solid #f56c6c; }
-.overdue :deep(.home-section-header) { background: #fef0f0; padding: 10px 16px; }
-.overdue :deep(.home-section-toggle) { color: #f56c6c; }
+.overdue { margin-bottom: 12px; border: 1px solid var(--el-color-danger); }
+.overdue :deep(.home-section-header) { background: var(--el-color-danger-light-9); padding: 10px 16px; }
+.overdue :deep(.home-section-toggle) { color: var(--el-color-danger); }
 .od-list { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 4px; }
 .home-shift-section { margin: 0; }
 .shift-card { cursor: pointer; container-type: inline-size; border: 0; }
 .shift-card:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
 .shift-card :deep(.el-card__body) { padding: 2px 4px 4px; }
-.shift-card .label { color: #888; font-size: 13px; }
+.shift-card .label { color: var(--el-text-color-secondary); font-size: 13px; }
 .shift-card .teams { font-size: 26px; font-weight: 600; margin: 6px 0; }
-.shift-card .meta { color: #555; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.home-shift-section.current { border-left: 4px solid #67c23a; }
-.home-booked-count { font-size: 12px; color: #e6a23c; white-space: nowrap; }
-.home-shift-section.next { border-left: 4px solid #409eff; }
-.mine .teams, .today-item.mine span { color: #409eff; }
+.shift-card .meta { color: var(--el-text-color-regular); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.home-shift-section.current { border-left: 4px solid var(--el-color-success); }
+.home-booked-count { font-size: 12px; color: var(--el-color-warning); white-space: nowrap; }
+.home-shift-section.next { border-left: 4px solid var(--el-color-primary); }
+.mine .teams, .today-item.mine span { color: var(--el-color-primary); }
 .counts { display: grid; grid-template-columns: max-content repeat(4, max-content); gap: 4px 8px;
   align-items: center; margin-top: 10px; font-size: 13px; }
 .counts .who { font-weight: 600; white-space: nowrap; }
@@ -252,21 +252,21 @@ function open(id) {
 @container (max-width: 305px) {
   .counts .hint { flex-basis: 100%; text-align: end; }
 }
-.cnt { color: #303133; font-variant-numeric: tabular-nums; }
+.cnt { color: var(--el-text-color-primary); font-variant-numeric: tabular-nums; }
 .who.mgr { color: var(--el-color-primary); }
-.cnt.busy { color: #b88230; }
+.cnt.busy { color: var(--warn-text); }
 .cnt.assigned { color: var(--el-color-primary); }
-.cnt.idle { color: #529b2e; }
-.cnt.absent { color: #909399; }
-.hint { margin-left: auto; color: #409eff; font-size: 12px; }
+.cnt.idle { color: var(--ok-text); }
+.cnt.absent { color: var(--el-text-color-secondary); }
+.hint { margin-left: auto; color: var(--el-color-primary); font-size: 12px; }
 .today { margin: 12px 0 4px; }
 .today :deep(.el-collapse-item__header), .today :deep(.el-collapse-item__wrap) { border-bottom: 0; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; margin-bottom: 8px; }
 .today-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.today-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: #f7f8fa; border-radius: 6px;
+.today-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--el-fill-color-light); border-radius: 6px;
   border: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
-.today-item:hover, .today-item.on { background: #ecf5ff; }
-.today-item.mine { outline: 1px solid #409eff; font-weight: 600; }
-.today-item:focus-visible { outline: 3px solid #409eff; outline-offset: 2px; }
+.today-item:hover, .today-item.on { background: var(--el-color-primary-light-9); }
+.today-item.mine { outline: 1px solid var(--el-color-primary); font-weight: 600; }
+.today-item:focus-visible { outline: 3px solid var(--el-color-primary); outline-offset: 2px; }
 </style>

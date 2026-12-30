@@ -4,6 +4,7 @@ import { ensureMenus } from './branding'
 import { getDept } from './dept'
 import { ROSTER_PERMS, peopleTabs } from './people'
 import { useAuth } from './stores/auth'
+import { trackUnit } from './unitBack'
 
 // 「排班」以前是一个页面带 ?tab=，现在每个标签一个地址；旧链接按标签转过去，其余参数照带
 const SCHEDULE_TABS = { teams: 'schedule-teams', config: 'schedule-config', holidays: 'schedule-holidays' }
@@ -11,18 +12,20 @@ function oldSchedule({ query: { tab, ...query } }) {
   return { name: Object.hasOwn(SCHEDULE_TABS, tab ?? '') ? SCHEDULE_TABS[tab] : 'schedule', query }
 }
 
+// meta.night：还没选过日间 / 黑夜的人，这一页是黑夜（theme.js；index.html 的首绘脚本里也有一份地址）
 const routes = [
   { path: '/login', name: 'login', component: () => import('./views/Login.vue'), meta: { public: true } },
-  { path: '/portal', name: 'portal', component: () => import('./views/Portal.vue'), meta: { public: true } }, // 选矿厂的全厂导航：车间 → 单位
-  { path: '/plant/:plant([a-z0-9]+)', name: 'plant', component: () => import('./views/Portal.vue'), meta: { public: true } },
-  { path: '/mica', name: 'mica', component: () => import('./views/Overview.vue') }, // MICA 首页：按权限转到总览或选矿厂
-  { path: '/wincc', name: 'wincc', component: () => import('./views/Mes.vue'), meta: { perms: ['wincc.view', 'wincc.edit'] } }, // MPP MES（原 WinCC 监控）
-  { path: '/overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view' } }, // 运营总览（全公司）
+  { path: '/portal', name: 'portal', component: () => import('./views/Portal.vue'), meta: { public: true, night: true } }, // 选矿厂的全厂导航：车间 → 单位
+  { path: '/plant/:plant([a-z0-9]+)', name: 'plant', component: () => import('./views/Portal.vue'), meta: { public: true, night: true } },
+  { path: '/mica', name: 'mica', component: () => import('./views/Overview.vue'), meta: { night: true } }, // MICA 首页：按权限转到总览或选矿厂
+  { path: '/wincc', name: 'wincc', component: () => import('./views/Mes.vue'), meta: { perms: ['wincc.view', 'wincc.edit'], night: true } }, // MPP MES（原 WinCC 监控）
+  { path: '/overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view', night: true } }, // 运营总览（全公司）
   { path: '/change-password', name: 'change-password', component: () => import('./views/ChangePassword.vue') },
   { path: '/exams/take/:id', name: 'exam-take', component: () => import('./views/ExamTake.vue') }, // 答题：全屏，不带菜单
   {
     path: '/',
     component: () => import('./views/Layout.vue'),
+    meta: { unit: true }, // 班组页面
     children: [
       { path: '', name: 'home', component: () => import('./views/Home.vue') },
       { path: 'board', redirect: '/' }, // 交接班已合并到首页
@@ -32,6 +35,7 @@ const routes = [
       { path: 'spares', name: 'spares', component: () => import('./views/SpareParts.vue'), meta: { perm: 'spare.view' } },
       { path: 'topology', name: 'topology', component: () => import('./views/Topology.vue'), meta: { perm: 'topology.view' } },
       { path: 'camera-topology', name: 'camera-topology', component: () => import('./views/CameraTopology.vue'), meta: { perm: 'camera.view' } },
+      { path: 'mes', name: 'unit-mes', component: () => import('./views/Wincc.vue'), meta: { perms: ['wincc.view', 'wincc.edit'] } }, // 班组菜单里的 MPP MES，和 /wincc 同一个页面（用户 2026-12-30 加回）
       { path: 'exams', name: 'exams', component: () => import('./views/Exams.vue') },
       { // 人员与排班：meta.tab = 所在的标签；meta.back = 没权限时退回哪里（默认首页）
         path: 'people', name: 'people', component: () => import('./views/People.vue'),
@@ -138,5 +142,7 @@ router.beforeEach(async (to, from) => {
   }
   return true
 })
+
+trackUnit(router)
 
 export default router

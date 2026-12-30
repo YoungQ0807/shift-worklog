@@ -3,17 +3,21 @@ import { createPinia } from 'pinia'
 import { ElLoading, ElMessage } from 'element-plus'
 import { h } from 'vue'
 import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import './theme.css'
 import App from './App.vue'
 import router from './router'
 import { i18n, personName, setLang } from './i18n'
 import './style.css'
 import { inApp } from './nativeApp'
+import { installTheme } from './theme'
 import { installBackClose } from './backClose'
 import { installPinchZoom } from './pinchZoom'
 import { installSelectClose } from './selectClose'
 import { installKeyboard, vPress, vRove } from './keyboard'
 
 setLang(i18n.global.locale.value)
+installTheme(router)
 
 const app = createApp(App).use(createPinia()).use(router).use(i18n).use(ElLoading).use(ElMessage)
 app.config.globalProperties.$pn = personName // 模板里显示人名用 $pn(name)：自带管理员跟着语言显示

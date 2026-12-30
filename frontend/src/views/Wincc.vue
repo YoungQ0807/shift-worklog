@@ -71,7 +71,7 @@ onMounted(() => {
   window.addEventListener('resize', fit)
   window.addEventListener('popstate', onPop)
   // 在单位页面里是顶栏，在 MPP MES 页面里是总顶栏和车间栏
-  for (const el of document.querySelectorAll('.topbar, .mica-header, .mes-page .bar')) watcher.observe(el)
+  for (const el of document.querySelectorAll('.topbar, .mica-header, .shop-strip')) watcher.observe(el)
   fit()
 })
 onBeforeUnmount(() => {
@@ -89,8 +89,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.wincc-page iframe { display: block; width: 100%; height: 100%; border: 0; background: #f3f5f7; }
-.wincc-page.full { position: fixed; inset: 0; z-index: 1999; background: #f3f5f7; box-sizing: border-box;
+.wincc-page iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--page-bg); }
+.wincc-page.full { position: fixed; inset: 0; z-index: 1999; background: var(--page-bg); box-sizing: border-box;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); /* 让开手机状态栏 */ }
 /* 手机竖着、锁不了横屏时：整个画面转 90°（里面的点按、拖动由浏览器换算好） */
 @media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) {

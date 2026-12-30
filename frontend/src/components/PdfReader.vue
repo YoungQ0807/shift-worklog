@@ -385,10 +385,10 @@ defineExpose({ go })
 .sheet-box { flex:1; min-height:0; position:relative; }
 .sheet { background:var(--el-border-color-darker); position:absolute; inset:0; overflow:hidden; touch-action:none; cursor:grab; }
 .sheet:active { cursor:grabbing; }
-.sheet :deep(.pdf-page) { position:absolute; left:0; top:0; overflow:hidden; background:#fff; }
+.sheet :deep(.pdf-page) { position:absolute; left:0; top:0; overflow:hidden; background:#fff; } /* theme-ok：文件保持原色 */
 .sheet :deep(canvas) { position:absolute; left:0; top:0; width:100%; height:100%; }
 .sheet :deep(.pdf-marks) { position:absolute; inset:0; z-index:1; pointer-events:none; }
-.sheet :deep(.pdf-marks i) { position:absolute; transform-origin:0 0; background:#ffd500; opacity:.45; mix-blend-mode:multiply; border-radius:2px; }
+.sheet :deep(.pdf-marks i) { position:absolute; transform-origin:0 0; background:#ffd500; opacity:.45; mix-blend-mode:multiply; border-radius:2px; } /* theme-ok：文件保持原色 */
 .wheel-hint { display:none; font-size:12px; color:var(--el-text-color-secondary); padding:4px 8px; text-align:center; }
 @media (hover:hover) and (pointer:fine) { .wheel-hint { display:block; } }
 .controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px; padding:4px 0; }

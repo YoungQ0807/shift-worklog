@@ -461,17 +461,17 @@ async function saveBulk() {
 <style scoped>
 .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
 .toolbar .el-button + .el-button { margin-left: 0; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; margin-bottom: 8px; }
-.sheet-wrap { overflow-x: auto; background: #fff; border-radius: 8px; }
+.sheet-wrap { overflow-x: auto; background: var(--el-bg-color); border-radius: 8px; }
 .sheet { border-collapse: collapse; font-size: 13px; width: max-content; min-width: 100%; }
-.sheet th, .sheet td { border: 1px solid #ebeef5; padding: 0 8px; height: 38px; text-align: left; white-space: nowrap; }
-.sheet th { background: #f5f7fa; font-weight: 500; position: sticky; top: 0; z-index: 1; }
+.sheet th, .sheet td { border: 1px solid var(--el-border-color-lighter); padding: 0 8px; height: 38px; text-align: left; white-space: nowrap; }
+.sheet th { background: var(--el-fill-color-light); font-weight: 500; position: sticky; top: 0; z-index: 1; }
 .sheet .av { width: 40px; text-align: center; padding: 0 4px; }
 .c-act { width: 60px; text-align: center !important; }
 .c-ops { width: 1%; white-space: nowrap; }
 .c-role { width: 120px; transition: background .4s; }
-.c-role.ok { background: #e1f3d8; }
+.c-role.ok { background: var(--el-color-success-light-8); }
 .rolesel { width: 110px; }
 .xcol { min-width: 110px; }
 .exam-pick { width: 340px; max-width: 100%; }
@@ -479,26 +479,26 @@ async function saveBulk() {
 .score-btn { border: 0; text-align: left; padding: 0; background: none; font: inherit; color: var(--el-color-primary); cursor: pointer; }
 .score-btn:hover .pct { text-decoration: underline; }
 .pct { display: inline-block; min-width: 92px; font-variant-numeric: tabular-nums; }
-.colhead { cursor: pointer; color: #303133; }
-.colhead:hover { color: #409eff; }
+.colhead { cursor: pointer; color: var(--el-text-color-primary); }
+.colhead:hover { color: var(--el-color-primary); }
 .addcol { width: 1%; }
 .cell { cursor: text; min-width: 90px; transition: background .4s; }
-.cell:hover { background: #f5faff; }
+.cell:hover { background: var(--row-hint); }
 .cell { position: relative; }
-.cell.on { background: #ecf5ff; }
+.cell.on { background: var(--el-color-primary-light-9); }
 /* 编辑框盖在格子上（绝对定位），不改变列宽和行高，点格子时表格不会跳 */
 .cell .cell-editor { position: absolute; inset: 3px 2px; width: auto; min-width: 0; }
 .cell.on > span.ghost { visibility: hidden; }
-.cell.ok { background: #e1f3d8; }
+.cell.ok { background: var(--el-color-success-light-8); }
 
 .avbtn { cursor: pointer; display: inline-flex; }
-tr.inactive td { color: #a8abb2; }
-tr.draft td { background: #fdf6ec; }
+tr.inactive td { color: var(--el-text-color-placeholder); }
+tr.draft td { background: var(--el-color-warning-light-9); }
 /* 左右滑时姓名一直看得见（用户 2026-12-23）；放在各种背景色后面，但不盖掉编辑 / 保存成功的颜色 */
 .sheet .c-name { position: sticky; left: 0; z-index: 1; min-width: 130px; }
 .sheet th.c-name { z-index: 2; }
-.sheet td.c-name:not(.on, .ok, :hover) { background: #fff; }
-tr.draft td.c-name.on { background: #fdf6ec; }
+.sheet td.c-name:not(.on, .ok, :hover) { background: var(--el-bg-color); }
+tr.draft td.c-name.on { background: var(--el-color-warning-light-9); }
 @media (max-width: 767px) { .sheet .c-name { min-width: 96px; max-width: 120px; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; } }
 .addrow { margin-top: 8px; }
 </style>

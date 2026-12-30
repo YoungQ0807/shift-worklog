@@ -689,13 +689,13 @@ function histText(h) {
 .part-edit { margin-inline-start: auto; }
 .proj-link { cursor: pointer; }
 .part-person { padding-inline-start: 8px; }
-.part-own { color: var(--el-color-warning-dark-2, #b88230); }
+.part-own { color: var(--el-color-warning-dark-2); }
 .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .team { font-weight: 600; }
 .content { font-size: 16px; line-height: 1.6; margin: 12px 0 4px; white-space: pre-wrap; word-break: break-word; }
-.muted { color: #909399; display: inline-flex; align-items: center; gap: 4px; }
+.muted { color: var(--el-text-color-secondary); display: inline-flex; align-items: center; gap: 4px; }
 .trbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 20px; }
-.err { color: #f56c6c; }
+.err { color: var(--el-color-danger); }
 .small { font-size: 12px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .actions .el-button + .el-button { margin-left: 0; }

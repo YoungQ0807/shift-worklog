@@ -25,7 +25,7 @@ const CHART = (() => {
     }
     const X = t => L + (w - L - Rr) * (t - view.start) / (view.end - view.start), Y = v => T + (h - T - B) * (1 - (v - lo) / (hi - lo));
     g.lineWidth = 1; g.fillStyle = css('--ink2'); g.textAlign = 'right';
-    for (const v of lane.bool ? [0, 1] : ticks(lo, hi, 4)) { g.strokeStyle = '#e7e7e7'; g.beginPath(); g.moveTo(L, Math.round(Y(v)) + .5); g.lineTo(w - Rr, Math.round(Y(v)) + .5); g.stroke(); if (!empty) g.fillText(lane.bool ? lane.fmt(v) : v.toLocaleString(locale, { maximumFractionDigits: 6 }), L - 6, Y(v)); }
+    for (const v of lane.bool ? [0, 1] : ticks(lo, hi, 4)) { g.strokeStyle = css('--grid'); g.beginPath(); g.moveTo(L, Math.round(Y(v)) + .5); g.lineTo(w - Rr, Math.round(Y(v)) + .5); g.stroke(); if (!empty) g.fillText(lane.bool ? lane.fmt(v) : v.toLocaleString(locale, { maximumFractionDigits: 6 }), L - 6, Y(v)); }
     const span = view.end - view.start, st = STEPS.find(x => span / x <= Math.max(2, w / 110)) || STEPS.at(-1), off = new Date(view.start).getTimezoneOffset() * 60000;
     g.textAlign = 'center';
     for (let t = Math.ceil((view.start - off) / st) * st + off; t <= view.end; t += st) { const d = new Date(t), x = X(t); if (x < L + 14 || x > w - 26) continue; g.fillText(st >= 86400000 || (d.getHours() === 0 && d.getMinutes() === 0) ? d.toLocaleDateString(locale, { month: 'numeric', day: 'numeric' }) : d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false }), x, h - 8); }
@@ -35,7 +35,7 @@ const CHART = (() => {
     for (const [v, n] of [[lane.lo, lane.loName], [lane.hi, lane.hiName]]) if (!lane.bool && v != null && v >= lo && v <= hi) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - Rr, Y(v)); g.stroke(); g.fillText(`${n} ${lane.fmt(v)}`, w - Rr - 4, Y(v) + (Y(v) < 22 ? 9 : -8)); }
     g.setLineDash([]);
     // 最低～最高的浅色带，平均值的线；没有数据的地方断开
-    const blue = css('--blue'), from = s.live ?? Infinity; let run = [];
+    const blue = css('--curve'), from = s.live ?? Infinity; let run = [];
     g.save(); g.beginPath(); g.rect(L, 0, w - L - Rr, h); g.clip(); // 左右多取的数据不画到外面
     const flush = () => {
       if (!run.length) return;
@@ -46,8 +46,8 @@ const CHART = (() => {
     };
     s.t.forEach((_, i) => { if (s.avg[i] == null) { flush(); return; } if (i === from && run.length) { const last = run.at(-1); flush(); run.push(last); } run.push(i); }); flush(); g.setLineDash([]); g.restore();
     if (view.hover != null && s.t.length) {
-      const i = near(s.t, view.hover), x = X(s.t[i]); g.strokeStyle = '#8b97a3'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
-      if (s.avg[i] != null) { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, Y(s.avg[i]), 6, 0, 7); g.fill(); g.fillStyle = blue; g.beginPath(); g.arc(x, Y(s.avg[i]), 4, 0, 7); g.fill(); }
+      const i = near(s.t, view.hover), x = X(s.t[i]); g.strokeStyle = css('--steel'); g.lineWidth = 1; g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
+      if (s.avg[i] != null) { g.fillStyle = css('--card'); g.beginPath(); g.arc(x, Y(s.avg[i]), 6, 0, 7); g.fill(); g.fillStyle = blue; g.beginPath(); g.arc(x, Y(s.avg[i]), 4, 0, 7); g.fill(); }
     }
   }
   function near(a, x) { let l = 0, r = a.length - 1; while (l < r) { const m = (l + r) >> 1; if (a[m] < x) l = m + 1; else r = m; } return l && x - a[l - 1] < a[l] - x ? l - 1 : l; }

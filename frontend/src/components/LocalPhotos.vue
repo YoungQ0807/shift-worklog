@@ -29,7 +29,7 @@ onUnmounted(() => urls.value.forEach(URL.revokeObjectURL))
 
 <style scoped>
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 8px; width: 100%; }
-.cell { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: #eee; }
+.cell { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: var(--line-soft); }
 .cell img { width: 100%; height: 100%; object-fit: cover; }
 .badge { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; background: rgba(0,0,0,.55); color: #fff; padding: 2px 4px; }
 .rm { position: absolute; top: 2px; right: 2px; border: 0; border-radius: 50%; width: 22px; height: 22px; background: rgba(0,0,0,.6); color: #fff; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }

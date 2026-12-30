@@ -40,15 +40,15 @@ const dept = computed(() => (auth.multiDept ? localName(auth.deptById(props.item
 </template>
 
 <style scoped>
-.fb-item { background: #fff; border: 1px solid #e4e7ed; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+.fb-item { background: var(--el-bg-color); border: 1px solid var(--el-border-color-light); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
 .fb-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .fb-who { font-weight: 600; font-size: 14px; }
 .fb-act { margin-left: auto; }
-.fb-muted { color: #909399; font-size: 13px; }
+.fb-muted { color: var(--el-text-color-secondary); font-size: 13px; }
 .fb-from { margin-top: 8px; word-break: break-all; }
-.fb-from a { color: #409eff; }
+.fb-from a { color: var(--el-color-primary); }
 .fb-photos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.fb-photos .el-image { width: 76px; height: 76px; border-radius: 6px; background: #f0f2f5; }
-.fb-reply { margin-top: 10px; padding: 8px 10px; background: #f4f8ff; border-left: 3px solid #409eff; border-radius: 4px; }
-.fb-reply b { font-size: 13px; color: #606266; }
+.fb-photos .el-image { width: 76px; height: 76px; border-radius: 6px; background: var(--el-fill-color); }
+.fb-reply { margin-top: 10px; padding: 8px 10px; background: var(--row-hint); border-left: 3px solid var(--el-color-primary); border-radius: 4px; }
+.fb-reply b { font-size: 13px; color: var(--el-text-color-regular); }
 </style>

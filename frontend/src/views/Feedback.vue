@@ -104,6 +104,6 @@ async function save() {
 .fb-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .fb-kind { width: 200px; }
 .fb-list { min-height: 200px; }
-.fb-none { color: #909399; padding: 40px 0; text-align: center; }
-.fb-hint { color: #909399; }
+.fb-none { color: var(--el-text-color-secondary); padding: 40px 0; text-align: center; }
+.fb-hint { color: var(--el-text-color-secondary); }
 </style>

@@ -56,7 +56,7 @@
 
 **会加重服务器负担的改动要先告诉用户**（用户 2026-12-14）：新增定时任务、每条记录都写的大表、存大文件、频繁调用 AI、轮询等，交付时说明大概增加多少（CPU / 内存 / 硬盘 / 每天调用次数）。服务器：Dell OptiPlex 7020，i7-12700、16 GB 内存、477 GB 硬盘（2026-12-14 已用 112 GB）。
 
-**交付前**：`backend` 下跑全部测试；`frontend` 下 `npm run build`、`npm run check:element` 和 `npm run check:keyboard`；用 Playwright 在浏览器里点一遍改到的页面（控制台无报错、点击后布局不跳；塞语看一遍）。
+**交付前**：`backend` 下跑全部测试；`frontend` 下 `npm run build`、`npm run check:element`、`npm run check:theme` 和 `npm run check:keyboard`；用 Playwright 在浏览器里点一遍改到的页面（控制台无报错、点击后布局不跳；塞语看一遍）。
 
 ## 已确定的方向
 
@@ -116,6 +116,7 @@
 - 表格「操作」列用 `RowActions.vue`。
 - **电脑端能用键盘操作**（`keyboard.js`；新页面照 [KEYBOARD_GUIDE.md](docs/KEYBOARD_GUIDE.md) 做，用户 2026-12-30）：列表加 `v-rove`，能点但不是按钮的加 `v-press`，弹窗加 `data-enter`，跑 `npm run check:keyboard`，**确认框用 `confirmBox`、不直接用 `ElMessageBox.confirm`**（危险的先停在「取消」），所有删除都要确认；方向键不能一按就改值。见 `RULES.md`「键盘操作」。
 - **Element Plus 按需引入**：每个 .vue 自己 import 组件，漏了构建不报错、组件不显示 → 跑 `npm run check:element`。样式仍在 `main.js` 整份引入，别改。
+- **日间 / 黑夜**：颜色只用 `src/theme.css` 的变量，不写死；两种模式只差颜色。改完两种模式都看一眼。见 `RULES.md`「日间 / 黑夜」。
 - **选「日期 + 时间」一律用 `components/DateTimeField.vue`**。
 - **塞语最长**：界面改完用塞语在电脑和手机上各看一遍；人名显示用 `$pn(name)`。
 - PowerShell 脚本规则（UTF-8 BOM + CRLF、5.1 的坑）见 AI_GUIDE 不变量 9。

@@ -218,18 +218,18 @@ const userLabel = (u) => (u.user_id == null ? t('log.system') : u.name === u.use
 .filters { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 64px; }
 .w { width: 100% !important; box-sizing: border-box; }
 .filters :deep(.el-date-editor.el-range-editor) { width: 100% !important; box-sizing: border-box; }
-.cnt { float: right; color: #909399; font-size: 12px; margin-left: 12px; }
-.list { background: #fff; border-radius: 8px; padding: 4px 16px; min-height: 120px; }
-.entry { padding: 10px 0; border-bottom: 1px solid #f2f3f5; }
+.cnt { float: right; color: var(--el-text-color-secondary); font-size: 12px; margin-left: 12px; }
+.list { background: var(--el-bg-color); border-radius: 8px; padding: 4px 16px; min-height: 120px; }
+.entry { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
 .entry.link { cursor: pointer; }
-.entry.link:hover .target { color: #409eff; }
-.when { font-size: 12px; color: #909399; }
+.entry.link:hover .target { color: var(--el-color-primary); }
+.when { font-size: 12px; color: var(--el-text-color-secondary); }
 .what { margin-top: 2px; line-height: 1.6; }
-.sys { color: #909399; }
-.target { color: #303133; font-weight: 500; }
-.details { margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: #606266; }
+.sys { color: var(--el-text-color-secondary); }
+.target { color: var(--el-text-color-primary); font-weight: 500; }
+.details { margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: var(--el-text-color-regular); }
 .details li { word-break: break-word; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 .more { display: block; margin: 8px auto; }
 </style>

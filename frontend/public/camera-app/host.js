@@ -151,7 +151,7 @@ const HOST = (() => {
     const [page, css, host, ...app] = await Promise.all(['index.html', 'app.css', 'host.js', 'app.js'].map(async f => { const r = await fetch(f, { cache: 'no-store' }); if (!r.ok) throw Error(f); return r.text(); }));
     const data = JSON.stringify({ ...d, savedAt: new Date().toISOString(), lang: H.lang }).replace(/</g, '\\u003c');
     // 先放页尾，再放页头：每次都只认页面自己的标签，不会碰到放进去的内容
-    return page.replace('</body>', () => OFF_TAG + data + '<\/script><script id="offlineApp" type="text/plain">' + app.join('\n') + '<\/script></body>')
+    return page.replace(/<script src="\/wincc-app\/theme-frame.js"><\/script>\n?/, '').replace('</body>', () => OFF_TAG + data + '<\/script><script id="offlineApp" type="text/plain">' + app.join('\n') + '<\/script></body>')
       .replace(/<script src="host.js"><\/script>/, () => '<script data-offline>' + host + '<\/script>')
       .replace(/<link rel="stylesheet"[^>]*>/, () => '<style>' + css + '</style>');
   };

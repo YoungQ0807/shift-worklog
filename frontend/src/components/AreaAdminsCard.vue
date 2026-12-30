@@ -55,6 +55,6 @@ async function remove(a) {
 .list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 32px; align-items: center; }
 .add { display: flex; gap: 8px; margin-top: 10px; max-width: 420px; }
 .who { flex: 1; min-width: 0; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 </style>
