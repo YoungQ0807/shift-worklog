@@ -59,6 +59,7 @@ const routes = [
   },
   { path: '/plant/:plant([a-z0-9]+)/manage', name: 'plant-manage', component: () => import('./views/AreaManage.vue') },
   { path: '/workshop/:id(\\d+)/manage', name: 'shop-manage', component: () => import('./views/AreaManage.vue') },
+  { path: '/company-ask', name: 'company-ask', component: () => import('./views/CompanyAsk.vue'), meta: { admin: true } },
   { // 系统管理（公司级）：地址和以前一样，只是换了外框
     path: '/',
     component: () => import('./views/AdminLayout.vue'),

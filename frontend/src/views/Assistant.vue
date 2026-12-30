@@ -17,6 +17,8 @@ import { useAuth } from '../stores/auth'
 import TaskDetail from '../components/TaskDetail.vue'
 
 const { t, locale } = useI18n()
+// company：顶栏的公司级问答（系统管理员），查全部班组
+const props = defineProps({ company: Boolean })
 const auth = useAuth()
 const router = useRouter()
 const errText = (e) => { const d = e.response?.data?.detail; return typeof d === 'string' ? translateError(d, locale.value, t) : t('common.requestFailed') }
@@ -47,7 +49,7 @@ async function viewSource(source) {
 const past = ref([])
 const allUsers = ref(false)
 const onlyBad = ref(false)
-const examples = computed(() => [t('asst.ex1'), t('asst.ex2'), t('asst.ex3'), t('asst.ex4'), t('asst.ex5'), ...(auth.can('topology.view') ? [t('asst.ex6')] : [])])
+const examples = computed(() => props.company ? [t('asst.cx1'), t('asst.cx2'), t('asst.cx3')] : [t('asst.ex1'), t('asst.ex2'), t('asst.ex3'), t('asst.ex4'), t('asst.ex5'), ...(auth.can('topology.view') ? [t('asst.ex6')] : [])])
 
 function render(text) {
   const html = DOMPurify.sanitize(marked.parse(text || ''))
@@ -76,7 +78,7 @@ async function send(q) {
   busy.value = true
   scroll()
   try {
-    const { data } = await api.post('/assistant/ask', { question, lang: locale.value, history }, { silent: true, timeout: 300000 })
+    const { data } = await api.post('/assistant/ask', { question, lang: locale.value, history, company: props.company }, { silent: true, timeout: 300000 })
     if (dept !== auth.dept) return
     msgs.value.push({ role: 'assistant', content: data.answer, id: data.id, sources: data.sources, proposal: data.proposal, rating: null })
   } catch (e) {
@@ -104,9 +106,9 @@ onMounted(loadPast)
 
 <template>
   <div class="page asst-page">
-    <h2 class="asst-h">{{ menuName('assistant') }}</h2>
+    <h2 class="asst-h">{{ props.company ? t('asst.companyTitle') : menuName('assistant') }}</h2>
     <DocumentPreview ref="preview" />
-    <div class="asst-hint">{{ t('asst.hint') }}{{ auth.can('topology.edit') ? ' ' + t('prop.hint') : '' }}</div>
+    <div class="asst-hint">{{ t(props.company ? 'asst.companyHint' : 'asst.hint') }}{{ !props.company && auth.can('topology.edit') ? ' ' + t('prop.hint') : '' }}</div>
     <div ref="box" class="asst-chat" @click="onClick">
       <div v-if="!msgs.length" class="asst-empty">
         <div class="asst-try">{{ t('asst.try') }}</div>

@@ -10,7 +10,7 @@ from . import departments as _departments  # noqa: F401  注册员工车间跟�
 from .db import SessionLocal, engine, get_db
 from . import drawing_translate, migrate, translation_service
 from .config import get_settings
-from .routers import area_admins, analysis as analysis_router, attendance, departments as departments_router, branding, duty, equipment, equipment_stats, explain as explain_router, task_logs, overtime, inspections, audit_log, auth, export, handover, llm_settings, projects, roles, schedule, server_address as server_address_router, storage, system_update, tasks, translation, users, workers
+from .routers import area_admins, nav_fixed, analysis as analysis_router, attendance, departments as departments_router, branding, duty, equipment, equipment_stats, explain as explain_router, task_logs, overtime, inspections, audit_log, auth, export, handover, llm_settings, projects, roles, schedule, server_address as server_address_router, storage, system_update, tasks, translation, users, workers
 from .seed import seed, seed_glossary
 from .security import require_admin
 from .routers import exam_mine, exam_papers, exam_results, exam_scores, exams, team_preview
@@ -60,6 +60,7 @@ app.include_router(departments_router.router)
 app.include_router(departments_router.workshop_router)
 app.include_router(departments_router.plant_router)
 app.include_router(area_admins.router)
+app.include_router(nav_fixed.router)
 app.include_router(branding.router)
 app.include_router(overtime.router)
 app.include_router(users.router)

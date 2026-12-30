@@ -28,6 +28,7 @@ class AskIn(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     lang: Lang = "zh"
     history: list[Turn] = Field(default_factory=list, max_length=20)
+    company: bool = False  # 公司级问答（查全部班组），只给系统管理员
 
 
 class AskOut(BaseModel):
@@ -65,11 +66,14 @@ def _require_ask(db: Session, user: User) -> permissions.Who:
 def ask(body: AskIn, db: Session = Depends(get_db), user: User = Depends(get_current_user),
         dept: int | None = Depends(get_dept)):
     w = _require_ask(db, user)
+    if body.company:
+        permissions.require(w.is_admin, "admin only")
+        dept = None
     recent = db.scalar(select(func.count()).select_from(AiQuestion).where(
         AiQuestion.user_id == user.id, AiQuestion.created_at >= utcnow() - timedelta(hours=1)))
     if recent >= PER_HOUR:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too many questions, try again later")
-    ctx = assistant.Ctx(db=db, user=user, who=w, dept=dept, lang=body.lang)
+    ctx = assistant.Ctx(db=db, user=user, who=w, dept=dept, lang=body.lang, company=body.company)
     q = body.question.strip()
     row = AiQuestion(user_id=user.id, department_id=dept, question=q, lang=body.lang)
     try:

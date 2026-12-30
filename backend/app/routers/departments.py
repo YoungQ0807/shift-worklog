@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import nav_fixed
 from .. import areas, audit, inspection_service, permissions, translation_service
 from ..db import Base, begin_sqlite_write, get_db
 from ..departments import all_departments
@@ -61,6 +62,7 @@ class PortalOut(BaseModel):
     departments: list[PortalDept]
     workshops: list[WorkshopOut]
     plants: list[PlantOut]
+    fixed: dict[str, nav_fixed.Button]  # 固定按钮的名称、隐藏、位置
 
 
 @router.get("", response_model=PortalOut)
@@ -79,7 +81,7 @@ def portal(db: Session = Depends(get_db)):
                               on_duty_teams=[TeamName(id=t.id, name_zh=names[t.id].name_zh, name_sr=names[t.id].name_sr,
                                                       name_en=names[t.id].name_en) for t in on]))
     shops = db.scalars(select(Workshop).order_by(Workshop.sort_order, Workshop.id)).all()
-    return PortalOut(shift_kind=k, departments=out, workshops=[WorkshopOut.model_validate(w) for w in shops],
+    return PortalOut(fixed=nav_fixed.load(db), shift_kind=k, departments=out, workshops=[WorkshopOut.model_validate(w) for w in shops],
                      plants=[PlantOut.model_validate(p) for p in db.scalars(select(Plant).order_by(Plant.sort_order, Plant.id))])
 
 
