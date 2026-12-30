@@ -351,7 +351,7 @@ defineExpose({ show, close })
 .preview-langs { display:flex; flex:none; border:1px solid var(--el-border-color); border-radius:6px; overflow:hidden; }
 .preview-langs button { border:0; padding:0 12px; height:34px; background:var(--el-bg-color); color:inherit; font-size:14px; cursor:pointer; }
 .preview-langs button + button { border-left:1px solid var(--el-border-color); }
-.preview-langs button.on { background:var(--el-color-primary); color:#fff; }
+.preview-langs button.on { background:var(--primary-solid); color:#fff; }
 /* 说明文字长短不一：留够位置，换语言时下面的图纸不跳 */
 .preview-state { flex:1 1 320px; min-width:0; min-height:38px; display:flex; flex-wrap:wrap; align-items:center; align-content:center; gap:0 12px; font-size:13px; line-height:19px; color:var(--el-text-color-secondary); }
 .preview-state span { overflow-wrap:anywhere; }

@@ -1,5 +1,5 @@
 <script setup>
-// MPP MES（原「WinCC 监控」）：放在选矿厂车间栏最前面，不再是某个单位里的菜单。
+// MPP MES（原「WinCC 监控」）：放在选矿厂车间栏最前面；班组菜单里也有（/mes，直接用 Wincc.vue）。
 import { computed, onMounted } from 'vue'
 import MicaHeader from '../components/MicaHeader.vue'
 import ShopRow from '../components/ShopRow.vue'
@@ -14,12 +14,12 @@ onMounted(() => { auth.loadTeams().catch(() => {}) })
 <template>
   <div class="mes-page">
     <MicaHeader />
-    <div class="bar"><ShopRow :shops="shops" active="mes" /></div>
+    <ShopRow :shops="shops" active="mes" />
     <div class="body"><Wincc /></div>
   </div>
 </template>
 
 <style scoped>
-.mes-page .bar { background: #0f0b1e; padding: 8px 16px; }
+.mes-page { background: var(--page-bg); }
 .mes-page .body { padding: 8px 16px; }
 </style>

@@ -101,10 +101,10 @@ defineExpose({ check })
 </template>
 
 <style scoped>
-.au-cur { margin: 0 0 10px; color: #606266; }
+.au-cur { margin: 0 0 10px; color: var(--el-text-color-regular); }
 .au-bar { margin-bottom: 8px; }
 .au-bar.hidden { visibility: hidden; }
-.au-tip { margin: 0; min-height: 4.5em; line-height: 1.5; color: #909399; font-size: 13px; }
-.au-tip.err { color: #f56c6c; }
-.au-tip.warn { color: #e6a23c; }
+.au-tip { margin: 0; min-height: 4.5em; line-height: 1.5; color: var(--el-text-color-secondary); font-size: 13px; }
+.au-tip.err { color: var(--el-color-danger); }
+.au-tip.warn { color: var(--el-color-warning); }
 </style>

@@ -143,7 +143,7 @@ watch(() => route.query, applyQuery)
 </template>
 
 <style scoped>
-.muted { color: #909399; font-size: 13px; }
+.muted { color: var(--el-text-color-secondary); font-size: 13px; }
 .small { font-size: 12px; }
 .names { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .row2 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

@@ -62,5 +62,5 @@ async function retry(row) {
 .uh-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .update-history p { margin: 4px 0; }
 .update-history ul { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
-.uh-muted { color: #909399; }
+.uh-muted { color: var(--el-text-color-secondary); }
 </style>

@@ -132,8 +132,8 @@ Object.assign(TXT, {
 
     /** 跟着实时走：每次有新值就补画尾巴，隔一阵再取历史；正在看某一刻时不动 */
     P.live = () => { if (dead || !P.ids.length || view.hover != null || !P.follow) return; if (!timer && Date.now() - lastAt > Math.max(10000, P.span / 720)) P.load(); paint(); };
-    const ro = new ResizeObserver(later); ro.observe(el);
-    P.destroy = () => { if (dead) return; dead = true; watching--; seq++; clearTimeout(timer); clearTimeout(sticky); cancelAnimationFrame(frame); ro.disconnect(); el.remove(); };
+    const ro = new ResizeObserver(later); ro.observe(el); addEventListener('themechange', paint);
+    P.destroy = () => { if (dead) return; dead = true; watching--; seq++; clearTimeout(timer); clearTimeout(sticky); cancelAnimationFrame(frame); ro.disconnect(); removeEventListener('themechange', paint); el.remove(); };
     return P;
   };
 

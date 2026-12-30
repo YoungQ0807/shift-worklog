@@ -95,6 +95,6 @@ async function unlock() {
 <style scoped>
 .mb { margin-bottom: 12px; }
 .status { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 </style>

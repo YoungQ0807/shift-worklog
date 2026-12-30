@@ -40,6 +40,6 @@ const days = computed({
 .work-plan-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
 .work-plan-select { width: 240px; max-width: 100%; }
 .work-plan-days { display: flex; align-items: center; gap: 8px; }
-.work-plan-hint { flex-basis: 100%; color: #909399; line-height: 1.5; min-height: 42px; }
+.work-plan-hint { flex-basis: 100%; color: var(--el-text-color-secondary); line-height: 1.5; min-height: 42px; }
 @media (max-width: 480px) { .work-plan-select { width: 100%; } }
 </style>

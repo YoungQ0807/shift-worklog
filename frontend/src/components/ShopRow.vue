@@ -28,15 +28,19 @@ const isOn = (key) => props.active === (key === 'whole' ? 'all' : key)
 </script>
 
 <template>
-  <nav class="shop-row">
+  <div class="shop-strip"><nav class="shop-row">
     <router-link v-for="c in chips" :key="c.key" :to="c.to" :class="['chip', { on: isOn(c.key) }]">{{ c.label }}</router-link>
-  </nav>
+  </nav></div>
 </template>
 
 <style scoped>
+/* 整条在这里定（边距、大屏放大），选矿厂页和 MPP MES 页一样，点来点去按钮不变大小、不挪位置 */
+.shop-strip { padding: 12px 16px 0; background: var(--page-bg); }
+@media (min-width: 1700px) { .shop-strip { zoom: 1.2; } }
+@media (min-width: 2300px) { .shop-strip { zoom: 1.5; } }
 .shop-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { padding: 7px 18px; border: 1px solid #38285f; border-radius: 5px; background: #1a1335; color: #eee9fb; text-decoration: none; }
+.chip { padding: 7px 18px; border: 1px solid var(--el-border-color-light); border-radius: 5px; background: var(--el-bg-color); color: var(--el-text-color-primary); text-decoration: none; }
 .chip { white-space: nowrap; }
 @media (max-width: 767px) { .shop-row { flex-wrap: nowrap; overflow-x: auto; } .chip { padding: 7px 12px; } }
-.chip.on { background: #5b2a86; border-color: #5b2a86; color: #ffe08a; }
+.chip.on { background: var(--chip-on-bg); border-color: var(--chip-on-bg); color: var(--chip-on-text); }
 </style>

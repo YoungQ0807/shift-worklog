@@ -67,5 +67,5 @@ async function save() {
   </el-dialog>
 </template>
 <style scoped>
-.spf-grid { display:grid;grid-template-columns:1fr 1fr;gap:12px }.spf-grid .el-input-number { max-width:100% }.spf-photo { display:flex;flex-direction:column;gap:8px;max-width:100% }.spf-photo img { width:120px;height:100px;object-fit:contain }.spf-photo input { max-width:100% }.spf-hint,.spf-photo small { color:#909399;line-height:1.5 }@media(max-width:480px){.spf-grid{grid-template-columns:1fr}}
+.spf-grid { display:grid;grid-template-columns:1fr 1fr;gap:12px }.spf-grid .el-input-number { max-width:100% }.spf-photo { display:flex;flex-direction:column;gap:8px;max-width:100% }.spf-photo img { width:120px;height:100px;object-fit:contain }.spf-photo input { max-width:100% }.spf-hint,.spf-photo small { color:var(--el-text-color-secondary);line-height:1.5 }@media(max-width:480px){.spf-grid{grid-template-columns:1fr}}
 </style>

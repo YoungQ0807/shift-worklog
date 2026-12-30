@@ -203,7 +203,7 @@ async function dropImage() {
 .xq-pos { color: var(--el-text-color-secondary); font-size: 13px; }
 .xq-meta { color: var(--el-text-color-secondary); font-size: 13px; margin: 10px 0; }
 .xq-gap { margin-bottom: 10px; }
-.xq-img { display: block; height: min(340px, 42vh); border: 1px solid var(--el-border-color-lighter); border-radius: 6px; background: #fff; }
+.xq-img { display: block; height: min(340px, 42vh); border: 1px solid var(--el-border-color-lighter); border-radius: 6px; background: var(--image-bg); }
 .xq-stem { font-size: 16px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; margin: 12px 0; }
 .xq-opts { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
 .xq-opts li { display: flex; gap: 10px; padding: 8px 12px; border: 1px solid var(--el-border-color); border-radius: 6px; line-height: 1.5; text-align: left; }

@@ -134,8 +134,8 @@ async function save() {
 .result { min-height: 72px; }
 @media (max-width: 768px) { .result { min-height: 170px; } } /* 手机上提示最长的（塞语）也不撑高 */
 .link { margin-left: 8px; font-weight: 600; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
-.ok { color: #67c23a; }
-.err { color: #f56c6c; }
+.ok { color: var(--el-color-success); }
+.err { color: var(--el-color-danger); }
 </style>

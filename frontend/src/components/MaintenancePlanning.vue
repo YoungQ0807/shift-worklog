@@ -110,8 +110,8 @@ defineExpose({ load })
 .maintenance-planning { min-height: 120px; }
 .mp-intro { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .mp-intro p { flex: 1 1 320px; line-height: 1.6; margin: 0; }
-.mp-muted { color: #909399; font-size: 13px; line-height: 1.6; }
-.mp-window { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px; border-radius: 8px; background: white; margin-bottom: 8px; }
+.mp-muted { color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.6; }
+.mp-window { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px; border-radius: 8px; background: var(--el-bg-color); margin-bottom: 8px; }
 .mp-dates { font-size: 14px; }
 .mp-actions { display: flex; gap: 8px; margin-left: auto; }
 .mp-actions .el-button + .el-button { margin-left: 0; }

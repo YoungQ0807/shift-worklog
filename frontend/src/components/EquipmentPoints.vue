@@ -165,7 +165,7 @@ const cancel = () => beforeClose(() => { open.value = false })
 </template>
 
 <style scoped>
-.epts-muted { color: #909399; font-size: 12px; line-height: 1.5; }
+.epts-muted { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.5; }
 .epts-hint { margin: 0 0 8px; }
 .epts-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .epts-q { flex: 1; min-width: 180px; }

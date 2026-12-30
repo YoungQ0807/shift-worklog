@@ -66,4 +66,4 @@ async function save(){
   <template #footer><el-button @click="visible=false">{{t('common.cancel')}}</el-button><el-button type="primary" :loading="saving" :disabled="!valid" @click="save">{{t('spare.request')}}</el-button></template>
  </el-dialog>
 </template>
-<style scoped>.sur-hint{display:block;color:#909399;line-height:1.6;margin:8px 0}.sur-task{line-height:1.6;overflow-wrap:anywhere}.sur-unit{margin-left:8px}</style>
+<style scoped>.sur-hint{display:block;color:var(--el-text-color-secondary);line-height:1.6;margin:8px 0}.sur-task{line-height:1.6;overflow-wrap:anywhere}.sur-unit{margin-left:8px}</style>

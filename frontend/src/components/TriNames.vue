@@ -49,5 +49,5 @@ async function translate() {
 <style scoped>
 .tri { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.muted { color: #909399; font-size: 12px; line-height: 1.4; }
+.muted { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.4; }
 </style>

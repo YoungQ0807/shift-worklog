@@ -139,5 +139,5 @@ async function retryFailed() {
 <style scoped>
 .mb { margin-bottom: 12px; }
 .status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 </style>

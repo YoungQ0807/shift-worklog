@@ -92,7 +92,7 @@ async function retry() {
 </template>
 
 <style scoped>
-.tr-hint { color: #909399; font-size: 13px; margin: 0 0 10px; }
+.tr-hint { color: var(--el-text-color-secondary); font-size: 13px; margin: 0 0 10px; }
 .toolbar .tr-hint { margin: 0; }
 .tr-page { margin-top: 12px; }
 </style>

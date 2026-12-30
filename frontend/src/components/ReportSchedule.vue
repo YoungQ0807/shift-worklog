@@ -116,16 +116,16 @@ async function test() {
 </template>
 
 <style scoped>
-.rsched-box { background: #fff; border-radius: 8px; padding: 0 12px; margin-bottom: 12px; }
+.rsched-box { background: var(--el-bg-color); border-radius: 8px; padding: 0 12px; margin-bottom: 12px; }
 .rsched-sum { margin-left: 12px; display: inline-flex; gap: 6px; flex-wrap: wrap; font-weight: normal; }
-.rsched-chip { font-size: 12px; color: #909399; background: #f4f4f5; border-radius: 10px; padding: 0 8px; line-height: 20px; }
-.rsched-chip.on { color: #67c23a; background: #f0f9eb; }
-.rsched-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid #f2f3f5; }
+.rsched-chip { font-size: 12px; color: var(--el-text-color-secondary); background: var(--el-color-info-light-9); border-radius: 10px; padding: 0 8px; line-height: 20px; }
+.rsched-chip.on { color: var(--el-color-success); background: var(--el-color-success-light-9); }
+.rsched-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
 .rsched-name { min-width: 72px; }
-.rsched-when { color: #606266; font-size: 13px; flex: 1 1 200px; }
-.rsched-hint { color: #909399; font-size: 12px; line-height: 1.6; margin: 6px 0 10px; }
+.rsched-when { color: var(--el-text-color-regular); font-size: 13px; flex: 1 1 200px; }
+.rsched-hint { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; margin: 6px 0 10px; }
 .rsched-h { margin: 18px 0 8px; }
-.rsched-steps { font-size: 13px; color: #606266; line-height: 1.7; padding-left: 20px; margin: 8px 0; }
+.rsched-steps { font-size: 13px; color: var(--el-text-color-regular); line-height: 1.7; padding-left: 20px; margin: 8px 0; }
 .rsched-hook { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin: 8px 0; }
 @media (max-width: 700px) { .rsched-hook { grid-template-columns: 1fr; } }
 .rsched-btns { display: flex; gap: 8px; flex-wrap: wrap; }

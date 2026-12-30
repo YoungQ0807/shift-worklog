@@ -69,7 +69,7 @@ const accepted = (v) => v.map((g) => g.join(' / ')).join(' | ')
 .xr-item { border-top: 1px solid var(--el-border-color); padding: 12px 0; display: grid; gap: 8px; line-height: 1.5; }
 .xr-item .xr-head { flex-wrap: nowrap; }
 .xr-stem { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.xr-img { height: 200px; background: #fff; border-radius: 6px; }
+.xr-img { height: 200px; background: var(--image-bg); border-radius: 6px; }
 .xr-opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .xr-opts li { display: flex; align-items: baseline; gap: 8px; padding: 5px 10px; border: 1px solid transparent; border-radius: 6px; }
 .xr-opts span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

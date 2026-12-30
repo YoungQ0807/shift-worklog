@@ -87,14 +87,14 @@ async function save() {
 .fixed-buttons-card { margin-bottom: 16px; }
 .row { margin-bottom: 16px; }
 .preview { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
-.chip { padding: 4px 10px; border: 1px solid #dcdfe6; border-radius: 4px; color: #909399; font-size: 13px; }
-.chip.fixed { border-color: #5b2a86; color: #5b2a86; font-weight: 600; }
+.chip { padding: 4px 10px; border: 1px solid var(--el-border-color); border-radius: 4px; color: var(--el-text-color-secondary); font-size: 13px; }
+.chip.fixed { border-color: var(--el-color-primary); color: var(--link-text); font-weight: 600; }
 .chip.off { text-decoration: line-through; opacity: 0.5; }
-.line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid #ebeef5; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--el-border-color-lighter); }
 .line .name { min-width: 180px; }
 .line .el-button + .el-button { margin-left: 0; }
 .toggle { min-width: 76px; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 @media (max-width: 767px) { .line .name { width: 100%; } }
 </style>

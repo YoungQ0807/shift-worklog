@@ -1,0 +1,81 @@
+/* 全站颜色只在这里定（用户 2026-12-30）。日间 = 班组页面原来的浅色，黑夜 = 总览、选矿厂看板的紫金色；两种模式只差颜色。
+   .night：没选过模式的人，浅色页面上的总顶栏（系统管理等）单独用紫金色（见 theme.js）。
+   页面里用变量：Element 自带的（--el-text-color-*、--el-bg-color、--el-border-color-*……）优先，没有合适的才用下面这些。
+   npm run check:theme 会查写死的颜色 */
+:root {
+  color-scheme: light;
+  /* 顶栏（单位页面、总览、系统管理共用） */
+  --bar-bg: #1f2d3d; --bar-on: #2f4a66; --bar-text: #fff; --bar-link: #cfd8e3; --bar-muted: #9fb0c3;
+  --bar-warn: #ffd27a; --bar-danger: #ffb4a8;
+  --bar-name: #fff; --bar-on-text: #fff; --bar-line: #1f2d3d; /* 系统名称、选中的标签、总顶栏下面那条线 */
+  --page-bg: #f4f5f7;
+  --line-soft: #f2f3f5; /* 列表里一行一行的细线 */
+  --row-hint: #f5f9ff; /* 很浅的蓝底：强调的一行、一块 */
+  /* 浅底上的彩色小字 */
+  --warn-text: #b88230; --ok-text: #529b2e; --bad-text: #c45656; --alert-text: #b42323; --link-text: #337ecc;
+  --primary-solid: var(--el-color-primary); /* 上面放白字的实心主色；黑夜模式的主色太亮，放不了白字 */
+  --image-bg: #fff; /* 题目图片的底：黑夜模式也用白底，透明底的黑线图才看得见 */
+  --mark-bg: #ffe58f; /* 搜索命中 */
+  --teal-bg: #e8f8f5; --teal-line: #8fd4c4; --teal-text: #1d7a66;
+  --violet-bg: #f2ecfa; --violet-line: #c8b4e6; --violet-text: #5b3e8c;
+  --preview-warn-bg: #fff0dc; --preview-warn-text: #903a00; --preview-ok-bg: #e4f6eb; --preview-ok-text: #195b37;
+  /* 出勤表的格子 */
+  --att-leave: #fff2cc; --att-sick: #fce4d6; --att-absent: #f8cbad;
+  /* 班次 */
+  --shift-day: #f5a623; --shift-middle: #4a90d9; --shift-night: #5b4b8a; --shift-off: #b0b4bb;
+  /* 看板（总览、各厂页面）和车间栏 */
+  --dash-accent: var(--el-color-primary); --dash-num: var(--el-text-color-primary); --dash-go: #337ecc; --dash-hover: var(--el-color-primary);
+  --dash-btn-text: #337ecc; --chip-on-bg: var(--el-color-primary); --chip-on-text: #fff;
+}
+
+html.dark, html:not(.printing) .night {
+  color-scheme: dark;
+  --bar-bg: #171031; --bar-on: #5b2a86; --bar-text: #fff; --bar-link: #fff; --bar-muted: #a99cc9;
+  --bar-name: #ffd76a; --bar-on-text: #ffe08a; --bar-line: #c9a227;
+  --page-bg: #0f0b1e;
+  --line-soft: #2a1f4d;
+  --row-hint: #251b49;
+  --warn-text: #ffb648; --ok-text: #6fdc9a; --bad-text: #ff8f92; --alert-text: #ff8f92; --link-text: #c4adff;
+  --primary-solid: #5b2a86; --primary-line: #8a5cf6;
+  --dash-accent: #c9a227; --dash-num: #ffd76a; --dash-go: #b79cff; --dash-hover: #8a5cf6;
+  --dash-btn-text: #ffe08a; --chip-on-bg: #5b2a86; --chip-on-text: #ffe08a;
+  --mark-bg: #7a5a00;
+  --teal-bg: #123a3a; --teal-line: #1f7468; --teal-text: #6fdcc6;
+  --violet-bg: #33235f; --violet-line: #6a4fae; --violet-text: #d2c4fa;
+  --preview-warn-bg: #46300f; --preview-warn-text: #ffcf8a; --preview-ok-bg: #0f3d2c; --preview-ok-text: #8be3b8;
+  --att-leave: #4a3f12; --att-sick: #543417; --att-absent: #5c2b20;
+  --shift-day: #b06a08; --shift-middle: #2f7cc4; --shift-night: #7a63c9; --shift-off: #978bb5;
+
+  /* Element Plus（先引它自带的 dark/css-vars.css，这里换成紫金） */
+  --el-bg-color-page: #0f0b1e; --el-bg-color: #1a1335; --el-bg-color-overlay: #221944;
+  --el-text-color-primary: #eee9fb; --el-text-color-regular: #d5cbee; --el-text-color-secondary: #a99cc9;
+  --el-text-color-placeholder: #8e80b3; --el-text-color-disabled: #7f72a3;
+  --el-border-color-darker: #6a52a5; --el-border-color-dark: #58438d; --el-border-color: #493775;
+  --el-border-color-light: #38285f; --el-border-color-lighter: #32245a; --el-border-color-extra-light: #2a1f4d;
+  --el-fill-color-darker: #3d2d6b; --el-fill-color-dark: #33265c; --el-fill-color: #2a1f4d;
+  --el-fill-color-light: #221944; --el-fill-color-lighter: #1f173f; --el-fill-color-extra-light: #1c1539;
+  --el-fill-color-blank: #1a1335;
+  --el-color-primary: #ffd76a; --el-color-primary-light-3: #c9a227; --el-color-primary-light-5: #8f7434;
+  --el-color-primary-light-7: #5f4a3a; --el-color-primary-light-8: #43305c; --el-color-primary-light-9: #33225c;
+  --el-color-primary-dark-2: #ffe08a;
+  --el-disabled-bg-color: #221944; --el-mask-color: rgba(15, 11, 30, .75);
+}
+/* 亮金色底上放白字看不清：Element 里白字压在主色上的地方（实心按钮、选中的按钮式单选 / 多选、日期、分段、标签）换成紫色 */
+html.dark .el-button--primary {
+  --el-button-hover-bg-color: #6d38a0; --el-button-hover-border-color: #b79cff; --el-button-hover-text-color: #fff;
+  --el-button-active-bg-color: #4a2170; --el-button-active-border-color: var(--primary-line);
+}
+html.dark .el-button--primary:not(.is-plain, .is-link, .is-text) {
+  --el-button-bg-color: var(--primary-solid); --el-button-border-color: var(--primary-line); --el-button-text-color: #fff;
+  --el-button-disabled-bg-color: #2f1d52; --el-button-disabled-border-color: #38285f; --el-button-disabled-text-color: #8e80b3;
+}
+html.dark .el-button--primary:is(.is-link, .is-text) { --el-button-hover-text-color: #ffe08a; --el-button-hover-link-text-color: #ffe08a; --el-button-active-text-color: #ffe08a; }
+html.dark .el-checkbox { --el-checkbox-checked-icon-color: #1a1335; }
+html.dark .el-radio__input.is-checked .el-radio__inner::after { background-color: #1a1335; }
+html.dark .el-radio-button { --el-radio-button-checked-bg-color: var(--primary-solid); --el-radio-button-checked-border-color: var(--primary-line); }
+html.dark .el-checkbox-button { --el-checkbox-button-checked-bg-color: var(--primary-solid); --el-checkbox-button-checked-border-color: var(--primary-line); }
+html.dark .el-segmented { --el-segmented-item-selected-bg-color: var(--primary-solid); }
+html.dark .el-tag--dark.el-tag--primary { --el-tag-bg-color: var(--primary-solid); --el-tag-border-color: var(--primary-line); }
+html.dark :is(.el-date-table, .el-month-table, .el-year-table) { --el-datepicker-active-color: var(--primary-solid); }
+/* 没选过模式的人：系统管理里选中的标签保持原来的紫色 */
+html:not(.printing) .keep { --chip-on-bg: #5b2a86; --chip-on-text: #ffe08a; }

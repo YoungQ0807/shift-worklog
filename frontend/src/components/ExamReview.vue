@@ -75,7 +75,7 @@ defineExpose({ load })
 .xv-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .xv-ai .el-button { margin: 0; }
 .xv-item { border: 1px solid var(--el-border-color); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; line-height: 1.5; overflow-wrap: anywhere; }
-.xv-img { height: 180px; background: #fff; }
+.xv-img { height: 180px; background: var(--image-bg); }
 .xv-ok { color: var(--el-color-success-dark-2); }
 .xv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--el-border-color-lighter); }
 .xv-row .el-button { margin: 0; }

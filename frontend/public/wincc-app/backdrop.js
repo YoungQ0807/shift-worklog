@@ -89,7 +89,8 @@ const BACK = (() => {
   }
 
   function frame(doc) {
-    const f = document.createElement('iframe'); f.className = 'back'; f.setAttribute('sandbox', 'allow-same-origin'); f.tabIndex = -1; f.setAttribute('aria-hidden', 'true');
+    const f = document.createElement('iframe'); f.className = 'back'; f.style.colorScheme = 'light'; // 底图是「纸面」，黑夜模式下不变色
+    f.setAttribute('sandbox', 'allow-same-origin'); f.tabIndex = -1; f.setAttribute('aria-hidden', 'true');
     const m = doc.createElement('meta'); m.httpEquiv = 'Content-Security-Policy'; m.content = CSP;
     // 绑定了信号的元素怎么变：图形换填充色，线换线色，一组图形和图片加光晕，网页元素换底色
     const own = doc.createElement('style'); own.textContent = '[data-s=run]{--wc:#26b83c}[data-s=stop]{--wc:#aab4bd}[data-s=fault]{--wc:#e5484d;animation:wcb 1s steps(2,jump-none) infinite}[data-s=na]{opacity:.35!important}[data-p=fill]{fill:var(--wc)!important}[data-p=stroke]{stroke:var(--wc)!important}[data-p=glow]{filter:drop-shadow(0 0 3px var(--wc)) drop-shadow(0 0 5px var(--wc))!important}[data-p=back]{background:var(--wc)!important}[data-a]{color:#c01f20!important;fill:#c01f20!important}html{overflow:hidden!important}@keyframes wcb{50%{opacity:.45}}';

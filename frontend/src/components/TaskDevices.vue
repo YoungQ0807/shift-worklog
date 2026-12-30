@@ -117,6 +117,6 @@ const eqText = (e) => `${e.code} ${localText(e.name, e.source_lang).text}`
   .tdev-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
   .tdev-results .el-button { height: auto; min-height: 28px; white-space: normal; line-height: 1.2; padding: 4px 6px; }
 }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; line-height: 1.4; }
 </style>
