@@ -374,7 +374,8 @@ def update_worker(worker_id: int, body: WorkerUpdate, db: Session = Depends(get_
         changes["name"] = changes["name"].strip()
     extra = changes.pop("extra", None)
     if role_changed or ("role_id" in changes and "department_id" in changes):
-        if how == "area" and admin.worker_id == w.id:
+        # 厂部 / 车间管理员不能改自己的角色（即使同时是本班组的管理员）
+        if admin.role != "admin" and admin.worker_id == w.id and (how == "area" or areas.of(db, admin) != areas.Areas()):
             raise HTTPException(403, "cannot edit your own role")
         _role_ok(db, who, changes["role_id"], changes.get("department_id", w.department_id), how)
     _check(db, changes.get("team_id", w.team_id), changes.get("employee_no"), exclude_id=w.id)
@@ -715,6 +716,7 @@ async def import_workers(file: UploadFile = File(...), dry_run: bool = False, db
     fields = {f.label: f for f in db.scalars(select(WorkerField))}
 
     errors, plan, seen_no = [], [], set()
+    guarded = areas.protected_ids(db)
     for n, r in enumerate(rows[1:], start=2):
         get = lambda k: s(r[cols[k]]) if k in cols and cols[k] < len(r) else ""
         name, no = get("name"), get("no")
@@ -751,6 +753,9 @@ async def import_workers(file: UploadFile = File(...), dry_run: bool = False, db
             errors.append(f"{n}: {no} belongs to another department")
             continue
         extra = {custom[i]: s(r[i]) if i < len(r) else "" for i in custom}
+        if target is not None and not who.is_admin and target.id != admin.worker_id and target.id in guarded:
+            errors.append(f"{n}: {name}: only the system administrator can change a manager")
+            continue
         plan.append((target, name, no or None, team_id, active, extra))
     if errors:
         return ImportResult(created=0, updated=0, unchanged=0, columns_added=[], errors=errors)

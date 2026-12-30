@@ -100,3 +100,28 @@ def test_place_with_direct_staff_cannot_be_deleted(client, admin_h, rollback_cas
     assert client.delete(f"/api/workshops/{shop['id']}", headers=admin_h).status_code == 409
     assert client.delete(f"/api/workers/{w['id']}", headers=admin_h).status_code == 204
     assert client.delete(f"/api/workshops/{shop['id']}", headers=admin_h).status_code == 204
+
+
+def test_area_admin_cannot_change_own_role_even_as_group_admin(client, admin_h, rollback_case):
+    h, _, _, _, me = setup(client, admin_h)
+    leader = role_id(client, admin_h, "leader")
+    assert client.patch(f"/api/workers/{me['id']}", headers=h, json={"role_id": leader}).status_code == 403
+
+
+def test_import_cannot_change_a_manager(client, admin_h, rollback_case):
+    from io import BytesIO
+
+    from openpyxl import Workbook
+
+    _, _, _, _, me = setup(client, admin_h)
+    _, other_h, _ = account(client, admin_h, team=me["team_id"])
+    wb = Workbook()
+    wb.active.append(["姓名", "在职"])
+    wb.active.append(["导入的新人", "是"])
+    wb.active.append([me["name"], "否"])
+    data = BytesIO()
+    wb.save(data)
+    r = client.post("/api/workers/import", headers=other_h, files={"file": ("a.xlsx", data.getvalue())})
+    assert r.status_code == 200 and r.json()["errors"], r.text
+    names = {w["name"]: w["is_active"] for w in client.get("/api/workers", headers=admin_h).json()}
+    assert names[me["name"]] and "导入的新人" not in names
