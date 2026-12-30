@@ -14,7 +14,7 @@ const route = useRoute()
 const router = useRouter()
 
 const items = computed(() => [
-  { name: 'org', label: t('plant.divisions') }, { name: 'settings', label: t('sys.title') },
+  { name: 'org', label: t('plant.divisions') }, { name: 'org-roster', label: t('roster.title') }, { name: 'settings', label: t('sys.title') },
   { name: 'accounts', label: t('people.accounts') }, { name: 'glossary', label: t('nav2.glossary') },
   { name: 'audit', label: t('nav.audit') }, { name: 'feedback', label: t('fb.title') },
 ])

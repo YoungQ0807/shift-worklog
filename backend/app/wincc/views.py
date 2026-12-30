@@ -4,7 +4,7 @@ from sqlalchemy import select, text
 
 from .. import audit
 from ..db import begin_sqlite_write
-from ..models import AppSetting, Department, WinccScreen, Workshop
+from ..models import AppSetting, Department, WinccScreen, Worker, Workshop
 from . import texts
 
 REV = "wincc_view_rev"
@@ -32,7 +32,11 @@ def shop_info(shop):
 
 
 def effective(db, w):
-    shop = db.scalar(select(Workshop).join(Department).where(Department.id == w.dept_id)) if w.dept_id else None
+    if w.dept_id:
+        shop = db.scalar(select(Workshop).join(Department).where(Department.id == w.dept_id))
+    else:  # 车间直属人员（0090）不属于任何单位，直接记着车间
+        worker = db.get(Worker, w.worker_id) if w.worker_id else None
+        shop = db.get(Workshop, worker.workshop_id) if worker and worker.workshop_id else None
     saved = items(db)
     settings = saved.get("default", {}) | (saved.get(str(shop.id), {}) if shop else {})
     return dict(shop=shop_info(shop) if shop else None, settings=settings)

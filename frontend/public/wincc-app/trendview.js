@@ -150,14 +150,15 @@ Object.assign(TXT, {
   let box = null; try { box = JSON.parse(localStorage.getItem(KEY)); } catch { /* 用默认位置 */ }
   if (!['x', 'y', 'w', 'h'].every(k => Number.isFinite(box?.[k]))) box = null;
   const slim = () => innerWidth <= 760;
-  /** 一台设备的信号 → 候选。默认勾数值和液位；都没有就勾运行、故障 */
-  const pickOf = (it, title) => {
-    const b = it.bind || {}, has = k => A.byId.has(b[k]), main = ['value', 'level'].filter(has), on = main.length ? main : ['run', 'fault'].filter(has);
-    return ['value', 'level', 'run', 'fault'].filter(has).map(k => ({ id: b[k], kind: k, title, on: on.includes(k), mul: k === 'value' ? b.mul : undefined }));
+  /** 一台设备的信号和变量 → 候选。默认勾数值、液位和显示在图上的变量；都没有就勾全部变量，再没有就勾运行、故障。only = 只勾这一个点 */
+  const pickOf = (it, title, only) => {
+    const b = it.bind || {}, vars = (it.vars || []).filter(v => A.byId.has(v.point)), seen = new Set();
+    const all = [...['value', 'level'].map(k => ({ id: b[k], kind: k, main: 1, mul: k === 'value' ? b.mul : undefined })), ...vars.map(v => ({ id: v.point, kind: 'var', main: v.show ? 1 : 2, name: () => A.texts.pick(v, 'label_') || A.pshow(A.byId.get(v.point)), mul: v.mul })), ...['run', 'fault'].map(k => ({ id: b[k], kind: k, main: 3 }))].filter(g => A.byId.has(g.id) && !seen.has(g.id) && seen.add(g.id));
+    const best = Math.min(...all.map(g => g.main)); return all.map(g => ({ ...g, title, on: only != null ? g.id === only : g.main === best }));
   };
   /** 弹出一台设备的曲线。没有信号就什么都不做，返回 false */
-  W.open = (it, title) => {
-    const got = pickOf(it, title); if (A.offline || !got.length) return false;
+  W.open = (it, title, only) => {
+    const got = pickOf(it, title, only); if (A.offline || !got.length) return false;
     if (!win) create(); const add = compare && win.sig.length > 0, base = add ? win.sig : [];
     for (const g of got) { const old = base.find(x => x.id === g.id); if (old) old.on ||= g.on; else base.push(g); }
     let n = 0, over = false; for (const s of base) if (s.on && ++n > 8) { s.on = false; over = true; } if (over) A.toast(t('max8'));
@@ -197,7 +198,7 @@ Object.assign(TXT, {
     const ro = new ResizeObserver(() => { if (!from) remember(); });
     const sync = () => {
       const many = new Set(win.sig.map(s => s.title)).size > 1; title.textContent = [...new Set(win.sig.map(s => s.title))].join(' / ');
-      chips.replaceChildren(...win.sig.map(s => h('label', { class: 'check', title: A.pname(A.byId.get(s.id)) }, h('input', { type: 'checkbox', checked: s.on, onchange: e => { if (e.target.checked && win.sig.filter(x => x.on).length >= 8) { e.target.checked = false; A.toast(t('max8')); return; } s.on = e.target.checked; plot.setIds(win.sig.filter(x => x.on).map(x => x.id)); } }), (many ? s.title + ' · ' : '') + t({ value: 'bValue', level: 'bLevel', run: 'bRun', fault: 'bFault' }[s.kind]))));
+      chips.replaceChildren(...win.sig.map(s => h('label', { class: 'check', title: A.pname(A.byId.get(s.id)) }, h('input', { type: 'checkbox', checked: s.on, onchange: e => { if (e.target.checked && win.sig.filter(x => x.on).length >= 8) { e.target.checked = false; A.toast(t('max8')); return; } s.on = e.target.checked; plot.setIds(win.sig.filter(x => x.on).map(x => x.id)); } }), (many ? s.title + ' · ' : '') + (s.name ? s.name() : t({ value: 'bValue', level: 'bLevel', run: 'bRun', fault: 'bFault' }[s.kind])))));
       plot.setIds(win.sig.filter(x => x.on).map(x => x.id));
     };
     win = { el, plot, sync, ro, back, sig: [] }; document.body.append(el); place(); ro.observe(el);

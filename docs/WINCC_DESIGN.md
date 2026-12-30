@@ -137,6 +137,8 @@ WinCC 服务器 → 操作员站（MicaCollector，可用 win-x86 版） → 采
 
 画面 `data`（对象，服务端校验字段和大小，≤ 1 MB）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。`bind.runBit` / `bind.faultBit`（0～31，0 = 最低位）= 这个点是状态字，只看这一位，负数按补码算，开关量的点不看；`bind.mul` = 数值显示前乘多少，只影响画面上的显示，曲线、报警、报表仍用原值。`liquid` = 液体颜色（`#rrggbb`，没有就是蓝色）。数据面板：`data.panel` = 代号（`^[a-z0-9][a-z0-9-]{0,39}$`），图形另有 `g`（所在分组的 id）、`tab`（分组当标签页）、`row` / `col`（表格位置，第 0 行、第 0 列是表头）、`unit`、`dec`（单位、小数位，没写用点表的）；`type:"button"` 的 `open` = 要弹出的面板代号；嵌入网址 `/wincc-app/index.html?panel=代号&lang=sr`。服务端把这些当扩展字段原样保存，由 `screen.js` 的 `clean` 校验。`type:"html"` 是底图上的一个元素，`el` = 底图里的 `data-w` 编号，位置按底图量，不能拖。
 
+设备变量：图形另有 `vars`（最多 60 个，`{id, label_zh/sr/en, point 或 wait, unit, dec, mul, show}`）和 `card`（`{dx, dy}`，小面板相对图形左上角）。服务端校验类型，导入时 `point` 和 `bind` 一样按 tags 对点。
+
 画面信号和现场核对（用户 2026-12-28，迁移 0080）：
 
 - 图形和管线的 `bind` 里，运行、故障、数值、液位用整数点编号。位索引必须是整数，`on/min/max/mul` 必须是有限数字，以上都不接受布尔值。`inv/invF` 必须是布尔值。未接上的信号存入 `wait`，例如 `{"run":["A","DEMO_RUN"]}`，键限 run、fault、value、level，来源限 A～Z，位号 1～1024 字。同一键优先用 bind。GET 列表在有 wait 时查一次点表，按来源和位号原样匹配，仅在返回副本中接上。停用点和已删来源的点保留身份，显示仍遵守停用、隐藏规则。

@@ -214,7 +214,7 @@ def list_projects(state: str = Query(default="open", pattern="^(open|closed|all)
 def create_project(body: ProjectIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     who = permissions.who(db, user)
     permissions.require(who.has("project.manage"))
-    team_id = body.team_id if body.team_id is not None and who.team_ok("project.manage", body.team_id) else user.team_id
+    team_id = body.team_id if body.team_id is not None and who.team_ok("project.manage", body.team_id) else who.my_team
     if team_id is None:  # 管理员没选班组：用第一个子项目的班组
         team_id = next((_target_team(db, s)[0] for s in body.subs), None)
     dept = departments.dept_of_team(db, team_id)

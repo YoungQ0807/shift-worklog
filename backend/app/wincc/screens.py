@@ -20,6 +20,10 @@ def shapes(data):
     return chain(data.get("items", []), data.get("pipes", []))
 
 
+def waiting(data):
+    return any(s.get("wait") or any(v.get("wait") for v in s.get("vars") or []) for s in shapes(data))
+
+
 def indexed(data):
     return {str(s["id"]): s for s in shapes(data) if type(s.get("id")) in (str, int)}
 
@@ -49,6 +53,25 @@ def resolve(data, points, tags=None):
     """原地处理请求数据或返回副本。只有导入时才把 bind 编号当作文件编号。"""
     bound = lost = 0
     waiting = set()
+    for var in (v for s in shapes(data) for v in s.get("vars") or []):
+        # 设备变量：导入时 point 是文件里的编号，和 bind 一样按来源、位号对上
+        if var.get("point") is not None:
+            var.pop("wait", None)
+            if tags is None:
+                continue
+            pair = tags.get(str(var.pop("point")))
+            if pair is None:
+                lost += 1
+                continue
+            var["wait"] = list(pair)
+        if var.get("wait"):
+            pair = tuple(var["wait"])
+            if pair in points:
+                var["point"] = points[pair]
+                del var["wait"]
+                bound += 1
+            else:
+                waiting.add(pair)
     for shape in shapes(data):
         bind = shape.get("bind", {})
         wait = shape.get("wait", {})

@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from app import permissions
 from app.db import SessionLocal
-from app.models import AuditLog, Department, Role, User, WinccScreen, WinccScreenCheck, Workshop
+from app.models import AuditLog, Department, Role, User, WinccScreen, WinccScreenCheck, Worker, Workshop
 from app.wincc import texts, views
 
 URL = "/api/wincc"
@@ -90,3 +90,20 @@ def test_screen_access(client, admin_h, leader_h, shop):
     with SessionLocal.begin() as db:
         db.add(WinccScreen(id=a, data={}))
     assert get("/screens").json() == []
+
+
+def test_direct_workshop_staff():
+    """车间直属人员（没有单位）按自己的车间生效；公司直属的用全厂默认。"""
+    with SessionLocal() as db:
+        row = Workshop(name_zh="直属", name_sr="Direktno", name_en="Direct")
+        worker = Worker(name="DEMO direct")
+        db.add_all([row, worker])
+        db.flush()
+        worker.workshop_id = row.id
+        db.flush()
+        who = permissions.Who(User(role="staff"), {}, worker.id, set())
+        assert views.effective(db, who)["shop"] == views.shop_info(row)
+        worker.workshop_id = None
+        db.flush()
+        assert views.effective(db, who)["shop"] is None
+        db.rollback()

@@ -93,7 +93,7 @@ def _shapes(db):
     found = {}
     for data in db.scalars(select(WinccScreen.data)):
         for item in data.get("items") or []:
-            for pid in (item.get("bind") or {}).values():
+            for pid in [*(item.get("bind") or {}).values(), *(v.get("point") for v in item.get("vars") or [])]:
                 if type(pid) is int:
                     found.setdefault(pid, item.get("type"))
     return found

@@ -177,6 +177,12 @@ class Who:
     dept_id: int | None = None  # 自己的车间；系统管理员为 None
     dept_teams: set[int] = field(default_factory=set)  # 本车间的所有班组
     sched: Schedule | None = None  # 供同一次请求里的派工、人员状态等复用
+    own_perms: dict[str, str] | None = None  # 以管理员身份在别的班组时：自己角色原来的权限
+
+    @property
+    def my_team(self) -> int | None:
+        """没指定班组时默认记到的「自己班组」。以管理员身份在别的班组时没有，免得借这个身份往自己班组里写。"""
+        return None if self.own_perms is not None else self.user.team_id
 
     @property
     def is_admin(self) -> bool:
@@ -215,6 +221,9 @@ class Who:
         if s == "none":
             return False
         ids = self.teams_in(perm)
+        if ids is not None and task.team_id not in ids and self.own_perms is not None \
+                and self.own_perms.get(perm, "none") == "none":
+            return False  # 管理员身份只管所看的班组，不能借它操作别处自己参与的任务
         if ids is None or task.team_id in ids:
             return True
         if self.worker_id is not None:
@@ -234,6 +243,14 @@ def role_of(db: Session, worker: Worker | None) -> Role | None:
         if r is not None:
             return r
     return db.scalar(select(Role).where(Role.code == "member"))
+
+
+def account_mode(db: Session, worker: Worker | None) -> str:
+    """这个人怎么登录：password / pin。公司、厂部、车间直属人员没有班组可点，一律用个人账号。"""
+    if worker is not None and worker.team_id is None and worker.department_id is None:
+        return "password"
+    role = role_of(db, worker)
+    return role.login_mode if role else "pin"
 
 
 def group_ids(db: Session, team_id: int | None, sched: Schedule | None = None) -> set[int]:
@@ -260,6 +277,34 @@ def group_ids(db: Session, team_id: int | None, sched: Schedule | None = None) -
     return out
 
 
+def _acting(db: Session, user: User) -> int | None:
+    """厂部 / 车间管理员正在看自己范围内的某个班组时，返回这个班组单位。
+
+    只认本次请求里发请求的那个账号（security.get_current_user 记下请求头），查别人的权限时不受影响。"""
+    try:
+        want = int(getattr(user, "acting_header", None))
+    except (TypeError, ValueError):
+        return None
+    from . import areas
+
+    return want if want in areas.departments_of(db, user) else None
+
+
+def as_group_admin(db: Session, own: dict) -> dict:
+    """在下属班组里的权限 = 内置「班组管理员」角色。全厂范围和全厂一份的功能（拓扑图、WinCC、运营总览）仍看自己的角色。"""
+    top = db.scalar(select(Role).where(Role.code == "dept_admin"))
+    top = normalize(top.permissions if top else {})
+    out = {}
+    for k in PERMS:
+        v = top[k]
+        if k in NO_DEPT or own[k] == "all":
+            v = own[k]
+        elif v == "all":  # 现场把班组管理员改成了全厂范围：这里最多到本班组
+            v = "dept" if "dept" in PERMS[k] else MEMBER_PERMS[k]
+        out[k] = v
+    return out
+
+
 def who(db: Session, user: User, *, sched: Schedule | None = None) -> Who:
     if user.role == "admin":
         return Who(user, {}, user.worker_id, None, sched=sched)
@@ -275,7 +320,15 @@ def who(db: Session, user: User, *, sched: Schedule | None = None) -> Who:
 
         sched = load_schedule(db)
     group = group_ids(db, team_id, sched) | on_duty_group(db, worker, sched)
-    return Who(user, perms, user.worker_id, group, dept, departments.team_ids(db, dept), sched)
+    own_perms = None
+    acting = _acting(db, user)
+    if acting is not None:
+        here = as_group_admin(db, perms)
+        if acting == dept:  # 自己的班组：两边取大的
+            perms = {k: max(perms[k], here[k], key=RANK.get) for k in PERMS}
+        else:
+            own_perms, perms, group, dept = perms, here, set(), acting
+    return Who(user, perms, user.worker_id, group, dept, departments.team_ids(db, dept), sched, own_perms)
 
 
 def on_duty_group(db: Session, worker: Worker | None, sched: Schedule | None = None) -> set[int]:

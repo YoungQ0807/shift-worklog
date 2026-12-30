@@ -34,6 +34,8 @@ def source(zh, sr, en, *, point=False) -> str | None:
 def collect(screen: WinccScreen) -> set[str]:
     result = {source(screen.name_zh, screen.name_sr, screen.name_en)}
     for item in shapes(screen.data):
+        for var in item.get("vars") or []:
+            result.add(source(var.get("label_zh"), var.get("label_sr"), var.get("label_en")))
         result.add(source(item.get("label_zh"), item.get("label_sr"), item.get("label_en")))
     return result - {None}
 

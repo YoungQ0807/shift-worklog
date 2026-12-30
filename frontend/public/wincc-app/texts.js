@@ -16,7 +16,7 @@
   X.pick = (o, pre, c = A.code()) => { const s = X.source(o, pre, c); return s == null ? o[pre + c] || '' : map.get(s)?.[c] || s; };
   /** 找设备时，三种语言的译文都能搜到 */
   X.words = (o, pre) => CS.map(c => X.pick(o, pre, c));
-  X.used = all => { const s = new Set(all.flatMap(x => [[x, 'name_'], ...[...x.data.items, ...x.data.pipes].map(i => [i, 'label_'])]).flatMap(([o, p]) => CS.map(c => X.source(o, p, c)))); return info.items.filter(r => s.has(r.text)); };
+  X.used = all => { const s = new Set(all.flatMap(x => [[x, 'name_'], ...[...x.data.items, ...x.data.pipes].flatMap(i => [i, ...(i.vars || [])]).map(i => [i, 'label_'])]).flatMap(([o, p]) => CS.map(c => X.source(o, p, c)))); return info.items.filter(r => s.has(r.text)); };
 
   function take(got) { info = got; map = new Map(got.items.map(r => [r.text, r])); }
   /** 取译文。取不到不影响看画面。没翻完就隔 10 秒再取，2 分钟没有进展就停；离开画面就停，回来再取 */

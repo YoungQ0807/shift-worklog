@@ -625,6 +625,28 @@ Tag = tuple[
 ]
 
 
+class Variable(BaseModel):
+    """设备弹窗里的一个变量；show = 同时显示在画面上"""
+
+    id: str = Field(max_length=40, pattern=r"^[\w-]+$")
+    point: StrictInt | None = None
+    wait: Tag | None = None
+    label_zh: str = Field("", max_length=80)
+    label_sr: str = Field("", max_length=80)
+    label_en: str = Field("", max_length=80)
+    unit: str = Field("", max_length=20)
+    dec: StrictInt | None = Field(None, ge=0, le=6)
+    mul: Num | None = None
+    show: StrictBool = False
+
+
+class Card(BaseModel):
+    """画面上小面板相对设备左上角的位置"""
+
+    dx: Num
+    dy: Num
+
+
 class Shape(BaseModel):
     """画面里的一台设备 / 一条管线。数值会拼进网页的 SVG，必须真的是数字；页面读取时按白名单再过一遍"""
 
@@ -640,6 +662,8 @@ class Shape(BaseModel):
     pts: list[tuple[Num, Num]] = []
     bind: dict[str, StrictBool | Num] = {}
     wait: dict[Literal["run", "fault", "value", "level"], Tag] = {}
+    vars: list[Variable] = Field([], max_length=60)
+    card: Card | None = None
 
     @field_validator("bind", mode="before")
     @classmethod
@@ -697,6 +721,9 @@ class Screen(Names):
                     shape["wait"].pop(key, None)
                 if not shape["wait"]:
                     del shape["wait"]
+            for var in shape.get("vars", []):
+                if var.get("point") is not None:
+                    var.pop("wait", None)
         return value
 
     @model_validator(mode="after")
@@ -867,7 +894,7 @@ def screens(db: DB, w: View):
     result = [_screen(row, present) for row, present in db.execute(query)]
     points = None
     for screen in result:
-        if any(shape.get("wait") for shape in drawings.shapes(screen["data"])):
+        if drawings.waiting(screen["data"]):
             if points is None:
                 points = drawings.point_ids(db)
             screen["data"] = deepcopy(screen["data"])
