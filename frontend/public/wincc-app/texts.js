@@ -52,7 +52,7 @@
     }
     function edit(r) {
       const n = Object.fromEntries(CS.map(c => [c, r[c] || ''])), f = h('div', {}, h('p', { class: 'muted' }, t('txSource') + ': ' + r.text), h('div', { class: 'form' }, [['zh', 'nZh'], ['sr', 'nSr'], ['en', 'nEn']].map(([c, k]) => [h('label', { htmlFor: 'tx' + c }, t(k)), h('input', { id: 'tx' + c, maxLength: 200, value: n[c], placeholder: r.text, oninput: e => { n[c] = e.target.value; } })]).flat()));
-      A.dialog(t('txEdit'), f, [[t('cancel'), '', null], [t('save'), 'primary', async () => { if (CS.some(c => !n[c].trim())) { A.toast(t('txNeed')); return false; } await A.call('/texts/' + r.id, { method: 'PUT', body: n }); await X.load(); draw(); }]]);
+      A.dialog(t('txEdit'), f, [[t('cancel'), '', null], [t('save'), 'primary kb-ctrl', async () => { if (CS.some(c => !n[c].trim())) { A.toast(t('txNeed')); return false; } await A.call('/texts/' + r.id, { method: 'PUT', body: n }); await X.load(); draw(); }]]);
     }
     draw(); box.focus();
   };

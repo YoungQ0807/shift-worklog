@@ -34,7 +34,7 @@ async function save() {
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="`${t('exam.fixKey')} · ${item?.code || ''}`" width="min(600px,96vw)" append-to-body :close-on-click-modal="false">
+  <el-dialog v-model="visible" data-enter="cancel" :title="`${t('exam.fixKey')} · ${item?.code || ''}`" width="min(600px,96vw)" append-to-body :close-on-click-modal="false">
     <div v-if="item" class="xk">
       <p>{{ tri(item.stem) }}</p>
       <el-radio-group v-model="f.mode"><el-radio value="answer">{{ t('exam.keyAnswer') }}</el-radio><el-radio value="void">{{ t('exam.keyVoid') }}</el-radio><el-radio v-if="item.override" value="restore">{{ t('exam.keyRestore') }}</el-radio></el-radio-group>

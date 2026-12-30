@@ -293,7 +293,7 @@ const exportOpen = ref(false)
     <!-- 出勤表加载出来之前先不显示下面的加班记录，免得表格出来时把它往下推（页面跳动） -->
     <template v-if="data">
     <h4>{{ t('ot.list') }}</h4>
-    <el-table v-if="otList.length" :data="otList" size="small" class="otlist">
+    <el-table v-if="otList.length" v-rove :data="otList" size="small" class="otlist">
       <el-table-column prop="day" :label="t('ot.day')" width="110" />
       <el-table-column :label="t('ot.target')" min-width="160">
         <template #default="{ row }">
@@ -316,7 +316,7 @@ const exportOpen = ref(false)
     </template>
     <OvertimeDialog v-model="otOpen" :preset="otPreset" @saved="load" />
 
-    <el-dialog v-model="dlg" destroy-on-close :title="cur.worker ? `${cur.worker.name} · ${cur.day}` : ''" width="min(640px, 96vw)" :fullscreen="isNarrow()" append-to-body>
+    <el-dialog :data-enter="form.until ? 'cancel' : 'ctrl'" v-model="dlg" destroy-on-close :title="cur.worker ? `${cur.worker.name} · ${cur.day}` : ''" width="min(640px, 96vw)" :fullscreen="isNarrow()" append-to-body>
       <template v-if="cur.worker">
         <div class="why-row">
           <span v-if="cur.cell.source !== 'default'" class="muted small">
@@ -353,7 +353,7 @@ const exportOpen = ref(false)
         <div v-if="canEdit(cur.worker)" class="btns">
           <el-button v-if="cur.cell.status === 'present'" @click="dlg = false; openOvertime({ mode: 'people', day: cur.day, worker_ids: [cur.worker.id], team_id: cur.worker.team_id, existing: personalOt })">{{ t(personalOt ? 'ot.edit' : 'ot.add') }}</el-button>
           <el-button v-if="cur.cell.source !== 'default' || dayOvertime.length" @click="save('default')">{{ t(dayOvertime.length || form.until ? 'att.resetOvertime' : 'att.reset') }}</el-button>
-          <el-button type="primary" :disabled="hoursMissing(form)" @click="save()">{{ t('common.save') }}</el-button>
+          <el-button type="primary" :disabled="hoursMissing(form)" class="kb-main" @click="save()">{{ t('common.save') }}</el-button>
         </div>
 
         <template v-if="canEdit(cur.worker) && auth.isHere(cur.worker)">
@@ -370,14 +370,14 @@ const exportOpen = ref(false)
         </template>
 
         <h4>{{ t('att.dayTasks') }}</h4>
-        <div v-rove="'.card'" v-loading="cur.loading" class="tasks">
+        <div data-enter="cancel" v-rove="'.card'" v-loading="cur.loading" class="tasks">
           <TaskCard v-for="task in cur.tasks" :key="task.id" :task="task" original-shift @click="detailId = task.id; detailOpen = true" />
           <div v-if="!cur.loading && !cur.tasks.length" class="muted">{{ t('att.noTasks') }}</div>
         </div>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="batchOpen" data-enter="ctrl" destroy-on-close :title="t('att.batch')" width="min(640px, 96vw)" :fullscreen="isNarrow()" append-to-body>
+    <el-dialog v-model="batchOpen" data-enter="cancel" destroy-on-close :title="t('att.batch')" width="min(640px, 96vw)" :fullscreen="isNarrow()" append-to-body>
       <el-form label-width="auto">
         <el-form-item :label="t('att.workers')">
           <el-select v-model="batch.worker_ids" multiple filterable style="width: 100%">

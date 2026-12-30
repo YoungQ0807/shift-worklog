@@ -128,7 +128,7 @@ backend/app/wincc/            WinCC 接收和存储：protocol（V4 加密编解
 backend/app/wincc/parts.py    部件定义白名单、Pillow 图片校验、版本和回收（0081，用户 2026-12-28）。wincc_parts、wincc_part_versions、wincc_part_images 随主库备份。写先锁部件集合，删除再锁画面集合查引用，提交前不释放。历史含当前共 20 版，回收图片必须同时查两张表。名称本地补齐，不调翻译。
 backend/app/wincc/screens.py  画面导入、等待接点、核对摘要。wincc_screen_checks（0080）随主库备份，账号引用由 usage.user_refs 自动统计。图形和管线共用信号规则，自动接点只改返回副本；普通保存和导入覆盖都要清理已删图形的核对记录
 frontend/public/wincc-app/    WinCC 监控页面：原生 JS，由 views/Wincc.vue 用 iframe 嵌入。app（框架、取数）、draw（设备图形）、screen（流程图和编辑）、backdrop（导入的 HTML / 图片底图：清洗、隔离、绑定）、chart（曲线）、vars（变量导入导出）、pages（列表、报表、设置）、i18n
-                              trendview（曲线 A.plot 和曲线窗 A.twin，曲线页共用）、display（按车间的显示设置 A.disp，设置项登记在 ITEMS）、out（数据输出管理）；这三个的文案写在各自文件里。下载的离线 HTML 要用到的脚本登记在 screen.js 的 saveHtml
+                              trendview（曲线 A.plot 和曲线窗 A.twin，曲线页共用）、keys（键盘操作 A.kb）、display（按车间的显示设置 A.disp，设置项登记在 ITEMS）、out（数据输出管理）；这三个的文案写在各自文件里。下载的离线 HTML 要用到的脚本登记在 screen.js 的 saveHtml
 backend/app/wincc/views.py    按车间的显示设置和画面过滤；output.py 输出接口的点范围和 1 秒实时缓存；push.py 主动推送（每个启用的目标一个定时任务）
 frontend/public/camera-app/  监控视频拓扑图：原生 JS 静态程序，由 views/CameraTopology.vue 用 iframe 嵌入（地址 /camera-topology）
   host.js                 和系统的连接（/api/camera-topology、照片、语言、冲突提示、历史、导入 JSON 或单机版 HTML）
@@ -254,7 +254,7 @@ deploy/Caddyfile, deploy/install/install.html
     - 表格「操作」列一律用 `components/RowActions.vue`（items = [{label, type, onClick}]，删除放最后），列宽用 `rowActions.useActionsWidth(() => [所有可能的按钮文字])` 算（按当前语言量文字宽度，塞语最长也不换行；手机上只算直接显示的那几个）。标题都是「操作」、`fixed="right"`。
     - 普通列宽度用 `rowActions.colWidth(表头, 可能的内容)`（表头、内容取宽的，按当前语言量），标签一排用 `tagsWidth`；操作按钮多、页面放不下时给 `RowActions` 传 `max`，后面的收进「⋯」（账号管理页的做法）。
     - 手机上 `.toolbar` 的直接子元素由 `style.css` 统一排：输入框 / 下拉框整行，按钮两个一排等宽。新页面的工具栏按钮直接放在 `.toolbar` 下面就行。
-    - 能点开的列表 / 格子加 `v-rove`，弹窗加 `data-enter`，确认框用 `confirm.js` 的 `confirmBox`（`keyboard.js`，规则见 RULES.md「键盘操作」）。
+    - 能点开的列表 / 格子加 `v-rove`，弹窗加 `data-enter`，确认框用 `confirm.js` 的 `confirmBox`（`keyboard.js`，规则见 RULES.md「键盘操作」，做法见 [KEYBOARD_GUIDE.md](KEYBOARD_GUIDE.md)）。
     - 列表里一部分行有勾选框时，其他行也要留同样宽的位置（首页交接班的 `.pick`）。
     - 手机上表格单元格里的班次用 `<ShiftTag short>`。
     - 检查脚本思路：Playwright 逐页打开，找单元格里按钮 `top` 不同（换行）、`scrollWidth > clientWidth`（溢出）、同一列表卡片 `left` 不同；中文和塞语、电脑和手机各跑一遍。

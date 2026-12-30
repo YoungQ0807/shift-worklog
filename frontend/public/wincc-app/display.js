@@ -80,7 +80,7 @@ Object.assign(TXT, {
         looks = () => { const show = shorten(all.map(s => A.name(s)), val); cells.forEach((c, n) => { c.textContent = show[n]; }); };
         const mark = (s, yes) => set(i.k, all.map(x => x.id).filter(id => id === s.id ? yes : val(i.k).includes(id)));
         const el = h('div', {}, h('div', { class: 'row' }, radio(false, 'dsScreensAll'), radio(true, 'dsScreensSome')), h('div', { class: 'scroll dsScreens' }, h('table', {}, h('thead', {}, h('tr', {}, ['', t('name'), t('dsLooks')].map(x => h('th', {}, x)))), h('tbody', {}, all.map((s, n) => h('tr', {}, h('td', {}, h('input', { type: 'checkbox', 'aria-label': A.name(s), disabled: off || !some, checked: !some || on.includes(s.id), onchange: e => mark(s, e.target.checked) })), h('td', {}, A.name(s)), cells[n]))))), h('p', { class: 'muted' }, t('dsScreensNote')));
-        looks(); return el;
+        if (!off && some) A.kb.rove(el.querySelector('tbody'), 'input'); looks(); return el;
       },
     };
     function row(i) {

@@ -32,6 +32,7 @@
     each(() => {}); const m = { box, tab: null, fresh: [], draw }; live.add(m); draw(focus);
     // 双击读数（键盘：回车）弹出曲线
     const go = id => { const it = find()?.data?.items.find(i => i.id === id); if (it) A.twin.open(it, label(it) || nearName(find().data.items, it)); };
+    if (!A.offline) A.kb.rove(box, '[data-go]');
     if (!A.offline && !box.twice) { box.twice = true; A.twice(box, e => e.target.closest('[data-go]')?.dataset.id, id => m.go(id)); box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat && e.target.dataset?.go) { e.preventDefault(); e.stopPropagation(); m.go(e.target.dataset.id); } }); } m.go = go; return m;
     function draw(focus) {
       const s = find(); m.fresh = []; onDraw?.(s); if (!s?.data?.panel) { box.replaceChildren(h('div', { class: 'empty' }, s?.why || t('pnGone'))); return; }

@@ -69,7 +69,7 @@ const detailActions=computed(()=>detail.value?[...(detail.value.can_receive?[{la
     <el-button v-if="(auth.can('spare.import')||auth.can('spare.export'))" @click="excelOpen=true">{{t('spare.excel')}}</el-button>
     <el-button v-if="auth.can('spare.manage')" type="primary" @click="edit()">+ {{t('spare.add')}}</el-button>
    </div>
-   <div v-if="narrow" v-loading="loading" class="sp-cards">
+   <div v-if="narrow" v-rove="'.sp-card-title'" v-loading="loading" class="sp-cards">
     <p v-if="!rows.length&&!loading" class="sp-muted">{{t('spare.none')}}</p>
     <article v-for="p in rows" :key="p.id" class="sp-card">
      <div class="sp-card-title" @click="show(p)"><img v-if="p.photo_url" :src="p.photo_url" :alt="spareName(p)" /><div><b>{{spareName(p)}}</b><div>{{p.model}}</div><div v-if="p.manufacturer" class="sp-muted">{{p.manufacturer}}</div><small>{{p.code}}</small><div v-if="p.missing_fields?.length"><el-tag type="info" size="small" class="sp-missing">{{missingText(p)}}</el-tag></div></div><el-tag v-if="p.low_stock" type="warning" size="small">{{t('spare.low')}}</el-tag></div>
@@ -78,8 +78,8 @@ const detailActions=computed(()=>detail.value?[...(detail.value.can_receive?[{la
      <RowActions :items="actions(p)" :max="2" />
     </article>
    </div>
-   <el-table v-else v-loading="loading" :data="rows" border size="small" :empty-text="t('spare.none')">
-    <el-table-column prop="code" :label="t('spare.code')" width="130" /><el-table-column :label="t('spare.name')" min-width="180"><template #default="{row}"><el-button link type="primary" @click="show(row)">{{spareName(row)}}</el-button><div v-if="row.manufacturer" class="sp-muted">{{row.manufacturer}}</div><el-tag v-if="row.missing_fields?.length" type="info" size="small" class="sp-missing" :class="{'sp-missing-edit':row.can_manage}" @click="row.can_manage&&edit(row)">{{missingText(row)}}</el-tag> <el-tag v-if="!row.is_active" type="info" size="small">{{t('spare.inactive')}}</el-tag></template></el-table-column>
+   <el-table v-else v-rove v-loading="loading" :data="rows" border size="small" :empty-text="t('spare.none')">
+    <el-table-column prop="code" :label="t('spare.code')" width="130" /><el-table-column :label="t('spare.name')" min-width="180"><template #default="{row}"><el-button link type="primary" @click="show(row)">{{spareName(row)}}</el-button><div v-if="row.manufacturer" class="sp-muted">{{row.manufacturer}}</div><el-tag v-if="row.missing_fields?.length" type="info" size="small" class="sp-missing" v-press="!!row.can_manage" :class="{'sp-missing-edit':row.can_manage}" @click="row.can_manage&&edit(row)">{{missingText(row)}}</el-tag> <el-tag v-if="!row.is_active" type="info" size="small">{{t('spare.inactive')}}</el-tag></template></el-table-column>
     <el-table-column prop="model" :label="t('spare.model')" min-width="180" /><el-table-column :label="t('spare.onHand')" min-width="90"><template #default="{row}">{{qty(row.quantity)}}</template></el-table-column><el-table-column :label="t('spare.reserved')" min-width="120"><template #default="{row}">{{qty(row.reserved_qty)}}</template></el-table-column><el-table-column :label="t('spare.available')" min-width="100"><template #default="{row}"><b>{{qty(row.available_qty)}}</b> {{row.unit?t('spare.units.'+row.unit):''}} <el-tag v-if="row.low_stock" type="warning" size="small">{{t('spare.low')}}</el-tag></template></el-table-column>
     <el-table-column :label="t('spare.location')" min-width="150"><template #default="{row}">{{row.balances.map(b=>b.location).join(' · ')}}</template></el-table-column>
     <el-table-column :label="t('common.actions')" :width="actW" fixed="right"><template #default="{row}"><RowActions :items="actions(row)" :max="3" /></template></el-table-column>

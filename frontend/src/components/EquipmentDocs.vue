@@ -211,7 +211,7 @@ async function remove(row) {
 
 <template>
   <el-drawer v-model="open" :title="`${t('docs.title')} · ${label}`" size="min(660px, 100%)" append-to-body>
-    <div class="eqdocs-box" v-loading="loading" @dragover.prevent="dragging = canManage && !uploading"
+    <div class="eqdocs-box" v-rove="'.eqdocs-row button:not(:disabled)'" v-loading="loading" @dragover.prevent="dragging = canManage && !uploading"
       @dragleave.self="dragging = false" @drop.prevent="handleDrop">
       <form class="eqdocs-search" @submit.prevent="search">
         <el-input v-model="query" clearable maxlength="100" enterkeyhint="search" :placeholder="t('docs.find.ph')" :aria-label="t('docs.find.ph')" @clear="clearSearch" @input="value => { if (!value) clearSearch() }" />

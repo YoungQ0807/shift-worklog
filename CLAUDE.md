@@ -10,6 +10,7 @@
 |---|---|
 | [docs/RULES.md](docs/RULES.md) | **各领域现在的完整规则**（排班、出勤、权限、任务、项目巡查设备、备件、AI、部署……）。**改哪个领域之前先读对应一节** |
 | [docs/AI_GUIDE.md](docs/AI_GUIDE.md) | 代码结构、领域模型、**不变量（必须遵守）**、加功能步骤、运行与测试、接口一览、常见坑 |
+| [docs/KEYBOARD_GUIDE.md](docs/KEYBOARD_GUIDE.md) | **新页面怎么适配键盘操作**：加什么、不要做什么、检查清单 |
 | [docs/SCHEDULE_SCENARIOS.md](docs/SCHEDULE_SCENARIOS.md) | 排班场景表，**同时是测试**（`tests/test_scenarios.py`） |
 | [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | 使用说明书（按角色），另有 `USER_MANUAL.sr.md` / `.en.md`，章节一一对应 |
 | [docs/changelog/](docs/changelog/README.md) | 修改记录，每次修改一个小文件（2026-12-29 起） |
@@ -55,7 +56,7 @@
 
 **会加重服务器负担的改动要先告诉用户**（用户 2026-12-14）：新增定时任务、每条记录都写的大表、存大文件、频繁调用 AI、轮询等，交付时说明大概增加多少（CPU / 内存 / 硬盘 / 每天调用次数）。服务器：Dell OptiPlex 7020，i7-12700、16 GB 内存、477 GB 硬盘（2026-12-14 已用 112 GB）。
 
-**交付前**：`backend` 下跑全部测试；`frontend` 下 `npm run build` 和 `npm run check:element`；用 Playwright 在浏览器里点一遍改到的页面（控制台无报错、点击后布局不跳；塞语看一遍）。
+**交付前**：`backend` 下跑全部测试；`frontend` 下 `npm run build`、`npm run check:element` 和 `npm run check:keyboard`；用 Playwright 在浏览器里点一遍改到的页面（控制台无报错、点击后布局不跳；塞语看一遍）。
 
 ## 已确定的方向
 
@@ -113,7 +114,7 @@
 - 界面文案三语（`i18n.js` 的 zh / sr / en）；用户能看到的服务器错误在 `apiErrors.js` 补三语（`tests/test_api_error_translations.py` 会查）。
 - **页面不能跳**：点击后布局不能跳动（弹窗、标签、提示、勾选框都预留位置）。组件根元素 class 名要独特。
 - 表格「操作」列用 `RowActions.vue`。
-- **电脑端能用键盘操作**（`keyboard.js`）：列表加 `v-rove`，弹窗加 `data-enter`，**确认框用 `confirmBox`、不直接用 `ElMessageBox.confirm`**（危险的先停在「取消」），所有删除都要确认；方向键不能一按就改值。见 `RULES.md`「键盘操作」。
+- **电脑端能用键盘操作**（`keyboard.js`；新页面照 [KEYBOARD_GUIDE.md](docs/KEYBOARD_GUIDE.md) 做，用户 2026-12-30）：列表加 `v-rove`，能点但不是按钮的加 `v-press`，弹窗加 `data-enter`，跑 `npm run check:keyboard`，**确认框用 `confirmBox`、不直接用 `ElMessageBox.confirm`**（危险的先停在「取消」），所有删除都要确认；方向键不能一按就改值。见 `RULES.md`「键盘操作」。
 - **Element Plus 按需引入**：每个 .vue 自己 import 组件，漏了构建不报错、组件不显示 → 跑 `npm run check:element`。样式仍在 `main.js` 整份引入，别改。
 - **选「日期 + 时间」一律用 `components/DateTimeField.vue`**。
 - **塞语最长**：界面改完用塞语在电脑和手机上各看一遍；人名显示用 `$pn(name)`。

@@ -97,7 +97,8 @@ Na računaru koristite gornju traku. Redosled u gornjoj traci: Početna, Zadaci,
   - **Strelice**: kretanje kroz liste i tabele (zadaci, projekti, prisustvo, raspored, radnici) i levo/desno između dugmadi. Kad se strana otvori, ↓ vodi pravo u listu.
   - **Enter**: otvara izabranu stavku ili pritiska izabrano dugme. U polju malog prozora čuva unos.
   - **Ctrl + Enter**: čuva veliki obrazac (na primer novi zadatak) ili dodaje belešku u dnevnik smene. U polju sa više redova sam Enter prelazi u novi red.
-  - **Esc** zatvara prozor, **Tab** vodi na sledeće polje, **razmak** štiklira.
+  - **Esc** zatvara prozor, **Tab** vodi na sledeće polje, **razmak** štiklira. Kod izbora jedne opcije strelice samo pomeraju, a razmak ili Enter bira; brojeve ukucajte, strelice ih ne menjaju.
+  - **MPP MES (WinCC) šeme**: strelice vode od uređaja do uređaja, Enter prikazuje podatke, još jedan Enter dijagram, Esc vraća korak nazad. Page Up / Page Down menja šemu, + − 0 menja razmeru, / traži uređaj. Celo uputstvo je na ikonici tastature gore desno na toj strani.
   - Kod brisanja, završavanja zadatka i ulaza/izlaza rezervnih delova prvo je izabrano „Otkaži”. Pritisnite → do dugmeta za potvrdu, pa Enter. Tako nema slučajne potvrde.
 - Kalendar smena na telefonu prikazuje smene jednim znakom (na kineskom: 白 / 中 / 夜 / 休, na srpskom: 1 / 2 / 3 / /, kao u fabričkoj tabeli prisustva). Dodirnite i držite da vidite pun naziv.
 

@@ -97,7 +97,8 @@ On a computer, use the top navigation bar. The top bar order is Home, Tasks, Pro
   - **Arrow keys**: move through lists and tables (tasks, projects, attendance, schedule, workers), and left or right between buttons. When a page has just opened, ↓ goes straight into the list.
   - **Enter**: open the selected item or press the selected button. In a field of a small window it saves.
   - **Ctrl + Enter**: save a large form (such as a new task) or add a shift log entry. In a multi-line field, Enter alone starts a new line.
-  - **Esc** closes the window, **Tab** goes to the next field, **Space** ticks a box.
+  - **Esc** closes the window, **Tab** goes to the next field, **Space** ticks a box. In single-choice options, arrows only move and Space or Enter selects; type numbers directly, arrows do not change them.
+  - **MPP MES (WinCC) diagrams**: arrows move between devices, Enter shows details, Enter again shows the trend, Esc goes back one step. Page Up / Page Down changes the diagram, + − 0 zooms, / finds a device. For the full list, click the keyboard icon at the top right of that page.
   - For deleting, finishing a task and spare part stock changes, "Cancel" is selected first. Press → to reach the confirm button, then Enter. This prevents accidents.
 - On a phone, the shift calendar uses one character per shift (in Chinese: 白 / 中 / 夜 / 休; in Serbian: 1 / 2 / 3 / /, as on the factory attendance sheet). Press and hold to see the full name.
 
