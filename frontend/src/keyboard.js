@@ -240,7 +240,7 @@ function submitKey(e) {
   if (!box || box.dataset.enter === 'cancel') return
   const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey
   if (!ctrl && !(plain(e) && box.dataset.enter === 'save' && lineInput(e.target))) return
-  if (e.target.matches('button, a[href], [role="button"]')) return // 停在别的按钮上：按的是那个按钮，不是保存
+  if (e.target.matches('button, a[href], [role="button"]') || (e.target.matches('[tabindex]') && !e.target.matches('input, textarea, .el-dialog, .el-drawer, [contenteditable]'))) return // 停在别的按钮、卡片上：按的是那个，不是保存
   e.preventDefault()
   // 上一次还没存完、或者刚按过：不再点（有的弹窗保存时按钮不变灰）
   if (Date.now() - pressedAt < 600 || writes.busy(...(sent.get(box) || [0, 0]))) return
@@ -328,7 +328,7 @@ function eyes(e) {
 export function installKeyboard() {
   if (!desktop) return
   document.addEventListener('pointerdown', () => { used = false; acts++ }, true)
-  window.addEventListener('keydown', () => { used = true; acts++ }, true)
+  window.addEventListener('keydown', (e) => { used = true; if (!e.repeat) acts++ }, true)
   window.addEventListener('keydown', guardValue, true)
   document.addEventListener('click', recover, true)
   document.addEventListener('focusin', eyes)

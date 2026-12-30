@@ -168,7 +168,7 @@ Object.assign(TXT, {
   W.isOpen = () => !!win;
   W.live = () => win?.plot.live();
   /** 点表变了、换语言、显示设置变了 */
-  W.redraw = () => { if (!win) return; const { sig } = win, { span, end, follow } = win.plot, back = win.back, inside = win.el.contains(document.activeElement); W.close(true); create(); win.back = back; win.sig = sig.filter(s => A.byId.has(s.id)); if (!win.sig.length) { W.close(); return; } if (!follow) Object.assign(win.plot, { span, end, follow }); else win.plot.span = span; win.sync(); host(); if (inside) win.el.querySelector('.lane canvas')?.focus(); };
+  W.redraw = () => { if (!win) return; const { sig } = win, { span, end, follow } = win.plot, back = win.back, boxes = () => [...win.el.querySelectorAll('input[type=checkbox]')], inside = win.el.contains(document.activeElement), at = boxes().indexOf(document.activeElement); W.close(true); create(); win.back = back; win.sig = sig.filter(s => A.byId.has(s.id)); if (!win.sig.length) { W.close(); return; } if (!follow) Object.assign(win.plot, { span, end, follow }); else win.plot.span = span; win.sync(); host(); if (inside) (boxes()[at] || win.el.querySelector('.lane canvas') || win.el.querySelector('button'))?.focus(); };
 
   /** 参数面板是模态弹窗，曲线窗要放进它里面才点得到；它关了再挪出来 */
   function host() {

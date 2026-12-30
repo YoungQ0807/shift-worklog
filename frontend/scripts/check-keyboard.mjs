@@ -42,6 +42,7 @@ function roved(node, parents) {
       const [tag] = last.match(/^[a-z][\w-]*/i) || ['']
       const need = [...last.matchAll(/\.([\w-]+)/g)].map((m) => m[1])
       if (!tag && !need.length) return false
+      if ([...last.matchAll(/\[([\w-]+)/g)].some((m) => !attr(node, m[1]))) return false // 选择器要 [href]，标签上得真有
       // 自己写的组件（TaskCard）根元素的 class 在它自己的文件里，看不到：在 v-rove 里面就算
       if (/^[A-Z]/.test(node.tag)) return true
       if (node.tag === 'el-table') return tag === 'tr'
