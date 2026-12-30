@@ -219,3 +219,13 @@ def test_wait_checks(api, request):
         assert all("DEMO_SCREEN" not in str(vars(log)) for log in db.scalars(
             # 删除时照旧留下整张画面，删错了能找回
             select(AuditLog).where(AuditLog.entity.like("wincc_screen%"), AuditLog.action != "delete")))
+
+
+def test_direction_and_layout_flags(api):
+    """neat / rev 是开关：原样存回，只收真假；没有这两项的旧画面照常保存"""
+    item = dict(id="c1", type="conveyor", x=0, y=0, w=220, h=60, rot=-15, bind={})
+    for extra in ({}, {"neat": True, "rev": True}):
+        row = api("POST", body=dict(name_en="DEMO", data={"items": [item | extra], "pipes": []}))
+        assert row["data"]["items"][0] == item | extra
+    for bad in ({"rev": "yes"}, {"neat": 1}):
+        api("POST", body=dict(name_en="DEMO", data={"items": [item | bad]}), status=422)

@@ -62,9 +62,10 @@
   /** 预览用的小图 */
   X.svg = (d, state = 'stop', level = .6) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', `-8 -8 ${d.w + 16} ${d.h + 16}`); s.innerHTML = `<g class="it ${state}"><g class="shape">${draw(d, d.w, d.h)}</g><text class="flag"></text></g>`; DRAW.apply(s.firstChild, { state, level: state === 'na' ? null : level, noLevel: state === 'na' }); return s; };
 
+  const turning = a => !!a?.some(s => ['spin', 'spinback', 'slide'].includes(s.anim) || turning(s.shapes)); // 有转动、带面走动的才能反向
   function register(list) {
     DRAW.clearParts(); all = [];
-    for (const p of list) try { const def = check(p.def); all.push({ ...p, def }); DRAW.addPart('part_' + p.uid, [def.w, def.h, (w, hh) => draw(def, w, hh), def.can.join(' ')], def.words === 'open', p.active !== false); TXT['t_part_' + p.uid] = LANGS.map(c => p['name_' + c] || p.name_zh || p.name_en || p.name_sr); } catch { /* 坏的部件当成没有，画面上显示占位 */ }
+    for (const p of list) try { const def = check(p.def); all.push({ ...p, def }); DRAW.addPart('part_' + p.uid, [def.w, def.h, (w, hh) => draw(def, w, hh), def.can.join(' ')], def.words === 'open', p.active !== false, turning(def.shapes)); TXT['t_part_' + p.uid] = LANGS.map(c => p['name_' + c] || p.name_zh || p.name_en || p.name_sr); } catch { /* 坏的部件当成没有，画面上显示占位 */ }
   }
   const images = d => d.kind === 'image' ? Object.values(d.images) : [];
   async function fetchImage(k) {
