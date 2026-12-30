@@ -20,7 +20,7 @@ const APP = (() => {
   const locale = () => LOC[A.lang], code = () => CODES[A.lang];
 
   /** 服务器的错误文字 → 三语。没列出的 409 一律当「别人刚改过」 */
-  const ERRORS = [[/^wincc screen was changed/, 'conflict'], [/^wincc part is in use/, 'pInUse'], [/^wincc part (was changed|not found)/, 'changed'], [/^too many wincc parts/, 'pMany'], [/^invalid wincc part/, 'pInvalid'], [/^feishu is not configured/, 'noFeishu'], [/^wincc report has no active points/, 'rpEmpty'], [/^feishu: delivery failed/, 'x_feishu'], [/^invalid feishu webhook/, 'x_webhook'], [/^too many wincc bots/, 'x_bots'], [/^wincc (bot|screen|source|text) not found|^invalid wincc (bot|source)|^duplicate wincc source/, 'changed'], [/^wincc source code is retired/, 'x_retired'], [/^wincc point source is retired/, 'x_retired'], [/^duplicate wincc trend group/, 'x_groupDup'], [/^too many wincc trend groups/, 'x_groupMany'], [/^wincc (trend group|point) not found/, 'changed'], [/^invalid wincc alarm delay/, 'x_delay'], [/^wincc low limit must be below/, 'x_lohi'], [/^wincc alarm requires a limit/, 'x_nolimit'], [/^wincc screen html exceeds/, 'bgBig'], [/^invalid wincc screen html/, 'bgRead']];
+  const ERRORS = [[/^wincc view settings were changed/, 'dsConflict'], [/^too many wincc output/, 'ouMany'], [/^invalid wincc push url/, 'ouBadHost'], [/^wincc screen was changed/, 'conflict'], [/^wincc part is in use/, 'pInUse'], [/^wincc part (was changed|not found)/, 'changed'], [/^too many wincc parts/, 'pMany'], [/^invalid wincc part/, 'pInvalid'], [/^feishu is not configured/, 'noFeishu'], [/^wincc report has no active points/, 'rpEmpty'], [/^feishu: delivery failed/, 'x_feishu'], [/^invalid feishu webhook/, 'x_webhook'], [/^too many wincc bots/, 'x_bots'], [/^wincc (bot|screen|source|text) not found|^invalid wincc (bot|source)|^duplicate wincc source/, 'changed'], [/^wincc source code is retired/, 'x_retired'], [/^wincc point source is retired/, 'x_retired'], [/^duplicate wincc trend group/, 'x_groupDup'], [/^too many wincc trend groups/, 'x_groupMany'], [/^wincc (trend group|point) not found/, 'changed'], [/^invalid wincc alarm delay/, 'x_delay'], [/^wincc low limit must be below/, 'x_lohi'], [/^wincc alarm requires a limit/, 'x_nolimit'], [/^wincc screen html exceeds/, 'bgBig'], [/^invalid wincc screen html/, 'bgRead']];
   /** 登录的是谁（令牌里的账号）。别的标签页换了账号，这里就整页重来，不把前一个人选的点存到后一个人名下 */
   const who = () => { const k = localStorageGet('token') || ''; try { return String(JSON.parse(atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub); } catch { return k; } };
   let me = null;
@@ -42,13 +42,15 @@ const APP = (() => {
   // ---- 显示用 ----
   const name = o => o ? ((o.data && A.texts ? A.texts.pick(o, 'name_') : '') /* 画面名称也自动翻译 */ || o['name_' + code()] || o.name_zh || o.name_en || o.name_sr || o.alias || o.item_id || o.name || '') : '';
   const pname = p => { const n = name(p); return n === p.item_id ? n : `${n}（${p.item_id}）`; };
+  /** 看的时候测点叫什么（「显示设置」里选备注名、位号或两者）；选点、改点仍用 name / pname */
+  const pshow = p => { const how = A.disp.get('point_name'); return how === 'tag' ? p.item_id : how === 'both' ? pname(p) : name(p); };
   /** 选点用：带来源代号，两台 WinCC 位号相同也分得清 */
   const pkey = p => `${pname(p)} · ${p.source}`;
   function fmt(v, p, unit = true) {
     if (v == null) return '—';
     if (p?.kind === 'bool') return t(v >= .5 ? 'onT' : 'offT');
     const d = p?.decimals ?? (Math.abs(v) >= 100 ? 1 : 2);
-    return v.toLocaleString(locale(), { minimumFractionDigits: p?.decimals ?? 0, maximumFractionDigits: d }) + (unit && p?.unit ? ' ' + p.unit : '');
+    return v.toLocaleString(locale(), { minimumFractionDigits: p?.decimals ?? 0, maximumFractionDigits: d }) + (unit && p?.unit && A.disp.get('show_unit') ? ' ' + p.unit : '');
   }
   const time = ms => ms ? new Date(ms).toLocaleString(locale(), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '—';
   const pct = x => x == null ? '—' : (Math.floor(x * 1000) / 10).toLocaleString(locale()) + '%'; // 往下取：不到 100% 不写成 100%
@@ -101,7 +103,7 @@ const APP = (() => {
   function fillPoints() { A.byId = new Map(A.points.map(p => [p.id, p])); const opts = a => a.map(p => h('option', { value: pkey(p) })); $('#pointList').replaceChildren(...opts(A.points.filter(usable))); $('#pointListAll').replaceChildren(...opts(A.points)); }
 
   // ---- 顶栏 ----
-  const TABS = () => A.offline ? ['flow', 'list'] : ['flow', 'list', 'trend', 'events', 'reports', ...(A.meta.is_admin ? ['settings'] : [])];
+  const TABS = () => A.offline ? ['flow', 'list'] : [...A.disp.tabs(), ...(A.meta.can_edit ? ['display'] : []), ...(A.meta.is_admin ? ['settings'] : [])];
   function drawTabs() { $('#tabs').replaceChildren(...TABS().map(k => h('button', { role: 'tab', 'aria-selected': String(k === A.tab), onclick: () => go(k) }, t(k)))); document.title = t('title'); document.documentElement.lang = locale(); }
   const srcEls = new Map();
   function drawSources() {
@@ -119,16 +121,17 @@ const APP = (() => {
   async function go(tab, arg) {
     if (A.leave && !await A.leave()) return;
     if (tab !== 'flow') A.leaveFull?.(); // 全屏只给工艺流程图
+    if (tab === 'trend') A.twin?.close();
     A.cleanup?.(); A.cleanup = A.leave = A.onLive = A.onPoints = A.onTexts = null; A.tab = tab; drawTabs(); const nav = ++A.nav, here = () => nav === A.nav && !A.denied, v = $('#view'); v.className = ''; v.replaceChildren();
     // here()：等服务器回答时用户已经切走了，旧页面就不能再画
     try { await A.pages[tab](v, arg, here); } catch (e) { if (!here()) return; v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => go(tab, arg) }, t('retry'))))); }
   }
 
-  const refresh = () => { newest(); drawSources(); A.faults?.live(); /* 离线快照里没有 */ A.onLive?.(); A.panel.live(); };
+  const refresh = () => { newest(); drawSources(); A.tail?.(); A.twin?.live(); A.faults?.live(); /* 离线快照里没有 */ A.onLive?.(); A.panel.live(); };
   /** 看门狗：请求卡住、电脑睡眠后醒来，旧数据超过 10 秒就不再当真 */
   function watchdog() { if (!A.lost && !A.denied && A.okAt && Date.now() - A.okAt > 10000) { A.lost = true; refresh(); } }
   /** 权限被收回：清掉页面上和内存里的数据 */
-  function deny() { A.leaveFull?.(); A.denied = true; A.leave = A.onLive = A.onPoints = A.relang = A.onTexts = null; A.cleanup?.(); A.cleanup = null; A.points = []; A.live = { now: 0, sources: [], values: {} }; A.faults?.clear(); A.flow.forget(); fillPoints(); srcEls.clear(); document.querySelectorAll('dialog').forEach(x => x.close()); $('#sources').replaceChildren(); $('#tabs').replaceChildren(); $('#notice').hidden = true; const v = $('#view'); v.className = ''; v.replaceChildren(h('div', { class: 'empty' }, t('noPerm'))); }
+  function deny() { A.leaveFull?.(); A.twin?.close(); A.denied = true; A.leave = A.onLive = A.onPoints = A.relang = A.onTexts = null; A.cleanup?.(); A.cleanup = null; A.points = []; A.live = { now: 0, sources: [], values: {} }; A.forgetTail?.(); A.disp.forget(); A.faults?.clear(); A.flow.forget(); fillPoints(); srcEls.clear(); document.querySelectorAll('dialog').forEach(x => x.close()); $('#sources').replaceChildren(); $('#tabs').replaceChildren(); $('#notice').hidden = true; const v = $('#view'); v.className = ''; v.replaceChildren(h('div', { class: 'empty' }, t('noPerm'))); }
 
   A.deny = deny;
 
@@ -139,24 +142,24 @@ const APP = (() => {
     try {
       const l = await call('/live'); if (A.denied) return; /* 等回答时权限被收回了 */ A.lost = false; A.okAt = Date.now(); A.live = l; refresh(); // 先把断线、坏质量画出来，别等下面取点表
       // 别人改了名称、单位、限值，或采集端加了点、改了类型：最多 1 分钟跟上
-      const age = Date.now() - (A.pointsAt || 0); if (age > 60000 || (age > 15000 && Object.keys(l.values).some(id => !A.byId.has(+id)))) { const old = JSON.stringify(A.points); await loadPoints(); if (JSON.stringify(A.points) !== old) { again = true; A.onPoints?.(); } }
+      const age = Date.now() - (A.pointsAt || 0); if (age > 60000 || (age > 15000 && Object.keys(l.values).some(id => !A.byId.has(+id)))) { const old = JSON.stringify(A.points); await loadPoints(); A.disp.renew().catch(e => { if (e.status === 403) deny(); }); /* 不等它，别耽误实时数据 */ if (JSON.stringify(A.points) !== old) { again = true; A.onPoints?.(); A.twin?.redraw(); } }
     } catch (e) { if (e.status === 403) { deny(); return; } A.lost = true; again = true; } finally { busy = false; }
     if (again) refresh();
   }
   /** 每个来源最新的采样时间（采集机的钟），用来看出单个点停更 */
   function newest() { A.newest = {}; for (const [id, v] of Object.entries(A.live.values)) { const c = A.byId.get(+id)?.source; if (c) A.newest[c] = Math.max(A.newest[c] || 0, v[2]); } }
   async function loadPoints() { const got = await call('/points'); if (A.denied) throw Error(t('noPerm')); A.points = got; A.pointsAt = Date.now(); fillPoints(); }
-  function setLang(l) { const i = CODES.indexOf(l); if (i < 0 || i === A.lang) return; A.lang = i; if (!A.meta || A.denied) return; fillPoints(); drawTabs(); srcEls.clear(); drawSources(); Promise.resolve(A.relang ? A.relang() : go(A.tab)).then(() => A.panel.redraw()); /* 开着的弹窗：等画面重新取完再换 */ }
+  function setLang(l) { const i = CODES.indexOf(l); if (i < 0 || i === A.lang) return; A.lang = i; if (!A.meta || A.denied) return; fillPoints(); drawTabs(); srcEls.clear(); drawSources(); Promise.resolve(A.relang ? A.relang() : go(A.tab)).then(() => { A.panel.redraw(); A.twin?.redraw(); }); /* 开着的弹窗：等画面重新取完再换 */ }
 
   async function start() {
     const v = $('#view'); v.replaceChildren(h('div', { class: 'empty' }, t('loading')));
     try {
-      if (A.offline) { A.meta = { can_edit: false, is_admin: false, ...A.offline.meta }; A.points = A.offline.points; A.live = A.offline.live; A.lost = !!A.offline.lost; fillPoints(); newest(); }
-      else { [A.meta] = await Promise.all([call('/meta'), loadPoints()]); await A.loadGroups(); await tick(); if (A.denied) return; setInterval(tick, 2000); setInterval(watchdog, 1000); document.addEventListener('visibilitychange', () => { watchdog(); tick(); }); }
+      if (A.offline) { A.meta = { can_edit: false, is_admin: false, ...A.offline.meta }; A.points = A.offline.points; A.live = A.offline.live; A.lost = !!A.offline.lost; await A.disp.load(); fillPoints(); newest(); }
+      else { [A.meta] = await Promise.all([call('/meta'), loadPoints(), A.disp.load()]); await A.loadGroups(); await tick(); if (A.denied) return; setInterval(tick, 2000); setInterval(watchdog, 1000); document.addEventListener('visibilitychange', () => { watchdog(); tick(); }); }
     } catch (e) { v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: start }, t('retry'))))); return; }
-    drawSources(); if (A.only == null) { go('flow'); return; }
+    drawSources(); if (A.only == null) { go(A.offline ? 'flow' : A.disp.tabs()[0]); return; }
     try { await A.panel.alone(v, A.only); } catch (e) { v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => location.reload() }, t('retry'))))); }
   }
-  return Object.assign(A, { $, h, t, locale, code, call, fail, toast, name, pname, fmt, time, pct, now, dialog, ask, download, stamp, picker, usable, number, valid, pkey, go, loadPoints, fillPoints, setLang, start, dirty: () => !!A.isDirty?.() });
+  return Object.assign(A, { $, h, t, locale, code, call, fail, toast, name, pname, pshow, drawTabs, fmt, time, pct, now, dialog, ask, download, stamp, picker, usable, number, valid, pkey, go, loadPoints, fillPoints, setLang, start, dirty: () => !!A.isDirty?.() });
 })();
 window.winccApp = APP; // 外层页面（views/Wincc.vue）用：换语言、离开前检查

@@ -25,9 +25,14 @@
     return [e, () => { const st = A.flow.stateOf(it); e.textContent = st.text || '—'; e.className = 'pnNum' + (st.alarm ? ' alarm' : st.out ? ' out' : '') + (st.noValue || !st.text ? ' na' : ''); e.title = tip(st.noValue); }];
   }
 
+  /** 表格里的读数没有自己的名称：用这一行、这一列的表头 */
+  const nearName = (items, it) => [items.find(i => i.type === 'text' && i.g === it.g && i.row === it.row && i.col === 0), items.find(i => i.type === 'text' && i.g === it.g && i.row === 0 && i.col === it.col)].filter(Boolean).map(label).filter(Boolean).join(' · ') || t('pnNoName');
   /** 把面板画进 box，之后随实时数据自己刷新。find() 返回要画的画面（重新取过画面后还能找到新的）；focus = 要定位的那一项；onDraw = 重画时一起换标题 */
   P.mount = (box, find, focus, onDraw) => {
-    each(() => {}); const m = { box, tab: null, fresh: [], draw }; live.add(m); draw(focus); return m;
+    each(() => {}); const m = { box, tab: null, fresh: [], draw }; live.add(m); draw(focus);
+    // 双击读数（键盘：回车）弹出曲线
+    const go = id => { const it = find()?.data?.items.find(i => i.id === id); if (it) A.twin.open(it, label(it) || nearName(find().data.items, it)); };
+    if (!A.offline && !box.twice) { box.twice = true; A.twice(box, e => e.target.closest('[data-go]')?.dataset.id, id => m.go(id)); box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat && e.target.dataset?.go) { e.preventDefault(); e.stopPropagation(); m.go(e.target.dataset.id); } }); } m.go = go; return m;
     function draw(focus) {
       const s = find(); m.fresh = []; onDraw?.(s); if (!s?.data?.panel) { box.replaceChildren(h('div', { class: 'empty' }, s?.why || t('pnGone'))); return; }
       const items = s.data.items, ids = new Set(items.filter(i => i.type === 'frame').map(i => i.id)), kids = id => items.filter(i => id == null ? !ids.has(i.g) : i.g === id), tabs = kids(null).filter(i => i.type === 'frame' && i.tab);
@@ -39,7 +44,7 @@
       box.replaceChildren(...[bar, h('div', { class: 'pnGroups' }, loose.map(a => a.length > 0 && group(null, a)), groups.filter(i => i.type === 'frame').map(f => group(f, kids(f.id))))].filter(Boolean));
       tick(); if (focus) { const e = box.querySelector(`[data-id="${focus}"]`); e?.classList.add('pnFound'); e?.scrollIntoView({ block: 'center' }); }
     }
-    function put(it) { const [e, fn] = cell(it); m.fresh.push(fn); e.dataset.id = it.id; return e; }
+    function put(it) { const [e, fn] = cell(it); m.fresh.push(fn); e.dataset.id = it.id; if (!A.offline && ['value', 'run', 'fault'].some(k => A.byId.has(it.bind?.[k]))) { e.dataset.go = '1'; e.tabIndex = 0; e.setAttribute('role', 'button'); e.setAttribute('aria-label', `${label(it) || t('pnNoName')} · ${t('openTrend')}`); } return e; }
     function group(f, list) {
       const grid = list.some(i => i.col != null), wide = grid && (list.some(i => i.col > 4) || list.some(i => i.type === 'text' && i.row > 0 && i.col > 0)), head = f && label(f) && h('h3', {}, label(f));
       return h('section', { class: 'pnGroup' + (wide ? ' wide' : '') }, head, grid ? table(list) : h('div', { class: 'pnRows' }, list.map(i => i.type === 'text' ? h('p', { class: 'pnNote' }, label(i)) : h('div', { class: 'pnRow' }, h('span', { class: 'pnName' }, label(i) || t('pnNoName')), put(i)))));
@@ -61,8 +66,8 @@
   /** 点流程图上的按钮：弹出面板 */
   P.open = key => {
     const s = P.of(key); if (!s) { A.toast(why(key), 6000); return; }
-    const box = h('div', { class: 'pn' }), d = A.dialog(A.name(s), box, [[t('close'), '', null]]); d.classList.add('wide', 'pnBox'); d.onkeydown = e => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }; // 按住回车打开的，别又把它关了
-    P.mount(box, () => P.of(key), null, s => { if (s) d.querySelector('h2').textContent = A.name(s); d.querySelector('.foot button').textContent = t('close'); }); d.querySelector('.foot button').focus();
+    const box = h('div', { class: 'pn' }), d = A.dialog(A.disp.title(s), box, [[t('close'), '', null]]); d.classList.add('wide', 'pnBox'); d.onkeydown = e => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }; // 按住回车打开的，别又把它关了
+    P.mount(box, () => P.of(key), null, s => { if (s) d.querySelector('h2').textContent = A.disp.title(s); d.querySelector('.foot button').textContent = t('close'); }); d.querySelector('.foot button').focus();
   };
   /** 嵌到别的网页用的网址 */
   P.link = key => {
@@ -72,6 +77,6 @@
   /** 单独打开 / 嵌入：只有面板，没有标签栏 */
   P.alone = async (v, key) => {
     document.documentElement.classList.add('alone'); await A.flow.load(); if (A.denied) return; const title = h('h2'), box = h('div', { class: 'pn' });
-    v.className = ''; v.replaceChildren(title, box); P.mount(box, () => P.of(key) || { why: why(key) }, null, s => { title.textContent = s.data ? A.name(s) : ''; document.title = title.textContent || t('title'); }); A.relang = A.onTexts = P.redraw;
+    v.className = ''; v.replaceChildren(title, box); P.mount(box, () => P.of(key) || { why: why(key) }, null, s => { title.textContent = s.data ? A.disp.title(s) : ''; document.title = title.textContent || t('title'); }); A.relang = A.onTexts = P.redraw;
   };
 })();

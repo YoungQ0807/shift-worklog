@@ -8,7 +8,8 @@ const CHART = (() => {
     return out;
   }
   const STEPS = [60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 432000].map(s => s * 1000);
-  /** lane = {canvas, series:{t,avg,min,max}, lo, hi, bool, fmt, step}；view = {start, end, hover} */
+  /** lane = {canvas, series:{t,avg,min,max,live}, lo, hi, bool, fmt, step}；view = {start, end, hover}。
+      series.live = 从第几个起是还没存进历史的实时值，画成虚线 */
   function draw(lane, view, locale) {
     const cv = lane.canvas, w = cv.clientWidth, h = cv.clientHeight, k = devicePixelRatio || 1;
     if (!w) return;
@@ -34,15 +35,16 @@ const CHART = (() => {
     for (const [v, n] of [[lane.lo, lane.loName], [lane.hi, lane.hiName]]) if (!lane.bool && v != null && v >= lo && v <= hi) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - Rr, Y(v)); g.stroke(); g.fillText(`${n} ${lane.fmt(v)}`, w - Rr - 4, Y(v) + (Y(v) < 22 ? 9 : -8)); }
     g.setLineDash([]);
     // 最低～最高的浅色带，平均值的线；没有数据的地方断开
-    const blue = css('--blue'); let run = [];
+    const blue = css('--blue'), from = s.live ?? Infinity; let run = [];
+    g.save(); g.beginPath(); g.rect(L, 0, w - L - Rr, h); g.clip(); // 左右多取的数据不画到外面
     const flush = () => {
       if (!run.length) return;
       if (!lane.bool) { g.globalAlpha = .14; g.fillStyle = blue; g.beginPath(); run.forEach((i, n) => g[n ? 'lineTo' : 'moveTo'](X(s.t[i]), Y(s.max[i] ?? s.avg[i]))); run.slice().reverse().forEach(i => g.lineTo(X(s.t[i]), Y(s.min[i] ?? s.avg[i]))); g.fill(); g.globalAlpha = 1; }
-      g.strokeStyle = blue; g.lineWidth = 2; g.lineJoin = g.lineCap = 'round'; g.beginPath();
+      g.setLineDash(run.at(-1) >= from ? [5, 4] : []); g.strokeStyle = blue; g.lineWidth = 2; g.lineJoin = g.lineCap = 'round'; g.beginPath();
       run.forEach((i, n) => { const x = X(s.t[i]), y = Y(s.avg[i]); if (!n) g.moveTo(x, y); else if (lane.bool) { g.lineTo(x, Y(s.avg[run[n - 1]])); g.lineTo(x, y); } else g.lineTo(x, y); });
       if (run.length === 1) g.lineTo(X(s.t[run[0]]) + .1, Y(s.avg[run[0]])); g.stroke(); run = [];
     };
-    s.t.forEach((_, i) => { if (s.avg[i] == null) flush(); else run.push(i); }); flush();
+    s.t.forEach((_, i) => { if (s.avg[i] == null) { flush(); return; } if (i === from && run.length) { const last = run.at(-1); flush(); run.push(last); } run.push(i); }); flush(); g.setLineDash([]); g.restore();
     if (view.hover != null && s.t.length) {
       const i = near(s.t, view.hover), x = X(s.t[i]); g.strokeStyle = '#8b97a3'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
       if (s.avg[i] != null) { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, Y(s.avg[i]), 6, 0, 7); g.fill(); g.fillStyle = blue; g.beginPath(); g.arc(x, Y(s.avg[i]), 4, 0, 7); g.fill(); }
@@ -50,5 +52,5 @@ const CHART = (() => {
   }
   function near(a, x) { let l = 0, r = a.length - 1; while (l < r) { const m = (l + r) >> 1; if (a[m] < x) l = m + 1; else r = m; } return l && x - a[l - 1] < a[l] - x ? l - 1 : l; }
   const timeAt = (cv, e, view) => { const b = cv.getBoundingClientRect(), f = (e.clientX - b.left - 62) / (b.width - 72); return view.start + Math.min(1, Math.max(0, f)) * (view.end - view.start); };
-  return { draw, near, timeAt };
+  return { draw, near, timeAt, LEFT: 62, RIGHT: 10, AXIS: 20 };
 })();

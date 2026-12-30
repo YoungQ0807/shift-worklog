@@ -122,6 +122,9 @@ WinCC 服务器 → 操作员站（MicaCollector，可用 win-x86 版） → 采
 | `GET /screens/checks` | `[{screen_id, item_id, result, note, by, at, stale}]`，by 为核对人显示名，at 为 UTC 毫秒，stale 表示当前信号配置与核对时不同 |
 | `PUT /screens/{id}/checks` | `{item_id, version, result, note}`，图形编号 1～80 字，备注最多 300 字。result 为 `ok`、`bad` 或 null（取消），版本不符 409，图形不存在 404。返回 `{ok:true}` |
 | `GET /screens/{id}/html` | 底图正文 `{id, version, html}`，没有底图时 `html` 为空 |
+| `GET /view` | 本人的显示设置 `{shop:{id, name_zh, name_sr, name_en}|null, settings:{…}}`，已合并全厂默认和本车间 |
+| `GET /views`、`PUT /views`（`wincc.edit`） | 全部显示设置 `{rev, shops:[…], items:{"default":{…}, "车间 id":{…}}}`，整份替换；`rev` 不是最新 → 409 `wincc view settings were changed`。键见 `routers/wincc_view.py` 的 `Settings`。没有 `wincc.edit` 的人，`/screens`、`/screens/{id}/html`、`/screens/checks`、`/texts` 按 `screens` 过滤 |
+| `/out/clients`、`/out/pushes`（管理员） | 数据输出的密钥和推送目标，见 [WINCC_OUTPUT_API.md](WINCC_OUTPUT_API.md) |
 | `GET /events?limit=200` | `[{id, kind:"offline"|"online"|"hi"|"lo"|"normal", source, point_id, value, limit, at, duration_s}]`，`duration_s` = 报警前持续了几秒 |
 | `GET /reports`、`PUT /reports` | 报表 `[{id, name, kind:"shift"|"daily"|"weekly"|"monthly", time:"HH:MM", lang, point_ids, feishu, enabled, ai}]`，外面包一层 `{rev, items}`，整份替换；`rev` 不是最新 → 409 `wincc reports were changed by someone else` |
 | `GET /reports/{id}/preview` | 最近一期 `{title, start, end, rows:[{point_id, name, unit, kind, avg, min, max, last, run_hours, starts, completeness, arrival_rate, valid_rate, expected_count, received_count, valid_count, bad_count, missing_count, quality_status, analysis_allowed}]}` |

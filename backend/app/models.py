@@ -1363,6 +1363,41 @@ class WinccBot(Base):
     kinds: Mapped[list[str]] = mapped_column(JSON)
 
 
+class WinccOutSelection:
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
+    all_points: Mapped[bool] = mapped_column(default=False, server_default=false())
+    point_ids: Mapped[list[int]] = mapped_column(JSON, default=list, server_default="[]")
+    sources: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
+
+
+class WinccOutClient(WinccOutSelection, Base):
+    __tablename__ = "wincc_out_clients"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    digest: Mapped[str] = mapped_column(String(64), unique=True)
+    hint: Mapped[str] = mapped_column(String(4))
+    scopes: Mapped[list[str]] = mapped_column(JSON, server_default="[]")
+    allowed_ips: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
+    expires_at: Mapped[int | None] = mapped_column(BigInteger)
+    last_used_at: Mapped[int | None] = mapped_column(BigInteger)
+    last_ip: Mapped[str | None] = mapped_column(String(45))
+    created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class WinccOutPush(WinccOutSelection, Base):
+    __tablename__ = "wincc_out_pushes"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    url_enc: Mapped[str] = mapped_column(Text)
+    secret_enc: Mapped[str | None] = mapped_column(Text)
+    interval_s: Mapped[int] = mapped_column(default=60, server_default="60")
+    last_ok_at: Mapped[int | None] = mapped_column(BigInteger)
+    last_try_at: Mapped[int | None] = mapped_column(BigInteger)
+    last_error: Mapped[str | None] = mapped_column(String(200))
+
+
 class WinccSource(Base):
     __tablename__ = "wincc_sources"
 
