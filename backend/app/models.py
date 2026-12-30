@@ -64,6 +64,19 @@ class Workshop(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class AreaAdmin(Base):
+    """厂部管理员、车间管理员（迁移 0088）：plant_id / workshop_id 只填一个。见 app/areas.py。"""
+
+    __tablename__ = "area_admins"
+    __table_args__ = (UniqueConstraint("user_id", "plant_id", name="uq_area_admins_user_plant"),
+                      UniqueConstraint("user_id", "workshop_id", name="uq_area_admins_user_workshop"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    plant_id: Mapped[int | None] = mapped_column(ForeignKey("plants.id", ondelete="CASCADE"), nullable=True)
+    workshop_id: Mapped[int | None] = mapped_column(ForeignKey("workshops.id", ondelete="CASCADE"), nullable=True)
+
+
 class Department(Base):
     """车间（部门）：班组之上的一层。排班的主班组、合并显示、交接顺序、排班检查都只在同一个车间里算；
     「本车间」权限范围（dept）也按它。跨车间可以移交任务、借调人员。只有一个车间时，界面上不显示车间。"""

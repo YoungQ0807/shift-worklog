@@ -38,6 +38,13 @@ const lists = computed(() => {
   return [{ key: 'shared', title: t('rp.shared'), rows: roles.value.filter((r) => !r.department_id) },
     { key: 'own', title: localName(auth.currentDept), rows: own }]
 })
+// 班组管理员（role.manage）：只能改本班组专用的自定义角色（不含自己的），给出的权限不超过自己的。和后端 routers/roles.py 一致
+const RANK = ['none', 'self', 'team', 'dept', 'all']
+const within = (key, s) => auth.isAdmin || RANK.indexOf(s) <= RANK.indexOf(auth.scope(key))
+const withinAll = (perms) => Object.entries(perms).every(([k, s]) => s === 'none' || (['topology.view', 'camera.view'].includes(k) && s === 'all') || within(k, s)) // 前两项人人都有
+const editable = computed(() => auth.isAdmin || (!!base.value && !base.value.is_builtin
+  && base.value.department_id === auth.user?.department_id && base.value.id !== auth.user?.role_info?.id && withinAll(base.value.permissions)))
+const usable = computed(() => roles.value.filter((r) => withinAll(r.permissions))) // 能拿来复制的
 const scopeOptions = computed(() => auth.departments.filter((d) => d.is_active || d.id === draft.value?.department_id))
 const draftDept = computed({ get: () => draft.value.department_id || 0, set: (v) => { draft.value.department_id = v || null } })
 const permName = (key) => t('rp.perms.' + key.replace('.', '_'))
@@ -91,7 +98,8 @@ const groups = computed(() => [...new Set(defs.value.map((d) => d.group))].map((
   // 「只看已开的」把改动前开着的也留下，关掉一项时这一行不会突然消失
   const rows = all.filter((d) => (!q || permName(d.key).toLowerCase().includes(q))
     && (!onlyOn.value || isOn(draft.value, d.key) || isOn(base.value, d.key)))
-  return { key, rows, total: all.length, on: all.filter((d) => isOn(draft.value, d.key)).length, presets: presets.value[key] || [] }
+  return { key, rows, total: all.length, on: all.filter((d) => isOn(draft.value, d.key)).length,
+    presets: editable.value ? (presets.value[key] || []).filter((p) => withinAll(p.permissions)) : [] }
 }).filter((g) => g.rows.length))
 function toggle(key) {
   const s = new Set(opened.value)
@@ -164,7 +172,7 @@ const fresh = ref({ name: '', from: 0, dept: 0 })
 async function openAdd() {
   if (!(await mayLeave())) return
   pick(base.value)
-  fresh.value = { name: '', from: 0, dept: auth.dept || 0 }
+  fresh.value = { name: '', from: 0, dept: (auth.isAdmin ? auth.dept : auth.user.department_id) || 0 }
   addOpen.value = true
 }
 async function add() {
@@ -173,6 +181,7 @@ async function add() {
   if (manyDept.value) body.department_id = fresh.value.dept || null // 不传 = 服务器按当前车间
   if (fresh.value.from) body.copy_from_role_id = fresh.value.from
   else body.permissions = { 'task.view': 'team' }
+  if (!auth.isAdmin) body.department_id = auth.user.department_id
   saving.value = true
   try {
     const { data } = await api.post('/roles', body, SLOW)
@@ -241,11 +250,13 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
             <el-tag v-else-if="draft.is_builtin" size="small" effect="plain">{{ t('rp.builtin') }}</el-tag>
             <span class="muted small">{{ t('rp.people', { n: draft.people }) }}</span>
           </div>
-          <div class="rp-line rp-btns">
+          <div v-if="editable" class="rp-line rp-btns">
             <el-button @click="openCopy">{{ t('rp.copy') }}</el-button>
             <el-button @click="settingsOpen = true">{{ t('rp.settings') }}</el-button>
           </div>
         </div>
+
+        <p v-if="!editable" class="muted small">{{ t('rp.readOnly') }}</p>
 
         <div class="rp-line rp-find">
           <el-input v-model="search" class="grow" clearable :placeholder="t('rp.search')" />
@@ -274,14 +285,14 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
                 <el-tag v-if="d.sensitive" size="small" type="warning" effect="plain">{{ t('rp.sensitive') }}</el-tag>
                 <div v-if="needsText(d)" class="muted small">{{ t('rp.needs', { p: needsText(d) }) }}</div>
               </div>
-              <el-select v-model="draft.permissions[d.key]" :class="['rp-scope', 's-' + draft.permissions[d.key]]" :aria-label="permName(d.key)">
-                <el-option v-for="s in d.scopes" :key="s" :value="s" :label="t('rp.scopes.' + s)" />
+              <el-select v-model="draft.permissions[d.key]" :class="['rp-scope', 's-' + draft.permissions[d.key]]" :aria-label="permName(d.key)" :disabled="!editable">
+                <el-option v-for="s in d.scopes" :key="s" :value="s" :label="t('rp.scopes.' + s)" :disabled="!within(d.key, s)" />
               </el-select>
             </div>
           </div>
         </section>
 
-        <div class="rp-bar">
+        <div v-if="editable" class="rp-bar">
           <span class="grow" role="status">{{ count ? t('rp.changed', { n: count }) : t('rp.noChange') }}</span>
           <el-button :disabled="!count" @click="pick(base)">{{ t('rp.undo') }}</el-button>
           <el-button type="primary" :disabled="!count" @click="reviewOpen = true">{{ t('rp.review') }}</el-button>
@@ -319,7 +330,7 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
             <el-option value="password" :label="t('rp.modes.password')" /><el-option value="pin" :label="t('rp.modes.pin')" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="manyDept" :label="t('rp.of')">
+        <el-form-item v-if="manyDept && auth.isAdmin" :label="t('rp.of')">
           <el-select v-model="draftDept" :disabled="draft.code === 'member'">
             <el-option :value="0" :label="t('rp.shared')" />
             <el-option v-for="d in scopeOptions" :key="d.id" :value="d.id" :label="t('rp.onlyDept', { d: localName(d) })" />
@@ -337,7 +348,7 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
     <el-dialog v-model="copyOpen" :title="t('rp.copy')" width="min(420px, 94vw)" append-to-body>
       <p class="muted">{{ t('rp.copyHint', { n: name(draft) }) }}</p>
       <el-select v-model="copyId" :placeholder="t('rp.copyFrom')" style="width: 100%">
-        <el-option v-for="r in roles.filter((x) => x.id !== draft?.id)" :key="r.id" :value="r.id" :label="name(r)" />
+        <el-option v-for="r in usable.filter((x) => x.id !== draft?.id)" :key="r.id" :value="r.id" :label="name(r)" />
       </el-select>
       <template #footer>
         <el-button @click="copyOpen = false">{{ t('common.cancel') }}</el-button>
@@ -351,10 +362,10 @@ const scopeType = { none: 'info', self: 'warning', team: 'primary', dept: 'succe
         <el-form-item :label="t('rp.base')">
           <el-select v-model="fresh.from">
             <el-option :value="0" :label="t('rp.baseMin')" />
-            <el-option v-for="r in roles" :key="r.id" :value="r.id" :label="`${t('rp.copyFrom')}：${name(r)}`" />
+            <el-option v-for="r in usable" :key="r.id" :value="r.id" :label="`${t('rp.copyFrom')}：${name(r)}`" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="manyDept" :label="t('rp.of')">
+        <el-form-item v-if="manyDept && auth.isAdmin" :label="t('rp.of')">
           <el-select v-model="fresh.dept">
             <el-option :value="auth.dept" :label="t('rp.onlyDept', { d: localName(auth.currentDept) })" />
             <el-option :value="0" :label="t('rp.shared')" />

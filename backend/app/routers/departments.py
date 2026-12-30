@@ -8,13 +8,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import audit, inspection_service, translation_service
+from .. import areas, audit, inspection_service, permissions, translation_service
 from ..db import Base, begin_sqlite_write, get_db
 from ..departments import all_departments
 from ..models import Department, Plant, Team, User, Workshop
 from ..schedule_service import load_schedule, local_now
 from ..schemas import DepartmentOut, FaultCategory
-from ..security import require_admin
+from ..security import get_current_user, require_admin
 
 router = APIRouter(prefix="/api/departments", tags=["departments"])
 workshop_router = APIRouter(prefix="/api/workshops", tags=["departments"])
@@ -102,6 +102,10 @@ def _names(body) -> dict | None:
     return {f"name_{l}": translation_service.fit(filled[l], 100) for l in ("zh", "sr", "en")}
 
 
+def _require(ok: bool) -> None:
+    permissions.require(ok, "not your area")
+
+
 def _fields(body: DepartmentIn, db: Session) -> dict:
     out = _names(body)
     if out is None:
@@ -119,7 +123,8 @@ def _fields(body: DepartmentIn, db: Session) -> dict:
 
 
 @router.post("", response_model=DepartmentOut, status_code=201)
-def create_department(body: DepartmentIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def create_department(body: DepartmentIn, db: Session = Depends(get_db), admin: User = Depends(get_current_user)):
+    _require(areas.of(db, admin).shop_ok(body.workshop_id))
     f = _fields(body, db)
     n = (db.scalar(select(func.max(Department.id))) or 0) + 1
     code = f"D{n}"
@@ -145,10 +150,14 @@ def _keep_active(db: Session, dept_id: int) -> None:
 
 @router.put("/{dept_id}", response_model=DepartmentOut)
 def update_department(dept_id: int, body: DepartmentIn, db: Session = Depends(get_db),
-                      admin: User = Depends(require_admin)):
+                      admin: User = Depends(get_current_user)):
+    scope = areas.of(db, admin)
     dep = db.get(Department, dept_id)
     if dep is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    # 原来的车间和要改去的车间都得归自己管
+    _require(scope.shop_ok(dep.workshop_id)
+             and ("workshop_id" not in body.model_fields_set or scope.shop_ok(body.workshop_id)))
     f = _fields(body, db)
     if not f["is_active"] and dep.is_active:
         _keep_active(db, dep.id)
@@ -169,11 +178,12 @@ def _refs(db: Session, dept_id: int) -> int:
 
 
 @router.delete("/{dept_id}", status_code=204)
-def delete_department(dept_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def delete_department(dept_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_user)):
     """只能删除空车间（没有班组、员工、设备、巡查项……）；用过的请停用。"""
     dep = db.get(Department, dept_id)
     if dep is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    _require(areas.of(db, admin).shop_ok(dep.workshop_id))
     _keep_active(db, dept_id)
     if _refs(db, dept_id):
         raise HTTPException(status.HTTP_409_CONFLICT, "department in use; deactivate it instead")
@@ -224,12 +234,15 @@ def _reorder(db: Session, model, entity: str, ids: list[int], admin: User) -> No
 
 
 @workshop_router.put("/order", status_code=204)
-def order_workshops(body: OrderIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def order_workshops(body: OrderIn, db: Session = Depends(get_db), admin: User = Depends(get_current_user)):
+    scope = areas.of(db, admin)
+    _require(all(scope.plant_ok(p) for p in db.scalars(select(Workshop.plant).where(Workshop.id.in_(body.ids)))))
     _reorder(db, Workshop, "workshop", body.ids, admin)
 
 
 @workshop_router.post("", response_model=WorkshopOut, status_code=201)
-def create_workshop(body: WorkshopIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def create_workshop(body: WorkshopIn, db: Session = Depends(get_db), admin: User = Depends(get_current_user)):
+    _require(areas.of(db, admin).plant_ok(body.plant))
     f = {**_shop_fields(body, db),
          "sort_order": (db.scalar(select(func.max(Workshop.sort_order))) or 0) + 1}
     shop = Workshop(**f)
@@ -246,10 +259,12 @@ def create_workshop(body: WorkshopIn, db: Session = Depends(get_db), admin: User
 
 @workshop_router.put("/{workshop_id}", response_model=WorkshopOut)
 def update_workshop(workshop_id: int, body: WorkshopIn, db: Session = Depends(get_db),
-                    admin: User = Depends(require_admin)):
+                    admin: User = Depends(get_current_user)):
+    scope = areas.of(db, admin)
     shop = db.get(Workshop, workshop_id)
     if shop is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    _require(scope.plant_ok(shop.plant) and scope.plant_ok(body.plant))
     f = _shop_fields(body, db)
     audit.log_changes(db, shop, f, user_id=admin.id, entity="workshop", entity_id=shop.id)
     _commit(db, 400, "plant not found")
@@ -257,12 +272,13 @@ def update_workshop(workshop_id: int, body: WorkshopIn, db: Session = Depends(ge
 
 
 @workshop_router.delete("/{workshop_id}", status_code=204)
-def delete_workshop(workshop_id: int, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+def delete_workshop(workshop_id: int, db: Session = Depends(get_db), admin: User = Depends(get_current_user)):
     """只能删下面没有单位的车间。"""
     begin_sqlite_write(db)
     shop = db.get(Workshop, workshop_id)
     if shop is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    _require(areas.of(db, admin).plant_ok(shop.plant))
     if db.scalar(select(Department.id).where(Department.workshop_id == workshop_id).limit(1)):
         raise HTTPException(status.HTTP_409_CONFLICT, "workshop in use")
     audit.log(db, user_id=admin.id, action="delete", entity="workshop", entity_id=workshop_id,

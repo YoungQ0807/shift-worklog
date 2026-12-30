@@ -82,6 +82,8 @@ class MeOut(UserOut):
     group_team_ids: list[int] = []
     department_id: int | None = None  # 自己的车间（系统管理员为空）
     can_switch_dept: bool = False  # 能不能在各车间之间切换（系统管理员、看任务范围为「全厂」的角色）
+    manage_plants: list[str] = []  # 是哪些厂部的管理员（系统管理员为空：本来就都能管）
+    manage_workshops: list[int] = []  # 能管哪些车间（含所管厂部下面的）
 
 
 class TokenOut(BaseModel):

@@ -36,7 +36,11 @@ export const useAuth = defineStore('auth', {
     deptName: (s) => (id) => localName(s.departments.find((d) => d.id === id)),
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
     // 有地方可回 MICA 首页的人：能看全厂的，或者能看 MPP MES 的（它在选矿厂页面上）
-    hasHome() { return this.isWide || (!!this.user && (this.can('wincc.view') || this.can('wincc.edit'))) },
+    hasHome() { return this.isWide || (!!this.user && (this.can('wincc.view') || this.can('wincc.edit') || this.isAreaAdmin)) },
+    // 厂部管理员、车间管理员（系统管理员指定的）：管得了哪些厂部、车间
+    isAreaAdmin: (s) => !!(s.user?.manage_plants?.length || s.user?.manage_workshops?.length),
+    canPlant: (s) => (code) => s.user?.role === 'admin' || !!s.user?.manage_plants?.includes(code),
+    canShop: (s) => (id) => s.user?.role === 'admin' || !!s.user?.manage_workshops?.includes(id),
     // 能看全厂的人（能看运营总览或能切换车间）：首页是 MICA 首页；其他人登录后直接进自己的页面
     isWide() { return !!this.user && (this.can('overview.view') || this.canSwitchDept) },
     // 能不能导出当前车间的（范围不是「全厂」的人看别的车间时不能导）

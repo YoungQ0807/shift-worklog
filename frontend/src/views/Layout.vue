@@ -64,12 +64,13 @@ const main = computed(() => [
 // 员工名册平时在「人员与排班」里；本车间把那个菜单隐藏了，能管名册的人从「管理」进
 const roster = computed(() => (menuHidden('people') && canSeeRoster(auth) && (auth.isAdmin || auth.canRoster) ? [{ name: 'workers', label: t('nav2.workers') }] : []))
 const admin = computed(() => auth.isAdmin ? [
-  ...roster.value, { name: 'exams', label: t('exam.title') }, { name: 'glossary', label: t('nav2.glossary') },
-  { name: 'analysis', label: t('ai.title') }, { name: 'accounts', label: t('people.accounts') }, { name: 'audit', label: t('nav.audit') }, { name: 'feedback', label: t('fb.title') }, { name: 'menus', label: t('mm.title') }, { name: 'settings', label: t('sys.title') },
+  // 公司级的（系统设置、账号与权限、术语表、操作记录、意见反馈）在顶部「系统管理」里（用户 2026-12-30）
+  ...roster.value, { name: 'unit-roles', label: t('plant.unitRoles') }, { name: 'exams', label: t('exam.title') }, { name: 'analysis', label: t('ai.title') }, { name: 'menus', label: t('mm.title') },
 ] : [ // 车间管理员：本车间的名册、AI 分析
   ...roster.value,
   ...(examAdmin.value ? [{ name: 'exams', label: t('exam.title') }] : []),
   ...(auth.can('analysis') ? [{ name: 'analysis', label: t('ai.title') }] : []),
+  ...(auth.deptOk('role.manage') ? [{ name: 'unit-roles', label: t('plant.unitRoles') }] : []),
   ...(auth.deptOk('menu.manage') ? [{ name: 'menus', label: t('mm.title') }] : []),
 ])
 const flat = computed(() => main.value.flatMap((m) => m.children || [m])) // 手机没有悬停：下拉里的直接列出来

@@ -44,6 +44,27 @@ const routes = [
           { path: 'workers', name: 'workers', component: () => import('./views/Workers.vue'), meta: { tab: 'workers', perms: ROSTER_PERMS } },
         ],
       },
+      // 合并前的地址（收藏、发给别人的链接）：转到对应的标签，参数照带
+      { path: 'attendance', redirect: (to) => ({ name: 'attendance', query: to.query }) },
+      { path: 'schedule', redirect: oldSchedule },
+      { path: 'workers', redirect: (to) => ({ name: 'workers', query: to.query }) },
+      { path: 'users', redirect: { name: 'users' } },
+      { path: 'roles', redirect: { name: 'roles' } },
+      { path: 'inspections', redirect: { name: 'projects', query: { tab: 'inspections' } } }, // 定期巡查已并入「项目」页
+      { path: 'assistant', name: 'assistant', component: () => import('./views/Assistant.vue'), meta: { perms: ['ai.ask'] } },
+      { path: 'analysis', name: 'analysis', component: () => import('./views/Analysis.vue'), meta: { perms: ['analysis'] } },
+      { path: 'menus', name: 'menus', component: () => import('./views/Menus.vue'), meta: { perm: 'menu.manage' } },
+      { path: 'unit-roles', name: 'unit-roles', component: () => import('./views/Roles.vue'), meta: { deptPerm: 'role.manage' } },
+    ],
+  },
+  { path: '/plant/:plant([a-z0-9]+)/manage', name: 'plant-manage', component: () => import('./views/AreaManage.vue') },
+  { path: '/workshop/:id(\\d+)/manage', name: 'shop-manage', component: () => import('./views/AreaManage.vue') },
+  { // 系统管理（公司级）：地址和以前一样，只是换了外框
+    path: '/',
+    component: () => import('./views/AdminLayout.vue'),
+    meta: { system: true },
+    children: [
+      { path: 'org', name: 'org', component: () => import('./views/Org.vue'), meta: { admin: true } },
       { // 账号与权限
         path: 'accounts', name: 'accounts', component: () => import('./views/Accounts.vue'), meta: { admin: true },
         children: [
@@ -51,18 +72,8 @@ const routes = [
           { path: 'roles', name: 'roles', component: () => import('./views/Roles.vue'), meta: { tab: 'roles' } },
         ],
       },
-      // 合并前的地址（收藏、发给别人的链接）：转到对应的标签，参数照带
-      { path: 'attendance', redirect: (to) => ({ name: 'attendance', query: to.query }) },
-      { path: 'schedule', redirect: oldSchedule },
-      { path: 'workers', redirect: (to) => ({ name: 'workers', query: to.query }) },
-      { path: 'users', redirect: { name: 'users' } },
-      { path: 'roles', redirect: { name: 'roles' } },
       { path: 'glossary', name: 'glossary', component: () => import('./views/Glossary.vue'), meta: { admin: true } },
-      { path: 'inspections', redirect: { name: 'projects', query: { tab: 'inspections' } } }, // 定期巡查已并入「项目」页
-      { path: 'assistant', name: 'assistant', component: () => import('./views/Assistant.vue'), meta: { perms: ['ai.ask'] } },
-      { path: 'analysis', name: 'analysis', component: () => import('./views/Analysis.vue'), meta: { perms: ['analysis'] } },
       { path: 'settings', name: 'settings', component: () => import('./views/Settings.vue'), meta: { admin: true } },
-      { path: 'menus', name: 'menus', component: () => import('./views/Menus.vue'), meta: { perm: 'menu.manage' } },
       { path: 'feedback', name: 'feedback', component: () => import('./views/Feedback.vue'), meta: { admin: true } },
       { path: 'audit', name: 'audit', component: () => import('./views/Audit.vue'), meta: { admin: true } },
     ],

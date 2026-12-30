@@ -17,9 +17,10 @@ const route = useRoute()
 const tabs = computed(() => [
   ...(auth.can('overview.view') ? [{ key: 'overview', to: { name: 'overview' } }] : []),
   ...auth.plants.map((p) => ({ key: p.code, label: localName(p), to: { name: 'plant', params: { plant: p.code } } })),
-  ...(auth.user && auth.isAdmin ? [{ key: 'admin', to: { name: 'settings' } }] : []),
+  ...(auth.user && auth.isAdmin ? [{ key: 'admin', to: { name: 'org' } }] : []),
 ])
 const current = computed(() => {
+  if (route.meta.system) return 'admin'
   if (route.name === 'overview') return 'overview'
   if (route.name === 'plant') return route.params.plant
   return 'concentrator' // /portal、MPP MES
@@ -56,10 +57,12 @@ nav { display: flex; flex-wrap: wrap; gap: 4px; }
 .tab.on { background: #5b2a86; color: #ffe08a; }
 .right { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .user { font-size: 14px; }
-/* 手机：名称和语言一行，四个标签另起一行横着滑 */
+@media (min-width: 1700px) { .mica-header { zoom: 1.2; } }
+@media (min-width: 2300px) { .mica-header { zoom: 1.5; } }
+/* 手机：名称和语言一行，标签另起一行，放不下就换行（不横着滑，免得有的标签看不见） */
 @media (max-width: 767px) {
   .mica-header { padding-top: calc(8px + env(safe-area-inset-top)); }
-  nav { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; }
+  nav { order: 3; width: 100%; }
   .tab { white-space: nowrap; padding: 7px 10px; }
   .user { display: none; }
 }

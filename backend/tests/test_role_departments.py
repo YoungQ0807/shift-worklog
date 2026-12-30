@@ -87,7 +87,9 @@ def test_dept_admin_cannot_bypass_scope(client, admin_h, leader_h, other):
     assert visible[foreign["code"]]["permissions"] == {} and visible[foreign["code"]]["name_zh"]
     assert visible[mine["code"]]["permissions"] == mine["permissions"] and visible["member"]["permissions"]
     url = f"/api/roles/{foreign['id']}"
-    assert client.post("/api/roles", headers=h, json={"name_en": "X"}).status_code == 403
+    # 班组管理员只能在自己的班组建角色（请求头切不过去），不能建全厂共用或别的班组的
+    for dept in (None, other):
+        assert client.post("/api/roles", headers=h, json={"name_en": "X", "department_id": dept}).status_code == 403
     assert client.patch(url, headers=h, json={"revision": 1, "department_id": None}).status_code == 403
     assert client.delete(url, headers=h).status_code == 403
     w = client.post("/api/workers", headers=h, json={"name": "Local"}).json()
