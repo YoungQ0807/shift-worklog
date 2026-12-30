@@ -253,6 +253,9 @@ class Worker(Base):
     # 属于哪个车间。有班组时自动等于班组的车间（departments.py 里 before_flush 同步）；
     # 没有班组的人（例如车间管理员）单独设
     department_id: Mapped[int | None] = mapped_column(ForeignKey("departments.id"), nullable=True, index=True)
+    # 厂部 / 车间直属人员（迁移 0090）：不属于任何班组时填其中一个；三个都空 = 公司直属
+    plant_id: Mapped[int | None] = mapped_column(ForeignKey("plants.id"), nullable=True)
+    workshop_id: Mapped[int | None] = mapped_column(ForeignKey("workshops.id"), nullable=True)
 
 
 class MaintenanceWindow(Base):

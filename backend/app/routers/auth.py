@@ -28,8 +28,7 @@ def login_mode(db: Session, user: User) -> str:
     """这个账号怎么登录：admin / password（个人账号）/ pin（班组公共账号 + 个人密码）。"""
     if user.role == "admin":
         return "password"
-    role = permissions.role_of(db, db.get(Worker, user.worker_id) if user.worker_id else None)
-    return role.login_mode if role else "pin"
+    return permissions.account_mode(db, db.get(Worker, user.worker_id) if user.worker_id else None)
 
 
 def me_out(db: Session, user: User) -> MeOut:
@@ -42,7 +41,9 @@ def me_out(db: Session, user: User) -> MeOut:
     perms = {k: "all" for k in permissions.PERMS} if w.is_admin else w.perms
     return MeOut(**MeOut.model_validate(user, from_attributes=True).model_dump(
         exclude={"role_info", "perms", "group_team_ids", "department_id", "can_switch_dept",
-                 "manage_plants", "manage_workshops"}),
+                 "manage_plants", "manage_workshops", "home_department", "area_departments"}),
+                 home_department=departments.dept_of_user(db, user),
+                 area_departments=sorted(areas.departments_of(db, user)),
                  role_info=role, perms=perms, group_team_ids=sorted(w.group or []), department_id=w.dept_id,
                  can_switch_dept=departments.can_switch(db, user),
                  manage_plants=sorted(scope.plants), manage_workshops=sorted(scope.workshops))

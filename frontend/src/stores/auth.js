@@ -32,12 +32,15 @@ export const useAuth = defineStore('auth', {
       return s.departments.find((d) => d.id === dept)?.default_fault_category || null
     },
     // 这个人是不是当前车间的（选人下拉、名册用）
-    isHere: (s) => (w) => s.departments.length === 1 || !s.dept || w.department_id === s.dept,
+    isHere: (s) => (w) => !(w.department_id === null && 'plant_id' in w) && (s.departments.length === 1 || !s.dept || w.department_id === s.dept),
     deptName: (s) => (id) => localName(s.departments.find((d) => d.id === id)),
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
     // 有地方可回 MICA 首页的人：能看全厂的，或者能看 MPP MES 的（它在选矿厂页面上）
-    hasHome() { return this.isWide || (!!this.user && (this.can('wincc.view') || this.can('wincc.edit') || this.isAreaAdmin)) },
+    hasHome() { return this.isWide || this.isDirect || (!!this.user && (this.can('wincc.view') || this.can('wincc.edit') || this.isAreaAdmin)) },
     // 厂部管理员、车间管理员（系统管理员指定的）：管得了哪些厂部、车间
+    allowedDept: (s) => (id) => !!s.user && (s.user.can_switch_dept || s.user.home_department === id || !!s.user.area_departments?.includes(id)),
+    canPickDept: (s) => !!s.user && (s.user.can_switch_dept || !!s.user.area_departments?.length),
+    isDirect() { return !!this.user && this.user.role !== 'admin' && !this.canSwitchDept && this.user.home_department == null },
     isAreaAdmin: (s) => !!(s.user?.manage_plants?.length || s.user?.manage_workshops?.length),
     canPlant: (s) => (code) => s.user?.role === 'admin' || !!s.user?.manage_plants?.includes(code),
     canShop: (s) => (id) => s.user?.role === 'admin' || !!s.user?.manage_workshops?.includes(id),
@@ -169,7 +172,10 @@ export const useAuth = defineStore('auth', {
       const ok = (id) => this.departments.some((d) => d.id === id)
       let d = this.dept
       const active = (id) => this.departments.some((x) => x.id === id && x.is_active)
-      if (this.user && !this.user.can_switch_dept) d = this.user.department_id ?? null
+      if (this.user && !this.user.can_switch_dept) {
+        // 厂部 / 车间管理员：记住的班组在自己能进的范围里就留着，否则回自己的
+        if (!this.allowedDept(d)) d = this.user.home_department ?? this.user.area_departments?.[0] ?? null
+      }
       else if (this.user && !active(d)) d = active(this.user.department_id) ? this.user.department_id : null
       if (!ok(d)) d = this.departments.find((x) => x.is_active)?.id ?? this.departments[0]?.id ?? null
       if (d !== this.dept) this.setDept(d)
@@ -177,6 +183,8 @@ export const useAuth = defineStore('auth', {
     setDept(id) {
       this.dept = id
       setDeptId(id)
+      // 厂部 / 车间管理员在不同班组权限不同：换班组后重新读自己的权限
+      if (this.user?.area_departments?.length) this.refreshMe().catch(() => {})
     },
     async changeLang(code) {
       setLang(code)

@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException, Request
 from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
 
-from . import audit, permissions
+from . import areas, audit, permissions
 from .db import begin_sqlite_write, get_db
 from .models import Department, Role, Team, User, Worker
 from .security import get_current_user
@@ -27,6 +27,8 @@ def _sync_worker_department(session: Session, _ctx, _instances) -> None:
             team = session.get(Team, obj.team_id)
             if team is not None and obj.department_id != team.department_id:
                 obj.department_id = team.department_id
+        if obj.department_id is not None and (obj.plant_id is not None or obj.workshop_id is not None):
+            obj.plant_id = obj.workshop_id = None
         # 也包括无班组员工直接调车间、整个班组换车间时已写入的新值。
         state = inspect(obj)
         if not state.persistent or not state.attrs.department_id.history.has_changes():
@@ -109,12 +111,13 @@ def require_active(db: Session, dept_id: int) -> None:
 def current(db: Session, user: User, header: str | None) -> int | None:
     """当前车间：能切换的人按请求头，否则是自己的车间；都没有就用第一个车间。"""
     own = dept_of_user(db, user)
-    if header and can_switch(db, user):
+    if header:
         try:
             want = int(header)
         except ValueError:
             want = None
-        if want is not None and db.get(Department, want) is not None:
+        if want is not None and db.get(Department, want) is not None \
+                and (can_switch(db, user) or want in areas.departments_of(db, user)):
             return want
     return own if own is not None else default_id(db)
 

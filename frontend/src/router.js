@@ -66,6 +66,7 @@ const routes = [
     meta: { system: true },
     children: [
       { path: 'org', name: 'org', component: () => import('./views/Org.vue'), meta: { admin: true } },
+      { path: 'org-roster', name: 'org-roster', component: () => import('./views/OrgRoster.vue'), meta: { admin: true } },
       { // 账号与权限
         path: 'accounts', name: 'accounts', component: () => import('./views/Accounts.vue'), meta: { admin: true },
         children: [
@@ -99,7 +100,7 @@ async function ensureDept(auth) {
 /** 能看全厂的人刚登录、或新开一页打开首页时先到 MICA 首页；进过某个单位以后，这个标签页刷新不再跳走。 */
 const ENTERED = 'mica.entered'
 function toMica(auth, to, from) {
-  if (to.name !== 'home' || !auth.isWide) return false
+  if (to.name !== 'home' || !(auth.isWide || auth.isDirect)) return false
   // 第一次登录先改密码的，改完（带 next）也算刚登录
   if (from.name === 'login' || (from.name === 'change-password' && from.query.next)) return true
   try { return from === START_LOCATION && !sessionStorage.getItem(ENTERED) } catch { return false }
@@ -121,7 +122,8 @@ router.beforeEach(async (to, from) => {
   // 用默认密码 / 别人重设的密码登录：先改密码
   if (auth.user?.must_change_password && to.name !== 'change-password') return { name: 'change-password', query: { next: to.fullPath } }
   if (to.name === 'change-password' && !auth.user?.must_change_password) return { name: 'home' }
-  if (toMica(auth, to, from)) return { name: 'mica' }
+  // 公司 / 厂部 / 车间直属人员没有自己的班组页面
+  if (toMica(auth, to, from) || (to.name === 'home' && auth.isDirect && !auth.canPickDept)) return { name: 'mica' }
   if (to.name === 'mica') return auth.can('overview.view') ? { name: 'overview' } : { name: 'plant', params: { plant: 'concentrator' } }
   const back = { name: to.meta.back || 'home' }
   if (to.meta.admin && !auth.isAdmin) return back

@@ -122,13 +122,13 @@ async function changePassword() {
     <header class="topbar">
       <router-link v-if="auth.hasHome" :to="{ name: 'mica' }" class="brand">{{ appTitle(locale) }}</router-link>
       <div v-else class="brand">{{ appTitle(locale) }}</div>
-      <el-dropdown v-if="auth.multiDept" trigger="click" :disabled="!auth.canSwitchDept" @command="switchDept">
-        <span :class="['dept', { fixed: !auth.canSwitchDept }]">
-          {{ localName(auth.currentDept) }}<el-icon v-if="auth.canSwitchDept"><ArrowDown /></el-icon>
+      <el-dropdown v-if="auth.multiDept" trigger="click" :disabled="!auth.canPickDept" @command="switchDept">
+        <span :class="['dept', { fixed: !auth.canPickDept }]">
+          {{ localName(auth.currentDept) }}<el-icon v-if="auth.canPickDept"><ArrowDown /></el-icon>
         </span>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item v-for="d in activeDepts" :key="d.id" :command="d.id" :class="{ on: d.id === auth.dept }">{{ localName(d) }}</el-dropdown-item>
+            <el-dropdown-item v-for="d in activeDepts.filter((x) => auth.allowedDept(x.id))" :key="d.id" :command="d.id" :class="{ on: d.id === auth.dept }">{{ localName(d) }}</el-dropdown-item>
             <el-dropdown-item divided command="portal">{{ t('dept.portal') }}</el-dropdown-item>
           </el-dropdown-menu>
         </template>
