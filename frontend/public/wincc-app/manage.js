@@ -110,12 +110,12 @@
       const all = A.flow.all();
       bodyEl.replaceChildren(...all.map((s, i) => {
         const parts = A.flow.parts(s), todo = s.data.panel ? [] : parts.filter(A.flow.toCheck), wait = parts.reduce((n, x) => n + Object.keys(x.wait || {}).length, 0), got = todo.map(x => checks.get(s.id + '/' + x.id)).filter(c => c && !c.stale), bad = got.filter(c => c.result === 'bad').length;
-        return h('tr', {}, h('td', { class: 'moves' }, h('button', { disabled: !i, 'aria-label': t('up'), title: t('up'), onclick: () => move(i, -1) }, '↑'), h('button', { disabled: i === all.length - 1, 'aria-label': t('down'), title: t('down'), onclick: () => move(i, 1) }, '↓')), h('td', {}, h('button', { class: 'link', onclick: () => { A.go('flow', { screen: s.id, keep: true }); d.close(); } }, A.name(s)), s.data.panel && h('small', { class: 'muted' }, t('panels'))), h('td', { class: 'num' }, s.data.items.length), h('td', {}, wait ? h('span', { class: 'pill warn' }, wait) : '—'), h('td', {}, todo.length ? `${got.length} / ${todo.length}` : '—', bad > 0 && ' ', bad > 0 && h('span', { class: 'pill bad' }, t('ckBad', { x: bad }))),
+        return h('tr', { 'data-k': s.id }, h('td', { class: 'moves' }, h('button', { disabled: !i, 'aria-label': t('up'), title: t('up'), onclick: () => move(i, -1) }, '↑'), h('button', { disabled: i === all.length - 1, 'aria-label': t('down'), title: t('down'), onclick: () => move(i, 1) }, '↓')), h('td', {}, h('button', { class: 'link', onclick: () => { A.go('flow', { screen: s.id, keep: true }); d.close(); } }, A.name(s)), s.data.panel && h('small', { class: 'muted' }, t('panels'))), h('td', { class: 'num' }, s.data.items.length), h('td', {}, wait ? h('span', { class: 'pill warn' }, wait) : '—'), h('td', {}, todo.length ? `${got.length} / ${todo.length}` : '—', bad > 0 && ' ', bad > 0 && h('span', { class: 'pill bad' }, t('ckBad', { x: bad }))),
           h('td', { class: 'moves' }, h('button', { onclick: () => rename(s) }, t('rename')), h('button', { onclick: run(async () => { await A.flow.known([s]); A.download(A.flow.fileName(s), JSON.stringify(A.flow.toFile({ ...s, html: await A.flow.backOf(s) })), 'application/json'); }) }, t('export1')), h('button', { class: 'danger', onclick: () => drop(s) }, t('del'))));
       }));
       if (!all.length) bodyEl.append(h('tr', {}, h('td', { colSpan: 6, class: 'muted' }, t('noScreens'))));
     }
-    draw();
+    A.kb.rove(bodyEl, 'button:not(:disabled)'); draw();
   };
 
   // ---- 核对记录 ----
@@ -136,7 +136,7 @@
     function draw() {
       const words = fold(box.value).split(/\s+/).filter(Boolean), f = only.value, hit = all.filter(x => words.every(w => x.key.includes(w)) && (!f || (f === 'wait' ? x.it.wait : A.flow.shown(x.it) === f)));
       const q = words.join(' '), rank = x => { const n = fold(x.name); return !q || n === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 2 : 3; }; hit.sort((a, b) => rank(a) - rank(b));
-      out.replaceChildren(...hit.slice(0, 100).map(x => { const st = A.flow.shown(x.it); return h('li', {}, h('button', { onclick: () => { A.go('flow', { screen: x.s.id, item: x.it.id, keep: true }); d.close(); } }, h('i', { class: 'st ' + st }), h('b', {}, x.name || A.flow.title(x.s, x.it)), h('span', { class: 'muted' }, A.name(x.s) + (A.flow.sigs(x.it).length ? ` · ${A.flow.word(x.it)}` : '')))); }));
+      out.replaceChildren(...hit.slice(0, 100).map(x => { const st = A.flow.shown(x.it); return h('li', {}, h('button', { onclick: () => { d.close(); A.go('flow', { screen: x.s.id, item: x.it.id, keep: true }); } }, h('i', { class: 'st ' + st }), h('b', {}, x.name || A.flow.title(x.s, x.it)), h('span', { class: 'muted' }, A.name(x.s) + (A.flow.sigs(x.it).length ? ` · ${A.flow.word(x.it)}` : '')))); }));
       more.textContent = hit.length ? t('findN', { x: hit.length }) : t('findNone');
     }
     draw(); box.focus();

@@ -167,6 +167,13 @@ function enterKey(e) {
   for (const box of roves.keys()) {
     if (scope.contains(box) && visible(box)) { const cur = mark(box); if (cur) return focusOn(cur) }
   }
+  // 嵌进来的 WinCC 页面：焦点交给它，里面有自己的一套（public/wincc-app/keys.js）
+  const frame = layer ? null : [...scope.querySelectorAll('.wincc-page iframe')].find(visible)
+  if (frame?.contentWindow.winccApp) {
+    frame.focus()
+    frame.contentWindow.winccApp.kb.start()
+    return true
+  }
   // 没有列表的页面：到表格第一行的操作按钮。系统设置这种一张张卡片的长页面不算，方向键照常滚动
   return focusOn([...scope.querySelectorAll('.row-actions button:not(:disabled)')].find((x) => visible(x) && !x.closest('.el-card')))
 }

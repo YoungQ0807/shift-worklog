@@ -162,9 +162,10 @@ Object.assign(TXT, {
     if (!win) create(); const add = compare && win.sig.length > 0, base = add ? win.sig : [];
     for (const g of got) { const old = base.find(x => x.id === g.id); if (old) old.on ||= g.on; else base.push(g); }
     let n = 0, over = false; for (const s of base) if (s.on && ++n > 8) { s.on = false; over = true; } if (over) A.toast(t('max8'));
-    win.sig = base; win.sync(); host(); return true;
+    win.sig = base; win.sync(); host(); if (A.kb.on) win.el.querySelector('.lane canvas')?.focus(); return true;
   };
-  W.close = () => { if (!win) return; const w = win; win = null; w.plot.destroy(); w.ro.disconnect(); w.el.remove(); if (w.back?.isConnected) w.back.focus?.(); };
+  W.close = () => { if (!win) return; const w = win; win = null; w.plot.destroy(); w.ro.disconnect(); w.el.remove(); if (w.back?.isConnected && w.back !== document.body) w.back.focus?.(); else if (A.kb.on) A.kb.enter(); };
+  W.isOpen = () => !!win;
   W.live = () => win?.plot.live();
   /** 点表变了、换语言、显示设置变了 */
   W.redraw = () => { if (!win) return; const { sig } = win, { span, end, follow } = win.plot, back = win.back; W.close(); create(); win.back = back; win.sig = sig.filter(s => A.byId.has(s.id)); if (!win.sig.length) { W.close(); return; } if (!follow) Object.assign(win.plot, { span, end, follow }); else win.plot.span = span; win.sync(); host(); };
@@ -193,7 +194,7 @@ Object.assign(TXT, {
     let from = null; const move = (x, y) => { el.style.left = Math.min(Math.max(8 - el.offsetWidth + 120, x), innerWidth - 120) + 'px'; el.style.top = Math.min(Math.max(0, y), innerHeight - 44) + 'px'; };
     head.onpointerdown = e => { if (slim() || e.button || e.target.closest('button')) return; from = [e.clientX - el.offsetLeft, e.clientY - el.offsetTop]; head.setPointerCapture(e.pointerId); };
     head.onpointermove = e => { if (from) move(e.clientX - from[0], e.clientY - from[1]); }; head.onpointerup = head.onpointercancel = () => { if (from) { from = null; remember(); } };
-    head.onkeydown = e => { const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (!d || slim() || e.target !== head) return; e.preventDefault(); e.stopPropagation(); move(el.offsetLeft + d[0], el.offsetTop + d[1]); remember(); };
+    head.onkeydown = e => { const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (!d || slim() || e.target !== head) return; e.preventDefault(); e.stopPropagation(); if (e.shiftKey) { el.style.width = Math.min(innerWidth - 16, Math.max(320, el.offsetWidth + d[0])) + 'px'; el.style.height = Math.min(innerHeight - 16, Math.max(240, el.offsetHeight + d[1])) + 'px'; } else move(el.offsetLeft + d[0], el.offsetTop + d[1]); remember(); };
     el.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); W.close(); } };
     const ro = new ResizeObserver(() => { if (!from) remember(); });
     const sync = () => {
