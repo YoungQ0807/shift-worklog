@@ -1,4 +1,4 @@
-"""顶栏和车间栏的固定按钮（运营总览、系统管理、MPP MES、全厂）：系统管理员改名、隐藏、调位置（用户 2026-12-30）。
+"""顶栏和车间栏的固定按钮（运营总览、AI问答、系统管理、MPP MES、全厂）：系统管理员改名、隐藏、调位置（用户 2026-12-30）。
 
 只改按钮本身，不改权限：隐藏的页面有权限的人仍能从地址进。系统管理不能隐藏（否则进不去了）。
 名称全空 = 用系统默认名；index = 插在这一排的第几个位置，空 = 默认位置。
@@ -14,7 +14,7 @@ from ..models import AppSetting, User
 from ..security import require_admin
 
 KEY = "nav_fixed"
-BUTTONS = ("overview", "admin", "mes", "whole")
+BUTTONS = ("overview", "ask", "admin", "mes", "whole")
 
 router = APIRouter(prefix="/api/nav-fixed", tags=["departments"])
 

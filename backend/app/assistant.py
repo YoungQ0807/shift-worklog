@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session, selectinload
 from . import ai_changes, app_settings, departments, dispatch, knowledge, llm_config, permissions, planning_service
 from . import roster, task_equipment, topology, topology_edit, translation_service, work_periods
 from .models import (Department, Equipment, EquipmentDoc, EquipmentPart, SpareBalance, SparePart, Task, Team, TopologyLedger,
-                     User, Worker, utcnow)
+                     Plant, User, Worker, Workshop, utcnow)
 from .schedule_service import load_schedule, local_now
 from .task_service import OPEN, to_utc
 
@@ -57,6 +57,7 @@ class Ctx:
     used: list = field(default_factory=list)
     sources: dict = field(default_factory=dict)
     proposal: dict | None = None  # AI 提出、等人确认的改动（ai_changes.make）
+    company: bool = False  # 公司级问答：查全部班组（只给系统管理员，dept 为空）
 
     def __post_init__(self):
         self.sched = self.sched or (self.who and self.who.sched) or load_schedule(self.db)
@@ -92,12 +93,27 @@ def _visible(ctx: Ctx, q):
         if ctx.who.worker_id:
             return q.where(or_(Task.team_id.in_(vis), Task.workers.any(Worker.id == ctx.who.worker_id)))
         return q.where(Task.team_id.in_(vis))
+    if ctx.company:
+        return q
     return q.where(Task.team_id.in_(_dept_team_ids(ctx)))
+
+
+def _equipment_scope(ctx: Ctx) -> list:
+    return [] if ctx.company else [or_(Equipment.department_id == ctx.dept, Equipment.department_id.is_(None))]
+
+
+def _on_duty(ctx: Ctx, d: date, k: str, now: datetime | None) -> dict:
+    """本车间（公司级问答：所有班组）这个班次在岗的人。"""
+    ids = [x.id for x in departments.all_departments(ctx.db, active_only=True)] if ctx.company else [ctx.dept]
+    out = {}
+    for dept in ids:
+        out.update(roster.on_duty(ctx.db, ctx.sched, d, k, dept, now))
+    return out
 
 
 def _equipment_ids(ctx: Ctx, name: str, limit: int = 5) -> list[Equipment]:
     like = f"%{name.strip()}%"
-    q = (select(Equipment).where(or_(Equipment.department_id == ctx.dept, Equipment.department_id.is_(None)),
+    q = (select(Equipment).where(*_equipment_scope(ctx),
                                  or_(Equipment.code.ilike(like), *[getattr(Equipment, f"name_{l}").ilike(like)
                                                                    for l in ("zh", "sr", "en")]))
          .order_by(Equipment.is_active.desc(), Equipment.code).limit(limit))
@@ -112,7 +128,12 @@ def _workers(ctx: Ctx, name: str, limit: int = 5) -> list[Worker]:
 
 
 def _team_names(ctx: Ctx) -> dict[int, str]:
-    return {t.id: _l(t, "name", ctx.lang) for t in ctx.db.scalars(select(Team))}
+    teams = list(ctx.db.scalars(select(Team)))
+    if not ctx.company:
+        return {t.id: _l(t, "name", ctx.lang) for t in teams}
+    # 各班组下面的小组重名（都有 1班），公司级回答要带上班组名
+    units = {x.id: _l(x, "name", ctx.lang) for x in ctx.db.scalars(select(Department))}
+    return {t.id: f"{units.get(t.department_id, '-')} {_l(t, 'name', ctx.lang)}" for t in teams}
 
 
 def _hours(t: Task) -> float | None:
@@ -284,7 +305,7 @@ def tool_on_duty(ctx: Ctx, which: str = "current") -> dict:
     d, k = ctx.sched.shift_at(ctx.now)
     if which == "next":
         d, k = ctx.sched.next_shift(d, k)
-    pres = roster.on_duty(ctx.db, ctx.sched, d, k, ctx.dept, ctx.now if which != "next" else None)
+    pres = _on_duty(ctx, d, k, ctx.now if which != "next" else None)
     workers = {w.id: w for w in ctx.db.scalars(select(Worker).where(Worker.id.in_(list(pres) or [-1])))}
     busy = _busy(ctx, set(pres))
     teams = _team_names(ctx)
@@ -301,8 +322,7 @@ def tool_search_documents(ctx: Ctx, query: str, equipment: str = "") -> dict:
         if not ids:
             return {"note": f"no equipment matches '{equipment}'"}
     else:
-        ids = list(ctx.db.scalars(select(Equipment.id).where(
-            or_(Equipment.department_id == ctx.dept, Equipment.department_id.is_(None)))))
+        ids = list(ctx.db.scalars(select(Equipment.id).where(*_equipment_scope(ctx))))
     hits = knowledge.search(ctx.db, query, ids, limit=5, lang=ctx.lang)
     names = {e.id: f"{e.code} {_l(e, 'name', ctx.lang)}" for e in ctx.db.scalars(
         select(Equipment).where(Equipment.id.in_({h["equipment_id"] for h in hits} or {-1})))}
@@ -316,7 +336,7 @@ def tool_search_documents(ctx: Ctx, query: str, equipment: str = "") -> dict:
 
 def tool_recommend_workers(ctx: Ctx, equipment: str = "", kind: str = "", description: str = "") -> dict:
     d, k = ctx.sched.shift_at(ctx.now)
-    ids = set(roster.on_duty(ctx.db, ctx.sched, d, k, ctx.dept, ctx.now))
+    ids = set(_on_duty(ctx, d, k, ctx.now))
     eq = _equipment_ids(ctx, equipment, 1) if equipment else []
     recs = dispatch.recommend(ctx.db, ids, today=ctx.now.date(), sched=ctx.sched, now=to_utc(ctx.now),
                               equipment_id=eq[0].id if eq else None,
@@ -463,6 +483,8 @@ def tool_propose_network_changes(ctx: Ctx, changes: list) -> dict:
     net = _network(ctx)
     if isinstance(net, dict):
         return net
+    if ctx.company:
+        return {"note": "the company-wide assistant is read-only"}
     if not ctx.who.has("topology.edit"):
         return {"note": "this user may only view the network topology, not change it"}
     _, items, errors = topology_edit.plan(net.data, changes, ctx.now.date().isoformat())
@@ -474,7 +496,29 @@ def tool_propose_network_changes(ctx: Ctx, changes: list) -> dict:
             "the confirm button. A change with warn=place has an end that is not a device in the register: mention it."}
 
 
+def tool_company_overview(ctx: Ctx) -> dict:
+    """全公司各班组现在的个数（和看板同一套算法），带所属厂部、车间。"""
+    if not ctx.company:
+        return {"note": "only for the company-wide assistant"}
+    from .routers import dashboard
+
+    units = {d.id: d for d in ctx.db.scalars(select(Department))}
+    shops = {w.id: w for w in ctx.db.scalars(select(Workshop))}
+    plants = {p.code: p for p in ctx.db.scalars(select(Plant))}
+    rows = []
+    for c in dashboard.dashboard(ctx.db, ctx.user).units:
+        dep = units[c.id]
+        shop = shops.get(dep.workshop_id)
+        plant = plants.get(shop.plant if shop else "concentrator")
+        rows.append({"division": _l(plant, "name", ctx.lang) if plant else "-",
+                     "workshop": _l(shop, "name", ctx.lang) if shop else "-", "team_group": _l(dep, "name", ctx.lang),
+                     **c.model_dump(exclude={"id"})})
+    return {"team_groups": rows,
+            "note": "live counts from work records; daily production figures (ore, grade, metal, sales) are not in the system yet"}
+
+
 TOOLS = {
+    "company_overview": tool_company_overview,
     "propose_network_changes": tool_propose_network_changes,
     "search_network": tool_search_network, "network_device": tool_network_device, "network_overview": tool_network_overview,
     "search_tasks": tool_search_tasks, "equipment_history": tool_equipment_history,
@@ -489,6 +533,10 @@ def _fn(name, desc, props, required=()):
 
 
 S = {"type": "string"}
+COMPANY_SPEC = {"type": "function", "function": {"name": "company_overview", "description": (
+    "All divisions, workshops and team groups of the company with live counts (on duty, tasks in progress / not started / "
+    "overdue, faults this month, pending spare requests, low stock). Use for comparisons and company-wide questions."),
+    "parameters": {"type": "object", "properties": {}, "required": []}}}
 TOOL_SPECS = [
     _fn("search_tasks", "Search work records (tasks) the user can see. Use for questions about open / unfinished "
         "work, overdue tasks, what was done on a date, tasks of a team, tasks mentioning something. A task chain "
@@ -570,6 +618,17 @@ Rules:
 10. Relative dates ("this week", "last month") are calendar periods; weeks start on Monday."""
 
 
+COMPANY_SCOPE = ("ALL of the company (every division, workshop and team group); call company_overview to see them. "
+                 "Daily production figures are not in the system yet: say so if asked")
+
+
+def _specs(ctx: Ctx) -> list:
+    """公司级问答只读：不给改拓扑的工具。"""
+    if not ctx.company:
+        return TOOL_SPECS
+    return [*(x for x in TOOL_SPECS if x["function"]["name"] != "propose_network_changes"), COMPANY_SPEC]
+
+
 def _system(ctx: Ctx) -> str:
     d, k = ctx.sched.shift_at(ctx.now)
     dept = ctx.db.get(Department, ctx.dept) if ctx.dept else None
@@ -577,7 +636,7 @@ def _system(ctx: Ctx) -> str:
     desc = "the system administrator" if ctx.who.is_admin else f"{worker.name if worker else ctx.user.username}"
     return SYSTEM.format(user_desc=desc, now=ctx.now.strftime("%Y-%m-%d %H:%M"), today=ctx.now.date().isoformat(),
                          weekday=ctx.now.strftime("%A"), shift_date=d.isoformat(), shift=SHIFT_NAMES.get(k, k),
-                         dept=_l(dept, "name", ctx.lang) if dept else "-", lang_name=LANG_NAME[ctx.lang])
+                         dept=COMPANY_SCOPE if ctx.company else _l(dept, "name", ctx.lang) if dept else "-", lang_name=LANG_NAME[ctx.lang])
 
 
 def run_tool(ctx: Ctx, name: str, raw_args: str) -> str:
@@ -659,7 +718,7 @@ def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
         for rnd in range(MAX_ROUNDS):
             last = rnd == MAX_ROUNDS - 1
             body = {"model": model, "messages": messages, "stream": False, "temperature": 0.2,
-                    "tools": TOOL_SPECS, "tool_choice": "none" if last else "auto", **extra}
+                    "tools": _specs(ctx), "tool_choice": "none" if last else "auto", **extra}
             j = _post(client, cfg, body, deadline=deadline)
             tokens += int((j.get("usage") or {}).get("total_tokens") or 0)
             try:

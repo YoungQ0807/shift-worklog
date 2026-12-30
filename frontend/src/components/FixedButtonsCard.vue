@@ -11,10 +11,10 @@ import TriNames from './TriNames.vue'
 
 const { t, locale } = useI18n()
 const auth = useAuth()
-const DEFAULT_LABEL = { overview: () => t('plant.overview'), admin: () => t('plant.admin'), mes: () => 'MPP MES', whole: () => t('plant.allPlant') }
+const DEFAULT_LABEL = { overview: () => t('plant.overview'), admin: () => t('plant.admin'), ask: () => t('plant.ask'), mes: () => 'MPP MES', whole: () => t('plant.allPlant') }
 const label = (x) => (x.fixed ? fixedName(auth.fixed, x.key, locale.value) || DEFAULT_LABEL[x.key]() : x.label)
 const rows = computed(() => [
-  { title: t('plant.topRow'), fixed: ['overview', 'admin'], items: auth.plants.map((p) => ({ key: p.code, label: localName(p) })) },
+  { title: t('plant.topRow'), fixed: ['overview', 'ask', 'admin'], items: auth.plants.map((p) => ({ key: p.code, label: localName(p) })) },
   { title: t('plant.shopRow'), fixed: ['mes', 'whole'], items: auth.workshops.filter((w) => w.plant === 'concentrator').map((w) => ({ key: w.id, label: localName(w) })) },
 ].map((r) => ({ ...r, all: navRow(r.items, r.fixed, auth.fixed) })))
 

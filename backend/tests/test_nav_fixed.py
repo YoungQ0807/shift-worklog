@@ -4,7 +4,7 @@ from .conftest import login
 
 def test_fixed_buttons(client, admin_h, rollback_case):
     nav = client.get("/api/departments").json()["fixed"]
-    assert set(nav) == {"overview", "admin", "mes", "whole"} and nav["mes"]["index"] is None
+    assert set(nav) == {"overview", "ask", "admin", "mes", "whole"} and nav["mes"]["index"] is None
     leader = login(client, "t1_leader1", "t1_leader1")
     assert client.put("/api/nav-fixed", headers=leader, json={"mes": {"hidden": True}}).status_code == 403
     r = client.put("/api/nav-fixed", headers=admin_h, json={
