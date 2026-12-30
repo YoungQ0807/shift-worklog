@@ -110,8 +110,8 @@
     function groupForm(g) {
       const err = h('div', { class: 'err' }), name = h('input', { value: g?.name || '', maxLength: 60, 'aria-label': t('name'), style: 'width:100%', placeholder: t('groupHint') }); let d;
       const save = async () => { err.textContent = ''; const n = name.value.trim(); if (!n) { err.textContent = t('needName'); return false; } try { await putGroup(g, n, g ? {} : undefined); A.toast(t('saved')); } catch (e) { err.textContent = e.message; return false; } };
-      d = A.dialog(t(g ? 'rename' : 'groupNew'), h('div', {}, name, err), [[t('cancel'), '', null], [t('save'), 'primary', save]]);
-      name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); d.querySelector('.foot .primary').click(); } }; name.focus();
+      d = A.dialog(t(g ? 'rename' : 'groupNew'), h('div', {}, name, err), [[t('cancel'), '', null], [t('save'), 'primary kb-save', save]]);
+      if (!A.kb.desk) name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); d.querySelector('.foot .primary').click(); } }; /* 电脑上由 keys.js 管 */ name.focus();
     }
     const csvBtn = h('button', { disabled: true, onclick: () => csv().catch(A.fail) }, t('csv'));
     v.append(box, h('div', { class: 'row gap' }, add, btns, h('span', { class: 'row' }, from, '–', to, h('button', { onclick: () => { const a = new Date(from.value).getTime(), b = new Date(to.value).getTime(); if (!(a < b)) { A.toast(t('badRange')); return; } plot.show({ start: a, end: b }); } }, t('show'))), h('span', { class: 'grow' }), info, csvBtn), h('div', { class: 'gap row' }, chips), h('p', { class: 'muted twHow' }, t('twHow')), plot.el);

@@ -32,7 +32,7 @@ const classText = (node) => (node.props || []).filter((p) => (p.type === 6 && p.
 
 /** v-rove 的选择器认不认这个标签（只比最后一段的标签名和 class） */
 function roved(node, parents) {
-  if ([...parents, node].some((p) => dir(p, 'rove') && !dir(p, 'rove').exp) && /^(a|button|el-button)$/.test(node.tag)) return true // 不写选择器 = 里面所有按钮
+  if ([...parents, node].some((p) => dir(p, 'rove') && !dir(p, 'rove').exp) && (/^(button|el-button)$/.test(node.tag) || (node.tag === 'a' && attr(node, 'href')))) return true // 不写选择器 = 里面所有按钮
   const words = classText(node).match(/[\w-]+/g) || []
   return [...parents, node].some((p) => {
     const rove = dir(p, 'rove')
@@ -59,10 +59,10 @@ function check(file, node, parents, excused) {
     const link = node.tag === 'a' && attr(node, 'href')
     if (click?.exp && !link && !NATIVE.test(node.tag) && !/^[A-Z]\w*(Button|Tag|Actions)$/.test(node.tag) && !reachable) say('能点，但键盘停不到：列表加 v-rove，单个的加 v-press')
     if (node.tag === 'el-image' && attr(node, 'preview-src-list') && !reachable) say('能放大，但键盘停不到：加 v-press')
-    for (const event of MOUSE_ONLY) if (on(node, event) && !roved(node, parents)) say(`@${event} 只有鼠标能用：加 v-rove，或另给一个按钮`)
+    for (const event of MOUSE_ONLY) if (on(node, event) && !(event === 'row-click' && roved(node, parents))) say(`@${event} 只有鼠标能用：${event === 'row-click' ? '加 v-rove' : '另给一个按钮'}`)
     if (node.tag === 'el-dialog' && !attr(node, 'data-enter')) {
       const all = []
-      const walk = (n) => { for (const c of n.children || []) { all.push(c); walk(c) } }
+      const walk = (n) => { for (const c of n.children || []) if (c.tag !== 'el-dialog') { all.push(c); walk(c) } } // 里面套的弹窗单独查
       walk(node)
       if (all.some((n) => FIELDS.test(n.tag || '')) && all.some((n) => n.tag === 'el-button' && attr(n, 'type')?.value?.content === 'primary')) {
         say('有输入框和主按钮，没写 data-enter（save / ctrl / cancel）')

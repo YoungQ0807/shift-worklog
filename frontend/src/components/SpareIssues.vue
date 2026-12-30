@@ -292,7 +292,7 @@ defineExpose({ load })
     </el-table>
     <el-pagination v-if="total > 30" v-model:current-page="page" :page-size="30" :total="total" layout="prev,pager,next" :small="narrow" @current-change="load" />
 
-    <el-dialog v-model="batchOpen" :data-enter="batchAction === 'unlink' ? 'cancel' : 'ctrl'" :title="batchAction === 'unlink' ? t('spare.alert.batchUnlink') : t('spare.alert.batchNoteTitle', { n: selCount })" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
+    <el-dialog v-model="batchOpen" data-enter="cancel" :title="batchAction === 'unlink' ? t('spare.alert.batchUnlink') : t('spare.alert.batchNoteTitle', { n: selCount })" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
       <p class="spi-hint">{{ batchAction === 'unlink' ? t('spare.alert.batchUnlinkHint') : t('spare.alert.batchNoteHint') }}</p>
       <p class="spi-count">{{ allMatching ? t('spare.alert.selectAllOn', { n: total }) : t('spare.alert.selected', { n: picked.length }) }}</p>
       <el-form label-position="top" @submit.prevent="submitBatch">

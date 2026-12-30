@@ -14,7 +14,7 @@ Object.assign(TXT, {
   kbEdit: ['修改画面时', 'Pri izmeni šeme', 'While editing a diagram'], kbEditHow: ['Page Up / Page Down 选上一个 / 下一个图形，方向键移动它，回车去改属性，Esc 回到画面', 'Page Up / Page Down bira oblik, strelice ga pomeraju, Enter otvara svojstva, Esc vraća na šemu', 'Page Up / Page Down picks a shape, arrows move it, Enter goes to its properties, Esc returns to the diagram'],
 });
 (() => {
-  const A = APP, { h, t } = A, DESK = matchMedia('(hover: hover) and (pointer: fine)').matches /* 手机、平板不装，和主系统一样 */, K = A.kb = { on: false }; // on：最近一次操作是键盘（鼠标点开的窗口不抢焦点）
+  const A = APP, { h, t } = A, DESK = matchMedia('(hover: hover) and (pointer: fine)').matches /* 手机、平板不装，和主系统一样 */, K = A.kb = { on: false, desk: DESK }; // on：最近一次操作是键盘（鼠标点开的窗口不抢焦点）
   const DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }, FOCUS = 'button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]';
   const seen = e => e.getClientRects().length > 0, plain = e => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey, idle = () => !document.activeElement || document.activeElement === document.body;
   K.idle = idle;
@@ -39,9 +39,11 @@ Object.assign(TXT, {
   const roves = new Map(); // 容器 → { q, key, cur, move }
   const idOf = (r, e) => { const tr = e.closest('tr'); return e.dataset.k || e.dataset.id || (tr ? `${tr.dataset.k ?? [...tr.parentNode.children].indexOf(tr)}/${[...tr.querySelectorAll('button,input')].indexOf(e)}` : null); }; // 数全部按钮，灰掉的也算，不然排序后会认错
   const rowOf = key => key?.includes('/') ? key.slice(0, key.lastIndexOf('/') + 1) : null;
+  /** 原来那个按钮没了或灰了：停在同一行的名称上，不停到旁边的按钮（「上移」灰了不能变成「下移」） */
+  const mate = (r, all) => { const row = rowOf(r.key), a = row ? all.filter(e => idOf(r, e)?.startsWith(row)) : []; return a.find(e => e.matches('.link')) || a[0]; };
   const items = (box, r) => [...box.querySelectorAll(r.q)].filter(seen);
   function mark(box) {
-    const r = roves.get(box), all = items(box, r); let cur = all.includes(r.cur) ? r.cur : r.key != null && (all.find(e => idOf(r, e) === r.key) || (rowOf(r.key) && all.find(e => idOf(r, e)?.startsWith(rowOf(r.key))))); cur ||= all[0]; r.live ||= box.isConnected;
+    const r = roves.get(box), all = items(box, r); let cur = all.includes(r.cur) ? r.cur : r.key != null && (all.find(e => idOf(r, e) === r.key) || mate(r, all)); cur ||= all[0]; r.live ||= box.isConnected;
     for (const e of box.querySelectorAll(r.q)) { const v = e === cur ? '0' : '-1'; if (e.getAttribute('tabindex') !== v) e.setAttribute('tabindex', v); }
     if (r.cur !== cur) r.cur = cur; return cur;
   }
@@ -49,8 +51,8 @@ Object.assign(TXT, {
   function focusOn(e, r) { if (!e) return false; e.focus({ preventScroll: !!r?.move }); if (r?.move) r.move(e); else e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return true; }
   /** move(元素)：自己负责让它露出来（流程图要平移画面，不能滚页面） */
   K.rove = (box, q, move) => {
-    if (!DESK || roves.has(box)) return; sweep(); const r = { q, move, cur: null, key: null, live: false }; roves.set(box, r); let wait = 0;
-    const again = () => { wait = 0; if (!box.isConnected) return; const lost = r.cur && !r.cur.isConnected && last === r.cur, cur = mark(box); if (lost && idle()) focusOn(cur, r); };
+    if (!DESK || roves.has(box)) return; if (!box.isConnected) { setTimeout(() => { if (box.isConnected) K.rove(box, q, move); }); return; } /* 还没放进页面：等放好 */ sweep(); const r = { q, move, cur: null, key: null, live: false }; roves.set(box, r); let wait = 0;
+    const again = () => { wait = 0; if (!box.isConnected) return; const lost = r.cur && !r.cur.isConnected && last === r.cur, cur = mark(box); if (lost && K.on && idle()) focusOn(cur, r); };
     const has = n => n.nodeType === 1 && (n.matches(q) || n.querySelector(q)); // 只更新读数的不管（2 秒一次）
     r.ob = new MutationObserver(ms => { if (!wait && ms.some(m => [...m.addedNodes, ...m.removedNodes].some(has))) wait = requestAnimationFrame(again); }); r.ob.observe(box, { childList: true, subtree: true });
     box.addEventListener('focusin', e => { if (e.target.matches(r.q)) hold(r, e.target); }); mark(box);

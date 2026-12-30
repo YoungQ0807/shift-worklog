@@ -17,6 +17,7 @@ export const desktop = typeof window !== 'undefined'
 const ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
 const plain = (e) => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
 const visible = (el) => el.getClientRects().length > 0
+let acts = 0 // 按键、点击的次数：又有新操作了，之前等着放回去的焦点就算了
 let used = false // 最近一次操作是键盘：鼠标点开的东西不抢焦点
 /** 弹出的小浮层用：键盘点开的才把焦点放进去 */
 export const byKeyboard = () => used
@@ -26,7 +27,7 @@ function focusOn(el) {
   if (!el) return false
   el.focus({ preventScroll: true })
   el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  return true
+  return document.activeElement === el
 }
 
 // ---------------- 列表 / 表格：方向键移动 ----------------
@@ -214,7 +215,7 @@ function enterKey(e) {
     return foot ? focusOn(itemsIn(foot)[0]) : false
   }
   for (const box of roves.keys()) {
-    if (scope.contains(box) && visible(box)) { const cur = mark(box); if (cur) return focusOn(cur) }
+    if (scope.contains(box) && visible(box)) { const cur = mark(box); if (cur && visible(cur) && focusOn(cur)) return true }
   }
   // 嵌进来的 WinCC 页面：焦点交给它，里面有自己的一套（public/wincc-app/keys.js）
   const frame = layer ? null : [...scope.querySelectorAll('.wincc-page iframe')].find(visible)
@@ -239,6 +240,7 @@ function submitKey(e) {
   if (!box || box.dataset.enter === 'cancel') return
   const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey
   if (!ctrl && !(plain(e) && box.dataset.enter === 'save' && lineInput(e.target))) return
+  if (e.target.matches('button, a[href], [role="button"]')) return // 停在别的按钮上：按的是那个按钮，不是保存
   e.preventDefault()
   // 上一次还没存完、或者刚按过：不再点（有的弹窗保存时按钮不变灰）
   if (Date.now() - pressedAt < 600 || writes.busy(...(sent.get(box) || [0, 0]))) return
@@ -271,7 +273,7 @@ function guardValue(e) {
   if (!(e.key in ARROWS) && e.key !== 'Enter') return
   const el = e.target
   if (el.matches?.('.el-input-number input')) {
-    if (!ARROWS[e.key]?.[1] || !plain(e)) return
+    if (!ARROWS[e.key]?.[1]) return // 带 Shift、Ctrl 的也拦
     e.preventDefault()
     e.stopPropagation()
   } else if (el.matches?.('input[type="radio"]') && plain(e)) {
@@ -294,17 +296,19 @@ function recover(e) {
   if (!from) return
   const layer = from.closest('.el-dialog, .el-drawer')
   const boxes = [...roves.keys()].filter((b) => b.contains(from))
+  const mine = acts
   const look = () => {
     const now = document.activeElement
-    if (!used || (now && now !== document.body && now !== layer)) return true
+    if (mine !== acts || !used || (now && now !== document.body && now !== layer)) return true
     const top = topLayer()
     if (top && top !== layer) return true // 打开了新弹窗，由它自己管
     if (from.isConnected && visible(from)) return from.disabled ? false : focusOn(from)
     if (layer && layer.isConnected && visible(layer)) {
-      return focusOn(firstField(layer) || itemsIn(layer.querySelector('.el-dialog__footer, .el-drawer__footer') || layer)[0])
+      return focusOn(firstField(layer) || layer) // 没有输入框就停在弹窗上，不替人选按钮（第一个可能是「恢复」「删除」）
     }
     const box = boxes.find((b) => b.isConnected && visible(b))
-    return box ? focusOn(mark(box)) : false
+    const cur = box && mark(box)
+    return cur ? focusOn(cur) : false
   }
   let n = 0
   const again = () => { if (!look() && n < 4) setTimeout(again, [200, 600, 1500, 3000][n++]) }
@@ -323,8 +327,8 @@ function eyes(e) {
 
 export function installKeyboard() {
   if (!desktop) return
-  document.addEventListener('pointerdown', () => { used = false }, true)
-  window.addEventListener('keydown', () => { used = true }, true)
+  document.addEventListener('pointerdown', () => { used = false; acts++ }, true)
+  window.addEventListener('keydown', () => { used = true; acts++ }, true)
   window.addEventListener('keydown', guardValue, true)
   document.addEventListener('click', recover, true)
   document.addEventListener('focusin', eyes)

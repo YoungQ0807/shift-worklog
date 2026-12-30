@@ -316,7 +316,7 @@ const exportOpen = ref(false)
     </template>
     <OvertimeDialog v-model="otOpen" :preset="otPreset" @saved="load" />
 
-    <el-dialog v-model="dlg" data-enter="ctrl" destroy-on-close :title="cur.worker ? `${cur.worker.name} · ${cur.day}` : ''" width="min(640px, 96vw)" :fullscreen="isNarrow()" append-to-body>
+    <el-dialog :data-enter="form.until ? 'cancel' : 'ctrl'" v-model="dlg" destroy-on-close :title="cur.worker ? `${cur.worker.name} · ${cur.day}` : ''" width="min(640px, 96vw)" :fullscreen="isNarrow()" append-to-body>
       <template v-if="cur.worker">
         <div class="why-row">
           <span v-if="cur.cell.source !== 'default'" class="muted small">
@@ -377,7 +377,7 @@ const exportOpen = ref(false)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="batchOpen" data-enter="ctrl" destroy-on-close :title="t('att.batch')" width="min(640px, 96vw)" :fullscreen="isNarrow()" append-to-body>
+    <el-dialog v-model="batchOpen" data-enter="cancel" destroy-on-close :title="t('att.batch')" width="min(640px, 96vw)" :fullscreen="isNarrow()" append-to-body>
       <el-form label-width="auto">
         <el-form-item :label="t('att.workers')">
           <el-select v-model="batch.worker_ids" multiple filterable style="width: 100%">

@@ -73,7 +73,7 @@
 | 一片能点的东西 | 画好后调一次 `A.kb.rove(容器, 选择器)`，方向键按位置走 |
 | 会重画的表格 | 每行写 `data-k`（用编号，不用第几行），重画后焦点才找得回来 |
 | 流程图、面板里的图形 | 写 `data-id` |
-| 弹窗要快捷保存 | 主按钮的 class 写 `primary kb-save`（回车）或 `primary kb-ctrl`（Ctrl + 回车）；不写就没有 |
+| 弹窗要快捷保存（批量改、导入、确认框不要） | 主按钮的 class 写 `primary kb-save`（回车）或 `primary kb-ctrl`（Ctrl + 回车）；不写就没有 |
 | 一排里删掉一个 | `A.kb.after(容器, 删除的函数, 删光后停在哪)` |
 | 页面自己的快捷键 | 先看 `e.defaultPrevented`，并排除 `input,select,dialog,.twin` |
 | 打开新窗口 | `A.kb.on` 为真（键盘打开的）才把焦点放进去；关掉时还回来 |
@@ -88,7 +88,7 @@
 npm run check:keyboard
 ```
 
-它查主系统的 `.vue`：能点但键盘停不到的、只有双击或右键能用的、有输入框却没写 `data-enter` 的弹窗、不能用键盘放大的图片、直接用 `ElMessageBox.confirm` 的。确实不用管的，在那个标签前面写明原因：
+它查主系统的 `.vue`：能点但键盘停不到的、有双击、右键、拖起操作的（要另给按钮）、有输入框却没写 `data-enter` 的弹窗、不能用键盘放大的图片、直接用 `ElMessageBox.confirm` 的。确实不用管的，在那个标签前面写明原因：
 
 ```html
 <!-- kb-ok: 点的是回答里的链接，链接自己能用键盘 -->

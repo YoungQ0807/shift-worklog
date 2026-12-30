@@ -164,11 +164,11 @@ Object.assign(TXT, {
     let n = 0, over = false; for (const s of base) if (s.on && ++n > 8) { s.on = false; over = true; } if (over) A.toast(t('max8'));
     win.sig = base; win.sync(); host(); if (A.kb.on) win.el.querySelector('.lane canvas')?.focus(); return true;
   };
-  W.close = () => { if (!win) return; const w = win; win = null; w.plot.destroy(); w.ro.disconnect(); w.el.remove(); if (w.back?.isConnected && w.back !== document.body) w.back.focus?.(); if (A.kb.on && document.activeElement !== w.back) A.kb.enter([...document.querySelectorAll('dialog[open]')].at(-1)); };
+  W.close = quiet => { if (!win) return; const w = win, mine = w.el.contains(document.activeElement) || A.kb.idle(); /* 正在别处操作，不抢焦点 */ win = null; w.plot.destroy(); w.ro.disconnect(); w.el.remove(); if (quiet === true || !mine) return; if (w.back?.isConnected && w.back !== document.body) w.back.focus?.(); if (A.kb.on && document.activeElement !== w.back) A.kb.enter([...document.querySelectorAll('dialog[open]')].at(-1)); };
   W.isOpen = () => !!win;
   W.live = () => win?.plot.live();
   /** 点表变了、换语言、显示设置变了 */
-  W.redraw = () => { if (!win) return; const { sig } = win, { span, end, follow } = win.plot, back = win.back; W.close(); create(); win.back = back; win.sig = sig.filter(s => A.byId.has(s.id)); if (!win.sig.length) { W.close(); return; } if (!follow) Object.assign(win.plot, { span, end, follow }); else win.plot.span = span; win.sync(); host(); };
+  W.redraw = () => { if (!win) return; const { sig } = win, { span, end, follow } = win.plot, back = win.back, inside = win.el.contains(document.activeElement); W.close(true); create(); win.back = back; win.sig = sig.filter(s => A.byId.has(s.id)); if (!win.sig.length) { W.close(); return; } if (!follow) Object.assign(win.plot, { span, end, follow }); else win.plot.span = span; win.sync(); host(); if (inside) win.el.querySelector('.lane canvas')?.focus(); };
 
   /** 参数面板是模态弹窗，曲线窗要放进它里面才点得到；它关了再挪出来 */
   function host() {

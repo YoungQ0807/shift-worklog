@@ -314,13 +314,13 @@
     }
     /** 键盘打开的（或焦点本来就在小窗里）：焦点进小窗，关了还给设备 */
     function show(it, quiet) { // quiet：只是重画，不去抢焦点
-      const from = open, inside = !!info?.contains(document.activeElement); open = it; info?.remove(); info = sync = null; if (inside && !it && from) c.els.get(from.id)?.focus({ preventScroll: true }); if (!it) { if (c.room) { c.room = null; c.set(); } return; }
+      const box = document.activeElement, pos = quiet && box?.tagName === 'INPUT' && info?.contains(box) ? [box.selectionStart, box.selectionEnd] : null, from = open, inside = !!info?.contains(document.activeElement); open = it; info?.remove(); info = sync = null; if (inside && !it && from) c.els.get(from.id)?.focus({ preventScroll: true }); if (!it) { if (c.room) { c.room = null; c.set(); } return; }
       const rows = sigs(it), st = shown(it), ids = [...new Set(rows.map(r => r[1]).filter(x => x != null))];
       const [vl, fill] = varRows(it), all_ = [...new Set([...ids, ...(it.vars || []).map(v => v.point).filter(x => x != null && A.byId.has(x))])];
       info = h('div', { class: it.vars?.length ? 'info wideInfo' : 'info' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, title(s, it)), h('button', { onclick: () => show(null) }, t('close'))),
         ids.length || rows.length ? facts(it) : null, vl, /* 只有变量的设备不写「没绑信号」 */
         checking && edits && checkBox(it, st), h('div', { class: 'row' }, !A.offline && all_.length > 0 && h('button', { class: checking ? '' : 'primary', onclick: () => A.twin.open(it, title(s, it)) }, t('openTrend')), edits && hasVars(it.type) && h('button', { class: 'hideS', onclick: () => edit(v, s, here, it.id).catch(A.fail) }, t('editVars'))));
-      stage.append(info); if (A.kb.on && (inside || !quiet && (A.kb.idle() || document.activeElement?.closest?.('.dev,.checkBar')))) { const main = !checking && info.querySelector('.primary'); if (main) main.focus(); else { info.tabIndex = -1; info.focus(); } } // 核对时不停在「一致」上，免得误按
+      stage.append(info); const same = pos && info.querySelector('.checkBox input'); if (same) { same.focus(); same.setSelectionRange(...pos); } else if (A.kb.on && (inside || !quiet && (A.kb.idle() || document.activeElement?.closest?.('.dev,.checkBar')))) { const main = !checking && info.querySelector('.primary'); if (main) main.focus(); else { info.tabIndex = -1; info.focus(); } } // 核对时不停在「一致」上，免得误按
       if (it.vars?.length) { const check = sync; sync = () => { fill(); if (check) check(); else info?.querySelector('dl')?.replaceWith(facts(it)); }; }
       sync ||= () => info?.querySelector('dl')?.replaceWith(facts(it));
     }
@@ -371,7 +371,7 @@
     };
     addEventListener('keydown', keys); A.cleanup = () => { untap(); removeEventListener('keydown', keys); };
     let seen = A.pointsAt; // 点表重新取过，看看等着的信号有没有来
-    A.onLive = () => { if (seen !== A.pointsAt) { seen = A.pointsAt; if (!A.offline && adopt(s)) { redraw(); if (open) show(open, true); } } c.refresh(); tally(); if (!open) return; sync?.(); /* 只更新读数：小窗重建会丢掉正在填的、滚到的和焦点 */ };
+    A.onLive = () => { if (seen !== A.pointsAt) { seen = A.pointsAt; const was = open && JSON.stringify(open); if (!A.offline && adopt(s)) { redraw(); if (open && JSON.stringify(open) !== was) show(open, true); /* 别的设备接上了，不动正在看的 */ } } c.refresh(); tally(); if (!open) return; sync?.(); /* 只更新读数：小窗重建会丢掉正在填的、滚到的和焦点 */ };
   }
   /** 下载单个 HTML：程序 + 画面 + 此刻的数值，不联网也能看 */
   async function saveHtml() {
@@ -677,8 +677,11 @@
     const partsBtn = h('button', { class: 'wide', onclick: () => A.parts.open(() => { if (!here()) return; fillPalette(); paint(); props(); }).catch(A.fail) }, t('partsBtn')), palette = h('div', { class: 'palette' });
     const fillPalette = () => palette.replaceChildren(pipeBtn, partsBtn, ...[...DRAW.TYPES].sort((a, b) => DRAW.isPart(b) - DRAW.isPart(a)).map(k => { const b = h('button', { onclick: () => add(k) }), [w, hh] = DRAW.size(k); b.innerHTML = `<svg viewBox="-4 -4 ${w + 8} ${hh + 8}" class="stop">${k === 'text' ? `<text x="${w / 2}" y="${hh}" text-anchor="middle" font-size="34">Aa</text>` : DRAW.shape(k, w, hh)}</svg>`; b.append(t('t_' + k)); return b; })); fillPalette();
     v.replaceChildren(h('div', { class: 'flowBar' }, saveBtn, undoBtn, redoBtn, exitBtn, hint), h('div', { class: 'flowArea' }, palette, stage, side));
+    /* 鼠标点了按钮，焦点还给画面：接着按方向键、删除就是动选中的图形，和以前一样 */
+    v.querySelectorAll('.flowBar,.palette,.side').forEach(x => x.addEventListener('click', e => { if (e.detail && e.target.closest('button')) setTimeout(() => { const f = document.activeElement; if (here() && c.svg.isConnected && !document.querySelector('dialog[open]') && (f === document.body || f?.tagName === 'BUTTON')) c.svg.focus({ preventScroll: true }); }); }));
     const keys = e => {
       if (e.defaultPrevented || e.target.closest?.('#bar')) return; // 在顶栏上按方向键是换标签，不能把图形也挪了
+      const onBtn = !!e.target.closest?.('button'); // 停在按钮上：方向键、删除不动图形。鼠标点过按钮的，焦点已经还给画面
       if (e.key === 'Escape' && side.contains(e.target)) { e.preventDefault(); c.svg.focus(); return; } // 从属性回到画面，还选着原来那个
       if (e.target.closest?.('input,select,dialog')) return;
       if (!pipe && (e.key === 'PageDown' || e.key === 'PageUp')) { const all = [...data.items.filter(i => i.type !== 'html'), ...data.pipes], i = all.findIndex(o => o.id === sel), d = e.key === 'PageDown' ? 1 : -1; e.preventDefault(); if (all.length) { const o = all[i < 0 ? (d > 0 ? 0 : all.length - 1) : (i + d + all.length) % all.length]; pick(o.id); c.reveal(o); c.svg.focus({ preventScroll: true }); } return; }
@@ -686,7 +689,7 @@
       const list = chosen(), a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
       if (e.key === 'Escape') { if (pipe) endPipe(false); else pick(null); } else if (e.key === 'Enter' && pipe) endPipe(true); else if (ctrl && k === 'z') jump(...(e.shiftKey ? [future, past] : [past, future])); else if (ctrl && k === 'y') jump(future, past); else if (ctrl && k === 's') { if (dirty) save(); }
       else if (ctrl && k === 'a' && !pipe) selectAll(); else if (ctrl && k === 'c' && !pipe && list.length && !String(getSelection())) copy(); else if (ctrl && k === 'v' && !pipe) paste(); else if (ctrl && k === 'd' && !pipe && list.length) { if (many.length) paste(structuredClone(list)); else dup(); }
-      else if ((get() || many.length) && (e.key === 'Delete' || e.key === 'Backspace')) remove(); else if (list.length && a) { const m = e.shiftKey ? 1 : SNAP; for (const o of list) moveBy(o, a[0] * m, a[1] * m); changed(); } else return; e.preventDefault();
+      else if (!onBtn && (get() || many.length) && (e.key === 'Delete' || e.key === 'Backspace')) remove(); else if (!onBtn && list.length && a) { const m = e.shiftKey ? 1 : SNAP; for (const o of list) moveBy(o, a[0] * m, a[1] * m); changed(); } else return; e.preventDefault();
     };
     const unload = e => { if (dirty) e.preventDefault(); };
     addEventListener('keydown', keys); addEventListener('beforeunload', unload);

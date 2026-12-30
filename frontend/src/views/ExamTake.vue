@@ -84,7 +84,7 @@ function enter(e) {
   if (e.isComposing || e.keyCode === 229) return
   const all = [...e.target.closest('.xt-blanks').querySelectorAll('input')], next = all[all.indexOf(e.target) + 1]
   if (next) next.focus()
-  else if (at.value === paper.value.items.length - 1) { // 最后一题的最后一空：停到「交卷」上，还要自己按
+  else if (desktop && at.value === paper.value.items.length - 1) { // 最后一题的最后一空：停到「交卷」上，还要自己按
     e.preventDefault()
     document.querySelector('.xt-foot button:last-child')?.focus()
   } else { byKey = desktop; e.target.blur(); go(at.value + 1) }
