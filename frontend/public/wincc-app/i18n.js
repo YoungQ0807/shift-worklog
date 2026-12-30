@@ -10,7 +10,7 @@ const TXT = {
   reportQ_none: ['无应收样本', 'Nema očekivanih uzoraka', 'No expected samples'],
   insufficient: ['数据不足，暂不判断', 'Nedovoljno podataka, procena je odložena', 'Insufficient data, assessment deferred'],
   aiSkipped: ['AI 总结因数据不足跳过 {x} 个测点', 'AI rezime — broj preskočenih tačaka zbog nedovoljno podataka: {x}', 'AI summary — points skipped due to insufficient data: {x}'],
-  title: ['WinCC 监控', 'WinCC nadzor', 'WinCC monitoring'],
+  title: ['MPP MES', 'MPP MES', 'MPP MES'],
   flow: ['工艺流程图', 'Šema procesa', 'Process diagram'], list: ['列表', 'Lista', 'List'], trend: ['曲线', 'Trendovi', 'Trends'], events: ['报警记录', 'Alarmi', 'Alarms'], reports: ['报表', 'Izveštaji', 'Reports'], settings: ['设置', 'Podešavanja', 'Settings'],
   st_online: ['在线', 'Na vezi', 'Online'], st_stale: ['数据没更新', 'Podaci ne stižu', 'Data not updating'], st_opc_error: ['采集出错', 'Greška OPC veze', 'OPC error'], st_offline: ['断线', 'Prekid veze', 'Offline'], st_never: ['还没收到数据', 'Još nema podataka', 'No data yet'],
   source: ['来源 {x}', 'Izvor {x}', 'Source {x}'], complete: ['近 1 小时收到 {x}', 'Primljeno za 1 h: {x}', 'Received, last hour: {x}'], lastAt: ['最后数据 {x}', 'Poslednji podaci: {x}', 'Last data {x}'],

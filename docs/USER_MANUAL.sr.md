@@ -611,8 +611,8 @@ Prava su u „Uloge i prava": „Topologija mreže: pregled" imaju svi, a „Top
 
 Izvezene datoteke (i preuzeti HTML) sadrže stvarne IP adrese i fotografije sa terena. Ne objavljujte ih javno.
 
-### 10.5 WinCC nadzor
-Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → WinCC nadzor”.
+### 10.5 MPP MES (ranije WinCC nadzor)
+„MPP MES”, prvo dugme u redu pogona na strani „Flotacija” (ko ima pravo pregleda, klikom na naziv gore levo na svojoj strani dolazi tamo). Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → WinCC nadzor”.
 
 - **Gore desno** je stanje svakog izvora i koliko je podataka primljeno u poslednjih sat vremena. Kod „Prekid veze” i „Podaci ne stižu” uređaji na šemi izblede i umesto vrednosti stoji „—”. Stare vrednosti se ne prikazuju kao trenutne.
 - **Šema procesa**: zeleno radi (i pokreće se), sivo stoji, crveno trepće kad je kvar, izbledelo nema podatke. Uvećajte točkićem ili sa dva prsta, pomerajte prevlačenjem (najviše se umanjuje do cele šeme; van šeme se ne može). Kliknite uređaj da vidite vrednosti, pa „Prikaži trend”. „Ceo ekran” ostavlja samo šemu i red za izbor šeme; na telefonu se prikaz sam okreće vodoravno (držite telefon položeno). Vraćate se dugmetom „Izađi iz celog ekrana” ili tasterom za nazad. Pored „Radi”, „Stoji” i „Kvar” stoji broj uređaja na ovoj šemi; klik vodi na jedan od njih, sledeći klik na naredni. Znak ⚠ uz naziv šeme pokazuje broj kvarova na njoj. „‹” i „›” menjaju šemu. Na računaru, tabletu i otvorenom preklopnom telefonu, u prikazu preko celog ekrana (kad ima više šema) sve šeme su poređane kao dugmad iznad šeme; klik prelazi na izabranu, a crveni broj je broj kvarova na njoj. Dugmad sa isprekidanim okvirom su paneli podataka i otvaraju se u prozoru.

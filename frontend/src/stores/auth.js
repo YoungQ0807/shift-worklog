@@ -30,6 +30,8 @@ export const useAuth = defineStore('auth', {
     isHere: (s) => (w) => s.departments.length === 1 || !s.dept || w.department_id === s.dept,
     deptName: (s) => (id) => localName(s.departments.find((d) => d.id === id)),
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
+    // 有地方可回 MICA 首页的人：能看全厂的，或者能看 MPP MES 的（它在选矿厂页面上）
+    hasHome() { return this.isWide || (!!this.user && (this.can('wincc.view') || this.can('wincc.edit'))) },
     // 能看全厂的人（能看运营总览或能切换车间）：首页是 MICA 首页；其他人登录后直接进自己的页面
     isWide() { return !!this.user && (this.can('overview.view') || this.canSwitchDept) },
     // 能不能导出当前车间的（范围不是「全厂」的人看别的车间时不能导）

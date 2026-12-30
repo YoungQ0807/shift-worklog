@@ -70,7 +70,8 @@ onMounted(() => {
   window.addEventListener('message', onMessage)
   window.addEventListener('resize', fit)
   window.addEventListener('popstate', onPop)
-  watcher.observe(document.querySelector('.topbar'))
+  // 在单位页面里是顶栏，在 MPP MES 页面里是总顶栏和车间栏
+  for (const el of document.querySelectorAll('.topbar, .mica-header, .mes-page .bar')) watcher.observe(el)
   fit()
 })
 onBeforeUnmount(() => {

@@ -15,7 +15,8 @@ const routes = [
   { path: '/login', name: 'login', component: () => import('./views/Login.vue'), meta: { public: true } },
   { path: '/portal', name: 'portal', component: () => import('./views/Portal.vue'), meta: { public: true } }, // 选矿厂的全厂导航：车间 → 单位
   { path: '/plant/:plant(mining|concentrator|market)', name: 'plant', component: () => import('./views/Portal.vue'), meta: { public: true } },
-  { path: '/mica', name: 'mica', component: () => import('./views/Mica.vue') }, // MICA 首页（能看全厂的人）
+  { path: '/mica', name: 'mica', component: () => import('./views/Overview.vue') }, // MICA 首页：按权限转到总览或选矿厂
+  { path: '/wincc', name: 'wincc', component: () => import('./views/Mes.vue'), meta: { perms: ['wincc.view', 'wincc.edit'] } }, // MPP MES（原 WinCC 监控）
   { path: '/overview', name: 'overview', component: () => import('./views/Overview.vue'), meta: { perm: 'overview.view' } }, // 运营总览（全公司）
   { path: '/change-password', name: 'change-password', component: () => import('./views/ChangePassword.vue') },
   { path: '/exams/take/:id', name: 'exam-take', component: () => import('./views/ExamTake.vue') }, // 答题：全屏，不带菜单
@@ -31,7 +32,6 @@ const routes = [
       { path: 'spares', name: 'spares', component: () => import('./views/SpareParts.vue'), meta: { perm: 'spare.view' } },
       { path: 'topology', name: 'topology', component: () => import('./views/Topology.vue'), meta: { perm: 'topology.view' } },
       { path: 'camera-topology', name: 'camera-topology', component: () => import('./views/CameraTopology.vue'), meta: { perm: 'camera.view' } },
-      { path: 'wincc', name: 'wincc', component: () => import('./views/Wincc.vue'), meta: { perms: ['wincc.view', 'wincc.edit'] } },
       { path: 'exams', name: 'exams', component: () => import('./views/Exams.vue') },
       { // 人员与排班：meta.tab = 所在的标签；meta.back = 没权限时退回哪里（默认首页）
         path: 'people', name: 'people', component: () => import('./views/People.vue'),
@@ -110,6 +110,7 @@ router.beforeEach(async (to, from) => {
   if (auth.user?.must_change_password && to.name !== 'change-password') return { name: 'change-password', query: { next: to.fullPath } }
   if (to.name === 'change-password' && !auth.user?.must_change_password) return { name: 'home' }
   if (toMica(auth, to, from)) return { name: 'mica' }
+  if (to.name === 'mica') return auth.can('overview.view') ? { name: 'overview' } : { name: 'plant', params: { plant: 'concentrator' } }
   const back = { name: to.meta.back || 'home' }
   if (to.meta.admin && !auth.isAdmin) return back
   if (to.meta.perm && !auth.can(to.meta.perm)) return back

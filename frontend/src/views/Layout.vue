@@ -9,7 +9,7 @@ import {
   ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput,
   ElLoading, ElMessage, ElRadioButton, ElRadioGroup,
 } from 'element-plus'
-import { ArrowDown, Box, Calendar, ChatDotRound, ChatLineSquare, Connection, Document, Folder, House, Menu, Monitor, Reading, Setting, User, VideoCamera } from '@element-plus/icons-vue'
+import { ArrowDown, Box, Calendar, ChatDotRound, ChatLineSquare, Connection, Document, Folder, House, Menu, Reading, Setting, User, VideoCamera } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import api from '../api'
 import { LANGS, localName } from '../i18n'
@@ -59,7 +59,6 @@ const main = computed(() => [
   ...item('spares', Box, auth.can('spare.view')),
   ...item('assistant', ChatDotRound, auth.can('ai.ask')),
   ...(topology.value.length ? [{ name: 'topo_menu', label: menuName('topo_menu'), children: topology.value }] : []), // 下拉（用户 2026-12-22：放在出勤前面）
-  ...item('wincc', Monitor, auth.can('wincc.view') || auth.can('wincc.edit')), // WinCC 监控（用户 2026-12-26）
   ...item('people', Calendar, peopleTabs(auth).length > 0), // 出勤 / 排班 / 员工名册
   ...(examTotal.value && !examAdmin.value ? [{ name: 'exams', label: t('exam.title'), icon: Reading }] : []), // 被安排过考试的人；管理的人在「管理」下拉里
   ...(menuHidden('people') && !auth.isAdmin && !auth.canRoster && canSeeRoster(auth) ? [{ name: 'workers', label: t('nav2.workers'), icon: User }] : []), // 班长：给成员重设个人密码、看成绩
@@ -173,7 +172,7 @@ async function changePassword() {
 <template>
   <div :class="['layout', { narrow }]">
     <header class="topbar">
-      <router-link v-if="auth.isWide" :to="{ name: 'mica' }" class="brand">{{ appTitle(locale) }}</router-link>
+      <router-link v-if="auth.hasHome" :to="{ name: 'mica' }" class="brand">{{ appTitle(locale) }}</router-link>
       <div v-else class="brand">{{ appTitle(locale) }}</div>
       <el-dropdown v-if="auth.multiDept" trigger="click" :disabled="!auth.canSwitchDept" @command="switchDept">
         <span :class="['dept', { fixed: !auth.canSwitchDept }]">
