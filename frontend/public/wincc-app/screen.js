@@ -605,13 +605,17 @@
       const beside = (b, left, ok, far) => { const mid = b.y + b.h / 2, hit = texts.filter(x => !taken.has(x.id) && ok(label(x)) && Math.abs(x.y + x.h / 2 - mid) <= 14).map(x => [x, left ? b.x - x.x - Math.min(x.w, wide(label(x)) * (x.size || 18)) : x.x - b.x - b.w]).filter(([, d]) => d > -30 && d < far).sort((p, q) => p[1] - q[1])[0]?.[0]; if (hit) taken.add(hit.id); return hit; };
       const isUnit = s => /^(%|‰|°C|℃|[kM]?(A|V|W|Pa|Hz)|kWh|rpm|[mc]?m|m[²³3](\/h)?|[Tt](\/h)?|kg(\/h)?|L(\/(s|min|h))?|bar|mm\/s)$/.test(s);
       const rows = boxes.map(b => {
-        const unit = beside(b, false, isUnit, 60), name = label(b) ? null : beside(b, true, s => !isUnit(s) && s.length <= 30 && !/[↑↓←→]/.test(s), 150), near = devices.map(d => [d, gap(b, d)]).sort((p, q) => p[1] - q[1]).slice(0, 8), p = A.byId.get(b.bind?.value);
+        const unit = b.unit ? null /* 数值框自己有单位，旁边的文字不动 */ : beside(b, false, isUnit, 60), name = label(b) ? null : beside(b, true, s => !isUnit(s) && s.length <= 30 && !/[↑↓←→]/.test(s), 150), near = devices.map(d => [d, gap(b, d)]).sort((p, q) => p[1] - q[1]).slice(0, 8), p = A.byId.get(b.bind?.value);
         return { b, unit, name, to: near[0][1] <= 150 ? near[0][0].id : '', near, text: label(b) || (name ? label(name) : p ? A.name(p) : b.wait.value[1]), typed: false, p };
       });
       const table = h('div', { class: 'imTable' }, h('table', {}, h('tr', {}, ['varPoint', 'varName', 'absorbTo'].map(k => h('th', {}, t(k)))), rows.map(r => h('tr', {}, h('td', {}, r.p ? r.p.item_id : r.b.wait.value.join(':'), h('small', { class: 'muted' }, reading({ point: r.b.bind?.value, mul: r.b.bind?.mul }).text)), h('td', {}, h('input', { value: r.text.slice(0, 80), maxLength: 80, 'aria-label': t('varName'), onchange: e => { r.text = e.target.value.trim(); r.typed = true; } })),
         h('td', {}, sel_([['', t('absorbSkip')], ...r.near.map(([d]) => [d.id, title({ data }, d)])], r.to, x => { r.to = x; }))))));
-      const d = A.dialog(t('absorb'), h('div', {}, h('p', { class: 'muted' }, t('absorbHow')), table), [[t('cancel'), '', null], [t('absorbDo'), 'primary', () => {
-        A.manage.backup([s]).catch(A.fail); // 和删除画面一样，改之前先把原画面下载留底
+      const d = A.dialog(t('absorb'), h('div', {}, h('p', { class: 'muted' }, t('absorbHow')), table), [[t('cancel'), '', null], [t('absorbDo'), 'primary', async () => {
+        // 改之前先把现在编辑中的画面（含还没保存的修改）下载留底；下载不成就不归类（按钮框架会提示出错）
+        await A.manage.backup([{ ...s, ...names, data: structuredClone(data), html, has_html: !!html }]);
+        if (here() && d.open) apply(); // 等的时候点了取消或离开了就不改
+      }]]); d.classList.add('wide');
+      function apply() {
         const gone = new Set(), moved = new Map();
         for (const r of rows) {
           const dev = data.items.find(i => i.id === r.to); if (!dev || (dev.vars?.length || 0) >= MAX_VARS) continue;
@@ -619,11 +623,11 @@
           if (src) { for (const k of ['zh', 'sr', 'en']) if (src['label_' + k]) v['label_' + k] = src['label_' + k].slice(0, 80); } else if (r.text) v['label_' + A.code()] = r.text.slice(0, 80);
           if (r.b.bind?.value != null) v.point = r.b.bind.value; else v.wait = [...r.b.wait.value];
           if (r.b.bind?.mul != null) v.mul = r.b.bind.mul; if (r.b.unit || r.unit) v.unit = (r.b.unit || label(r.unit)).slice(0, 20); if (r.b.dec != null) v.dec = r.b.dec;
-          (dev.vars ||= []).push(v); (moved.get(dev) || moved.set(dev, []).get(dev)).push(r.b); gone.add(r.b.id); if (r.name) gone.add(r.name.id); if (r.unit) gone.add(r.unit.id);
+          (dev.vars ||= []).push(v); (moved.get(dev) || moved.set(dev, []).get(dev)).push(r.b); gone.add(r.b.id); if (r.name && src === r.name) gone.add(r.name.id); if (r.unit) gone.add(r.unit.id); // 只删真正并进去的文字
         }
         for (const [dev, list_] of moved) dev.card ||= { dx: Math.min(...list_.map(b => b.x)) - dev.x, dy: Math.min(...list_.map(b => b.y)) - dev.y }; // 小面板放在原来数值框那里
         data.items = data.items.filter(i => !gone.has(i.id)); sel = null; many = []; changed(); props(); if (gone.size) A.toast(t('absorbDone', { x: [...moved.values()].flat().length }), 6000);
-      }]]); d.classList.add('wide');
+      }
     }
     /** 数据面板里的一项：在哪一组、第几行第几列、单位、小数位 */
     function place(o) {
