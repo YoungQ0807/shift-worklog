@@ -64,6 +64,17 @@ svg .cap { fill:#27323c; font-weight:500; paint-order:stroke; stroke:#eef1f4; st
 .screenPick { width:260px; max-width:60vw; }
 /* 全屏：只留画面那一行和画面；手机上再收起图例、查找、核对 */
 html.full:has(#view.flush) #bar, html.full .flowBar .hideS { display:none; }
+/* WinCC 故障：高度固定，文字放不下就省略，数字变了不跳。手机上只剩铃铛和数量 */
+#faults { display:none; order:3; flex:1 0 100%; min-width:0; height:30px; min-height:0; align-items:center; gap:10px; padding:0 10px; text-align:left; background:#f3f5f7; border-color:transparent; } html.hasFaults #faults { display:flex; }
+#faults.hot { background:#fde9e9; border-color:#f0b4b4; } #faults.old { border-style:dashed; border-color:#b98a1e; } .fName { flex:none; font-weight:600; } .fNum { flex:none; min-width:40px; padding:0 6px; border-radius:10px; background:#d7dde3; text-align:center; font-variant-numeric:tabular-nums; } .hot .fNum { background:var(--bad); color:#fff; }
+.fTime { flex:none; font-variant-numeric:tabular-nums; color:var(--ink2); } .fText { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fWarn { flex:none; color:#8a5a00; }
+.fBell { flex:none; width:16px; height:16px; background:currentColor; -webkit-mask:var(--bell) center/contain no-repeat; mask:var(--bell) center/contain no-repeat; --bell:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a2 2 0 0 0-2 2v.7A6 6 0 0 0 6 10.500v4.500l-2 3h16l-2-3v-4.500a6 6 0 0 0-4-5.800V4a2 2 0 0 0-2-2zm-2.500 17a2.500 2.500 0 0 0 5 0z'/%3E%3C/svg%3E"); } .hot .fBell { color:var(--bad); }
+html.full.hasFaults:has(#view.flush) #bar { display:block; padding:4px 12px; } html.full.hasFaults:has(#view.flush) :is(#tabs,#sources) { display:none; } html.full.hasFaults:has(#view.flush) #faults { width:100%; }
+@media (max-width:760px), (max-height:500px) {
+  #faults { order:1; flex:none; height:34px; gap:5px; padding:0 8px; } .fName, .fTime, .fText, .fWarn { display:none; }
+  html.full.hasFaults:has(#view.flush) #bar { position:fixed; left:8px; bottom:8px; z-index:5; padding:0; border:0; background:none; } html.full.hasFaults:has(#view.flush) #faults { width:auto; }
+}
+.fNote { margin:0 0 8px; min-height:21px; max-height:63px; overflow:auto; overflow-wrap:anywhere; color:var(--ink2); } .fNote.bad { color:#a01f20; } .fMsg { min-width:240px; white-space:normal; overflow-wrap:anywhere; } dialog.fBox { width:min(1100px,96vw); height:min(640px,92vh); } dialog.fBox[open] { display:flex; flex-direction:column; overflow:hidden; } .fBox .fNow { flex:1; min-height:0; display:flex; flex-direction:column; } .fBox .scroll { flex:1; min-height:0; overflow:auto; } .fBox .foot { flex:none; }
 @media (max-width:599px), (max-height:599px) { html.full .flowBar .legend, html.full .flowBar .findBtn, html.full .flowBar .ckBtn { display:none; } }
 /* 大屏全屏（电脑、平板、展开的折叠手机）：所有画面摊开成按钮，代替下拉。手机横竖都有一边不到 600，不显示 */
 .screenNav { display:none; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:4px; padding:6px 12px; max-height:30vh; overflow:auto; background:#fff; border-bottom:1px solid var(--line); }

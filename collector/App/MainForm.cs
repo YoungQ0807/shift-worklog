@@ -209,10 +209,18 @@ internal sealed class MainForm : Form
             lines.Add($"{panel.Code}   {state}   好点 {s.Progress.Good}/{s.Points}   发送失败 {s.SendFailures}   " +
                 $"更新 {time.LocalDateTime:MM-dd HH:mm:ss}   最近错误 {s.LastError}");
         }
+        foreach (var panel in panels.Where(p => p.AlarmsOn))
+        {
+            if (Program.ReadAlarms(panel.Code) is not { } a) { lines.Add($"{panel.Code} 故障消息   尚无状态记录"); continue; }
+            var time = DateTimeOffset.FromUnixTimeMilliseconds(a.Updated);
+            string state = !running || (DateTimeOffset.UtcNow - time).TotalSeconds > 60 ? "历史记录" :
+                a.State switch { "running" => "接收中", "connecting" => "连接中", _ => "重试中" };
+            lines.Add($"{panel.Code} 故障消息   {state}   未恢复 {a.Active}   已收 {a.Received}   发送失败 {a.SendFailures}   更新 {time.LocalDateTime:MM-dd HH:mm:ss}   {a.Error}");
+        }
         lines.AddRange(RelayPanel.Describe(Program.ReadRelay(), running));
         status.Lines = lines.ToArray();
         var logs = new StringBuilder();
-        foreach (var name in panels.Select(p => p.Code.ToString()).Prepend("replay").Prepend("relay").Prepend("service"))
+        foreach (var name in panels.Select(p => p.Code.ToString()).Concat(panels.Where(p => p.AlarmsOn).Select(p => p.Code + ".alarms")).Prepend("replay").Prepend("relay").Prepend("service"))
         {
             try
             {
@@ -221,7 +229,7 @@ internal sealed class MainForm : Form
                 using var reader = new StreamReader(file);
                 if (file.Position > 0) reader.ReadLine();
                 foreach (var line in reader.ReadToEnd().Split('\n').Where(x => x.Trim() != "").TakeLast(50).Reverse())
-                    logs.AppendLine($"[{(name == "service" ? "服务" : name == "replay" ? "补发" : name == "relay" ? "转发" : name)}] {line.TrimEnd()}");
+                    logs.AppendLine($"[{(name == "service" ? "服务" : name == "replay" ? "补发" : name == "relay" ? "转发" : name.Replace(".alarms", " 故障消息"))}] {line.TrimEnd()}");
             }
             catch (IOException) { }
         }
@@ -233,6 +241,9 @@ internal sealed class SourcePanel : UserControl
 {
     readonly Source original;
     public char Code => original.Code;
+    public bool AlarmsOn => enabled.Checked && alarms.Checked && protocol.SelectedIndex == 1;
+    readonly CheckBox alarms = new() { Text = "采集 WinCC 故障消息", AutoSize = true };
+    readonly ComboBox alarmProg = new() { Width = 260 };
     readonly CheckBox enabled = new() { Text = "启用", AutoSize = true };
     readonly ComboBox protocol = Ui.Options("OPC UA", "OPC DA");
     readonly ComboBox mode = Ui.Options("签名并加密", "仅签名", "无（None）");
@@ -273,6 +284,8 @@ internal sealed class SourcePanel : UserControl
         policy.Text = s.Policy;
         address.Text = s.Address;
         prog.Text = s.ProgId;
+        alarms.Checked = s.Alarms;
+        alarmProg.Text = s.AlarmProgId;
         user.Text = s.User;
         password.Text = s.Password;
         target.Text = s.Target;
@@ -283,7 +296,9 @@ internal sealed class SourcePanel : UserControl
         layout.Add(Ui.Row(enabled, "协议", protocol, "地址", address, "周期（秒）", period));
         var da = Ui.Row("服务器 ProgID", prog, "地址填远程主机名或 IP，使用运行账户的 DCOM 权限");
         var ua = Ui.Row("安全模式", mode, "策略", policy, "用户", user, "密码", password);
+        var ae = Ui.Row(alarms, "报警服务器 ProgID", alarmProg, Ui.Button("查找", FindAlarmServers), Ui.Button("检查报警接口", InspectAlarms));
         layout.Add(da);
+        layout.Add(ae);
         layout.Add(ua);
         var warning = new Label
         {
@@ -294,7 +309,7 @@ internal sealed class SourcePanel : UserControl
         void Switch()
         {
             ua.Visible = protocol.SelectedIndex == 0;
-            da.Visible = protocol.SelectedIndex == 1;
+            da.Visible = ae.Visible = protocol.SelectedIndex == 1;
             warning.Visible = protocol.SelectedIndex == 0 && mode.SelectedIndex == 2;
             user.Enabled = password.Enabled = policy.Enabled = mode.SelectedIndex != 2;
             address.PlaceholderText = protocol.SelectedIndex == 0 ? "opc.tcp://192.0.2.20:4862" : "192.0.2.20";
@@ -337,12 +352,37 @@ internal sealed class SourcePanel : UserControl
     {
         Enabled = enabled.Checked, Protocol = protocol.SelectedIndex == 0 ? "ua" : "da",
         PeriodSeconds = int.Parse(period.Text), Address = address.Text.Trim(), ProgId = prog.Text.Trim(),
+        Alarms = alarms.Checked, AlarmProgId = alarmProg.Text.Trim(),
         SecurityMode = mode.SelectedIndex switch { 1 => "Sign", 2 => "None", _ => "SignAndEncrypt" },
         Policy = mode.SelectedIndex == 2 ? "None" : policy.Text,
         User = mode.SelectedIndex == 2 ? "" : user.Text.Trim(),
         Password = mode.SelectedIndex == 2 ? "" : password.Text,
         TrustedSha256 = mode.SelectedIndex == 2 ? "" : fingerprint, Target = target.Text.Trim(), Port = (int)port.Value, Key = key.Text.Trim(), Tags = Tags()
     };
+
+    async Task FindAlarmServers()
+    {
+        string host = address.Text.Trim();
+        var names = await Task.Run(() => AeReader.Servers(host));
+        string old = alarmProg.Text;
+        alarmProg.Items.Clear();
+        alarmProg.Items.AddRange(names.ToArray());
+        alarmProg.Text = old == "" && names.Count == 1 ? names[0] : old;
+        MessageBox.Show(names.Count == 0 ? "这台电脑上没有找到 OPC A&E 报警服务器。" : $"找到 {names.Count} 个，请在下拉框里选择：\n{string.Join("\n", names)}");
+    }
+
+    async Task InspectAlarms()
+    {
+        string host = address.Text.Trim(), id = alarmProg.Text.Trim();
+        if (host == "" || id == "") throw new ArgumentException("请先填写地址和报警服务器 ProgID");
+        string text = await Task.Run(() => AeReader.Inspect(host, id));
+        using var dialog = new Form { Text = "检查报警接口（只读，不保存、不发送）", Size = new Size(860, 600), StartPosition = FormStartPosition.CenterParent };
+        var layout = Ui.Stack();
+        layout.Add(new TextBox { Text = text, Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Both, WordWrap = false }, true);
+        layout.Add(Ui.Row(Ui.Button("复制全部", () => { Clipboard.SetText(text); return Task.CompletedTask; })));
+        dialog.Controls.Add(layout);
+        dialog.ShowDialog(this);
+    }
 
     Task Csv(bool load)
     {
@@ -419,7 +459,7 @@ internal sealed class SourcePanel : UserControl
             using var output = new UdpOutput(s.Target, s.Port);
             using var archive = new Archive(Program.Store(Code), s.ArchiveDays, s.ArchiveBytes);
             var sender = new Delivery(s, output.Send, m => Program.Log("replay", m));
-            int total = await Task.Run(() => sender.ReplayAsync(archive.Replay(a, b), cancel.Token));
+            int total = await Task.Run(() => sender.ReplayAsync(archive.Replay(a, b).Concat(Program.AlarmStore(Code).Replay(a, b)), cancel.Token));
             result.Text = $"共 {total} 包，失败 {sender.Failures}";
         }
         catch { result.Text = "补发中止"; throw; }

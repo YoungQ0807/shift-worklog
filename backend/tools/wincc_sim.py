@@ -1,5 +1,5 @@
 """本地模拟采集机。设置环境变量 WINCC_KEY_A、WINCC_KEY_B 后运行：
-python tools/wincc_sim.py --points 500 --sources A,B --drop 0.1
+python tools/wincc_sim.py --points 500 --sources A,B --drop 0.1 --alarms
 本机联调也可直接从当前开发库读取已配置的密钥，绝不打印密钥。
 """
 
@@ -59,6 +59,37 @@ def samples(tags, sec):
     return result
 
 
+def alarms(send, src, first, sec):
+    # 两台泵交错出现、确认、恢复，每轮另有一条普通事件。
+    elapsed = sec - first
+    keys = []
+    for pump in (1, 2):
+        age = elapsed - 15 * (pump - 1)
+        if age < 0:
+            continue
+        phase = age % 40
+        key = f"{pump:016x}"
+        if phase < 30:
+            keys.append(key)
+        kind = {0: "in", 10: "ack", 20: "event", 30: "out"}.get(phase)
+        if kind:
+            ordinary = kind == "event"
+            send(src, v4.ALARM, alarm=dict(
+                eid=f"{sec * 10 + pump:016x}", key="" if ordinary else key, kind=kind,
+                active=not ordinary and phase < 30, acked=kind in ("ack", "out"), at=sec * 1000,
+                since=0 if ordinary else (sec - phase) * 1000, sev=100 if ordinary else 800,
+                text=f"{pump} 号泵切换备用" if ordinary else f"{pump} 号泵电机温度过高",
+                src=f"DEMO_{src}_PUMP_{pump:04}", cond="" if ordinary else "High",
+                cls="Event" if ordinary else "Alarm", typ="Pump", area="DEMO_" + src,
+            ))
+    if elapsed % 10 == 0:
+        snap = elapsed // 60 + 1 if elapsed % 60 == 0 else 0
+        send(src, v4.ALARM_STATUS, alarm_status=dict(
+            state="running", error="", active=len(keys), snap=snap,
+            part=int(bool(snap)), total=int(bool(snap)), keys=keys if snap else [],
+        ))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--points", type=int, default=500, help="所有来源合计点数")
@@ -66,6 +97,7 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5100)
     parser.add_argument("--drop", type=float, default=0.0)
+    parser.add_argument("--alarms", action="store_true", help="同时模拟故障消息和快照")
     opt = parser.parse_args()
     sources = opt.sources.split(",")
     if (
@@ -90,9 +122,10 @@ def main():
     def packet(src, typ, **fields):
         nonlocal seq
         seq += 1
-        p = v4.Packet(typ, src, 0, session, seq, sec * 1000, versions[src], **fields)
+        version = 0 if typ in (v4.ALARM, v4.ALARM_STATUS) else versions[src]
+        p = v4.Packet(typ, src, 0, session, seq, sec * 1000, version, **fields)
         send(p)
-        if typ == v4.DATA:
+        if typ in (v4.DATA, v4.ALARM):
             for delay in (2, 60, 900):
                 heapq.heappush(queue, (sec + delay, seq, p))
 
@@ -100,6 +133,8 @@ def main():
     first = sec
     while True:
         for s, items in tags.items():
+            if opt.alarms:
+                alarms(packet, s, first, sec)
             if (sec - first) % 30 == 0:
                 chunks = [tuple(items[i : i + 20]) for i in range(0, len(items), 20)]
                 for part, chunk in enumerate(chunks, 1):

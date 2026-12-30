@@ -124,18 +124,20 @@ const APP = (() => {
     try { await A.pages[tab](v, arg, here); } catch (e) { if (!here()) return; v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => go(tab, arg) }, t('retry'))))); }
   }
 
-  const refresh = () => { newest(); drawSources(); A.onLive?.(); A.panel.live(); };
+  const refresh = () => { newest(); drawSources(); A.faults?.live(); /* 离线快照里没有 */ A.onLive?.(); A.panel.live(); };
   /** 看门狗：请求卡住、电脑睡眠后醒来，旧数据超过 10 秒就不再当真 */
   function watchdog() { if (!A.lost && !A.denied && A.okAt && Date.now() - A.okAt > 10000) { A.lost = true; refresh(); } }
   /** 权限被收回：清掉页面上和内存里的数据 */
-  function deny() { A.leaveFull?.(); A.denied = true; A.leave = A.onLive = A.onPoints = A.relang = A.onTexts = null; A.cleanup?.(); A.cleanup = null; A.points = []; A.live = { now: 0, sources: [], values: {} }; A.flow.forget(); fillPoints(); srcEls.clear(); document.querySelectorAll('dialog').forEach(x => x.close()); $('#sources').replaceChildren(); $('#tabs').replaceChildren(); $('#notice').hidden = true; const v = $('#view'); v.className = ''; v.replaceChildren(h('div', { class: 'empty' }, t('noPerm'))); }
+  function deny() { A.leaveFull?.(); A.denied = true; A.leave = A.onLive = A.onPoints = A.relang = A.onTexts = null; A.cleanup?.(); A.cleanup = null; A.points = []; A.live = { now: 0, sources: [], values: {} }; A.faults?.clear(); A.flow.forget(); fillPoints(); srcEls.clear(); document.querySelectorAll('dialog').forEach(x => x.close()); $('#sources').replaceChildren(); $('#tabs').replaceChildren(); $('#notice').hidden = true; const v = $('#view'); v.className = ''; v.replaceChildren(h('div', { class: 'empty' }, t('noPerm'))); }
+
+  A.deny = deny;
 
   // ---- 实时：2 秒一次；页面看不见时不取 ----
   let busy = false;
   async function tick() {
     if (busy || document.hidden || A.denied) return; busy = true; let again = false;
     try {
-      const l = await call('/live'); A.lost = false; A.okAt = Date.now(); A.live = l; refresh(); // 先把断线、坏质量画出来，别等下面取点表
+      const l = await call('/live'); if (A.denied) return; /* 等回答时权限被收回了 */ A.lost = false; A.okAt = Date.now(); A.live = l; refresh(); // 先把断线、坏质量画出来，别等下面取点表
       // 别人改了名称、单位、限值，或采集端加了点、改了类型：最多 1 分钟跟上
       const age = Date.now() - (A.pointsAt || 0); if (age > 60000 || (age > 15000 && Object.keys(l.values).some(id => !A.byId.has(+id)))) { const old = JSON.stringify(A.points); await loadPoints(); if (JSON.stringify(A.points) !== old) { again = true; A.onPoints?.(); } }
     } catch (e) { if (e.status === 403) { deny(); return; } A.lost = true; again = true; } finally { busy = false; }

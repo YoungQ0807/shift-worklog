@@ -8,9 +8,16 @@ namespace MicaCollector;
 [ComImport, Guid("13486D50-4821-11D2-A494-3CB306C10000"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IServerList
 {
-    void Skip1();
-    void Skip2();
+    [PreserveSig] int EnumClasses(int implemented, [In, MarshalAs(UnmanagedType.LPArray)] Guid[] categories,
+        int required, [In, MarshalAs(UnmanagedType.LPArray)] Guid[] needs, out IEnumGuid classes);
+    [PreserveSig] int Details(ref Guid id, out IntPtr prog, out IntPtr name);
     [PreserveSig] int Resolve([MarshalAs(UnmanagedType.LPWStr)] string prog, out Guid id);
+}
+
+[ComImport, Guid("0002E000-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IEnumGuid
+{
+    [PreserveSig] int Next(int count, out Guid id, out int fetched);
 }
 
 [ComImport, Guid("39C13A4D-011E-11D0-9675-0020AFD8ADB3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -89,6 +96,7 @@ internal sealed class DaReader(Source source) : IReader
     public static void Initialize()
     {
         DaLayout.Assert();
+        AeLayout.Assert();
         if (Marshal.SizeOf<Definition>() != (Environment.Is64BitProcess ? 48 : 28)) throw new InvalidOperationException("OPCITEMDEF 布局错误");
         // 包完整性和模拟级别，必须在本进程首次激活 COM 对象前设置。
         Check(CoInitializeSecurity(0, -1, 0, 0, 5, 3, 0, 0, 0));
@@ -114,14 +122,14 @@ internal sealed class DaReader(Source source) : IReader
         if (hr < 0) throw Explain(Marshal.GetExceptionForHR(hr, -1)!);
     }
 
-    static void Release(object? o)
+    internal static void Release(object? o)
     {
         if (o != null && Marshal.IsComObject(o)) Marshal.FinalReleaseComObject(o);
     }
 
-    object Remote(Guid cls, Guid iid)
+    internal static object Remote(string address, Guid cls, Guid iid)
     {
-        var host = new Host { Name = source.Address };
+        var host = new Host { Name = address };
         var q = new Query { Iid = Marshal.AllocCoTaskMem(16) };
         try
         {
@@ -137,21 +145,54 @@ internal sealed class DaReader(Source source) : IReader
         }
     }
 
-    Guid Resolve()
+    static object ServerList(string address) =>
+        Remote(address, new Guid("13486D51-4821-11D2-A494-3CB306C10000"), typeof(IServerList).GUID);
+
+    internal static Guid Resolve(string address, string progId)
     {
         foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         {
             using var root = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot, view);
-            using var key = root.OpenSubKey(source.ProgId + @"\CLSID");
+            using var key = root.OpenSubKey(progId + @"\CLSID");
             if (Guid.TryParse(key?.GetValue("") as string, out var id)) return id;
         }
-        object list = Remote(new Guid("13486D51-4821-11D2-A494-3CB306C10000"), typeof(IServerList).GUID);
+        object list = ServerList(address);
         try
         {
-            Check(((IServerList)list).Resolve(source.ProgId, out var id));
+            Check(((IServerList)list).Resolve(progId, out var id));
             return id;
         }
         finally { Release(list); }
+    }
+
+    /// <summary>某一类 OPC 服务器的 ProgID，通过远端 OPCEnum 查</summary>
+    internal static List<string> ServersOf(string address, Guid category)
+    {
+        object list = ServerList(address);
+        IEnumGuid? classes = null;
+        try
+        {
+            var names = new List<string>();
+            int failed = 0;
+            Check(((IServerList)list).EnumClasses(1, [category], 0, [Guid.Empty], out classes));
+            while (classes != null && names.Count < 100)
+            {
+                int hr = classes.Next(1, out var id, out int fetched);
+                Check(hr);
+                if (fetched != 1) break;
+                if (((IServerList)list).Details(ref id, out var prog, out var name) is < 0 and var bad)
+                {
+                    failed = bad;
+                    continue;
+                }
+                if (prog != 0) names.Add(Marshal.PtrToStringUni(prog)!);
+                Marshal.FreeCoTaskMem(prog);
+                Marshal.FreeCoTaskMem(name);
+            }
+            if (names.Count == 0) Check(failed); // 有服务器，但名称都读不到
+            return names;
+        }
+        finally { Release(classes); Release(list); }
     }
 
     public Task ConnectAsync(CancellationToken token)
@@ -159,7 +200,7 @@ internal sealed class DaReader(Source source) : IReader
         token.ThrowIfCancellationRequested();
         try
         {
-            server = Remote(Resolve(), typeof(IDaServer).GUID);
+            server = Remote(source.Address, Resolve(source.Address, source.ProgId), typeof(IDaServer).GUID);
             var iid = typeof(IDaItems).GUID;
             Check(((IDaServer)server).AddGroup("Mica_" + Guid.NewGuid().ToString("N"), 1, source.PeriodSeconds * 1000,
                 1, 0, 0, 0, out groupHandle, out _, ref iid, out group));

@@ -4,10 +4,15 @@ import { i18n, localName, setLang } from '../i18n'
 import { clearOfflineData } from '../net'
 import { getDept, setDeptId } from '../dept'
 
+// 厂部名称记在本机，下次打开顶栏不会先空着再跳出来
+function cachedPlants() {
+  try { return JSON.parse(localStorage.getItem('plants')) || [] } catch { return [] }
+}
+
 export const useAuth = defineStore('auth', {
   // lastSecret：刚登录时输入的密码，强制改密码页预先填好「原密码」（只在内存里）
   // allTeams：所有车间的班组；teams（getter）：当前车间的班组；dept：当前车间 id；departments：所有车间
-  state: () => ({ user: null, allTeams: [], departments: [], workshops: [], dept: getDept(), lastSecret: null }),
+  state: () => ({ user: null, allTeams: [], departments: [], workshops: [], plants: cachedPlants(), dept: getDept(), lastSecret: null }),
   getters: {
     // 「为什么？」（排班是怎么来的）：角色权限 schedule.why「看排班原因」（成员默认不能）。和后端 routers/explain.py 一致
     canWhy: (s) => s.user?.role === 'admin' || (s.user?.perms?.['schedule.why'] || 'none') !== 'none',
@@ -30,6 +35,12 @@ export const useAuth = defineStore('auth', {
     isHere: (s) => (w) => s.departments.length === 1 || !s.dept || w.department_id === s.dept,
     deptName: (s) => (id) => localName(s.departments.find((d) => d.id === id)),
     currentDept: (s) => s.departments.find((d) => d.id === s.dept) || null,
+    // 有地方可回 MICA 首页的人：能看全厂的，或者能看 MPP MES 的（它在选矿厂页面上）
+    hasHome() { return this.isWide || (!!this.user && (this.can('wincc.view') || this.can('wincc.edit') || this.isAreaAdmin)) },
+    // 厂部管理员、车间管理员（系统管理员指定的）：管得了哪些厂部、车间
+    isAreaAdmin: (s) => !!(s.user?.manage_plants?.length || s.user?.manage_workshops?.length),
+    canPlant: (s) => (code) => s.user?.role === 'admin' || !!s.user?.manage_plants?.includes(code),
+    canShop: (s) => (id) => s.user?.role === 'admin' || !!s.user?.manage_workshops?.includes(id),
     // 能看全厂的人（能看运营总览或能切换车间）：首页是 MICA 首页；其他人登录后直接进自己的页面
     isWide() { return !!this.user && (this.can('overview.view') || this.canSwitchDept) },
     // 能不能导出当前车间的（范围不是「全厂」的人看别的车间时不能导）
@@ -130,8 +141,22 @@ export const useAuth = defineStore('auth', {
       if (deps) {
         this.departments = deps.data.departments
         this.workshops = deps.data.workshops
+        this.setPlants(deps.data.plants)
       }
       this.fixDept()
+    },
+    setPlants(plants) {
+      this.plants = plants
+      try { localStorage.setItem('plants', JSON.stringify(plants)) } catch { /* 存不了就下次再读 */ }
+    },
+    /** 顶栏和车间栏要的厂部、车间（不登录也能读） */
+    async loadNav() {
+      try {
+        const { data } = await api.get('/departments', { silent: true })
+        this.departments = data.departments
+        this.workshops = data.workshops
+        this.setPlants(data.plants)
+      } catch { /* 断网时用记住的厂部 */ }
     },
     /** 当前车间：不能切换的人永远是自己的车间；能切换的人用上次选的（没有或已停用就用自己的 / 第一个在用的） */
     fixDept() {

@@ -36,6 +36,19 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class Plant(Base):
+    """厂部（迁移 0087）：顶栏上的采矿厂、选矿厂、市场处……。code 不改（车间按它归属），concentrator 不能删。"""
+
+    __tablename__ = "plants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(20), unique=True)
+    name_zh: Mapped[str] = mapped_column(String(100))
+    name_sr: Mapped[str] = mapped_column(String(100))
+    name_en: Mapped[str] = mapped_column(String(100))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Workshop(Base):
     """车间（迁移 0086）：厂和单位之间的一层，只用于导航分组，不影响权限、排班和数据范围。
     下面挂若干「单位」（departments 表：电工班组、机械班组……）。界面上别处说的「车间」仍指 departments。"""
@@ -46,9 +59,22 @@ class Workshop(Base):
     name_zh: Mapped[str] = mapped_column(String(100))
     name_sr: Mapped[str] = mapped_column(String(100))
     name_en: Mapped[str] = mapped_column(String(100))
-    plant: Mapped[str] = mapped_column(String(20), default="concentrator")  # mining / concentrator / market
+    plant: Mapped[str] = mapped_column(String(20), ForeignKey("plants.code"), default="concentrator")  # 厂部 code
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AreaAdmin(Base):
+    """厂部管理员、车间管理员（迁移 0088）：plant_id / workshop_id 只填一个。见 app/areas.py。"""
+
+    __tablename__ = "area_admins"
+    __table_args__ = (UniqueConstraint("user_id", "plant_id", name="uq_area_admins_user_plant"),
+                      UniqueConstraint("user_id", "workshop_id", name="uq_area_admins_user_workshop"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    plant_id: Mapped[int | None] = mapped_column(ForeignKey("plants.id", ondelete="CASCADE"), nullable=True)
+    workshop_id: Mapped[int | None] = mapped_column(ForeignKey("workshops.id", ondelete="CASCADE"), nullable=True)
 
 
 class Department(Base):
@@ -1488,6 +1514,51 @@ class WinccEvent(Base):
     value: Mapped[float | None] = mapped_column(Float)
     limit: Mapped[float | None] = mapped_column(Float)
     at: Mapped[int] = mapped_column(BigInteger, index=True)
+
+
+class WinccAlarmContent:
+    at: Mapped[int] = mapped_column(BigInteger)
+    sev: Mapped[int]
+    acked: Mapped[bool]
+    text: Mapped[str] = mapped_column(String(300))
+    src: Mapped[str] = mapped_column(String(80))
+    cond: Mapped[str] = mapped_column(String(80))
+    cls: Mapped[str] = mapped_column(String(80))
+    typ: Mapped[str] = mapped_column(String(80))
+    area: Mapped[str] = mapped_column(String(80))
+
+
+class WinccAlarm(WinccAlarmContent, Base):
+    __tablename__ = "wincc_alarms"
+
+    source: Mapped[str] = mapped_column(String(1), primary_key=True)
+    key: Mapped[str] = mapped_column(String(16), primary_key=True)
+    version: Mapped[str] = mapped_column(String(64))
+    # 两个无符号 64 位整数按大端拼接，按字节比较就是会话、序号顺序。
+    packet_order: Mapped[bytes] = mapped_column(LargeBinary(16))
+    since: Mapped[int] = mapped_column(BigInteger)
+    started: Mapped[int] = mapped_column(BigInteger)  # since 未知时用 at
+    closed: Mapped[str | None] = mapped_column(String(4))
+    closed_at: Mapped[int | None] = mapped_column(BigInteger, index=True)  # 服务器收到恢复的时间
+
+    __table_args__ = (
+        Index("ix_wincc_alarms_open", source, version, started, key,
+              sqlite_where=closed_at.is_(None), postgresql_where=closed_at.is_(None)),
+    )
+
+
+class WinccAlarmLog(WinccAlarmContent, Base):
+    __tablename__ = "wincc_alarm_log"
+    __table_args__ = (
+        UniqueConstraint("source", "eid"),
+        Index("ix_wincc_alarm_log_time", "at", "id"),
+        Index("ix_wincc_alarm_log_source_time", "source", "at", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(1))
+    eid: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(5))
 
 
 class FaultSnapshot(Base):

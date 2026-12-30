@@ -611,8 +611,8 @@ Prava su u „Uloge i prava": „Topologija mreže: pregled" imaju svi, a „Top
 
 Izvezene datoteke (i preuzeti HTML) sadrže stvarne IP adrese i fotografije sa terena. Ne objavljujte ih javno.
 
-### 10.5 WinCC nadzor
-Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → WinCC nadzor”.
+### 10.5 MPP MES (ranije WinCC nadzor)
+„MPP MES”, prvo dugme u redu pogona na strani „Flotacija” (ko ima pravo pregleda, klikom na naziv gore levo na svojoj strani dolazi tamo). Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → MPP MES”.
 
 - **Gore desno** je stanje svakog izvora i koliko je podataka primljeno u poslednjih sat vremena. Kod „Prekid veze” i „Podaci ne stižu” uređaji na šemi izblede i umesto vrednosti stoji „—”. Stare vrednosti se ne prikazuju kao trenutne.
 - **Šema procesa**: zeleno radi (i pokreće se), sivo stoji, crveno trepće kad je kvar, izbledelo nema podatke. Uvećajte točkićem ili sa dva prsta, pomerajte prevlačenjem (najviše se umanjuje do cele šeme; van šeme se ne može). Kliknite uređaj da vidite vrednosti, pa „Prikaži trend”. „Ceo ekran” ostavlja samo šemu i red za izbor šeme; na telefonu se prikaz sam okreće vodoravno (držite telefon položeno). Vraćate se dugmetom „Izađi iz celog ekrana” ili tasterom za nazad. Pored „Radi”, „Stoji” i „Kvar” stoji broj uređaja na ovoj šemi; klik vodi na jedan od njih, sledeći klik na naredni. Znak ⚠ uz naziv šeme pokazuje broj kvarova na njoj. „‹” i „›” menjaju šemu. Na računaru, tabletu i otvorenom preklopnom telefonu, u prikazu preko celog ekrana (kad ima više šema) sve šeme su poređane kao dugmad iznad šeme; klik prelazi na izabranu, a crveni broj je broj kvarova na njoj. Dugmad sa isprekidanim okvirom su paneli podataka i otvaraju se u prozoru.
@@ -624,7 +624,11 @@ Meni „WinCC nadzor”. Kolektor šalje podatke iz WinCC-a na ovaj server, samo
 - **Preuzimanje komentara iz WinCC-a**: ① U MICA kliknite „Izvezi promenljive”, zatim „Uvezi promenljive → Preuzmi skriptu za WinCC komentare”. ② Oba fajla prenesite na računar sa WinCC projektom i, pod Windows nalogom kojim se projekat otvara, desnim klikom pokrenite skriptu („Run with PowerShell”) i izaberite taj CSV; ako tabela ima više izvora, unesite oznaku izvora za taj računar i pokrenite skriptu posebno na svakom WinCC-u. Skripta samo čita i ništa ne menja u WinCC-u. ③ Dobijeni `wincc-comments-….csv` vratite i kliknite „Uvezi promenljive”. Komentari promenljivih postoje od verzije WinCC V7.4 SP1. Ako skripta ne radi, izvezite promenljive iz WinCC-a u CSV (naziv u prvoj koloni) i uvezite taj fajl.
 - **Trendovi**: svaka tačka ima svoj red, a vremenska osa je zajednička. Pređite mišem za vrednost u tom trenutku. Gde podaci nisu stigli linija je prekinuta, to nije nula. Poslednji minut se iscrtava sa malim zakašnjenjem. „Izvezi CSV” otvara se u Excelu.
 - **Grupe trendova**: izaberite tačke i period, pa „Sačuvaj kao grupu” i upišite naziv. Kasnije je dovoljno izabrati grupu; posle izmene tačaka kliknite „Ažuriraj grupu”. Grupe i poslednji izbor vezani su za vaš nalog i dostupni na svakom računaru, a drugi ih ne vide.
-- **Alarmi**: prekidi i ponovno uspostavljanje veze, i tačke van zadatih granica, sa trajanjem u sekundama.
+- **Alarmi**: tri kartice.
+  - **Aktivni kvarovi**: kvarovi koje javlja sam WinCC i koji još traju, najnoviji na vrhu, osvežavaju se sami. Poruka je prikazana kao u WinCC-u. Potvrđuje se u WinCC-u, ovde se samo gleda.
+  - **Istorija kvarova**: kada se kvar pojavio, kada je potvrđen i kada je prestao. Pretraga po tekstu, izvoru, vrsti i datumu.
+  - **Granice i prekidi veze**: ono što utvrđuje ovaj sistem: prekidi i ponovno uspostavljanje veze, i tačke van zadatih granica, sa trajanjem u sekundama.
+- **„WinCC kvarovi” pri vrhu**: broj aktivnih kvarova i najnoviji kvar, vidi se i preko celog ekrana. Klik otvara spisak. Na telefonu su samo zvono i broj. Ako piše „Možda nije ažurno”, poruke iz WinCC-a trenutno ne stižu; razlog se vidi kad se zadrži pokazivač miša. Red se pojavljuje tek kad se u programu za prikupljanje uključi prijem WinCC poruka.
 
 **Crtanje šeme** (uz pravo izmene, na računaru): kliknite „Izmeni šemu”, levo izaberite simbol i prevucite ga na mesto. Za flotaciju postoje tri simbola: „Flotaciona ćelija”, „Četvrtasta ćelija” (može se ređati jedna do druge) i „Okrugla ćelija”. Za dodavače postoje „Vibracioni dodavač” i „Člankasti dodavač”, a „Vertikalna potopna pumpa” ima i jamu sa nivoom. Za „Merač protoka” i „Transmiter” izaberite samo „Prikaz vrednosti”; očitavanje je pored simbola. Desno upišite naziv i u „Signal rada”, „Signal kvara”, „Nivo” i „Prikaz vrednosti” izaberite tačku. „Crtaj cev”: klik dodaje tačku, dvoklik završava. Na kraju „Sačuvaj”, a grešku vraća „Poništi”. Ventili su „Ventil”, „Elektromotorni ventil”, „Pneumatski ventil” i „Pločasti zasun”: signal rada znači otvoren, sivo je zatvoren. Za nivo izaberite signal i upišite „Prazno” i „Puno”; tečnost se crta srazmerno, na primer za prazno 0, puno 5 m i trenutno 2 m do 40%. „Boja tečnosti” se bira po posudi ili za sve posude na šemi. Ne birajte crvenu, ona znači kvar. Ako je simbol pogrešan, kliknite uređaj i desno ga promenite u „Zameni simbol”; položaj, naziv i signali ostaju. Prvi put možete da izaberete „Počni od primera”. Ako jedan signal sadrži više stanja (statusna reč), u „Bit u statusnoj reči” upišite broj bita; najniži je 0. Ako je prazno, važi „Radi iznad vrednosti”. Za preračunavanje upišite „Pomnoži pre prikaza”; to menja samo šemu, ne i trendove, alarme i izveštaje. Kada promenite širinu ili visinu šeme (u svojstvima desno), sadržaj se sam centrira.
 
@@ -647,7 +651,7 @@ Ako je izabrana pogrešna datoteka (knjiga šifara, izvoz iz WinCC-a, datoteka s
 
 **Upravljanje šemama**: redosled, naziv, izvoz jedne šeme i brisanje (prvo se preuzima kopija). „Rezervna kopija svih” čuva sve u jednoj datoteci, koja se vraća preko „Uvezi datoteke šema”. Ovde su i „Nova šema” i „Uvezi HTML / sliku”.
 
-**Paneli podataka i dugme za parametre**: šema koja ima samo vrednosti, bez crteža, zove se panel podataka. Izaberite je u padajućoj listi šema, pod „Paneli podataka”; vrednosti su složene po karticama i grupama. Plava tačka i 1 = signal je 1, siva tačka i 0 = signal je 0, „—” = nema podataka. Da se panel otvara sa šeme: „Izmeni šemu” → levo „Dugme za parametre” → prevucite ga pored uređaja → desno izaberite „Koji panel otvara” → sačuvajte. Ako u panelu ima alarma ili kvara, na dugmetu stoji „!”. Za drugu veb-stranicu: otvorite panel, kliknite „Ugradi drugde” i kopirajte adresu ili kod. Korisnik mora biti prijavljen i imati pravo pregleda WinCC nadzora.
+**Paneli podataka i dugme za parametre**: šema koja ima samo vrednosti, bez crteža, zove se panel podataka. Izaberite je u padajućoj listi šema, pod „Paneli podataka”; vrednosti su složene po karticama i grupama. Plava tačka i 1 = signal je 1, siva tačka i 0 = signal je 0, „—” = nema podataka. Da se panel otvara sa šeme: „Izmeni šemu” → levo „Dugme za parametre” → prevucite ga pored uređaja → desno izaberite „Koji panel otvara” → sačuvajte. Ako u panelu ima alarma ili kvara, na dugmetu stoji „!”. Za drugu veb-stranicu: otvorite panel, kliknite „Ugradi drugde” i kopirajte adresu ili kod. Korisnik mora biti prijavljen i imati pravo pregleda MPP MES.
 
 **Uvoz gotove slike**: kliknite „Upravljanje šemama → Uvezi HTML / sliku” i izaberite HTML, SVG ili sliku; čuva se kao nova šema. Kliknite tekst ili oblik na podlozi i desno izaberite signal: vrednost zamenjuje tekst, a rad i kvar menjaju boju. Ako je izabran premali deo, kliknite „Izaberi grupu oko njega”. Skripte i spoljne slike se uklanjaju; ako nešto nedostaje, sačuvajte stranicu iz pregledača kao jednu datoteku pa je uvezite. WinCC datoteke (.pdl) ne mogu da se otvore: uvezite snimak ekrana, pa sleva dodajte „Vrednost” i uređaje.
 
@@ -703,7 +707,7 @@ Otvorite „Upravljanje" → „Nalozi i prava" → „Uloge i prava".
 Podešava se jedna po jedna uloga, isto na telefonu i na računaru.
 
 1. Izaberite ulogu: na računaru levo, na telefonu u listi pri vrhu.
-2. Prava su u 10 grupa (Zadaci, Projekti i obilasci, Oprema, Rezervni delovi, Prisustvo i raspored, Ljudi i ekipe, Obuka i testovi, AI, Topologija, WinCC nadzor). Kliknite na grupu da je otvorite. Broj desno pokazuje koliko je prava dozvoljeno.
+2. Prava su u 10 grupa (Zadaci, Projekti i obilasci, Oprema, Rezervni delovi, Prisustvo i raspored, Ljudi i ekipe, Obuka i testovi, AI, Topologija, MPP MES). Kliknite na grupu da je otvorite. Broj desno pokazuje koliko je prava dozvoljeno.
 3. Prava možete da podesite na tri načina:
    - **„Brzo"**: uobičajeni nivoi za grupu, na primer „Samo pregled", „Održavanje" i „Sve" za opremu.
    - **Izbor obima** za svako pravo.
@@ -826,6 +830,12 @@ Ako je na zadatku radilo više ljudi, svakom se računa vreme kada je učestvova
 Cela fabrika koristi jedan sistem. Svaki pogon, na primer elektroodržavanje, priprema rude ili mašinsko održavanje, koristi ga kao svoj sistem. Pogoni mogu da predaju zadatke i pozajmljuju radnike jedni drugima.
 
 **MICA početna**: ko vidi celu fabriku (administrator, ko može da menja pogon ili vidi pregled poslovanja) posle prijave dolazi na „Pregled poslovanja / Rudnik / Flotacija / Prodaja”; naziv gore levo vraća na tu stranu. „Flotacija” prikazuje pogone, a u pogonu se bira ekipa. Nazivi pogona i pripadnost ekipa menjaju se u „Sistemska podešavanja”. Ostali posle prijave ulaze pravo na svoju stranu. Dnevni podaci o proizvodnji su još u izradi.
+
+Funkcije na nivou preduzeća su gore u „Upravljanje sistemom”: celine preduzeća, sistemska podešavanja, nalozi i prava, rečnik, evidencija izmena, povratne informacije. Gde uputstvo kaže „Upravljanje → …” za ove stavke, ulazi se odavde.
+
+Upravljanje po nivoima: administrator sistema određuje administratore celine i pogona na njihovim stranicama (samo nalozi sa lozinkom). Administrator celine na stranici celine otvara „Upravljanje celinom” (pogoni i grupe), administrator pogona na stranici pogona „Upravljanje pogonom” (grupe). Administrator grupe u svojoj grupi otvara „Upravljanje → Uloge i prava” i podešava uloge te grupe, najviše sa pravima koja sam ima.
+
+Administrator sistema u „Sistemska podešavanja” dodaje, preimenuje i briše celine preduzeća i pogone, a redosled menja sa „Gore” i „Dole”. Celina sa pogonima i pogon sa ekipama ne mogu se obrisati; „Flotacija” uvek ostaje.
 
 ### 12.1 Upravljanje pogonima (administratori sistema)
 Otvorite „Podešavanja" → „Pogoni". Dodajte pogon (unesite naziv na jednom jeziku i sistem će ga prevesti), preimenujte ga, isključite ili obrišite.

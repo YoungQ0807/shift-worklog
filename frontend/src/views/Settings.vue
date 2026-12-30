@@ -11,7 +11,6 @@ import RepairCardSetting from '../components/RepairCardSetting.vue'
 import StorageCard from '../components/StorageCard.vue'
 import ServerAddressCard from '../components/ServerAddressCard.vue'
 import SystemUpdateCard from '../components/SystemUpdateCard.vue'
-import DepartmentsCard from '../components/DepartmentsCard.vue'
 import { i18n } from '../i18n'
 import { branding, loadBranding } from '../branding'
 
@@ -71,8 +70,6 @@ onMounted(async () => {
         <el-form-item><el-button type="primary" @click="saveName">{{ t('common.save') }}</el-button></el-form-item>
       </el-form>
     </el-card>
-
-    <DepartmentsCard />
 
     <!-- 新员工默认密码 -->
     <el-card shadow="never" class="mb">

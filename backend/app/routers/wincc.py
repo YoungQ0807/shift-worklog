@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import (
     BaseModel, Field, FiniteFloat, StrictBool, StrictInt, StringConstraints, field_validator, model_validator,
 )
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, or_, select, text, tuple_, update
 from sqlalchemy.orm import Session
 
 from .. import analysis, audit, feishu, llm_config, permissions, secretbox, translation_service, translations, translator
@@ -25,6 +25,8 @@ from ..db import begin_sqlite_write, get_db
 from ..models import (
     AppSetting,
     User,
+    WinccAlarm,
+    WinccAlarmLog,
     WinccBot,
     WinccEvent,
     WinccPart,
@@ -38,7 +40,7 @@ from ..models import (
     WinccTrendGroup,
 )
 from ..security import get_current_user, require_admin
-from ..wincc import ai, parts, reports, screens as drawings, store, texts
+from ..wincc import ai, parts, protocol, reports, screens as drawings, store, texts
 from ..wincc.receiver import millis, source_version, state
 from . import translation
 
@@ -277,8 +279,17 @@ def live(db: DB, w: View):
     now, sources, values = millis(), [], {}
     alarms = {}
     data = store.history().live()
-    for s in _sources(db):
+    configured = _sources(db)
+    statuses = []
+    for s in configured:
         item = data.get(s.code, {}) if s.enabled and s.key_enc else {}
+        if "version" in item and item["version"] != source_version(s):
+            item = {}
+        if status := item.get("fault_status"):
+            status = dict(status, code=s.code)
+            if now - status["status_at"] > 30000:
+                status["state"] = "offline"
+            statuses.append(status)
         sources.append(
             dict(
                 code=s.code,
@@ -299,7 +310,74 @@ def live(db: DB, w: View):
     for pid in db.scalars(select(WinccPoint.id).where(~WinccPoint.active)):
         values.pop(str(pid), None)
         alarms.pop(str(pid), None)
-    return dict(now=now, sources=sources, values=values, alarms=alarms)
+    total, latest = _current_faults(db, configured, 1)
+    faults = dict(total=total, latest=latest[0] if latest else None, sources=statuses)
+    return dict(now=now, sources=sources, values=values, alarms=alarms, faults=faults)
+
+
+def _fault_item(row):
+    fields = ("id", "kind") if isinstance(row, WinccAlarmLog) else ("key", "since")
+    return {k: getattr(row, k) for k in ("source", *fields, "at", "sev", "acked", "text", *protocol.ALARM_NAMES)}
+
+
+def _current_faults(db, sources, limit):
+    a = WinccAlarm
+    enabled = [
+        (a.source == s.code) & (a.version == source_version(s)) for s in sources if s.enabled and s.key_enc
+    ]
+    if not enabled:
+        return 0, []
+    # 只数未恢复的索引项，/live 最多取一条正文。
+    where = (a.closed_at.is_(None), or_(*enabled))
+    total = select(func.count()).select_from(a).where(*where).correlate(None).scalar_subquery()
+    rows = db.execute(
+        select(a, total).where(*where).order_by(a.started.desc(), a.source, a.key.desc()).limit(limit)
+    ).all()
+    return (rows[0][1] if rows else 0), [_fault_item(row) for row, _ in rows]
+
+
+@router.get("/faults")
+def faults(db: DB, w: View):
+    total, items = _current_faults(db, _sources(db), 500)
+    return dict(now=millis(), total=total, items=items)
+
+
+@router.get("/faults/history")
+def fault_history(
+    db: DB, w: View,
+    source: str = Query("", pattern="^[A-Z]?$"),
+    q: str = Query("", pattern=r"^[^\x00]*$"),
+    kind: Literal["", "in", "out", "ack", "event"] = "",
+    start: int | None = Query(None, ge=0, le=2**63 - 1),
+    end: int | None = Query(None, ge=0, le=2**63 - 1),
+    before: str = Query("", pattern=r"^([0-9]{1,19}:[0-9]{1,19})?$"),
+    limit: int = Query(100, ge=1, le=200),
+):
+    h = WinccAlarmLog
+    query = select(h)
+    if source:
+        query = query.where(h.source == source)
+    if kind:
+        query = query.where(h.kind == kind)
+    if start is not None:
+        query = query.where(h.at >= start)
+    if end is not None:
+        query = query.where(h.at < end)
+    if before:
+        at, ident = map(int, before.split(":"))
+        if at >= 2**63 or not 0 < ident < 2**63:
+            raise HTTPException(422)
+        query = query.where(tuple_(h.at, h.id) < tuple_(at, ident))
+    if q:
+        cols = (h.text, h.src, h.cond, h.cls, h.typ, h.area)
+        if db.get_bind().dialect.name == "sqlite":  # SQLite 的 lower 只认 ASCII
+            db.connection().connection.driver_connection.create_function("casefold", 1, str.casefold)
+            query = query.where(or_(*(func.casefold(c).contains(q.casefold(), autoescape=True) for c in cols)))
+        else:
+            query = query.where(or_(*(c.icontains(q, autoescape=True) for c in cols)))
+    rows = db.scalars(query.order_by(h.at.desc(), h.id.desc()).limit(limit + 1)).all()
+    cursor = f"{rows[limit - 1].at}:{rows[limit - 1].id}" if len(rows) > limit else None
+    return dict(items=[_fault_item(row) for row in rows[:limit]], next=cursor)
 
 
 def _diagnosis(source, has_key, item, status, now, receiver_at):
@@ -1216,6 +1294,7 @@ class Settings(BaseModel):
     sec_days: int = Field(7, ge=0)
     minute_days: int = Field(90, ge=0)
     hour_days: int = Field(0, ge=0)
+    alarm_days: StrictInt = Field(180, ge=1, le=3650)
     alarm_feishu: bool = False
     alarm_lang: Language = "zh"
     sources: list[Source]
@@ -1254,6 +1333,8 @@ def put_settings(body: Settings, db: DB, admin: Admin):
     db.merge(AppSetting(key="wincc_settings_rev", value=body.rev + 1))
     old = store.settings(db)
     new = body.model_dump(exclude={"sources", "rev", "restore_codes"})
+    if "alarm_days" not in body.model_fields_set:
+        new["alarm_days"] = old["alarm_days"]
     db.merge(AppSetting(key="wincc", value=new))
     audit.log(db, user_id=admin.id, action="update", entity="wincc_settings", entity_id=0, old=old, new=new)
     remaining = {s.code: s for s in db.scalars(select(WinccSource).with_for_update())}
