@@ -91,9 +91,9 @@ onUnmounted(() => {
 
 <style scoped>
 .title { font-weight: 600; margin-bottom: 8px; display: flex; gap: 6px; align-items: center; }
-.item { border-bottom: 1px solid #eee; padding: 6px 0; font-size: 13px; }
+.item { border-bottom: 1px solid var(--line-soft); padding: 6px 0; font-size: 13px; }
 .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.muted { color: #909399; font-size: 12px; }
-.err { color: #f56c6c; font-size: 12px; }
+.muted { color: var(--el-text-color-secondary); font-size: 12px; }
+.err { color: var(--el-color-danger); font-size: 12px; }
 .box > .el-button { margin-top: 8px; }
 </style>

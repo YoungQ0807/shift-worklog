@@ -282,14 +282,14 @@ onUnmounted(() => { window.removeEventListener('keydown', keys); window.removeEv
 
 <style scoped>
 .exam-take { height: 100vh; height: 100dvh; background: var(--el-bg-color); display: grid; grid-template: 'top' auto 'map' auto 'main' minmax(0, 1fr) 'foot' auto / minmax(0, 1fr); }
-.xt-top { grid-area: top; background: #1f2d3d; color: #fff; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; display: grid; gap: 6px; }
+.xt-top { grid-area: top; background: var(--bar-bg); color: #fff; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; display: grid; gap: 6px; }
 .xt-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 26px; }
 .xt-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xt-clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.xt-clock.low { color: #ffb4a8; }
-.xt-save { font-size: 13px; line-height: 17px; height: 34px; display: flex; align-items: center; min-width: 0; color: #cfd8e3; } /* 固定两行高：断网提示出现时页面不跳 */
+.xt-clock.low { color: var(--bar-danger); }
+.xt-save { font-size: 13px; line-height: 17px; height: 34px; display: flex; align-items: center; min-width: 0; color: var(--bar-link); } /* 固定两行高：断网提示出现时页面不跳 */
 .xt-top .el-radio-group { flex-shrink: 0; flex-wrap: nowrap; }
-.xt-save.bad { color: #ffd27a; }
+.xt-save.bad { color: var(--bar-warn); }
 .xt-main { grid-area: main; overflow: hidden auto; overscroll-behavior: contain; }
 .xt-page { max-width: 760px; margin: 0 auto; box-sizing: border-box; padding: 14px 16px 24px; }
 .xt-main.fwd .xt-page { animation: xt-fwd 0.18s ease-out; } .xt-main.back .xt-page { animation: xt-back 0.18s ease-out; }
@@ -301,14 +301,14 @@ onUnmounted(() => { window.removeEventListener('keydown', keys); window.removeEv
 .xt-flag.on { border-color: var(--el-color-warning); background: var(--el-color-warning-light-9); color: var(--el-color-warning-dark-2); }
 .xt-no { color: var(--el-text-color-secondary); font-size: 14px; line-height: 1.45; margin: 0; padding-top: 7px; }
 .xt-stem { font-size: 18px; line-height: 1.55; margin: 0 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.xt-img { display: block; height: min(360px, 40vh); margin-bottom: 14px; border: 1px solid var(--el-border-color-lighter); border-radius: 6px; background: #fff; }
+.xt-img { display: block; height: min(360px, 40vh); margin-bottom: 14px; border: 1px solid var(--el-border-color-lighter); border-radius: 6px; background: var(--image-bg); }
 .xt-opts { display: grid; gap: 10px; }
 .xt-opts button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 12px; border: 1px solid var(--el-border-color); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
 .xt-opts button span { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 .xt-opts button b { flex: 0 0 30px; height: 30px; line-height: 30px; text-align: center; border-radius: 50%; background: var(--el-fill-color); }
 .xt-opts button.sq b { border-radius: 6px; }
 .xt-opts button.on { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); box-shadow: inset 0 0 0 1px var(--el-color-primary); }
-.xt-opts button.on b { background: var(--el-color-primary); color: #fff; }
+.xt-opts button.on b { background: var(--primary-solid); color: #fff; }
 .xt-blanks { display: grid; gap: 12px; }
 .xt-blanks label { display: grid; gap: 4px; }
 /* 手机：题号在上面一条，可以横着滑。电脑：右边一块，一眼看全 */

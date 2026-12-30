@@ -57,12 +57,12 @@ function toggle() {
 </template>
 
 <style scoped>
-.home-section { min-width: 0; background: #fff; border: 1px solid var(--el-border-color-lighter); border-radius: 6px; margin: 12px 0; }
+.home-section { min-width: 0; background: var(--el-bg-color); border: 1px solid var(--el-border-color-lighter); border-radius: 6px; margin: 12px 0; }
 .home-section-header { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; }
 .home-section-toggle { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 44px; padding: 8px 0;
   border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .home-section-toggle:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 3px; }
-.home-section-arrow { flex: none; width: 12px; color: #606266; }
+.home-section-arrow { flex: none; width: 12px; color: var(--el-text-color-regular); }
 .home-section-title { line-height: 1.5; overflow-wrap: anywhere; }
 .home-section-count { flex: none; border-radius: 10px; padding: 0 7px; font-size: 12px; line-height: 20px; color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
 .home-section-actions { flex: none; display: flex; align-items: center; gap: 6px; }

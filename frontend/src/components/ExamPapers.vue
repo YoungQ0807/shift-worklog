@@ -177,6 +177,6 @@ onNetworkRecovery(load)
 .xl-stat { display: flex; align-items: center; gap: 12px; min-height: 24px; }
 .xl-muted.ok { color: var(--el-color-success-dark-2); font-weight: 600; }
 .xl-paper { padding-left: 22px; } .xl-paper li { margin-bottom: 14px; line-height: 1.5; }
-.xl-paper img { display: block; max-width: 100%; max-height: 220px; margin: 6px 0; background: #fff; }
+.xl-paper img { display: block; max-width: 100%; max-height: 220px; margin: 6px 0; background: var(--image-bg); }
 .xl-add { height: min(460px, calc(100dvh - 240px)); overflow-y: auto; }
 </style>

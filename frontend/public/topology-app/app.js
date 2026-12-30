@@ -299,7 +299,7 @@ async function buildStandaloneHtml(state=S.state,template) {
   const js = t => t.replace(/<\/(script)/gi, '<\\/$1');
   const json = o => JSON.stringify(o).replace(/</g, '\\u003c');
   const tpl = template ?? await getTemplate();
-  return `<!DOCTYPE html>\n<html lang="${{ zh: 'zh-CN', en: 'en', sr: 'sr-Latn' }[ledgerDefaultLanguage(state)]}">\n<head>${p.shell.headPre}<style id="appcss">${p.css}</style>${p.shell.headPost}</head>\n<body>${p.shell.body}\n`
+  return `<!DOCTYPE html>\n<html lang="${{ zh: 'zh-CN', en: 'en', sr: 'sr-Latn' }[ledgerDefaultLanguage(state)]}" data-theme="light">\n<head>${p.shell.headPre}<style id="appcss">${p.css}</style>${p.shell.headPost}</head>\n<body>${p.shell.body}\n`
     + p.libs.map(([id, t]) => `<script id="${id}">${js(t)}<\/script>\n`).join('')
     + `<script type="application/json" id="embedded-shell">${json(p.shell)}<\/script>\n<script type="application/json" id="embedded-data">${json(state)}<\/script>\n<script type="text/plain" id="embedded-template">${tpl}<\/script>\n<script type="text/plain" id="embedded-cadtpl">${js(p.cadtpl)}<\/script>\n<script id="app-js">${js(p.app)}<\/script>\n</body>\n</html>\n`;
 }

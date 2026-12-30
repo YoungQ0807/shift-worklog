@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "check:element": "node scripts/check-element-imports.mjs",
+    "check:theme": "node scripts/check-theme.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },

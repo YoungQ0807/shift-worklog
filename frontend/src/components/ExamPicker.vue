@@ -59,7 +59,7 @@ watch(visible, (v) => { if (v) { chosen.value = new Map(); reload() } })
 .xp-list { height: min(480px, calc(100dvh - 330px)); min-height: 180px; overflow-y: auto; border: 1px solid var(--el-border-color); border-radius: 6px; }
 .xp-list > p { padding: 16px; }
 .xp-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--el-border-color-lighter); cursor: pointer; text-align: left; }
-.xp-row img { width: 56px; height: 40px; object-fit: contain; background: #fff; }
+.xp-row img { width: 56px; height: 40px; object-fit: contain; background: var(--image-bg); }
 .xp-text { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
 .xp-text small { display: block; color: var(--el-text-color-secondary); }
 .xp-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }

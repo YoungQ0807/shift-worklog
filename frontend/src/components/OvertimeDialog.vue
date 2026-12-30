@@ -99,5 +99,5 @@ async function save() {
 </template>
 
 <style scoped>
-.muted { color: #909399; font-size: 12px; width: 100%; line-height: 1.5; }
+.muted { color: var(--el-text-color-secondary); font-size: 12px; width: 100%; line-height: 1.5; }
 </style>

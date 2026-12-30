@@ -173,8 +173,8 @@ async function poll() {
 .su-wait { height: 60px; }
 .su-step { font-weight: 600; min-height: 3em; }
 .su-slow { min-height: 1.5em; }
-.muted { color: #909399; }
-.ok { color: #67c23a; }
-.warn { color: #e6a23c; }
-.err { color: #f56c6c; }
+.muted { color: var(--el-text-color-secondary); }
+.ok { color: var(--el-color-success); }
+.warn { color: var(--el-color-warning); }
+.err { color: var(--el-color-danger); }
 </style>

@@ -69,5 +69,5 @@ function update(card) {
 
 <style scoped>
 .rcd-list { height: min(70vh, 680px); overflow-y: auto; scrollbar-gutter: stable; }
-.rcd-none { color: #909399; }
+.rcd-none { color: var(--el-text-color-secondary); }
 </style>

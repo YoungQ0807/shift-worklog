@@ -48,6 +48,7 @@
   - iPhone Safari: Share button → "Add to home screen".
   - Once installed, open it from your home screen like any other app.
 - **Switch languages.** Choose 中文 / Srpski / English in the top right. On a phone, open "More".
+- **Day / night mode.** Click the sun or moon icon at the top right (on a phone, "More" → "Switch to night mode"). Your choice is remembered on this device. Until you choose, dashboards are dark and work pages are light.
 - When a new version is available, a notice appears in the top right. Tap "Reload". The page waits for you to reload so you can finish what you are entering.
 
 ## 3. Sign in
@@ -83,6 +84,7 @@ On a computer, use the top navigation bar. The top bar order is Home, Tasks, Pro
 | "Equipment" | Equipment list and tasks for each piece of equipment | Everyone |
 | "Spare parts" | Parts catalog, pending material, stock records, issues and Excel | Users with spare viewing permission, in the current workshop |
 | "Topology" (drop-down) | "Network topology": network devices, connections and fibre routes of the whole plant; "Camera topology": cameras, switches, IPs and photos | Everyone can view; editing needs a separate permission |
+| "MPP MES" | Process diagrams, live values, trends and alarms (view only, see 10.5) | Users with MPP MES permission |
 | "Admin" (drop-down) | "Glossary", "Accounts & permissions" ("Accounts" / "Roles & permissions"), "Audit log", "Feedback", "Menu settings", "Settings"… | System administrators (workshop managers see only the items they can use) |
 
 > With multiple workshops, the current workshop appears beside the system name in the top bar. Home, handover, tasks, attendance, schedule, projects, inspections and equipment show only the current workshop (see section 12).
@@ -612,7 +614,7 @@ Permissions are in "Roles & permissions": everyone has "Network topology: view";
 The exported files (the downloaded HTML too) contain real IP addresses and site photos. Do not share them publicly.
 
 ### 10.5 MPP MES (formerly WinCC monitoring)
-"MPP MES", first in the workshop row on the "Concentrator" page (if you may view it, click the name at the top left of your unit page to get there). The collector sends WinCC data to this server in one direction only, and you view it on this page. **You can only look; equipment cannot be controlled from here.** At first only the system administrator sees it. Give other roles access under "Roles & permissions → MPP MES".
+"MPP MES", first in the workshop row on the "Concentrator" page, and an item in the top menu of your team group (on a phone, under "More"). The collector sends WinCC data to this server in one direction only, and you view it on this page. **You can only look; equipment cannot be controlled from here.** At first only the system administrator sees it. Give other roles access under "Roles & permissions → MPP MES".
 
 - **Top right** shows the state of each source and how much data arrived in the last hour. When it says "Offline" or "Data not updating", the equipment fades and values show "—". Old values are never shown as current.
 - **Process diagram**: green is running (and moves), grey is stopped, blinking red is a fault, faded means no data. Zoom with the wheel or two fingers, drag to move (you can zoom out only as far as the whole diagram, and cannot drag past its edges). Click a machine for its values, then "Show trend"; **double-click a machine to open its trend directly**. "Full screen" keeps just the diagram and the row for switching diagrams; on a phone it turns to landscape by itself (hold the phone sideways). Return with "Exit full screen" or the back key. The numbers next to "Running", "Stopped" and "Fault" count the devices on this diagram; click to jump to one, click again for the next. A ⚠ after a diagram name shows how many faults it has. "‹" and "›" change the diagram. On a computer, tablet or unfolded foldable phone, full screen (when there is more than one diagram) lists all diagrams as buttons above the diagram; click one to switch to it, and the red number is its fault count. Buttons with a dashed border are data panels and open in a window.

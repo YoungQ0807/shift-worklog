@@ -236,9 +236,9 @@ h4 { margin: 4px 0 10px; font-size: 14px; }
 .last { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; font-size: 13px; }
 .pathrow { display: flex; gap: 8px; width: 100%; }
 small { display: block; width: 100%; line-height: 1.5; margin-top: 2px; }
-.muted { color: #909399; }
-.ok { color: #67c23a; }
-.err { color: #f56c6c; }
+.muted { color: var(--el-text-color-secondary); }
+.ok { color: var(--el-color-success); }
+.err { color: var(--el-color-danger); }
 .chk { min-height: 1.5em; } /* 先占好位置，检查结果出现 / 消失时下面不跳 */
 .months { margin: 0 8px 0 12px; width: 110px; }
 .sc-restore { margin-bottom: 14px; }

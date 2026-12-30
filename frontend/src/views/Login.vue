@@ -215,25 +215,25 @@ const teamLabel = computed(() => teams.value.find((x) => x.id === teamId.value))
 .login-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .login-head h2 { margin: 0; font-size: 20px; }
 .modes { margin-bottom: 14px; }
-.dept-line { display: flex; justify-content: space-between; align-items: center; background: #f4f8fd; border-radius: 6px;
-  padding: 6px 10px; margin-bottom: 12px; font-weight: 600; color: #303133; }
-.dept-line a { font-weight: normal; font-size: 13px; color: #409eff; text-decoration: none; }
-.muted { color: #909399; }
-.login-default-pw { margin-top: 14px; padding-top: 10px; border-top: 1px solid #ebeef5; color: #606266; font-size: 13px; line-height: 1.5; }
+.dept-line { display: flex; justify-content: space-between; align-items: center; background: var(--row-hint); border-radius: 6px;
+  padding: 6px 10px; margin-bottom: 12px; font-weight: 600; color: var(--el-text-color-primary); }
+.dept-line a { font-weight: normal; font-size: 13px; color: var(--el-color-primary); text-decoration: none; }
+.muted { color: var(--el-text-color-secondary); }
+.login-default-pw { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--el-border-color-lighter); color: var(--el-text-color-regular); font-size: 13px; line-height: 1.5; }
 .small { font-size: 12px; margin: 10px 0 6px; }
-.load-failed { color: #c45656; line-height: 1.6; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.load-failed { color: var(--bad-text); line-height: 1.6; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 8px; overflow-wrap: anywhere; }
 .teams { display: flex; flex-wrap: wrap; gap: 8px; }
-.tbtn { border: 1px solid #dcdfe6; background: #fff; border-radius: 18px; padding: 7px 14px; font-size: 15px; cursor: pointer; font-family: inherit; }
-.tbtn.on { background: #409eff; border-color: #409eff; color: #fff; }
+.tbtn { border: 1px solid var(--el-border-color); background: var(--el-bg-color); border-radius: 18px; padding: 7px 14px; font-size: 15px; cursor: pointer; font-family: inherit; }
+.tbtn.on { background: var(--primary-solid); border-color: var(--el-color-primary); color: #fff; }
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 46vh; overflow: auto; }
 .pbtn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 2px solid transparent;
-  border-radius: 10px; background: #f5f7fa; cursor: pointer; font-family: inherit; }
-.pbtn.on { border-color: #409eff; background: #ecf5ff; }
+  border-radius: 10px; background: var(--el-fill-color-light); cursor: pointer; font-family: inherit; }
+.pbtn.on { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
 .pbtn.locked { opacity: .5; }
 .pname { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lock { position: absolute; top: 6px; right: 6px; color: #f56c6c; }
+.lock { position: absolute; top: 6px; right: 6px; color: var(--el-color-danger); }
 .unsent-badge { position: absolute; top: 3px; left: 3px; min-width: 16px; padding: 0 3px; box-sizing: border-box;
-  border-radius: 8px; background: #9a4a00; color: #fff; font-size: 11px; line-height: 16px; }
+  border-radius: 8px; background: #9a4a00; /* theme-ok：两种模式都用深橙底白字 */ color: #fff; font-size: 11px; line-height: 16px; }
 .pinform { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 .who { font-size: 14px; }
 </style>

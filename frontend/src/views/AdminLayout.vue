@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { ElOption, ElSelect } from 'element-plus'
 import MicaHeader from '../components/MicaHeader.vue'
 import { localName } from '../i18n'
+import { themeChosen } from '../theme'
 import { useAuth } from '../stores/auth'
 
 const { t } = useI18n()
@@ -34,7 +35,7 @@ async function switchUnit(id) {
 <template>
   <div class="admin-layout">
     <MicaHeader />
-    <nav class="sub">
+    <nav :class="['sub', { keep: !themeChosen }]">
       <router-link v-for="x in items" :key="x.name" :to="{ name: x.name }" :class="['chip', { on: isOn(x.name) }]">{{ x.label }}</router-link>
       <el-select v-if="byUnit" :model-value="auth.dept" class="unit" @change="switchUnit">
         <el-option v-for="d in auth.departments.filter((x) => x.is_active)" :key="d.id" :value="d.id" :label="localName(d)" />
@@ -45,9 +46,9 @@ async function switchUnit(id) {
 </template>
 
 <style scoped>
-.sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #e4e7ed; }
-.chip { padding: 7px 16px; border: 1px solid #dcdfe6; border-radius: 5px; color: #303133; text-decoration: none; white-space: nowrap; }
-.chip.on { background: #5b2a86; border-color: #5b2a86; color: #ffe08a; }
+.sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; background: var(--el-bg-color); border-bottom: 1px solid var(--el-border-color-light); }
+.chip { padding: 7px 16px; border: 1px solid var(--el-border-color); border-radius: 5px; color: var(--el-text-color-primary); text-decoration: none; white-space: nowrap; }
+.chip.on { background: var(--chip-on-bg); border-color: var(--chip-on-bg); color: var(--chip-on-text); }
 .unit { width: 200px; margin-left: auto; }
 main { padding: 16px; }
 @media (max-width: 767px) { .sub { gap: 6px; } .chip { padding: 6px 10px; } .unit { width: 100%; } main { padding: 10px; } }

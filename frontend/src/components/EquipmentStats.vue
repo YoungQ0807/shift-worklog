@@ -237,7 +237,7 @@ const KIND_TYPE = { fault: 'danger', maintenance: 'warning', inspection: 'succes
 .spacer { flex: 1; }
 .hint { margin: 6px 0 10px; }
 .small { font-size: 12px; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .body { min-height: 200px; }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

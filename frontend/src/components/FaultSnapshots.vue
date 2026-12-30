@@ -55,5 +55,5 @@ function show(s) { current.value = s; open.value = true }
 <style scoped>
 .fsn-line { display: flex; flex-wrap: wrap; gap: 8px; min-height: 24px; align-items: center; }
 .fsn-btn { margin: 0; height: auto; min-height: 24px; white-space: normal; }
-.fsn-none { color: #909399; font-size: 12px; }
+.fsn-none { color: var(--el-text-color-secondary); font-size: 12px; }
 </style>

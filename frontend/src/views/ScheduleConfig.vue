@@ -40,5 +40,5 @@ onMounted(loadConfig)
 </template>
 
 <style scoped>
-.night-hint { display: block; width: 100%; color: #909399; line-height: 1.5; margin-top: 4px; }
+.night-hint { display: block; width: 100%; color: var(--el-text-color-secondary); line-height: 1.5; margin-top: 4px; }
 </style>

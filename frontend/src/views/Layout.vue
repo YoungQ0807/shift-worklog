@@ -9,7 +9,7 @@ import {
   ElDropdownMenu, ElForm, ElFormItem, ElIcon, ElInput,
   ElMessage, ElRadioButton, ElRadioGroup,
 } from 'element-plus'
-import { ArrowDown, Box, Calendar, ChatDotRound, ChatLineSquare, Connection, Document, Folder, House, Menu, Reading, Setting, User, VideoCamera } from '@element-plus/icons-vue'
+import { ArrowDown, Box, Calendar, ChatDotRound, ChatLineSquare, Connection, Document, Folder, House, Menu, Monitor, Moon, Reading, Setting, Sunny, User, VideoCamera } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
 import api from '../api'
 import { LANGS, localName } from '../i18n'
@@ -22,6 +22,8 @@ import { enterDept } from '../plants'
 import { useLogout } from '../logout'
 import { net } from '../net'
 import LangSwitch from '../components/LangSwitch.vue'
+import ThemeSwitch from '../components/ThemeSwitch.vue'
+import { isDark, toggleTheme } from '../theme'
 import OutboxButton from '../components/OutboxButton.vue'
 import KeyboardHelp from '../components/KeyboardHelp.vue'
 import { desktop } from '../keyboard'
@@ -57,6 +59,7 @@ const main = computed(() => [
   ...item('spares', Box, auth.can('spare.view')),
   ...item('assistant', ChatDotRound, auth.can('ai.ask')),
   ...(topology.value.length ? [{ name: 'topo_menu', label: menuName('topo_menu'), children: topology.value }] : []), // 下拉（用户 2026-12-22：放在出勤前面）
+  ...item('wincc', Monitor, auth.can('wincc.view') || auth.can('wincc.edit'), 'unit-mes'), // MPP MES（用户 2026-12-30 加回班组，手机在「更多」里）
   ...item('people', Calendar, peopleTabs(auth).length > 0), // 出勤 / 排班 / 员工名册
   ...(examTotal.value && !examAdmin.value ? [{ name: 'exams', label: t('exam.title'), icon: Reading }] : []), // 被安排过考试的人；管理的人在「管理」下拉里
   ...(menuHidden('people') && !auth.isAdmin && !auth.canRoster && canSeeRoster(auth) ? [{ name: 'workers', label: t('nav2.workers'), icon: User }] : []), // 班长：给成员重设个人密码、看成绩
@@ -74,7 +77,7 @@ const admin = computed(() => auth.isAdmin ? [
   ...(auth.deptOk('menu.manage') ? [{ name: 'menus', label: t('mm.title') }] : []),
 ])
 const flat = computed(() => main.value.flatMap((m) => m.children || [m])) // 手机没有悬停：下拉里的直接列出来
-const tabs = computed(() => flat.value.slice(0, 4)) // 手机底部标签栏
+const tabs = computed(() => flat.value.filter((m) => m.name !== 'unit-mes').slice(0, 4)) // 手机底部标签栏；MPP MES 只在「更多」里
 // 正开着这个菜单（或者它里面的标签）
 const isOn = (name) => route.matched.some((r) => r.name === name)
 const adminActive = computed(() => admin.value.some((m) => isOn(m.name)))
@@ -163,6 +166,7 @@ async function changePassword() {
           </svg></el-icon>
         </button>
         <template v-if="!narrow">
+          <ThemeSwitch />
           <LangSwitch />
           <el-dropdown trigger="click">
             <span class="user">
@@ -217,6 +221,7 @@ async function changePassword() {
           <router-link v-for="m in drawerLinks" :key="m.name" :to="{ name: m.name }" :class="['dlink', { on: isOn(m.name) }]">{{ m.label }}</router-link>
         </div>
         <div class="links">
+          <button type="button" class="dlink theme" @click="toggleTheme"><el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>{{ t(isDark ? 'theme.toDay' : 'theme.toDark') }}</button>
           <a v-if="!auth.isAdmin" class="dlink" @click="openFeedback">{{ t('fb.title') }}</a>
           <a class="dlink" @click="pwDialog = true; drawer = false">{{ t('nav.password') }}</a>
           <a v-if="inApp" class="dlink" @click="openAppSetup">{{ t('mapp.server') }}</a>
@@ -245,43 +250,45 @@ async function changePassword() {
 
 <style scoped>
 .topbar {
-  display: flex; align-items: center; gap: 16px; background: #1f2d3d; color: #fff;
+  display: flex; align-items: center; gap: 16px; background: var(--bar-bg); color: var(--bar-text);
   padding: 8px 16px; padding-top: calc(8px + env(safe-area-inset-top));
   position: sticky; top: 0; z-index: 20;
 }
-.dept { color: #fff; background: #2f4a66; border-radius: 4px; padding: 4px 8px; font-size: 13px; cursor: pointer;
+.dept { color: var(--bar-text); background: var(--bar-on); border-radius: 4px; padding: 4px 8px; font-size: 13px; cursor: pointer;
   display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; }
 .dept.fixed { cursor: default; }
-:global(.el-dropdown-menu__item.on) { color: #409eff; font-weight: 600; }
-.brand { color: inherit; text-decoration: none; font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
+.brand { color: var(--bar-name); text-decoration: none; font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
 .nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; align-items: center; }
-.nav-link { color: #cfd8e3; text-decoration: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; font-size: 14px; }
-.nav-link.active { background: #2f4a66; color: #fff; }
+.nav-link { color: var(--bar-link); text-decoration: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; font-size: 14px; }
+.nav-link.active { background: var(--bar-on); color: var(--bar-on-text); }
+/* 塞语菜单最长：小一点的电脑屏幕上收紧，还能排成一行 */
+@media (max-width: 1535px) { :lang(sr) .nav { gap: 0; } :lang(sr) .nav-link { padding: 6px; } }
 .right { display: flex; align-items: center; gap: 12px; margin-left: auto; }
-.user { color: #fff; cursor: pointer; white-space: nowrap; }
-.user small { color: #9fb0c3; }
-.menu-btn { background: none; border: 0; color: #fff; padding: 4px; display: flex; cursor: pointer; }
+.user { color: var(--bar-text); cursor: pointer; white-space: nowrap; }
+.user small { color: var(--bar-muted); }
+.menu-btn { background: none; border: 0; color: var(--bar-text); padding: 4px; display: flex; cursor: pointer; }
 
-.offline-bar { background: #fdf6ec; color: #b88230; font-size: 13px; padding: 6px 16px; border-bottom: 1px solid #faecd8; }
+.offline-bar { background: var(--el-color-warning-light-9); color: var(--warn-text); font-size: 13px; padding: 6px 16px; border-bottom: 1px solid var(--el-color-warning-light-8); }
 
 .narrow main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; background: #fff;
-  border-top: 1px solid #e4e7ed; padding-bottom: env(safe-area-inset-bottom);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; background: var(--el-bg-color);
+  border-top: 1px solid var(--el-border-color-light); padding-bottom: env(safe-area-inset-bottom);
 }
 .tab {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  height: 56px; color: #909399; font-size: 11px; text-decoration: none; background: none; border: 0; cursor: pointer;
+  height: 56px; color: var(--el-text-color-secondary); font-size: 11px; text-decoration: none; background: none; border: 0; cursor: pointer;
   min-width: 0;
 }
 .tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
-.tab.on, .tab.router-link-exact-active { color: #409eff; }
+.tab.on, .tab.router-link-exact-active { color: var(--el-color-primary); }
 
 .drawer { display: flex; flex-direction: column; gap: 16px; padding-top: env(safe-area-inset-top); }
 .who { display: flex; flex-direction: column; gap: 2px; font-size: 16px; }
-.muted { color: #909399; font-size: 13px; }
-.links { display: flex; flex-direction: column; border-top: 1px solid #ebeef5; }
-.dlink { padding: 14px 4px; color: #303133; text-decoration: none; border-bottom: 1px solid #f2f3f5; font-size: 15px; cursor: pointer; }
-.dlink.on { color: #409eff; font-weight: 600; }
-.dlink.danger { color: #f56c6c; }
+.muted { color: var(--el-text-color-secondary); font-size: 13px; }
+.links { display: flex; flex-direction: column; border-top: 1px solid var(--el-border-color-lighter); }
+.dlink { padding: 14px 4px; color: var(--el-text-color-primary); text-decoration: none; border-bottom: 1px solid var(--line-soft); font-size: 15px; cursor: pointer; }
+.dlink.on { color: var(--el-color-primary); font-weight: 600; }
+.dlink.theme { display: flex; align-items: center; gap: 6px; background: none; border: 0; border-bottom: 1px solid var(--line-soft); font-family: inherit; text-align: left; }
+.dlink.danger { color: var(--el-color-danger); }
 </style>

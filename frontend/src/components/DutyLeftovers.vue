@@ -33,7 +33,7 @@ function openTask(id) {
 .leftover-trigger, .leftover-task {
   border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; text-align: start;
 }
-.leftover-trigger { display: block; color: #b42323; font-size: 12px; line-height: 18px; }
+.leftover-trigger { display: block; color: var(--alert-text); font-size: 12px; line-height: 18px; }
 .leftover-task { display: block; color: var(--el-color-primary); font-size: 13px; padding: 4px; overflow-wrap: anywhere; }
 .leftover-trigger:hover, .leftover-task:hover { text-decoration: underline; }
 </style>

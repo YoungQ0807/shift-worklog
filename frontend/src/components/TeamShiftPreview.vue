@@ -67,7 +67,7 @@ h3 { position: sticky; top: 0; background: var(--el-fill-color-light); padding: 
 header { display: flex; justify-content: space-between; color: var(--el-text-color-primary); }
 .times { font-variant-numeric: tabular-nums; }
 .notice { display: inline-block; margin: 3px 5px 0 0; padding: 1px 7px; border-radius: 4px; background: var(--el-fill-color); }
-.added { background: #fff0dc; color: #903a00; }
-.resolved { background: #e4f6eb; color: #195b37; }
+.added { background: var(--preview-warn-bg); color: var(--preview-warn-text); }
+.resolved { background: var(--preview-ok-bg); color: var(--preview-ok-text); }
 summary { cursor: pointer; color: var(--el-color-primary); }
 </style>

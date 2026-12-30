@@ -128,22 +128,22 @@ const onKeydown = (e) => { if (e.key === 'Enter') tryApply(e) }
 
 <style scoped>
 .dtf-desk { position: relative; display: inline-flex; vertical-align: middle; }
-.dtf-hint { position: absolute; left: 0; top: 100%; margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--el-color-primary, #409eff);
+.dtf-hint { position: absolute; left: 0; top: 100%; margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--el-color-primary);
   white-space: nowrap; pointer-events: none; z-index: 1; }
-.dtf-hint.err { color: var(--el-color-danger, #f56c6c); }
+.dtf-hint.err { color: var(--el-color-danger); }
 .dtf-mobile { display: flex; align-items: stretch; gap: 6px; width: 100%; max-width: 100%; }
 .dtf-box { position: relative; flex: 1; min-width: 0; display: flex; }
-.dtf-input { flex: 1; min-width: 0; width: 100%; height: 36px; padding: 0 30px 0 10px; font: inherit; font-size: 15px; color: var(--el-text-color-regular, #606266);
-  background: var(--el-fill-color-blank, #fff); border: 1px solid var(--el-border-color, #dcdfe6); border-radius: 4px; }
+.dtf-input { flex: 1; min-width: 0; width: 100%; height: 36px; padding: 0 30px 0 10px; font: inherit; font-size: 15px; color: var(--el-text-color-regular);
+  background: var(--el-fill-color-blank); border: 1px solid var(--el-border-color); border-radius: 4px; }
 .dtf-small .dtf-input { height: 28px; font-size: 13px; }
-.dtf-input:focus { outline: none; border-color: var(--el-color-primary, #409eff); }
-.dtf-input:disabled { background: var(--el-disabled-bg-color, #f5f7fa); color: var(--el-disabled-text-color, #a8abb2); }
+.dtf-input:focus { outline: none; border-color: var(--el-color-primary); }
+.dtf-input:disabled { background: var(--el-disabled-bg-color); color: var(--el-disabled-text-color); }
 /* 空的时候系统框里是「年 / 月 / 日 --:--」，盖一层说明文字（点它照样打开选择器） */
 .dtf-ph { position: absolute; left: 1px; top: 1px; bottom: 1px; right: 30px; display: flex; align-items: center; padding-left: 10px;
-  color: var(--el-text-color-placeholder, #a8abb2); font-size: 14px; pointer-events: none; background: var(--el-fill-color-blank, #fff);
+  color: var(--el-text-color-placeholder); font-size: 14px; pointer-events: none; background: var(--el-fill-color-blank);
   border-radius: 4px 0 0 4px; white-space: nowrap; overflow: hidden; }
 .dtf-clear { position: absolute; right: 2px; top: 2px; bottom: 2px; width: 26px; border: 0; background: none;
-  color: var(--el-text-color-placeholder, #a8abb2); font-size: 18px; cursor: pointer; }
+  color: var(--el-text-color-placeholder); font-size: 18px; cursor: pointer; }
 .dtf-now { flex: none; min-width: 56px; padding: 0 12px; font: inherit; font-size: 14px; border-radius: 4px; cursor: pointer;
-  color: var(--el-color-primary, #409eff); background: var(--el-color-primary-light-9, #ecf5ff); border: 1px solid var(--el-color-primary-light-5, #a0cfff); }
+  color: var(--el-color-primary); background: var(--el-color-primary-light-9); border: 1px solid var(--el-color-primary-light-5); }
 </style>

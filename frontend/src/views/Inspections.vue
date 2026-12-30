@@ -380,19 +380,19 @@ const runType = { created: 'success', manual: 'primary', skipped: 'info', failed
 <style scoped>
 .edit { display: grid; grid-template-columns: 1fr 210px; gap: 16px; }
 @media (max-width: 640px) { .edit { grid-template-columns: 1fr; } }
-.pv { background: #f5f7fa; border-radius: 8px; padding: 10px 12px; align-self: start; }
+.pv { background: var(--el-fill-color-light); border-radius: 8px; padding: 10px 12px; align-self: start; }
 .pv h4 { margin: 0 0 8px; }
-.pvrow { padding: 6px 0; border-bottom: 1px solid #ebeef5; }
-.muted { color: #909399; }
+.pvrow { padding: 6px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 .hint { margin: -4px 0 10px; }
 .ypick { display: flex; gap: 6px; }
 .ytags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; width: 100%; }
-.run { padding: 8px 0; border-bottom: 1px solid #f2f3f5; }
+.run { padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
 .f :deep(.el-checkbox-button__inner) { padding: 6px 10px; }
 .subs { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .sub { display: flex; gap: 6px; align-items: flex-start; }
-.no { width: 18px; text-align: right; color: #909399; padding-top: 6px; }
+.no { width: 18px; text-align: right; color: var(--el-text-color-secondary); padding-top: 6px; }
 .grow { flex: 1; min-width: 0; }
 .mt4 { margin-top: 4px; }
 .row { display: flex; gap: 8px; align-items: center; }

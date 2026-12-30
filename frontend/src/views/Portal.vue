@@ -42,6 +42,8 @@ const plant = computed(() => route.params.plant || 'concentrator')
 const plantName = computed(() => localName((data.value?.plants || auth.plants).find((p) => p.code === plant.value)))
 const active = computed(() => (data.value?.departments || []).filter((d) => d.is_active))
 const shops = computed(() => (data.value?.workshops || []).filter((w) => w.plant === plant.value))
+// 车间栏：还没读到时先用已有的，按钮不会晚一步才出来
+const rowShops = computed(() => (data.value?.workshops || auth.workshops).filter((w) => w.plant === plant.value))
 const unitsOf = (id) => active.value.filter((d) => d.workshop_id === id)
 const shop = computed(() => shops.value.find((w) => w.id === Number(route.query.w)))
 const deps = computed(() => {
@@ -72,8 +74,8 @@ async function enter(d) {
 <template>
   <div class="dash-page">
   <MicaHeader />
+  <ShopRow v-if="rowShops.length || plant === 'concentrator'" :plant="plant" :shops="rowShops" :active="shop ? shop.id : 'all'" />
   <main>
-    <ShopRow v-if="shops.length || plant === 'concentrator'" :plant="plant" :shops="shops" :active="shop ? shop.id : 'all'" />
     <div class="dash-card head">
       <h1>{{ shop ? localName(shop) : plantName }}</h1>
       <span>{{ shop ? t('plant.chooseUnit') : shops.length ? t('dept.choose') : '' }}</span>
@@ -117,15 +119,15 @@ async function enter(d) {
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
 .card {
   display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 14px; border-radius: 8px;
-  border: 1px solid #38285f; background: #1a1335; color: #eee9fb; cursor: pointer; font-family: inherit; font-size: 14px;
+  border: 1px solid var(--el-border-color-light); background: var(--el-bg-color); color: var(--el-text-color-primary); cursor: pointer; font-family: inherit; font-size: 14px;
 }
-.card:hover { border-color: #8a5cf6; }
-.card.last { border-color: #8a5cf6; }
-.card.shop { border-top: 3px solid #c9a227; }
+.card:hover { border-color: var(--dash-hover); }
+.card.last { border-color: var(--dash-hover); }
+.card.shop { border-top: 3px solid var(--dash-accent); }
 .name { font-size: 18px; font-weight: 600; }
 .duty { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 24px; }
 .foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; }
-.go { color: #b79cff; }
-.muted { color: #a99cc9; }
-.manage { margin-left: auto; padding: 6px 16px; border: 1px solid #c9a227; border-radius: 5px; color: #ffe08a; text-decoration: none; white-space: nowrap; }
+.go { color: var(--dash-go); }
+.muted { color: var(--el-text-color-secondary); }
+.manage { margin-left: auto; padding: 6px 16px; border: 1px solid var(--dash-accent); border-radius: 5px; color: var(--dash-btn-text); text-decoration: none; white-space: nowrap; }
 </style>

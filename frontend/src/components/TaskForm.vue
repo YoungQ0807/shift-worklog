@@ -609,7 +609,7 @@ async function saveEdit() {
 .booking-switch { height: auto; min-height: 32px; white-space: normal; }
 .booking-switch :deep(.el-switch__label) { height: auto; line-height: 1.4; }
 .booking-switch :deep(.el-switch__core) { flex: none; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 @media (max-width: 480px) { .two { grid-template-columns: 1fr; } }

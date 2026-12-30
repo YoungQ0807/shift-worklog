@@ -30,11 +30,11 @@ const previews = computed(() => props.photos.map((p) => p.url_view))
 
 <style scoped>
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
-.cell { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: #eee; }
+.cell { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: var(--line-soft); }
 .cell :deep(.el-image) { width: 100%; height: 100%; }
 .time { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; background: rgba(0,0,0,.55); color: #fff; padding: 2px 4px; display: flex; align-items: center; gap: 4px; }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: #67c23a; flex: none; }
-.dot.file { background: #e6a23c; }
-.dot.upload { background: #f56c6c; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--el-color-success); flex: none; }
+.dot.file { background: var(--el-color-warning); }
+.dot.upload { background: var(--el-color-danger); }
 .rm { position: absolute; top: 2px; right: 2px; border: 0; border-radius: 50%; width: 24px; height: 24px; background: rgba(0,0,0,.6); color: #fff; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
 </style>

@@ -328,14 +328,14 @@ function actions(row, index) {
 .ep-model { word-break: break-all; }
 .ep-name { display: flex; align-items: center; gap: 8px; }
 .ep-name .ep-thumb { margin: 0; flex: none; }
-.ep-sub { color: #909399; font-size: 12px; line-height: 1.4; }
+.ep-sub { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.4; }
 .ep-thumb { width: 48px; height: 40px; display: block; margin: 0 auto; cursor: zoom-in; }
 .ep-photo { display: flex; flex-direction: column; gap: 8px; max-width: 100%; }
 .ep-photo-box { width: 120px; height: 100px; border: 1px dashed var(--el-border-color); border-radius: 4px; display: flex; align-items: center; justify-content: center; }
 .ep-photo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .ep-photo input { max-width: 100%; }
-.ep-photo small { color: #909399; line-height: 1.5; }
-.ep-hint { display: block; width: 100%; color: #909399; line-height: 1.5; }
+.ep-photo small { color: var(--el-text-color-secondary); line-height: 1.5; }
+.ep-hint { display: block; width: 100%; color: var(--el-text-color-secondary); line-height: 1.5; }
 .ep-spare-line { word-break: break-all; }
 .ep-spares { margin-top: 2px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }

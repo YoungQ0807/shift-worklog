@@ -1,16 +1,11 @@
-:root {
-  --shift-day: #f5a623;
-  --shift-middle: #4a90d9;
-  --shift-night: #5b4b8a;
-  --shift-off: #b0b4bb;
-}
 html, body, #app { margin: 0; height: 100%; }
 /* 始终给滚动条留位置：页面内容变短、滚动条消失时，整个页面不会左右跳 */
 html { scrollbar-gutter: stable; }
 /* 弹窗 / 抽屉打开时 Element Plus 会把 body 宽度减去滚动条宽度来补偿，但上面已经一直留着滚动条位置，
    再减一次就会让页面往左跳，所以取消它的补偿（所有弹窗、抽屉都用前一个类；确认框 / 输入框用后一个类） */
 body.el-popup-parent--hidden, body.el-message-box-parent--hidden { width: 100% !important; }
-body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f4f5f7; }
+body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--page-bg); }
+html.dark body { color: var(--el-text-color-primary); }
 .page { padding: 16px; max-width: 1200px; margin: 0 auto; box-sizing: border-box; }
 .page-title { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
 .shift-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; color: #fff; font-size: 12px; line-height: 18px; white-space: nowrap; }
@@ -48,7 +43,7 @@ body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", 
 
 @media print {
   .topbar, .tabbar, .offline-bar { display: none !important; }
-  body { background: #fff; }
+  body { background: #fff; } /* theme-ok：打印 */
 }
 
 /* 手机：页面顶部工具栏——标题、搜索框、下拉框各占一整行，按钮两个一行等宽排列（单数时最后一个占满），
@@ -92,5 +87,7 @@ body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", 
 /* 格子用橙色粗框：出勤表「今天」那列本来就是蓝框，要分得清 */
 td[data-rove]:focus-visible, tr[data-rove]:focus-visible { outline: 3px solid var(--el-color-warning); outline-offset: -3px; }
 span.cell[data-rove]:focus-visible { outline: 3px solid var(--el-color-warning); }
-.topbar .nav-link:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.topbar .nav-link:focus-visible { outline: 2px solid var(--bar-text); outline-offset: -2px; }
 .row-actions .el-button:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 3px; }
+/* 顶栏下拉菜单里现在选中的那一项（车间、显示模式……） */
+.el-dropdown-menu__item.on { color: var(--el-color-primary); font-weight: 600; }

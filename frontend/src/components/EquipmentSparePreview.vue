@@ -19,4 +19,4 @@ const shown=computed(()=>!!props.equipmentId&&auth.can('spare.view'))
   </el-drawer>
  </div>
 </template>
-<style scoped>.esp-part{padding:12px;border:1px solid #ebeef5;background:#fff;border-radius:8px;margin-bottom:8px;line-height:1.7;overflow-wrap:anywhere}.esp-muted,.esp-part small{color:#909399}.equipment-spare-preview{display:inline-flex;max-width:100%}</style>
+<style scoped>.esp-part{padding:12px;border:1px solid var(--el-border-color-lighter);background:var(--el-bg-color);border-radius:8px;margin-bottom:8px;line-height:1.7;overflow-wrap:anywhere}.esp-muted,.esp-part small{color:var(--el-text-color-secondary)}.equipment-spare-preview{display:inline-flex;max-width:100%}</style>

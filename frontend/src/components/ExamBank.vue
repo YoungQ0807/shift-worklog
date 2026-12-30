@@ -151,7 +151,7 @@ onNetworkRecovery(() => { if (!open.value) load() })
 .xb-files { display: flex; gap: 8px; margin-left: auto; } /* 导入、导出、新增总在一行 */
 .xb-table :deep(.el-table__row) { cursor: pointer; }
 .xb-text { display: flex; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; }
-.xb-text img { width: 64px; height: 44px; object-fit: contain; background: #fff; border: 1px solid var(--el-border-color-lighter); border-radius: 4px; flex: none; }
+.xb-text img { width: 64px; height: 44px; object-fit: contain; background: var(--image-bg); border: 1px solid var(--el-border-color-lighter); border-radius: 4px; flex: none; }
 .xb-muted { color: var(--el-text-color-secondary); font-size: 12px; }
 .xb-warn { color: var(--el-color-warning-dark-2); font-size: 12px; }
 .xb-page { margin-top: 12px; flex-wrap: wrap; }

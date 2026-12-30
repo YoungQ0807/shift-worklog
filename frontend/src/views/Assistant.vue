@@ -181,7 +181,7 @@ onMounted(loadPast)
 .asst-msg { display: flex; margin: 8px 0; }
 .asst-msg.user { justify-content: flex-end; }
 .asst-bubble { max-width: 85%; padding: 8px 12px; border-radius: 10px; line-height: 1.6; overflow-wrap: anywhere; }
-.asst-msg.user .asst-bubble { background: var(--el-color-primary); color: #fff; white-space: pre-wrap; }
+.asst-msg.user .asst-bubble { background: var(--primary-solid); color: #fff; white-space: pre-wrap; }
 .asst-msg.assistant .asst-bubble { background: var(--el-fill-color-light); }
 .asst-msg.err .asst-bubble { background: var(--el-color-danger-light-9); color: var(--el-color-danger); }
 .asst-md :deep(p) { margin: 4px 0; }

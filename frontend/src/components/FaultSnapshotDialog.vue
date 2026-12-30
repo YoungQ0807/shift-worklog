@@ -315,7 +315,7 @@ const notes = computed(() => (item.value ? [
 </template>
 
 <style scoped>
-.fsd-muted { color: #909399; font-size: 12px; line-height: 1.5; }
+.fsd-muted { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.5; }
 .fsd-info { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 28px; }
 .fsd-info .el-tag { height: auto; min-height: 20px; white-space: normal; }
 .fsd-acts { margin-left: auto; }
@@ -333,13 +333,13 @@ const notes = computed(() => (item.value ? [
 .fsd-line { fill: none; stroke: var(--el-color-primary); stroke-width: 2; stroke-linejoin: round; }
 .fsd-band { fill: var(--el-color-primary); opacity: .18; }
 .fsd-grid { stroke: var(--el-border-color-lighter); stroke-width: 1; }
-.fsd-limit { stroke: #909399; stroke-width: 1; stroke-dasharray: 4 4; }
+.fsd-limit { stroke: var(--el-text-color-secondary); stroke-width: 1; stroke-dasharray: 4 4; }
 .fsd-fault, .fsd-cross { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; }
 .fsd-fault { border-left: 2px solid var(--el-color-danger); }
-.fsd-cross { border-left: 1px solid #606266; }
-.fsd-axis { position: sticky; bottom: 0; height: 22px; background: var(--el-bg-color); font-size: 11px; color: #909399; overflow: hidden; }
+.fsd-cross { border-left: 1px solid var(--el-text-color-regular); }
+.fsd-axis { position: sticky; bottom: 0; height: 22px; background: var(--el-bg-color); font-size: 11px; color: var(--el-text-color-secondary); overflow: hidden; }
 .fsd-tick, .fsd-now { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.fsd-now { background: #303133; color: #fff; padding: 0 6px; border-radius: 3px; z-index: 1; }
+.fsd-now { background: var(--el-text-color-primary); color: var(--el-bg-color); padding: 0 6px; border-radius: 3px; z-index: 1; }
 .fsd-twin { min-height: 32px; }
 .fsd-body:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
 .fsd-legend { margin: 6px 0 0; }

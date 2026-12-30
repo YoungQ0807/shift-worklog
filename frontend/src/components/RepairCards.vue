@@ -90,7 +90,7 @@ const none = computed(() => loaded.value && !data.value.items.length && !data.va
 </template>
 
 <style scoped>
-.rcs-none, .rcs-sub { color: #909399; font-size: 12px; min-height: 18px; margin: 4px 0 8px; }
+.rcs-none, .rcs-sub { color: var(--el-text-color-secondary); font-size: 12px; min-height: 18px; margin: 4px 0 8px; }
 .rcs-draft { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .rcs-draft .el-button { margin: 0; }
 </style>

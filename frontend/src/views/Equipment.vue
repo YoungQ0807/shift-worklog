@@ -313,12 +313,12 @@ const fileInput = ref(null)
 .eq-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .spacer { flex: 1; }
 .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; flex-wrap: wrap; }
-.muted { color: #909399; }
+.muted { color: var(--el-text-color-secondary); }
 .small { font-size: 12px; }
 .mb { margin-bottom: 10px; }
-.open { color: #e6a23c; font-weight: 600; }
+.open { color: var(--el-color-warning); font-weight: 600; }
 .tc { margin-bottom: 8px; cursor: pointer; }
-.eq-card { background: #fff; border-radius: 8px; padding: 12px; margin-bottom: 8px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.eq-card { background: var(--el-bg-color); border-radius: 8px; padding: 12px; margin-bottom: 8px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .eq-ct { display: flex; align-items: center; gap: 6px; }
 .eq-cn { margin-left: auto; }
 .eq-note { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

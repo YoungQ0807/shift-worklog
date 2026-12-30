@@ -70,7 +70,7 @@ function changed() { load(); emit('changed') }
 .pd-body { display: flex; flex-direction: column; gap: 10px; min-height: 120px; }
 .pd-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .pd-grow { flex: 1; }
-.pd-muted { color: #909399; font-size: 13px; line-height: 1.5; }
+.pd-muted { color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.5; }
 .pd-h { margin: 8px 0 0; font-size: 15px; }
 .pd-card { cursor: pointer; }
 </style>

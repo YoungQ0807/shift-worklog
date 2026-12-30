@@ -48,6 +48,7 @@
   - iPhone Safari: dugme za deljenje → „Dodaj na početni ekran".
   - Posle instalacije otvorite sistem sa početnog ekrana kao i druge aplikacije.
 - **Promena jezika.** Gore desno izaberite 中文 / Srpski / English. Na telefonu otvorite „Još".
+- **Dnevni / noćni prikaz.** Kliknite na ikonu sunca ili meseca gore desno (na telefonu „Više” → „Uključi noćni prikaz”). Izbor se pamti na ovom uređaju. Dok ne izaberete, pregledne table su tamne, a radne strane svetle.
 - Kad postoji nova verzija, gore desno se pojavi obaveštenje. Dodirnite „Osveži". Strana čeka da je sami osvežite da ne izgubite ono što unosite.
 
 ## 3. Prijava
@@ -83,6 +84,7 @@ Na računaru koristite gornju traku. Redosled u gornjoj traci: Početna, Zadaci,
 | „Oprema" | Spisak opreme i zadatke po opremi | Svi |
 | „Rezervni delovi" | Delove, zahteve za potvrdu, promene zaliha, nepravilnosti i Excel | Osobe sa pravom pregleda, za trenutni pogon |
 | „Topologija" (padajući meni) | „Topologija mreže": mrežni uređaji, veze i trase optike cele fabrike; „Topologija video-nadzora": kamere, svičevi, IP adrese i fotografije | Svi mogu da gledaju; za izmene treba posebno pravo |
+| „MPP MES" | Šema procesa, trenutne vrednosti, trendovi i alarmi (samo pregled, vidi 10.5) | Osobe sa pravom za MPP MES |
 | „Upravljanje" (padajući meni) | „Rečnik", „Nalozi i prava" („Nalozi" / „Uloge i prava"), „Evidencija izmena", „Povratne informacije", „Podešavanje menija", „Podešavanja"… | Administratori sistema (upravnici pogona vide samo stavke koje mogu da koriste) |
 
 > Kad ima više pogona, trenutni pogon piše u gornjoj traci pored naziva sistema. Početna strana, primopredaja, zadaci, prisustvo, raspored, projekti, obilasci i oprema prikazuju podatke samo za trenutni pogon (vidi odeljak 12).
@@ -612,7 +614,7 @@ Prava su u „Uloge i prava": „Topologija mreže: pregled" imaju svi, a „Top
 Izvezene datoteke (i preuzeti HTML) sadrže stvarne IP adrese i fotografije sa terena. Ne objavljujte ih javno.
 
 ### 10.5 MPP MES (ranije WinCC nadzor)
-„MPP MES”, prvo dugme u redu pogona na strani „Flotacija” (ko ima pravo pregleda, klikom na naziv gore levo na svojoj strani dolazi tamo). Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → MPP MES”.
+„MPP MES”, prvo dugme u redu pogona na strani „Flotacija” i stavka u gornjem meniju grupe (na telefonu u „Više”). Kolektor šalje podatke iz WinCC-a na ovaj server, samo u jednom smeru, a pregledaju se na stranici. **Podaci se samo gledaju, opremom se odavde ne upravlja.** Na početku stranicu vidi samo administrator sistema. Drugim ulogama pristup se daje u „Uloge i prava → MPP MES”.
 
 - **Gore desno** je stanje svakog izvora i koliko je podataka primljeno u poslednjih sat vremena. Kod „Prekid veze” i „Podaci ne stižu” uređaji na šemi izblede i umesto vrednosti stoji „—”. Stare vrednosti se ne prikazuju kao trenutne.
 - **Šema procesa**: zeleno radi (i pokreće se), sivo stoji, crveno trepće kad je kvar, izbledelo nema podatke. Uvećajte točkićem ili sa dva prsta, pomerajte prevlačenjem (najviše se umanjuje do cele šeme; van šeme se ne može). Kliknite uređaj da vidite vrednosti, pa „Prikaži trend”; **dvoklik na uređaj odmah otvara trend**. „Ceo ekran” ostavlja samo šemu i red za izbor šeme; na telefonu se prikaz sam okreće vodoravno (držite telefon položeno). Vraćate se dugmetom „Izađi iz celog ekrana” ili tasterom za nazad. Pored „Radi”, „Stoji” i „Kvar” stoji broj uređaja na ovoj šemi; klik vodi na jedan od njih, sledeći klik na naredni. Znak ⚠ uz naziv šeme pokazuje broj kvarova na njoj. „‹” i „›” menjaju šemu. Na računaru, tabletu i otvorenom preklopnom telefonu, u prikazu preko celog ekrana (kad ima više šema) sve šeme su poređane kao dugmad iznad šeme; klik prelazi na izabranu, a crveni broj je broj kvarova na njoj. Dugmad sa isprekidanim okvirom su paneli podataka i otvaraju se u prozoru.
