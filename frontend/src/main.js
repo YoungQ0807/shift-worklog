@@ -11,13 +11,14 @@ import { inApp } from './nativeApp'
 import { installBackClose } from './backClose'
 import { installPinchZoom } from './pinchZoom'
 import { installSelectClose } from './selectClose'
-import { installKeyboard, vRove } from './keyboard'
+import { installKeyboard, vPress, vRove } from './keyboard'
 
 setLang(i18n.global.locale.value)
 
 const app = createApp(App).use(createPinia()).use(router).use(i18n).use(ElLoading).use(ElMessage)
 app.config.globalProperties.$pn = personName // 模板里显示人名用 $pn(name)：自带管理员跟着语言显示
 app.directive('rove', vRove) // 方向键在列表 / 表格里移动（只在电脑上，见 keyboard.js）
+app.directive('press', vPress) // 不是按钮但能点的东西：能用键盘停到、回车点它
 app.mount('#app')
 installKeyboard()
 

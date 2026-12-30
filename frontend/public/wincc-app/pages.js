@@ -47,7 +47,7 @@
     const lim = k => { const [l, box] = nmb(k); return [l, h('div', { class: 'limitRow' }, box, h('span', {}, t('lasting')), A.number(o[k + '_delay'] ?? 5, x => { o[k + '_delay'] = x; }, { class: 'sec', min: 0, max: 3600, int: true, required: true, 'aria-label': `${t(k)} · ${t('lasting')} ${t('secThen')}` }), h('span', {}, t('secThen')))]; };
     const err = h('div', { class: 'err' }), NM = ['name_zh', 'name_sr', 'name_en'], again = h('input', { type: 'checkbox', checked: NM.some(k => p[k]) }); /* 打开时没有备注就不清空别的语言，可能刚有人填了 */
     const box = h('div', {}, h('p', { class: 'muted tagcode', style: 'margin-bottom:10px' }, p.item_id), h('div', { class: 'form' }, h('span'), h('p', { class: 'muted' }, t('cHint')), inp('name_zh'), inp('name_sr'), inp('name_en'), NM.some(k => p[k]) && [h('span'), h('label', { class: 'check' }, again, t('cAgain'))], inp('unit', { maxLength: 30 }), p.kind !== 'bool' && [...nmb('decimals', { min: 0, max: 6, int: true, required: true }), ...lim('lo'), ...lim('hi'), h('span'), h('p', { class: 'muted' }, t('delayHint')), h('span'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.alarm, onchange: e => { o.alarm = e.target.checked; } }), t('alarmOn'))]), err);
-    A.dialog(t('editPoint'), box, [[t('cancel'), '', null], [t('save'), 'primary', async () => {
+    A.dialog(t('editPoint'), box, [[t('cancel'), '', null], [t('save'), 'primary kb-ctrl', async () => {
         err.textContent = ''; if (!A.valid(box)) return false;
         const ch = { id: p.id }; for (const k of ['name_zh', 'name_sr', 'name_en', 'unit', 'decimals', 'lo', 'hi', 'lo_delay', 'hi_delay', 'alarm']) if ((o[k] ?? null) !== (p[k] ?? null)) ch[k] = o[k] ?? null;
         const mine = NM.filter(k => k in ch), redo = again.checked && mine.length === 1 && ch[mine[0]];
@@ -180,7 +180,7 @@
       const show = () => chips.replaceChildren(...o.point_ids.map(id => h('span', { class: 'chip' }, A.name(A.byId.get(id)) || '#' + id, h('button', { type: 'button', 'aria-label': t('del'), onclick: () => A.kb.after(chips, () => { o.point_ids = o.point_ids.filter(x => x !== id); show(); }, at) }, '×'))));
       const kind = () => { at.disabled = o.kind === 'shift'; }; const chk = (k, l) => [h('span'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o[k], onchange: e => { o[k] = e.target.checked; } }), t(l))];
       A.dialog(t(r ? 'editR' : 'newReport'), h('div', { class: 'form' }, h('label', {}, t('name')), h('input', { value: o.name, maxLength: 80, 'aria-label': t('name'), oninput: e => { o.name = e.target.value.trim(); } }), h('label', {}, t('kind')), select(['shift', 'daily', 'weekly', 'monthly'].map(k => [k, t('k_' + k)]), o.kind, x => { o.kind = x; kind(); }, { 'aria-label': t('kind') }), h('label', {}, t('sendAt')), at, h('label', {}, t('lang')), select([['zh', '中文'], ['sr', 'Srpski'], ['en', 'English']], o.lang, x => { o.lang = x; }, { 'aria-label': t('lang') }), h('label', {}, t('points')), A.picker(null, id => { if (id != null && !o.point_ids.includes(id)) { o.point_ids.push(id); show(); } }, { clear: true, placeholder: t('addPoint') }), h('span'), chips, chk('feishu', 'toFeishu'), chk('ai', 'aiAdd'), h('span'), h('p', { class: 'muted' }, t('aiHint')), chk('enabled', 'enabled')),
-        [[t('cancel'), '', null], [t('save'), 'primary', async () => { if (!o.name) { A.toast(t('needName')); return false; } if (!o.point_ids.length) { A.toast(t('needPoints')); return false; } await put(r ? list.map(x => x === r ? o : x) : [...list, o]); }]]); show(); kind();
+        [[t('cancel'), '', null], [t('save'), 'primary kb-ctrl', async () => { if (!o.name) { A.toast(t('needName')); return false; } if (!o.point_ids.length) { A.toast(t('needPoints')); return false; } await put(r ? list.map(x => x === r ? o : x) : [...list, o]); }]]); show(); kind();
     }
     draw();
   };
@@ -239,7 +239,7 @@
         h('label', {}, t('botSecret')), sec, b?.has_secret && [h('span'), h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: e => { clear = e.target.checked; sec.disabled = clear; } }), t('botClear'))],
         h('label', {}, t('botKinds')), h('div', { class: 'row' }, KINDS.map(k => tick(() => f.kinds, k, t('bk_' + k)))), h('label', {}, t('sources')), h('div', {}, h('div', { class: 'row' }, src.map(c => tick(() => f.sources, c, srcName(c)))), h('small', { class: 'muted' }, t('botSrcHint'))),
         h('label', {}, t('lang')), select([['zh', '中文'], ['sr', 'Srpski'], ['en', 'English']], f.lang, x => { f.lang = x; }, { 'aria-label': t('lang') }), h('span'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.enabled, onchange: e => { f.enabled = e.target.checked; } }), t('enabled'))), err),
-        [[t('cancel'), '', null], [t('save'), 'primary', async () => {
+        [[t('cancel'), '', null], [t('save'), 'primary kb-ctrl', async () => {
           err.textContent = !f.name ? t('needName') : !b && !url ? t('x_webhook') : !f.kinds.length ? t('botNoKind') : ''; if (err.textContent) return false;
           const n = { ...f, ...(url ? { url } : {}), ...(clear ? { secret: '' } : secret ? { secret } : {}) }; try { await putBots(b ? bots.items.map(x => x === b ? n : plain(x)) : [...bots.items.map(plain), n]); } catch (e) { err.textContent = e.message; return false; }
         }]]);

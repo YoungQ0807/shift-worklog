@@ -281,7 +281,7 @@ defineExpose({ load })
         <RowActions :items="actions(row)" :max="2" />
       </article>
     </div>
-    <el-table v-else ref="tableRef" :data="rows" row-key="id" border size="small" :empty-text="t('spare.alert.none')" @selection-change="onSelect">
+    <el-table v-else ref="tableRef" v-rove :data="rows" row-key="id" border size="small" :empty-text="t('spare.alert.none')" @selection-change="onSelect">
       <el-table-column v-if="canManage" type="selection" width="40" :selectable="row => rowCanManage(row)" />
       <el-table-column :label="t('spare.alert.status')" width="105"><template #default="{ row }"><el-tag :type="row.status === 'open' ? 'warning' : 'success'" size="small">{{ t('spare.alert.statuses.' + row.status) }}</el-tag></template></el-table-column>
       <el-table-column :label="t('spare.alert.problem')" min-width="270"><template #default="{ row }"><small class="spi-muted">{{ categoryLabel(row.category) }}</small><p class="spi-problem">{{ problemText(row) }}</p><details v-if="rawText(row)" class="spi-raw"><summary>{{ t('spare.alert.original') }}</summary><pre>{{ rawText(row) }}</pre></details></template></el-table-column>
@@ -292,7 +292,7 @@ defineExpose({ load })
     </el-table>
     <el-pagination v-if="total > 30" v-model:current-page="page" :page-size="30" :total="total" layout="prev,pager,next" :small="narrow" @current-change="load" />
 
-    <el-dialog v-model="batchOpen" :title="batchAction === 'unlink' ? t('spare.alert.batchUnlink') : t('spare.alert.batchNoteTitle', { n: selCount })" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
+    <el-dialog v-model="batchOpen" :data-enter="batchAction === 'unlink' ? 'cancel' : 'ctrl'" :title="batchAction === 'unlink' ? t('spare.alert.batchUnlink') : t('spare.alert.batchNoteTitle', { n: selCount })" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
       <p class="spi-hint">{{ batchAction === 'unlink' ? t('spare.alert.batchUnlinkHint') : t('spare.alert.batchNoteHint') }}</p>
       <p class="spi-count">{{ allMatching ? t('spare.alert.selectAllOn', { n: total }) : t('spare.alert.selected', { n: picked.length }) }}</p>
       <el-form label-position="top" @submit.prevent="submitBatch">
@@ -302,7 +302,7 @@ defineExpose({ load })
     </el-dialog>
 
     <SpareMergeDialog :issue="merging" @close="merging=null" @merged="merged" />
-    <el-dialog v-model="unlinkOpen" :title="t('spare.alert.unlinkTitle')" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
+    <el-dialog v-model="unlinkOpen" data-enter="cancel" :title="t('spare.alert.unlinkTitle')" width="min(520px, 96vw)" append-to-body :close-on-click-modal="false">
       <p v-if="unlinkRow" class="spi-problem">{{ problemText(unlinkRow) }}</p>
       <p v-if="unlinkRow?.spare" class="spi-related">{{ spareName(unlinkRow.spare) }} · {{ unlinkRow.spare.model }}</p>
       <p class="spi-hint">{{ t('spare.alert.unlinkHint') }}</p>

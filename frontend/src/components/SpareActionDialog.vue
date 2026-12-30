@@ -87,7 +87,7 @@ async function save() {
         </div>
         <div class="spa-loc-preview">{{ location ? t('spare.locPreview', { loc: location }) : '\u00a0' }}</div>
         <div v-if="kind === 'receive' && balances.length" class="spa-loc-used">{{ t('spare.locUsed') }}
-          <el-tag v-for="b in balances" :key="b.id" size="small" effect="plain" class="spa-loc-tag" @click="setLoc(b.location)">{{ b.location }}</el-tag>
+          <el-tag v-for="b in balances" :key="b.id" size="small" effect="plain" v-press class="spa-loc-tag" @click="setLoc(b.location)">{{ b.location }}</el-tag>
         </div>
       </el-form-item>
       <el-form-item v-if="kind !== 'reverse'" :label="t(kind === 'count' ? 'spare.actual' : 'spare.quantity')" required>

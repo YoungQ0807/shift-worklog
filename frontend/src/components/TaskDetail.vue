@@ -625,7 +625,7 @@ function histText(h) {
       </el-collapse>
     </div>
     <el-skeleton v-else :rows="6" animated />
-    <el-dialog v-model="takeOpen" :title="t('continuation.continue')" width="min(480px, 94vw)" append-to-body>
+    <el-dialog v-model="takeOpen" data-enter="cancel" :title="t('continuation.continue')" width="min(480px, 94vw)" append-to-body>
       <el-form v-if="task" label-position="top">
         <el-form-item :label="t('continuation.myStart')">
           <DateTimeField v-model="takeStart" :min="task.created_at" :max="'now'" :clearable="false" style="width: 100%" />
@@ -655,7 +655,7 @@ function histText(h) {
         <el-button type="success" :loading="busy" @click="confirmDone">{{ t('task.done_action') }}</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-model="workOpen" :title="t('continuation.' + workAction)" width="min(480px, 94vw)" append-to-body>
+    <el-dialog v-model="workOpen" data-enter="cancel" :title="t('continuation.' + workAction)" width="min(480px, 94vw)" append-to-body>
       <el-form v-if="task" label-position="top">
         <el-form-item :label="t(workAction === 'continue' ? 'continuation.previousEnd' : 'task.end')">
           <DateTimeField v-model="workEnd" :min="task.start_at" :max="'now'" :clearable="false" style="width: 100%" />

@@ -14,12 +14,12 @@ Object.assign(TXT, {
   kbEdit: ['修改画面时', 'Pri izmeni šeme', 'While editing a diagram'], kbEditHow: ['Page Up / Page Down 选上一个 / 下一个图形，方向键移动它，回车去改属性，Esc 回到画面', 'Page Up / Page Down bira oblik, strelice ga pomeraju, Enter otvara svojstva, Esc vraća na šemu', 'Page Up / Page Down picks a shape, arrows move it, Enter goes to its properties, Esc returns to the diagram'],
 });
 (() => {
-  const A = APP, { h, t } = A, K = A.kb = { on: false }; // on：最近一次操作是键盘（鼠标点开的窗口不抢焦点）
+  const A = APP, { h, t } = A, DESK = matchMedia('(hover: hover) and (pointer: fine)').matches /* 手机、平板不装，和主系统一样 */, K = A.kb = { on: false }; // on：最近一次操作是键盘（鼠标点开的窗口不抢焦点）
   const DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }, FOCUS = 'button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]';
   const seen = e => e.getClientRects().length > 0, plain = e => !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey, idle = () => !document.activeElement || document.activeElement === document.body;
   K.idle = idle;
   /** 一排里的第 i 个删掉、重画了：焦点给补上来的那个 */
-  K.after = (box, fn, spare) => { const i = [...box.querySelectorAll('button')].indexOf(document.activeElement); fn(); if (i >= 0 && idle()) { const all = box.querySelectorAll('button'); (all[Math.min(i, all.length - 1)] || spare)?.focus(); } };
+  K.after = (box, fn, spare) => { const i = K.on ? [...box.querySelectorAll('button')].indexOf(document.activeElement) : -1; fn(); if (i >= 0 && idle()) { const all = box.querySelectorAll('button'); (all[Math.min(i, all.length - 1)] || spare)?.focus(); } };
   const first = (box, q = FOCUS) => [...box.querySelectorAll(q)].find(seen);
   addEventListener('pointerdown', () => { K.on = false; }, true);
 
@@ -37,10 +37,11 @@ Object.assign(TXT, {
 
   // ---- 一片能点的东西 ----
   const roves = new Map(); // 容器 → { q, key, cur, move }
-  const idOf = (r, e) => { const tr = e.closest('tr'); return e.dataset.k || e.dataset.id || (tr ? `${tr.dataset.k ?? [...tr.parentNode.children].indexOf(tr)}/${[...tr.querySelectorAll(r.q)].indexOf(e)}` : null); };
+  const idOf = (r, e) => { const tr = e.closest('tr'); return e.dataset.k || e.dataset.id || (tr ? `${tr.dataset.k ?? [...tr.parentNode.children].indexOf(tr)}/${[...tr.querySelectorAll('button,input')].indexOf(e)}` : null); }; // 数全部按钮，灰掉的也算，不然排序后会认错
+  const rowOf = key => key?.includes('/') ? key.slice(0, key.lastIndexOf('/') + 1) : null;
   const items = (box, r) => [...box.querySelectorAll(r.q)].filter(seen);
   function mark(box) {
-    const r = roves.get(box), all = items(box, r); let cur = all.includes(r.cur) ? r.cur : r.key != null && all.find(e => idOf(r, e) === r.key); cur ||= all[0];
+    const r = roves.get(box), all = items(box, r); let cur = all.includes(r.cur) ? r.cur : r.key != null && (all.find(e => idOf(r, e) === r.key) || (rowOf(r.key) && all.find(e => idOf(r, e)?.startsWith(rowOf(r.key))))); cur ||= all[0]; r.live ||= box.isConnected;
     for (const e of box.querySelectorAll(r.q)) { const v = e === cur ? '0' : '-1'; if (e.getAttribute('tabindex') !== v) e.setAttribute('tabindex', v); }
     if (r.cur !== cur) r.cur = cur; return cur;
   }
@@ -48,13 +49,14 @@ Object.assign(TXT, {
   function focusOn(e, r) { if (!e) return false; e.focus({ preventScroll: !!r?.move }); if (r?.move) r.move(e); else e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return true; }
   /** move(元素)：自己负责让它露出来（流程图要平移画面，不能滚页面） */
   K.rove = (box, q, move) => {
-    if (roves.has(box)) return; const r = { q, move, cur: null, key: null }; roves.set(box, r); let wait = 0;
+    if (!DESK || roves.has(box)) return; sweep(); const r = { q, move, cur: null, key: null, live: false }; roves.set(box, r); let wait = 0;
     const again = () => { wait = 0; if (!box.isConnected) return; const lost = r.cur && !r.cur.isConnected && last === r.cur, cur = mark(box); if (lost && idle()) focusOn(cur, r); };
-    r.ob = new MutationObserver(() => { wait ||= requestAnimationFrame(again); }); r.ob.observe(box, { childList: true, subtree: true });
+    const has = n => n.nodeType === 1 && (n.matches(q) || n.querySelector(q)); // 只更新读数的不管（2 秒一次）
+    r.ob = new MutationObserver(ms => { if (!wait && ms.some(m => [...m.addedNodes, ...m.removedNodes].some(has))) wait = requestAnimationFrame(again); }); r.ob.observe(box, { childList: true, subtree: true });
     box.addEventListener('focusin', e => { if (e.target.matches(r.q)) hold(r, e.target); }); mark(box);
   };
   const boxOf = e => { for (let b = e; b; b = b.parentElement) { const r = roves.get(b); if (r) return e.matches(r.q) ? [b, r] : null; } return null; };
-  const sweep = () => { for (const [b, r] of roves) if (!b.isConnected) { r.ob.disconnect(); roves.delete(b); } };
+  const sweep = () => { for (const [b, r] of roves) if (r.live && !b.isConnected) { r.ob.disconnect(); roves.delete(b); } };
   /** 没选中东西时按方向键、或关了弹窗焦点丢了：回到页面里上次停的地方 */
   K.enter = (scope = $view()) => { sweep(); for (const [b, r] of roves) if (scope.contains(b) && seen(b)) { const cur = mark(b); if (cur) return focusOn(cur, r); } return false; };
   /** 外层页面把焦点交进来 */
@@ -73,11 +75,19 @@ Object.assign(TXT, {
   // ---- 按键 ----
   const GROUP = '.foot,.info,.row,.flowBar,.legend,.zoom,.twBar,.twHead,.checkBar,#bar', PRESS = 'button,a[href]';
   const oneLine = e => e.tagName === 'INPUT' && ['text', 'search', 'password', 'url', 'tel', 'email'].includes(e.type) && !e.readOnly && !e.getAttribute('list');
+  /** 说明 */
+  K.help = () => {
+    const rows = [['↑ ↓ ← →', 'kbMove'], ['Enter', 'kbEnter'], ['Ctrl + Enter', 'kbSave'], ['Esc', 'kbEsc'], ['Space', 'kbSpace'], ['Page Up / Down', 'kbPage'], ['+  −  0', 'kbZoom'], ['/', 'kbFind'], [t('kbTrend'), 'kbTrendHow'], [t('kbWin'), 'kbWinHow'], ...(A.meta.can_edit ? [[t('kbEdit'), 'kbEditHow']] : [])];
+    A.dialog(t('kb'), h('dl', { class: 'kbList' }, rows.flatMap(([k, x]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, t(x))])), [[t('close'), 'primary', null]]).querySelector('.foot button').focus();
+  };
+
+  if (!DESK) return;
   // 按住回车只算第一下；输入法选字的回车不算
   addEventListener('keydown', e => { K.on = true; if (e.key !== 'Enter') return; if (e.isComposing || e.keyCode === 229) { e.stopPropagation(); return; } if (e.repeat && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); e.stopPropagation(); } }, true);
-  function press(e) { // 小弹窗回车、大表单 Ctrl+回车 = 点主按钮
-    const d = e.target.closest('dialog'), ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, main = d?.querySelector(':scope > .foot .primary'); if (!main) return false;
-    const small = [...d.querySelectorAll('input,select,textarea')].filter(seen).length <= 3; if (!ctrl && !(plain(e) && small && oneLine(e.target))) return false;
+  /** 主按钮上写了 kb-save（单行框里回车也算）或 kb-ctrl（只认 Ctrl+回车）的弹窗才有快捷保存；确认框、批量导入不写，只能自己去按 */
+  function press(e) {
+    const d = e.target.closest('dialog'), ctrl = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, main = d?.querySelector(':scope > .foot .kb-save,:scope > .foot .kb-ctrl'); if (!main || e.target.tagName === 'BUTTON') return false;
+    if (!ctrl && !(plain(e) && main.matches('.kb-save') && oneLine(e.target))) return false;
     e.target.blur(); e.target.focus({ preventScroll: true }); setTimeout(() => { if (d.open && !main.disabled) main.click(); }); return true; // 数字框离开时才认刚打的字
   }
   function scroll(e) { // 没有能选的东西：方向键、翻页键滚动页面
@@ -85,7 +95,10 @@ Object.assign(TXT, {
   }
   addEventListener('keydown', e => {
     const el = e.target; if (e.defaultPrevented || !el.closest) return; const d = DIR[e.key];
-    if (e.key === 'Enter') { if (press(e)) e.preventDefault(); return; } if (!plain(e)) return;
+    if (e.key === 'Enter') { if (press(e)) e.preventDefault(); else if (plain(e) && el.type === 'radio') { e.preventDefault(); el.click(); } return; } if (!plain(e)) return;
+    if (d && el.type === 'radio') { // 单选：方向键只移动，空格或回车才选
+      const all = [...document.querySelectorAll('input[type=radio]')].filter(x => x.name === el.name && !x.disabled && seen(x)), to = all[all.indexOf(el) + d[0] + d[1]]; e.preventDefault(); if (to) focusOn(to); return;
+    }
     if (el.tagName === 'SELECT') { // 收着的下拉框：方向键打开它，不直接换掉
       let open = false; try { open = el.matches(':open'); } catch { /* 旧浏览器不认 */ } if (d && !open) { e.preventDefault(); try { el.showPicker(); } catch { /* 不支持就用空格打开 */ } } return;
     }
@@ -104,10 +117,4 @@ Object.assign(TXT, {
   });
   // 弹窗关了、原来的按钮已经重画掉了：回到列表里
   document.addEventListener('close', () => setTimeout(() => { if (K.on && idle() && !document.querySelector('dialog[open]')) K.enter(); }, 60), true);
-
-  /** 说明 */
-  K.help = () => {
-    const rows = [['↑ ↓ ← →', 'kbMove'], ['Enter', 'kbEnter'], ['Ctrl + Enter', 'kbSave'], ['Esc', 'kbEsc'], ['Space', 'kbSpace'], ['Page Up / Down', 'kbPage'], ['+  −  0', 'kbZoom'], ['/', 'kbFind'], [t('kbTrend'), 'kbTrendHow'], [t('kbWin'), 'kbWinHow'], ...(A.meta.can_edit ? [[t('kbEdit'), 'kbEditHow']] : [])];
-    A.dialog(t('kb'), h('dl', { class: 'kbList' }, rows.flatMap(([k, x]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, t(x))])), [[t('close'), 'primary', null]]).querySelector('.foot button').focus();
-  };
 })();

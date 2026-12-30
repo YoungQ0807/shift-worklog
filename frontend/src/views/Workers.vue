@@ -317,7 +317,7 @@ async function saveBulk() {
       <el-checkbox v-model="showInactive" @change="load">{{ t('workers.showInactive') }}</el-checkbox>
       <template v-if="!readonly">
         <el-button @click="download('/workers/export.xlsx', { lang: locale }, 'workers.xlsx')">{{ t('workers.export') }}</el-button>
-        <el-tooltip :content="t('workers.importHint')" placement="bottom" :show-after="300">
+        <el-tooltip :content="t('workers.importHint')" placement="bottom" :show-after="300" :trigger-keys="[]">
           <el-button @click="fileInput.click()">{{ t('workers.import') }}</el-button>
         </el-tooltip>
         <input ref="fileInput" type="file" accept=".xlsx" hidden @change="importFile" />
@@ -328,7 +328,7 @@ async function saveBulk() {
     </div>
     <div class="muted small">{{ !readonly ? t('workers.editHint') : wide || !auth.can('worker.pin') ? '' : t('workers.leaderHint') }}</div>
 
-    <div v-if="ready" v-rove="'tr:not(.draft) > td.cell, td.c-role, td.c-ops'" class="sheet-wrap">
+    <div v-if="ready" v-rove="'tr:not(.draft) > td.cell, td.c-role, td.c-score, td.c-ops'" class="sheet-wrap">
       <table class="sheet">
         <thead>
           <tr>

@@ -60,7 +60,7 @@ function update(card) {
 
 <template>
   <el-dialog v-model="open" class="rcards-dlg" :title="t('rcard.pending')" width="min(760px, 96vw)" top="5vh" append-to-body>
-    <div v-loading="loading" v-rove="'.rcard'" class="rcd-list">
+    <div v-loading="loading" v-rove class="rcd-list">
       <RepairCard v-for="c in items" :key="c.id" :card="c" @update="update" @stale="load" @open-task="emit('open-task', $event)" />
       <p v-if="!loading && !items.length" class="rcd-none">{{ failed ? t('common.requestFailed') : t('rcard.noPending') }}</p>
     </div>

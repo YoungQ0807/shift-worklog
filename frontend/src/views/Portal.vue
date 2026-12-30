@@ -85,7 +85,7 @@ async function enter(d) {
       <LiveCounts v-if="liveUnits.length" :units="liveUnits" />
     </template>
     <el-empty v-if="!loading && !deps.length && (shop || !shops.length)" :description="shop ? t('plant.noUnits') : t('plant.empty')" />
-    <div v-loading="loading" class="grid" element-loading-background="transparent">
+    <div v-rove v-loading="loading" class="grid" element-loading-background="transparent">
       <template v-if="!shop">
         <button v-for="w in shops" :key="'w' + w.id" type="button" class="card shop" @click="openShop(w)">
           <div class="name">{{ localName(w) }}</div>

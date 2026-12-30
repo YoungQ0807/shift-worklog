@@ -79,6 +79,7 @@ function close() {
 }
 </script>
 <template>
+ <!-- kb-ok: 要先选文件、检查，再点导入；按钮都能用 Tab 到，不给快捷导入 -->
  <el-dialog v-model="visible" :title="t('spare.excel')" width="min(1060px,96vw)" append-to-body :close-on-click-modal="false" :show-close="!busy" :close-on-press-escape="!busy" @closed="close">
   <p v-if="canImport" class="sex-hint">{{t('spare.excelHint')}} {{catalog ? t('spare.matchHelp') : ''}}</p>
   <div class="sex-tools">

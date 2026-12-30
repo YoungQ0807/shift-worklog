@@ -140,7 +140,7 @@
   function askName(s) {
     return new Promise(res => {
       let ok = false; const f = h('div', { class: 'form' }, ['zh', 'sr', 'en'].map((c, i) => [h('label', { htmlFor: 'n' + c }, t(['nZh', 'nSr', 'nEn'][i])), h('input', { id: 'n' + c, maxLength: 80, value: s['name_' + c] || '', oninput: e => { s['name_' + c] = e.target.value.trim(); } })]).flat());
-      A.dialog(t('newScreen'), f, [[t('cancel'), '', null], [t('ok'), 'primary', () => { if (!s.name_zh && !s.name_sr && !s.name_en) { A.toast(t('needName')); return false; } ok = true; /* 没写的语言留空，服务器会翻译 */ }]]).addEventListener('close', () => res(ok));
+      A.dialog(t('newScreen'), f, [[t('cancel'), '', null], [t('ok'), 'primary kb-save', () => { if (!s.name_zh && !s.name_sr && !s.name_en) { A.toast(t('needName')); return false; } ok = true; /* 没写的语言留空，服务器会翻译 */ }]]).addEventListener('close', () => res(ok));
     });
   }
 
@@ -272,7 +272,7 @@
       !A.offline && h('button', { class: 'hideS', onclick: () => A.panel.link(s.data.panel) }, t('pnEmbed')),
       edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))]), h('div', { class: 'pnPage' }, box));
     A.panel.mount(box, () => list.find(x => x.id === s.id), focus); A.onTexts = () => A.panel.redraw(); if (edits) A.manage.drop(v);
-    const keys = e => { if (e.repeat || e.target.closest?.('input,select,dialog') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === '/') A.manage.find(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else return; e.preventDefault(); };
+    const keys = e => { if (e.repeat || e.target.closest?.('input,select,dialog,.twin') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === '/') A.manage.find(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else return; e.preventDefault(); };
     addEventListener('keydown', keys); A.cleanup = () => removeEventListener('keydown', keys);
   }
   function view(v, here = () => true, focus = null) {
@@ -313,14 +313,14 @@
       return [rows.length > 0 && h('div', { class: 'vlist' }, h('h4', {}, t('vars')), rows.map(r => r[0])), fill];
     }
     /** 键盘打开的（或焦点本来就在小窗里）：焦点进小窗，关了还给设备 */
-    function show(it) {
+    function show(it, quiet) { // quiet：只是重画，不去抢焦点
       const from = open, inside = !!info?.contains(document.activeElement); open = it; info?.remove(); info = sync = null; if (inside && !it && from) c.els.get(from.id)?.focus({ preventScroll: true }); if (!it) { if (c.room) { c.room = null; c.set(); } return; }
       const rows = sigs(it), st = shown(it), ids = [...new Set(rows.map(r => r[1]).filter(x => x != null))];
       const [vl, fill] = varRows(it), all_ = [...new Set([...ids, ...(it.vars || []).map(v => v.point).filter(x => x != null && A.byId.has(x))])];
       info = h('div', { class: it.vars?.length ? 'info wideInfo' : 'info' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, title(s, it)), h('button', { onclick: () => show(null) }, t('close'))),
         ids.length || rows.length ? facts(it) : null, vl, /* 只有变量的设备不写「没绑信号」 */
         checking && edits && checkBox(it, st), h('div', { class: 'row' }, !A.offline && all_.length > 0 && h('button', { class: checking ? '' : 'primary', onclick: () => A.twin.open(it, title(s, it)) }, t('openTrend')), edits && hasVars(it.type) && h('button', { class: 'hideS', onclick: () => edit(v, s, here, it.id).catch(A.fail) }, t('editVars'))));
-      stage.append(info); if (A.kb.on && (inside || A.kb.idle() || document.activeElement?.closest?.('.dev,.checkBar'))) { const main = !checking && info.querySelector('.primary'); if (main) main.focus(); else { info.tabIndex = -1; info.focus(); } } // 核对时不停在「一致」上，免得误按
+      stage.append(info); if (A.kb.on && (inside || !quiet && (A.kb.idle() || document.activeElement?.closest?.('.dev,.checkBar')))) { const main = !checking && info.querySelector('.primary'); if (main) main.focus(); else { info.tabIndex = -1; info.focus(); } } // 核对时不停在「一致」上，免得误按
       if (it.vars?.length) { const check = sync; sync = () => { fill(); if (check) check(); else info?.querySelector('dl')?.replaceWith(facts(it)); }; }
       sync ||= () => info?.querySelector('dl')?.replaceWith(facts(it));
     }
@@ -364,14 +364,14 @@
       tapped = hit; tapAt = e.timeStamp; far = [e.clientX, e.clientY]; c.els.get(hit.id)?.classList.add('tapped'); wait = setTimeout(() => { untap(); if (here()) show(hit); }, 300);
     };
     const keys = e => {
-      if (e.target.closest?.('input,select,dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || e.target.closest?.('input,select,dialog,.twin') || e.ctrlKey || e.metaKey || e.altKey) return;
       const dev = (e.key === 'Enter' || e.key === ' ') && document.activeElement?.closest?.('.dev'); if (dev) { e.preventDefault(); if (!e.repeat) { untap(); show(parts(s).find(i => i.id === dev.dataset.id)); } return; }
       const btn = (e.key === 'Enter' || e.key === ' ') && document.activeElement?.closest?.('.t-button'); if (btn) { e.preventDefault(); if (!e.repeat) A.panel.open(s.data.items.find(i => i.id === btn.dataset.id)?.open); return; }
       if (e.key === '/') A.manage.find(); else if (e.key === 'Escape' && open) show(null); else if (e.key === 'Escape' && A.twin.isOpen()) A.twin.close(); else if (e.key === 'Escape' && isFull) leaveFull(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else if (e.key === '+') c.step(1 / 1.3); else if (e.key === '-') c.step(1.3); else if (e.key === '0') c.fit(); else return; e.preventDefault();
     };
     addEventListener('keydown', keys); A.cleanup = () => { untap(); removeEventListener('keydown', keys); };
     let seen = A.pointsAt; // 点表重新取过，看看等着的信号有没有来
-    A.onLive = () => { if (seen !== A.pointsAt) { seen = A.pointsAt; if (!A.offline && adopt(s)) redraw(); } c.refresh(); tally(); if (!open) return; if (info?.contains(document.activeElement) || open.vars?.length) sync?.(); /* 正在填说明、或变量很多滚到一半：只更新读数 */ else show(open); };
+    A.onLive = () => { if (seen !== A.pointsAt) { seen = A.pointsAt; if (!A.offline && adopt(s)) { redraw(); if (open) show(open, true); } } c.refresh(); tally(); if (!open) return; sync?.(); /* 只更新读数：小窗重建会丢掉正在填的、滚到的和焦点 */ };
   }
   /** 下载单个 HTML：程序 + 画面 + 此刻的数值，不联网也能看 */
   async function saveHtml() {
@@ -610,7 +610,7 @@
         const line = h('div', { class: 'varLine' }, name, point, unit, dec, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!v.show, onchange: e => { if (e.target.checked) v.show = true; else delete v.show; } }), t('varShow')), h('button', { class: 'danger', onclick: () => { list_.splice(list_.indexOf(v), 1); line.remove(); } }, t('del'))); return line; };
       box.append(...list_.map(row));
       const add_ = h('button', { onclick: () => { if (list_.length >= MAX_VARS) return; const v = { id: newId() }; list_.push(v); box.append(row(v)); box.lastChild.querySelector('input').focus(); } }, t('addVar'));
-      const d = A.dialog(t('vars') + ' · ' + title({ data }, o), h('div', {}, h('p', { class: 'muted' }, t('varsHint')), box, add_), [[t('cancel'), '', null], [t('ok'), 'primary', () => { if (box.querySelector(':invalid')) return false; const keep = list_.filter(v => v.point != null || v.wait || ['zh', 'sr', 'en'].some(k => v['label_' + k])); if (keep.length) o.vars = keep; else delete o.vars; changed(); props(); }]]); d.classList.add('wide');
+      const d = A.dialog(t('vars') + ' · ' + title({ data }, o), h('div', {}, h('p', { class: 'muted' }, t('varsHint')), box, add_), [[t('cancel'), '', null], [t('ok'), 'primary kb-ctrl', () => { if (box.querySelector(':invalid')) return false; const keep = list_.filter(v => v.point != null || v.wait || ['zh', 'sr', 'en'].some(k => v['label_' + k])); if (keep.length) o.vars = keep; else delete o.vars; changed(); props(); }]]); d.classList.add('wide');
     }
     /** 旧画面上单独的数值框：按距离给出归到哪台设备、叫什么名字，人工确认后才改 */
     function absorb() {
@@ -678,6 +678,7 @@
     const fillPalette = () => palette.replaceChildren(pipeBtn, partsBtn, ...[...DRAW.TYPES].sort((a, b) => DRAW.isPart(b) - DRAW.isPart(a)).map(k => { const b = h('button', { onclick: () => add(k) }), [w, hh] = DRAW.size(k); b.innerHTML = `<svg viewBox="-4 -4 ${w + 8} ${hh + 8}" class="stop">${k === 'text' ? `<text x="${w / 2}" y="${hh}" text-anchor="middle" font-size="34">Aa</text>` : DRAW.shape(k, w, hh)}</svg>`; b.append(t('t_' + k)); return b; })); fillPalette();
     v.replaceChildren(h('div', { class: 'flowBar' }, saveBtn, undoBtn, redoBtn, exitBtn, hint), h('div', { class: 'flowArea' }, palette, stage, side));
     const keys = e => {
+      if (e.defaultPrevented || e.target.closest?.('#bar')) return; // 在顶栏上按方向键是换标签，不能把图形也挪了
       if (e.key === 'Escape' && side.contains(e.target)) { e.preventDefault(); c.svg.focus(); return; } // 从属性回到画面，还选着原来那个
       if (e.target.closest?.('input,select,dialog')) return;
       if (!pipe && (e.key === 'PageDown' || e.key === 'PageUp')) { const all = [...data.items.filter(i => i.type !== 'html'), ...data.pipes], i = all.findIndex(o => o.id === sel), d = e.key === 'PageDown' ? 1 : -1; e.preventDefault(); if (all.length) { const o = all[i < 0 ? (d > 0 ? 0 : all.length - 1) : (i + d + all.length) % all.length]; pick(o.id); c.reveal(o); c.svg.focus({ preventScroll: true }); } return; }

@@ -152,12 +152,12 @@ function setHover(at) { // 每帧最多更新一次：测点多时鼠标动得�
   cancelAnimationFrame(frame)
   frame = requestAnimationFrame(() => { hover.value = data.value ? at : null })
 }
-// 键盘：Tab 到曲线区，← → 移动光标（按住 Shift 走得快）
+// 键盘：Tab 到曲线区，← → 移动光标，一次一个采样点（按住 Shift 走得快）
 function key(e) {
   if (!data.value || !lanes.value.length || !['ArrowLeft', 'ArrowRight'].includes(e.key) || e.target !== e.currentTarget) return
   e.preventDefault()
   const { start, end, step } = data.value
-  const by = Math.max(step, Math.round((end - start) / 200 / step) * step) * (e.shiftKey ? 10 : 1)
+  const by = e.shiftKey ? Math.max(step, Math.round((end - start) / 200 / step) * step) * 10 : step
   const from = hover.value ?? Math.min(end - 1, Math.max(start, item.value.fault_at))
   setHover(Math.min(end - 1, Math.max(start, hover.value == null ? from : from + (e.key === 'ArrowLeft' ? -by : by))))
 }
@@ -258,6 +258,7 @@ const notes = computed(() => (item.value ? [
 </script>
 
 <template>
+  <!-- kb-ok: 看曲线的窗口，没有要保存的；图上的方向键在下面 key() -->
   <el-dialog v-model="open" class="fsd-dlg" :title="title" width="min(1080px, 96vw)" top="4vh" append-to-body>
     <template v-if="item">
       <div class="fsd-info">
@@ -270,7 +271,7 @@ const notes = computed(() => (item.value ? [
         </span>
       </div>
       <p v-for="n in notes" :key="n" class="fsd-muted fsd-note">{{ n }}</p>
-      <el-button-group v-rove="'button:not(:disabled)'" class="fsd-views">
+      <el-button-group class="fsd-views">
         <el-button v-for="v in VIEWS" :key="v.key" size="small" :type="view === v.key ? 'primary' : ''" :aria-pressed="view === v.key"
                    :disabled="!enabled(v)" @click="view = v.key; loadData()">{{ t('snap.view.' + v.key) }}</el-button>
       </el-button-group>

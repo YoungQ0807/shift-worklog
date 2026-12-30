@@ -190,6 +190,7 @@ const sections = computed(() => board.value && [
           <div class="list">
             <div v-for="task in board.planned" :key="task.id" class="row">
               <span class="pick"><el-checkbox disabled /></span>
+              <!-- kb-ok: 外层 Home.vue 的 v-rove 管着 -->
               <TaskCard :task="task" class="grow" @click="open(task)" />
             </div>
           </div>
@@ -235,6 +236,7 @@ const sections = computed(() => board.value && [
               </el-tooltip>
               <el-checkbox v-else disabled />
             </span>
+            <!-- kb-ok: 外层 Home.vue 的 v-rove 管着 -->
             <TaskCard :task="task" :incoming="sec.key === 'incoming'" class="grow" @click="open(task)" />
           </div>
           </template>

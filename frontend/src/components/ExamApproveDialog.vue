@@ -29,7 +29,7 @@ async function run() {
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="t('exam.bulkTitle')" width="min(520px,94vw)" append-to-body :close-on-click-modal="false">
+  <el-dialog v-model="visible" data-enter="cancel" :title="t('exam.bulkTitle')" width="min(520px,94vw)" append-to-body :close-on-click-modal="false">
     <div class="xad">
       <template v-if="!result">
         <p>{{ t('exam.bulkText', { n: questions.length }) }}</p>

@@ -176,7 +176,7 @@ const KIND_TYPE = { fault: 'danger', maintenance: 'warning', inspection: 'succes
     </div>
 
     <el-drawer v-model="tlOpen" :title="tlEq ? `${tlEq.code} · ${name(tlEq)}` : ''" :size="isNarrow() ? '100%' : '600px'" append-to-body>
-      <div v-loading="tlLoading" class="tl-body">
+      <div v-rove="'.ev-head button'" v-loading="tlLoading" class="tl-body">
         <section v-if="breakdown" class="part-breakdown">
           <h4>{{ t('parts.breakdown') }}</h4>
           <el-table :data="breakdown.parts" size="small" border>

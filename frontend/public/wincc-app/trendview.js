@@ -159,12 +159,12 @@ Object.assign(TXT, {
   /** 弹出一台设备的曲线。没有信号就什么都不做，返回 false */
   W.open = (it, title, only) => {
     const got = pickOf(it, title, only); if (A.offline || !got.length) return false;
-    if (!win) create(); const add = compare && win.sig.length > 0, base = add ? win.sig : [];
+    if (!win) create(); else if (!win.el.contains(document.activeElement)) win.back = document.activeElement; const add = compare && win.sig.length > 0, base = add ? win.sig : [];
     for (const g of got) { const old = base.find(x => x.id === g.id); if (old) old.on ||= g.on; else base.push(g); }
     let n = 0, over = false; for (const s of base) if (s.on && ++n > 8) { s.on = false; over = true; } if (over) A.toast(t('max8'));
     win.sig = base; win.sync(); host(); if (A.kb.on) win.el.querySelector('.lane canvas')?.focus(); return true;
   };
-  W.close = () => { if (!win) return; const w = win; win = null; w.plot.destroy(); w.ro.disconnect(); w.el.remove(); if (w.back?.isConnected && w.back !== document.body) w.back.focus?.(); else if (A.kb.on) A.kb.enter(); };
+  W.close = () => { if (!win) return; const w = win; win = null; w.plot.destroy(); w.ro.disconnect(); w.el.remove(); if (w.back?.isConnected && w.back !== document.body) w.back.focus?.(); if (A.kb.on && document.activeElement !== w.back) A.kb.enter([...document.querySelectorAll('dialog[open]')].at(-1)); };
   W.isOpen = () => !!win;
   W.live = () => win?.plot.live();
   /** 点表变了、换语言、显示设置变了 */

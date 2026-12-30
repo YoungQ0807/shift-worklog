@@ -84,7 +84,10 @@ function enter(e) {
   if (e.isComposing || e.keyCode === 229) return
   const all = [...e.target.closest('.xt-blanks').querySelectorAll('input')], next = all[all.indexOf(e.target) + 1]
   if (next) next.focus()
-  else { byKey = desktop; e.target.blur(); go(at.value + 1) }
+  else if (at.value === paper.value.items.length - 1) { // 最后一题的最后一空：停到「交卷」上，还要自己按
+    e.preventDefault()
+    document.querySelector('.xt-foot button:last-child')?.focus()
+  } else { byKey = desktop; e.target.blur(); go(at.value + 1) }
 }
 /** 电脑键盘：↑↓ 在选项里移动（不改答案），空格 / 回车选中，←→ 上一题 / 下一题；换题后光标在第一个选项或第一个空 */
 const main = ref(null)
@@ -244,14 +247,14 @@ onUnmounted(() => { window.removeEventListener('keydown', keys); window.removeEv
           <el-radio-group v-if="paper.langs.length > 1" v-model="lang" size="small"><el-radio-button v-for="l in paper.langs" :key="l" :value="l">{{ { zh: '中文', sr: 'Srpski', en: 'English' }[l] }}</el-radio-button></el-radio-group>
         </div>
       </header>
-      <nav ref="map" class="xt-map" :aria-label="t('exam.question')">
+      <nav ref="map" v-rove="{ item: 'button', start: '.here' }" class="xt-map" :aria-label="t('exam.question')">
         <button v-for="(it, i) in paper.items" :key="it.id" type="button" :class="[progress(it), { here: i === at, mark: marks.has(it.id) }]" :aria-current="i === at" :title="marks.has(it.id) ? t('exam.todoMark') : null" @click="go(i)">{{ i + 1 }}</button>
       </nav>
       <main ref="main" :key="item.id" :class="['xt-main', dir]" @touchstart.passive="down" @touchmove="move" @touchend="up" @touchcancel.passive="touch = null">
        <div class="xt-page">
         <div class="xt-row"><p class="xt-no">{{ at + 1 }} / {{ paper.items.length }} · {{ t('exam.type.' + item.type) }}{{ item.type === 'multi' ? ' · ' + t('exam.multiHint') : '' }}</p><button type="button" :class="['xt-flag', { on: marks.has(item.id) }]" :aria-pressed="marks.has(item.id)" @click="mark">⚑ {{ t('exam.mark') }}</button></div>
         <p class="xt-stem">{{ text(item.stem) }}</p>
-        <el-image v-if="item.image_url" :src="item.image_url" :preview-src-list="[item.image_url]" fit="contain" class="xt-img" preview-teleported />
+        <el-image v-press v-if="item.image_url" :src="item.image_url" :preview-src-list="[item.image_url]" fit="contain" class="xt-img" preview-teleported />
         <div v-if="item.options.length" class="xt-opts" :role="item.type === 'multi' ? 'group' : 'radiogroup'">
           <button v-for="o in item.options" :key="o.key" type="button" :role="item.type === 'multi' ? 'checkbox' : 'radio'" :aria-checked="item.type === 'multi' ? values[item.id].includes(o.key) : values[item.id] === o.key"
                   :class="{ on: item.type === 'multi' ? values[item.id].includes(o.key) : values[item.id] === o.key, sq: item.type === 'multi' }" @click="toggle(item, o.key)"><b>{{ o.key }}</b><span>{{ text(o) }}</span></button>
@@ -273,7 +276,7 @@ onUnmounted(() => { window.removeEventListener('keydown', keys); window.removeEv
     </template>
     <el-dialog v-model="confirming" data-enter="cancel" :title="t('exam.submitTitle')" width="min(420px,92vw)" append-to-body align-center :lock-scroll="false">
       <p>{{ t(finished ? 'exam.submitAll' : 'exam.submitLeft') }}</p>
-      <div class="xt-todo"><div v-for="[k, list] in todo" :key="k"><b>{{ t('exam.' + k) }} ({{ list.length }})</b><div class="xt-todos"><button v-for="i in list" :key="i" type="button" @click="confirming = false; go(i)">{{ i + 1 }}</button></div></div></div>
+      <div v-rove class="xt-todo"><div v-for="[k, list] in todo" :key="k"><b>{{ t('exam.' + k) }} ({{ list.length }})</b><div class="xt-todos"><button v-for="i in list" :key="i" type="button" @click="confirming = false; go(i)">{{ i + 1 }}</button></div></div></div>
       <p class="xt-warn">{{ unsaved ? t(offline ? 'exam.saveOffline' : 'exam.saving') : '' }}</p>
       <template #footer><el-button :disabled="submitting" @click="confirming = false">{{ t('exam.keepGoing') }}</el-button><el-button type="primary" :loading="submitting" @click="submit">{{ t('exam.submit') }}</el-button></template>
     </el-dialog>

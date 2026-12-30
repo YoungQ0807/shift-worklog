@@ -47,13 +47,13 @@ const again = () => run(async () => { await api.post(`/exams/papers/${props.pape
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="r ? $pn(r.name) : ' '" width="min(760px,96vw)" top="4vh" append-to-body>
+  <el-dialog v-model="visible" data-enter="ctrl" :title="r ? $pn(r.name) : ' '" width="min(760px,96vw)" top="4vh" append-to-body>
     <div v-loading="!r" class="xs-body">
       <exam-result v-if="r" :result="r" :comment="text" :notice="shuffled(paper) === 'none' ? '' : t('exam.paperOrder')">
         <template v-if="editing" #comment>
           <p class="xs-hint">{{ t('exam.cmtHint') }}</p>
           <label v-for="l in LANGS" :key="l" class="xs-lang">{{ t('exam.langs.' + l) }}<el-input v-model="form[l]" type="textarea" :rows="5" maxlength="4000" /></label>
-          <div class="xs-row"><el-button type="primary" :loading="busy" @click="saveEdit">{{ t('common.save') }}</el-button><el-button @click="editing = false">{{ t('common.cancel') }}</el-button></div>
+          <div class="xs-row"><el-button type="primary" class="kb-main" :loading="busy" @click="saveEdit">{{ t('common.save') }}</el-button><el-button @click="editing = false">{{ t('common.cancel') }}</el-button></div>
         </template>
       </exam-result>
     </div>

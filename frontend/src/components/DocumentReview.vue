@@ -175,7 +175,7 @@ async function remove(items) {
 </script>
 
 <template>
-  <el-drawer v-model="open" :title="t('review.open')" size="min(1080px, 100%)" append-to-body>
+  <el-drawer v-model="open" data-enter="ctrl" :title="t('review.open')" size="min(1080px, 100%)" append-to-body>
     <div class="review" @dragover.prevent @drop.prevent="upload($event.dataTransfer.files)">
       <div class="drop">
         <strong>{{ t('review.drop') }}</strong>

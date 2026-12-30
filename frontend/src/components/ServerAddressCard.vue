@@ -98,7 +98,7 @@ async function save() {
         <div class="cands">
           <template v-if="st.candidates.length">
             <span class="muted small">{{ t('addr.thisServer') }}</span>
-            <el-tag v-for="c in st.candidates" :key="c" size="small" effect="plain" class="cand" @click="pick(c)">{{ c }}</el-tag>
+            <el-tag v-for="c in st.candidates" :key="c" size="small" effect="plain" v-press class="cand" @click="pick(c)">{{ c }}</el-tag>
           </template>
         </div>
         <small :class="['hint', unknownIp.length ? 'err' : 'muted']">
