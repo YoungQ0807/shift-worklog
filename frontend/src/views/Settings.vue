@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { ElButton, ElCard, ElCheckbox, ElForm, ElFormItem, ElInput, ElInputNumber, ElMessage } from 'element-plus'
 import api, { SLOW } from '../api'
 import AiSettings from '../components/AiSettings.vue'
+import FeishuBotsCard from '../components/FeishuBotsCard.vue'
 import SharedNote from '../components/SharedNote.vue'
 import TriNames from '../components/TriNames.vue'
 import RepairCardSetting from '../components/RepairCardSetting.vue'
@@ -95,6 +96,7 @@ onMounted(async () => {
 
     <AiSettings v-model="llm" />
     <RepairCardSetting v-if="llm" :ai="llm" />
+    <FeishuBotsCard />
 
     <el-card shadow="never">
       <template #header><b>{{ t('overdue.settings') }}</b></template>
