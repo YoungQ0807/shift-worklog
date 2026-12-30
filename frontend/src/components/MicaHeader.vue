@@ -56,6 +56,8 @@ nav { display: flex; flex-wrap: wrap; gap: 4px; }
 .tab.on { background: #5b2a86; color: #ffe08a; }
 .right { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .user { font-size: 14px; }
+@media (min-width: 1700px) { .mica-header { zoom: 1.2; } }
+@media (min-width: 2300px) { .mica-header { zoom: 1.5; } }
 /* 手机：名称和语言一行，四个标签另起一行横着滑 */
 @media (max-width: 767px) {
   .mica-header { padding-top: calc(8px + env(safe-area-inset-top)); }
