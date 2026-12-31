@@ -12,7 +12,7 @@ from .. import audit, translation_service
 from ..db import get_db
 from ..departments import get_dept
 from ..models import Department, Role, User, Worker
-from ..permissions import GROUPS, LEADER_PERMS, MEMBER_PERMS, PERMS, Who, normalize, require, role_of, who, within
+from ..permissions import GROUPS, LEADER_PERMS, MEMBER_PERMS, PERMS, Who, controls, normalize, require, role_of, who, within
 from ..security import get_current_user, require_admin
 
 router = APIRouter(prefix="/api/roles", tags=["roles"])
@@ -51,6 +51,7 @@ class RoleOut(BaseModel):
     is_builtin: bool
     department_id: int | None
     people: int  # 名册里有多少人是这个角色
+    account_ok: bool = False  # 只有角色列表给：当前这个人能不能管这个角色的人的账号
 
 
 class PermDef(BaseModel):
@@ -125,8 +126,10 @@ def list_roles(include_all: bool = Query(False, alias="all"), db: Session = Depe
     if not include_all:
         q = q.where(Role.department_id.is_(None) | (Role.department_id == dept))
     # 借调时需要其他车间的角色名，权限只给系统管理员看。
-    admin = include_all and who(db, user).is_admin
-    return [_out(db, r, admin or r.department_id in (None, dept)) for r in db.scalars(q)]
+    w = who(db, user)
+    admin = include_all and w.is_admin
+    return [_out(db, r, admin or r.department_id in (None, dept)).model_copy(update={"account_ok": controls(db, w, r)})
+            for r in db.scalars(q)]
 
 
 def _manager(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Who:
