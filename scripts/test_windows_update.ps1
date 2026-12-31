@@ -82,7 +82,7 @@ try {
     }
     Assert $crashed '服务崩溃了，正在等 Windows 重新拉起'
     $exit = (Get-CimInstance Win32_Service -Filter "Name='WorkRecordApp'").ExitCode
-    Write-Host "崩溃后的退出码：$exit"
+    Assert ($exit -ne 0 -and $exit -ne 1077) "崩溃后的退出码看得出是崩溃（$exit）"
     & {
         . "$repo\deploy\windows\common.ps1"
         Stop-AppServices

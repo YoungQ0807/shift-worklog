@@ -420,8 +420,14 @@ function Stop-OneService([string]$Name) {
 # 只禁用这几十秒、在这里就改回来，不留给后面的步骤：万一中途断电，也不会留下一个开机不启动的服务。
 # 正常停下的服务退出码是 0，直接返回，不多等。等待时间要比服务配置里 onfailure 最长的 delay（30 秒）长
 function Clear-PendingRestart([string]$Name) {
-    $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
-    if (-not $svc -or $svc.ExitCode -eq 0 -or $svc.ExitCode -eq 1077) { return }
+    # 状态和退出码要一次读出来：分两次读，中间正好被拉起来的话，读到的是运行中的退出码 0，会漏掉
+    for ($i = 0; $i -lt 6; $i++) {
+        $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
+        if (-not $svc -or $svc.State -eq 'Stopped') { break }
+        Stop-OneService $Name
+    }
+    if (-not $svc) { return }
+    if ($svc.State -eq 'Stopped' -and ($svc.ExitCode -eq 0 -or $svc.ExitCode -eq 1077)) { return }
     $mode = [string](Get-Service -Name $Name).StartType
     if ($mode -eq 'Disabled') { return }   # 本来就禁用的不会被拉起来，也不改它
     Write-Ok "服务 $Name 是崩溃停的，等 40 秒，确认 Windows 不会再把它拉起来"
