@@ -42,7 +42,7 @@
     for (const r of rows) if (r.s) { const x = same(r.s); if (x) taken.add(x.id); r.to = x ? x.id : 'new'; }
     wizard(rows);
   }
-  const body = (r, dry) => { const x = A.flow.all().find(s => s.id === r.to); return { ...names(r.s), data: r.s.data, html: dry ? null : r.s.html || null, tags: r.s.tags, target_id: x?.id ?? null, base_version: x?.version ?? null }; };
+  const body = (r, dry) => { const x = A.flow.all().find(s => s.id === r.to); return { ...names(r.s), data: x?.data.hidden && r.s.data.panel ? { ...r.s.data, hidden: true } /* 隐藏的面板重新导入，还是隐藏 */ : r.s.data, html: dry ? null : r.s.html || null, tags: r.s.tags, target_id: x?.id ?? null, base_version: x?.version ?? null }; };
   const send = (rows, dry) => A.call('/screens/import', { method: 'POST', slow: true, body: { dry_run: dry, items: rows.map(r => body(r, dry)) } }).then(x => x.results);
 
   function wizard(rows) {
@@ -110,8 +110,8 @@
       const all = A.flow.all();
       bodyEl.replaceChildren(...all.map((s, i) => {
         const parts = A.flow.parts(s), todo = s.data.panel ? [] : parts.filter(A.flow.toCheck), wait = parts.reduce((n, x) => n + Object.keys(x.wait || {}).length, 0), got = todo.map(x => checks.get(s.id + '/' + x.id)).filter(c => c && !c.stale), bad = got.filter(c => c.result === 'bad').length;
-        return h('tr', { 'data-k': s.id }, h('td', { class: 'moves' }, h('button', { disabled: !i, 'aria-label': t('up'), title: t('up'), onclick: () => move(i, -1) }, '↑'), h('button', { disabled: i === all.length - 1, 'aria-label': t('down'), title: t('down'), onclick: () => move(i, 1) }, '↓')), h('td', {}, h('button', { class: 'link', onclick: () => { A.go('flow', { screen: s.id, keep: true }); d.close(); } }, A.name(s)), s.data.panel && h('small', { class: 'muted' }, t('panels'))), h('td', { class: 'num' }, s.data.items.length), h('td', {}, wait ? h('span', { class: 'pill warn' }, wait) : '—'), h('td', {}, todo.length ? `${got.length} / ${todo.length}` : '—', bad > 0 && ' ', bad > 0 && h('span', { class: 'pill bad' }, t('ckBad', { x: bad }))),
-          h('td', { class: 'moves' }, h('button', { onclick: () => rename(s) }, t('rename')), h('button', { onclick: run(async () => { await A.flow.known([s]); A.download(A.flow.fileName(s), JSON.stringify(A.flow.toFile({ ...s, html: await A.flow.backOf(s) })), 'application/json'); }) }, t('export1')), h('button', { class: 'danger', onclick: () => drop(s) }, t('del'))));
+        return h('tr', { 'data-k': s.id }, h('td', { class: 'moves' }, h('button', { disabled: !i, 'aria-label': t('up'), title: t('up'), onclick: () => move(i, -1) }, '↑'), h('button', { disabled: i === all.length - 1, 'aria-label': t('down'), title: t('down'), onclick: () => move(i, 1) }, '↓')), h('td', {}, h('button', { class: 'link', onclick: () => { A.go('flow', { screen: s.id, keep: true }); d.close(); } }, A.name(s)), s.data.panel && h('small', { class: 'muted' }, t('panels') + (s.data.hidden ? ' · ' + t('pnHiddenTag') : ''))), h('td', { class: 'num' }, s.data.items.length), h('td', {}, wait ? h('span', { class: 'pill warn' }, wait) : '—'), h('td', {}, todo.length ? `${got.length} / ${todo.length}` : '—', bad > 0 && ' ', bad > 0 && h('span', { class: 'pill bad' }, t('ckBad', { x: bad }))),
+          h('td', { class: 'moves' }, s.data.panel && h('button', { title: t('pnHideTip'), onclick: () => act(() => A.flow.setHidden(s, !s.data.hidden)) }, t(s.data.hidden ? 'pnShow' : 'pnHide')), h('button', { onclick: () => rename(s) }, t('rename')), h('button', { onclick: run(async () => { await A.flow.known([s]); A.download(A.flow.fileName(s), JSON.stringify(A.flow.toFile({ ...s, html: await A.flow.backOf(s) })), 'application/json'); }) }, t('export1')), h('button', { class: 'danger', onclick: () => drop(s) }, t('del'))));
       }));
       if (!all.length) bodyEl.append(h('tr', {}, h('td', { colSpan: 6, class: 'muted' }, t('noScreens'))));
     }

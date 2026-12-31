@@ -4,7 +4,7 @@
    runBit / faultBit：这个点是状态字，只看第几位（0 = 最低位）；mul：显示前乘多少
               pipes:[{id,pts:[[x,y]…],medium,thick,bind:{run,runBit,on,inv}}]}
    wait:{run:['A','位号']…}：文件里有、点表里还没有的信号。显示成「没有数据」；点表里一有这个位号，服务器就换成 bind。
-   数据面板（panel.js）：data.panel = 代号，items 多 g / row / col / unit / dec / tab；type = 'button' 的 open = 要弹出的面板代号。
+   数据面板（panel.js）：data.panel = 代号，items 多 g / row / col / unit / dec / tab；type = 'button' 的 open = 要弹出的面板代号；data.hidden = true：不列在下拉框、画面按钮里，照样能打开。
    type = 'html' 的是导入底图上的一个元素：el = 它的编号，x/y/w/h 按底图量出来，不能拖。底图正文另外存（backdrop.js）。 */
 (() => {
   const A = APP, { h, t } = A, NS = 'http://www.w3.org/2000/svg', SNAP = 10;
@@ -60,7 +60,7 @@
     const variable = v => { const o = { id: typeof v.id === 'string' && /^[\w-]{1,40}$/.test(v.id) ? v.id : newId() }; for (const c of ['zh', 'sr', 'en']) if (typeof v['label_' + c] === 'string' && v['label_' + c]) o['label_' + c] = v['label_' + c].slice(0, 80); if (Number.isInteger(v.point)) o.point = v.point; else if (Array.isArray(v.wait) && v.wait.length === 2 && /^[A-Z]$/.test(v.wait[0]) && typeof v.wait[1] === 'string' && v.wait[1] && v.wait[1].length <= 1024) o.wait = [v.wait[0], v.wait[1]]; if (typeof v.unit === 'string' && v.unit) o.unit = v.unit.slice(0, 20); if (Number.isInteger(v.dec) && v.dec >= 0 && v.dec <= 6) o.dec = v.dec; if (Number.isFinite(v.mul)) o.mul = v.mul; if (v.show === true) o.show = true; return o; };
     const extra = i => ({ ...(arr(i.vars).length ? { vars: arr(i.vars).slice(0, MAX_VARS).map(variable) } : {}), ...(Number.isFinite(i.card?.dx) && Number.isFinite(i.card?.dy) ? { card: { dx: num(i.card.dx, 0), dy: num(i.card.dy, 0) } } : {}) });
     const key = v => typeof v === 'string' && A.panel.KEY.test(v), nth = v => Number.isInteger(v) && v >= 0 && v <= 200;
-    return tidy({ w: num(d?.w, 1500, 300, 6000), h: num(d?.h, 800, 200, 6000), ...(key(d?.panel) ? { panel: d.panel } : {}),
+    return tidy({ w: num(d?.w, 1500, 300, 6000), h: num(d?.h, 800, 200, 6000), ...(key(d?.panel) ? { panel: d.panel, ...(d.hidden === true ? { hidden: true } : {}) } : {}),
       items: arr(d?.items).filter(okItem).map(i => { const [w, hh] = DRAW.size(i.type), min = i.type === 'html' ? 1 : 20, max = i.type === 'html' ? 6000 : MAX_SIZE, o = { id: id(i.id), type: i.type, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, w, min, max), h: num(i.h, hh, min, max), bind: bind(i.bind), ...wait(i.bind, i.wait), ...extra(i) }; if (i.type === 'html') o.el = i.el; for (const c of ['zh', 'sr', 'en']) if (typeof i['label_' + c] === 'string') o['label_' + c] = i['label_' + c].slice(0, i.type === 'text' && d.panel ? 200 : 80); /* 面板里的说明文字可以长一点 */ if (typeof i.g === 'string' && /^[\w-]{1,40}$/.test(i.g)) o.g = i.g; for (const k of ['row', 'col']) if (nth(i[k])) o[k] = i[k]; if (typeof i.unit === 'string' && i.unit) o.unit = i.unit.slice(0, 20); if (Number.isInteger(i.dec) && i.dec >= 0 && i.dec <= 6) o.dec = i.dec; if (i.tab === true) o.tab = true; if (key(i.open)) o.open = i.open; if (num(i.rot)) o.rot = num(i.rot, 0, -360, 360); if (num(i.size)) o.size = num(i.size, 13, 8, 80); for (const k of ['flip', 'rev']) if (i[k] === true) o[k] = true; if (i.neat === true && o.rot) o.neat = true; if (isPile(i)) { for (const k of ['rot', 'neat', 'flip', 'rev']) delete o[k]; /* 不能转、不能镜像 */ if (num(i.high)) o.high = num(i.high, 9, .1, 10000); if (Number.isFinite(i.drop)) o.drop = num(i.drop, 25, 5, 95); } if (DRAW.COLOR.test(i.liquid || '') && typeof i.liquid === 'string') o.liquid = i.liquid.toLowerCase(); return o; }),
       pipes: arr(d?.pipes).map(p => ({ id: id(p.id), pts: arr(p.pts).filter(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)).map(q => [num(q[0]), num(q[1])]), medium: MEDIA.includes(p.medium) ? p.medium : 'slurry', thick: num(p.thick, 8, 2, 40), bind: bind(p.bind), ...wait(p.bind, p.wait) })).filter(p => p.pts.length > 1) });
   }
@@ -101,7 +101,10 @@
     ], pipes: [pp('solid', [110, 210], [110, 272]), pp('solid', [280, 290], [340, 290]), pp('slurry', [490, 290], [595, 290], [595, 420]), pp('slurry', [555, 460], [520, 460], [520, 630], [570, 630]), pp('slurry', [582, 592], [582, 582], [660, 582], [660, 120], [675, 120]), pp('slurry', [705, 90], [705, 60], [890, 60], [890, 95]), pp('slurry', [705, 220], [705, 560], [470, 560], [470, 545]), pp('slurry', [940, 180], [1030, 180]), pp('slurry', [1180, 180], [1220, 180]), pp('slurry', [1295, 225], [1295, 330], [1210, 330], [1210, 395]), pp('slurry', [1210, 500], [1210, 640], [1070, 640]), pp('air', [935, 420], [1000, 420], [1000, 260], [1105, 260], [1105, 225])] };
   }
 
-  async function load(here) { const [got] = await Promise.all([A.offline ? A.offline.screens : A.call('/screens'), A.parts.load(), A.texts.renew(), !A.offline && A.only == null && A.disp.load()]); if (!here()) return; if (!A.offline && A.only == null) A.drawTabs(); /* 显示设置可能刚改过 */ list = got.map(s => ({ ...s, data: clean(s.data) })); list.sort((a, b) => a.sort - b.sort || a.id - b.id); if (!list.some(s => s.id === cur)) cur = list[0]?.id ?? null; }
+  /** 列在页面上的画面：隐藏的数据面板不列；正在看的那张总要列着，不然下拉框对不上 */
+  const listed = () => list.filter(x => !x.data.hidden || x.id === cur);
+  const firstId = () => (list.find(x => !x.data.hidden) || list[0])?.id ?? null;
+  async function load(here) { const first = !list,  [got] = await Promise.all([A.offline ? A.offline.screens : A.call('/screens'), A.parts.load(), A.texts.renew(), !A.offline && A.only == null && A.disp.load()]); if (!here()) return; if (!A.offline && A.only == null) A.drawTabs(); /* 显示设置可能刚改过 */ list = got.map(s => ({ ...s, data: clean(s.data) })); list.sort((a, b) => a.sort - b.sort || a.id - b.id); if (!list.some(s => s.id === cur && !(first && s.data.hidden) /* 上次看的后来隐藏了，重新打开不停在它上面 */)) cur = firstId(); }
 
   /** arg：{screen, item} = 打开哪张、定位哪台；keep = 只是换一张看，不重新取全部画面 */
   A.pages.flow = async (v, arg, here) => {
@@ -260,31 +263,40 @@
   const full = it => { const l = stateOf(it).level; return l == null ? '—' : Math.round(Math.min(1, Math.max(0, l)) * 100) + '%'; };
   /** 选画面的下拉：流程图和数据面板分开列 */
   function picker(optText) {
-    const opt = x => h('option', { value: x.id, selected: x.id === cur }, optText(x)), a = list.filter(x => !x.data.panel), b = list.filter(x => x.data.panel), opts = new Map(), make = x => { const o = opt(x); opts.set(x, o); return o; };
+    const opt = x => h('option', { value: x.id, selected: x.id === cur }, optText(x)), a = list.filter(x => !x.data.panel), b = listed().filter(x => x.data.panel), opts = new Map(), make = x => { const o = opt(x); opts.set(x, o); return o; };
     const pick = h('select', { class: 'screenPick', 'aria-label': t('flow'), onchange: e => A.go('flow', { screen: +e.target.value, keep: true }) }, b.length ? [a.length > 0 && h('optgroup', { label: t('flow') }, a.map(make)), h('optgroup', { label: t('panels') }, b.map(make))] : a.map(make));
     return [pick, opts];
   }
   let navTop = 0, navFocus = false; // 从按钮换过来的，焦点还给现在这一张； 换画面后保持原来滚到的位置
   /** 大屏全屏时把所有画面摊开成一排排按钮（什么时候显示由 app.css 决定）。数据面板弹出来看，不退出全屏。返回 [元素, 刷新名称和故障数] */
   function screenNav(goto) {
-    const cells = [...list.filter(x => !x.data.panel), ...list.filter(x => x.data.panel)].map(x => { const n = h('span', { class: 'navName' }), f = h('b', { class: 'navFault' }); return { x, n, f, e: h('button', { class: 'navBtn' + (x.data.panel ? ' navPanel' : '') + (x.id === cur ? ' on' : ''), 'aria-current': x.id === cur ? 'page' : null, onclick: () => x.data.panel ? A.panel.open(x.data.panel) : (navFocus = true, goto(x.id)) }, n, f) }; });
+    const cells = [...list.filter(x => !x.data.panel), ...listed().filter(x => x.data.panel)].map(x => { const n = h('span', { class: 'navName' }), f = h('b', { class: 'navFault' }); return { x, n, f, e: h('button', { class: 'navBtn' + (x.data.panel ? ' navPanel' : '') + (x.id === cur ? ' on' : ''), 'aria-current': x.id === cur ? 'page' : null, onclick: () => x.data.panel ? A.panel.open(x.data.panel) : (navFocus = true, goto(x.id)) }, n, f) }; });
     const e = h('nav', { class: 'screenNav', 'aria-label': t('flow'), onscroll: () => { navTop = e.scrollTop; }, onkeydown: ev => { // 方向键只移动焦点，回车才换画面
       const all = cells.map(c => c.e), i = all.indexOf(document.activeElement), cols = all.filter(b => b.offsetTop === all[0].offsetTop).length, to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + cols, ArrowUp: i - cols, Home: 0, End: all.length - 1 }[ev.key]; if (i < 0 || to == null) return; ev.preventDefault(); all[to]?.focus(); } }, cells.map(c => c.e));
     return [e, faults => { for (const { x, n, f, e } of cells) { const name = A.disp.title(x), bad = x.data.panel ? (A.panel.bad(x.data.panel) ? '!' : '') : String(faults.get(x) || ''); if (n.textContent !== name) n.textContent = name; if (f.textContent !== bad) f.textContent = bad; e.classList.toggle('hot', !!bad); const tip = (x.data.panel ? t('panels') + ' · ' : '') + name + (bad ? ` · ${t('s_fault')} ${bad}` : ''); if (e.title !== tip) { e.title = tip; e.setAttribute('aria-label', tip); } } }];
   }
+  /** 隐藏 / 重新显示一张数据面板：只改列不列出来，按钮、网址、找设备照样打开它 */
+  async function setHidden(s, on) {
+    const data = { ...s.data }; if (on) data.hidden = true; else delete data.hidden;
+    await A.call('/screens/' + s.id, { method: 'PUT', slow: true, body: { base_version: s.version, name_zh: s.name_zh || '', name_sr: s.name_sr || '', name_en: s.name_en || '', data } });
+    if (on && cur === s.id) cur = list.find(x => x.id !== s.id && !x.data.hidden)?.id ?? cur; // 正在看的就是它：换到别的画面
+    A.toast(t(on ? 'pnHidden' : 'pnShown'), on ? 8000 : 4000);
+  }
   /** 数据面板当一张画面看 */
   function viewPanel(v, here, focus) {
-    if (isFull) leaveFull(); const s = list.find(x => x.id === cur), edits = A.meta.can_edit && !A.offline, box = h('div', { class: 'pn' }), at = list.indexOf(s), hop = d => A.go('flow', { screen: list[(at + d + list.length) % list.length].id, keep: true });
-    const [pick] = picker(A.disp.title), many = list.length > 1;
+    if (isFull) leaveFull(); const s = list.find(x => x.id === cur), edits = A.meta.can_edit && !A.offline, box = h('div', { class: 'pn' }), all = listed(), at = all.indexOf(s), hop = d => A.go('flow', { screen: all[(at + d + all.length) % all.length].id, keep: true });
+    const flip = async e => { const b = e.currentTarget; b.disabled = true; try { await setHidden(s, !s.data.hidden); if (!here()) return; await A.go('flow'); } catch (x) { b.disabled = false; A.fail(x); } };
+    const [pick] = picker(A.disp.title), many = all.length > 1;
     v.replaceChildren(h('div', { class: 'flowBar' }, many && h('button', { title: t('prevScreen'), 'aria-label': t('prevScreen'), onclick: () => hop(-1) }, '‹'), pick, many && h('button', { title: t('nextScreen'), 'aria-label': t('nextScreen'), onclick: () => hop(1) }, '›'), h('span', { class: 'grow' }), h('button', { class: 'findBtn', onclick: () => A.manage.find() }, t('find')),
       !A.offline && h('button', { class: 'hideS', onclick: () => A.panel.link(s.data.panel) }, t('pnEmbed')),
+      edits && h('button', { class: 'hideS', title: t('pnHideTip'), onclick: flip }, t(s.data.hidden ? 'pnShow' : 'pnHide')),
       edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))]), h('div', { class: 'pnPage' }, box));
     A.panel.mount(box, () => list.find(x => x.id === s.id), focus); A.onTexts = () => A.panel.redraw(); if (edits) A.manage.drop(v);
     const keys = e => { if (e.repeat || e.target.closest?.('input,select,dialog,.twin') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === '/') A.manage.find(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else return; e.preventDefault(); };
     addEventListener('keydown', keys); A.cleanup = () => removeEventListener('keydown', keys);
   }
   function view(v, here = () => true, focus = null) {
-    const all = list, s = all.find(x => x.id === cur), c = canvas(s.data, true), stage = h('div', { class: 'stage' + (A.disp.get('show_labels') ? '' : ' noLabels') + (A.disp.get('show_values') ? '' : ' noValues') }, c.svg), edits = A.meta.can_edit && !A.offline;
+    const all = listed(), s = all.find(x => x.id === cur), c = canvas(s.data, true), stage = h('div', { class: 'stage' + (A.disp.get('show_labels') ? '' : ' noLabels') + (A.disp.get('show_values') ? '' : ' noValues') }, c.svg), edits = A.meta.can_edit && !A.offline;
     const goto = id => A.go('flow', { screen: id, keep: true }), many = all.length > 1, [nav, renav] = many ? screenNav(goto) : [];
     const hop = d => { const a = nav?.offsetParent ? all.filter(x => !x.data.panel) : all /* 画面摊开时翻页跳过数据面板，不然会退出全屏 */; navFocus = !!document.activeElement?.closest?.('.screenNav'); goto(a[(a.indexOf(s) + d + a.length) % a.length].id); };
     const faults = new Map(), optText = x => { const n = count(x).fault; faults.set(x, n); return A.disp.title(x) + (n ? `  ⚠ ${n}` : ''); }, [pick, opts] = picker(optText);
@@ -407,7 +419,7 @@
   function adopt(now) { if (!list) return 0; const m = new Map(A.points.map(p => [p.source + ':' + p.item_id, p.id])); let n = 0; for (const s of new Set(now ? [...list, now] : list)) for (const o of parts(s)) for (const k of Object.keys(o.wait || {})) { const id = m.get(o.wait[k].join(':')); if (id == null) continue; o.bind[k] = id; delete o.wait[k]; if (!Object.keys(o.wait).length) delete o.wait; n++; }
     for (const s of new Set(now ? [...list, now] : list)) for (const v of parts(s).flatMap(o => o.vars || [])) { const id = v.wait && m.get(v.wait.join(':')); if (id == null || v.wait == null) continue; v.point = id; delete v.wait; n++; } return n; }
   // manage.js 用
-  A.flow = { all: () => list || [], forget: () => { list = null; },  load: async () => { await load(() => !A.denied); if (list) await known(list); }, known, clean, stateOf, adopt, label, backOf, toFile, fileName, sigs, meters, shown, parts, title, word, kindOf, toCheck, loadChecks, blank: () => create({ w: 1500, h: 800, items: [], pipes: [] }), importBack: () => importNew(), saveHtml };
+  A.flow = { all: () => list || [], forget: () => { list = null; },  load: async () => { await load(() => !A.denied); if (list) await known(list); }, known, clean, stateOf, adopt, label, backOf, toFile, fileName, sigs, meters, shown, parts, title, word, kindOf, toCheck, loadChecks, blank: () => create({ w: 1500, h: 800, items: [], pipes: [] }), importBack: () => importNew(), saveHtml, setHidden };
 
   // ---- 编辑 ----
   async function edit(v, s, here = () => true, varsOf = null) {
