@@ -93,7 +93,7 @@
       const body = p => ({ base_version: p.version, ...names(p), def: p.def, active: p.active });
       grid.replaceChildren(...all.map(p => h('div', { class: 'partCard' + (p.active ? '' : ' off') }, X.svg(p.def), h('b', {}, A.name(p)), h('small', { class: 'muted' }, t('pUsed', { x: p.used }) + (p.active ? '' : ' · ' + t('pOff'))),
         h('div', { class: 'row' }, h('button', { onclick: () => editor(p, draw) }, t('pEdit')), h('button', { onclick: () => history(p, draw) }, t('pOld')), h('button', { onclick: run(() => save(A.name(p), [p])) }, t('export1')), h('button', { title: t('pOffTip'), onclick: () => act(() => A.call('/parts/' + p.uid, { method: 'PUT', slow: true, body: { ...body(p), active: !p.active } })) }, t(p.active ? 'pStop' : 'pStart')),
-          h('button', { class: 'danger', disabled: p.used > 0, title: p.used ? t('pInUse') : '', onclick: async () => { if (await A.ask(t('pDel', { x: A.name(p) }), t('del'), true)) act(async () => { save(A.name(p), [p]); await A.call(`/parts/${p.uid}?base_version=${p.version}`, { method: 'DELETE' }); }); } }, t('del'))))));
+          h('button', { class: 'danger', disabled: p.used > 0, title: p.used ? t('pInUse') : '', onclick: async () => { if (await A.ask(t('pDel', { x: A.name(p) }), t('del'), true)) act(async () => { await save(A.name(p), [p]); await A.call(`/parts/${p.uid}?base_version=${p.version}`, { method: 'DELETE' }); }); } }, t('del'))))));
       if (!all.length) grid.append(h('p', { class: 'muted' }, t('pNone')));
     }
     draw();
@@ -107,7 +107,7 @@
   X.files = async (files, after) => {
     const list = []; for (const f of files) { let j; try { j = JSON.parse((await f.text()).replace(/^\uFEFF/, '')); } catch { throw Error(`${f.name}：${t('fBroken')}`); } if (j?.wincc_parts !== 1) throw Error(`${f.name}：${t('pNotFile')}`); try { list.push(...X.read(j.parts)); } catch (e) { throw Error(`${f.name}：${e.message}`); } }
     const first = await X.send(list, false), other = first.filter(r => r.result === 'kept'); let changed = 0;
-    if (other.length && await A.ask(t('pReplace', { x: other.map(r => '· ' + A.name(r.p)).join('\n') }), t('imReplace'), true)) { save(t('bkFile'), other.map(r => X.of('part_' + r.uid)).filter(Boolean)); changed = (await X.send(other.map(r => ({ ...r.p, base_version: r.version })), true)).length; }
+    if (other.length && await A.ask(t('pReplace', { x: other.map(r => '· ' + A.name(r.p)).join('\n') }), t('imReplace'), true)) { await save(t('bkFile'), other.map(r => X.of('part_' + r.uid)).filter(Boolean)); changed = (await X.send(other.map(r => ({ ...r.p, base_version: r.version })), true)).length; }
     A.toast(t('pDone', { x: first.filter(r => r.result === 'new').length, y: changed }), 5000); after?.();
   };
 

@@ -472,6 +472,8 @@ async function downloadHtml() {
 }
 
 async function offerDownload(filename, blob) {
+  let save; try { save = HOST && window.top.__wrSave; } catch (_) { /* another site */ }
+  if (save) { await save(blob, filename); return; } // Android app: the surrounding page stores the file (frontend/src/saveFile.js)
   if (S.cap.downloads) {
     try { await S.cap.downloads.save({ filename, data: blob }); }
     catch (e) { if (e && e.code === 'declined') return; toast(T('下载没有完成：') + ((e && e.message) || e.code || e), true); }

@@ -1,6 +1,7 @@
 'use strict';
 /* 三语文案：[中, 塞（拉丁）, 英] */
 const TXT = {
+  appSave: ['在 App 里请从系统菜单打开这个页面再下载；文件没有保存，操作已停止', 'U aplikaciji otvorite ovu stranicu iz menija sistema, pa preuzmite; datoteka nije sačuvana i radnja je prekinuta', 'In the app, open this page from the system menu to download; the file was not saved and the action was stopped'],
   arrivalRate: ['到达率', 'Procenat primljenih uzoraka', 'Sample arrival rate'],
   validRate: ['有效数据率', 'Procenat važećih uzoraka', 'Valid data rate'],
   reportQuality: ['数据状态', 'Status podataka', 'Data status'],

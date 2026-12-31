@@ -115,7 +115,7 @@
     }
     const csvBtn = h('button', { disabled: true, onclick: () => csv().catch(A.fail) }, t('csv'));
     v.append(box, h('div', { class: 'row gap' }, add, btns, h('span', { class: 'row' }, from, '–', to, h('button', { onclick: () => { const a = new Date(from.value).getTime(), b = new Date(to.value).getTime(); if (!(a < b)) { A.toast(t('badRange')); return; } plot.show({ start: a, end: b }); } }, t('show'))), h('span', { class: 'grow' }), info, csvBtn), h('div', { class: 'gap row' }, chips), h('p', { class: 'muted twHow' }, t('twHow')), plot.el);
-    async function csv() { const { got } = plot; if (!got) return; const [a, b] = plot.range(), r = await A.call(`/export.csv?points=${got.ids}&start=${Math.round(a)}&end=${Math.round(b)}&step=${got.step}`, { raw: true, slow: true }); A.download(`WinCC_${A.stamp()}.csv`, await r.blob()); } // 导出看得见的这一段
+    async function csv() { const { got } = plot; if (!got) return; const [a, b] = plot.range(), r = await A.call(`/export.csv?points=${got.ids}&start=${Math.round(a)}&end=${Math.round(b)}&step=${got.step}`, { raw: true, slow: true }); await A.download(`WinCC_${A.stamp()}.csv`, await r.blob()); } // 导出看得见的这一段
     function heads() { drawGroups(); chips.replaceChildren(...T.ids.map(id => h('span', { class: 'chip' }, A.pshow(A.byId.get(id)), h('button', { 'aria-label': t('del') + ' ' + A.name(A.byId.get(id)), onclick: () => A.kb.after(chips, () => setIds(T.ids.filter(x => x !== id)), add) }, '×')))); }
     A.cleanup = () => { plot.destroy(); if (lastTimer) saveLast(); }; A.onPoints = () => { T.ids = T.ids.filter(i => A.byId.has(i)); heads(); plot.ids = T.ids; plot.rebuild(); plot.load(); }; A.onLive = plot.live;
     if (ids) saveSoon();

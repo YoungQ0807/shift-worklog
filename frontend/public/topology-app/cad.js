@@ -729,8 +729,7 @@ async function exportDxf() {
     const name = `网络拓扑图_${{ zh: 'CN', en: 'EN', sr: 'SR', bisr: 'CN-SR' }[mode] || 'CN-EN'}_${cadDate().replace(/-/g, '')}.dxf`;
     const blob = new Blob([r.text], { type: 'application/dxf' });
     if (S.mode === 'file' || !S.cap.downloads) {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+      await offerDownload(name, blob);
     } else {
       await loadScript('lib/jszip.min.js');
       const zip = new JSZip(); zip.file(name, blob);

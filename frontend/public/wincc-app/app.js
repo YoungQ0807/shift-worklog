@@ -75,7 +75,8 @@ const APP = (() => {
     let v = false; const d = dialog(t('title'), h('p', {}, text), [[t('cancel'), '', () => {}], [okText || t('ok'), danger ? 'danger' : 'primary', () => { v = true; }]]);
     d.addEventListener('close', () => res(v)); d.querySelectorAll('.foot button')[danger ? 0 : 1].focus();
   });
-  function download(nameText, data, type) { const u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })), a = h('a', { href: u, download: nameText }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); }
+  /** 存文件。安卓 App 里没存成会抛错：先备份再删除、覆盖的地方一定要 await */
+  async function download(nameText, data, type) { const b = data instanceof Blob ? data : new Blob([data], { type }); let save; try { save = window.top.__wrSave; } catch { /* 被别的网站嵌着 */ } if (save) return save(b, nameText); if (/WorkRecordApp\//.test(navigator.userAgent)) throw Error(t('appSave')); const u = URL.createObjectURL(b), a = h('a', { href: u, download: nameText }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); }
   const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; };
 
   /** 数字输入：小数点、小数逗号都认（塞语用逗号）；写不对就标红、不保存。onnum(数 或 null) */

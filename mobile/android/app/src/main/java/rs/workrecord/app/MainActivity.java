@@ -42,17 +42,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * WorkRecordNative.installUpdate()（1.0.3 起）：App 内更新。从当前系统网页的服务器下载 https://服务器/app.apk（走 App 自己的证书配置），
  * 进度用 window.__wrUpdate({state, pct, msg}) 告诉网页（frontend/src/components/AppUpdate.vue），下载完打开安卓的安装界面。
  * 第一次要用户允许「安装未知应用」：没允许时打开那个设置页，返回 need_permission。
- * 网页里的下载（例如新版本安装包 http://服务器/app.apk、导出的 Excel）交给手机浏览器 / 系统去下载，WebView 自己不会下载。
+ * WorkRecordNative.saveBegin / saveChunk / saveEnd / saveAbort / openSaved（1.0.5 起）：网页里下载的文件（PDF、导出的 Excel……）存到手机上，见 FileSaver。
+ * 普通网址的下载（例如新版本安装包 http://服务器/app.apk）交给手机浏览器 / 系统去下载，WebView 自己不会下载；
+ * blob: 临时地址别的应用打不开，不交出去（网页改走上面的 saveBegin）。
  * 返回键 / 返回手势：网页能后退就后退（网页里打开弹窗时压了一条历史，后退 = 关弹窗，见 frontend/src/backClose.js）；
  * 退到头了要 2 秒内再按一次才回桌面。没有装 @capacitor/app 时 Capacitor 不管返回键，Android 默认直接关掉 App。
  */
 public class MainActivity extends BridgeActivity {
     private long lastBack = 0;
     private final AtomicBoolean updating = new AtomicBoolean(false);
+    private FileSaver saver;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        saver = new FileSaver(getApplicationContext());
         getBridge().getWebView().addJavascriptInterface(new NativeBridge(), "WorkRecordNative");
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -72,6 +76,7 @@ public class MainActivity extends BridgeActivity {
             }
         });
         getBridge().getWebView().setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+            if (!url.startsWith("http://") && !url.startsWith("https://")) return;
             try {
                 // 新版本安装包：手机浏览器不认这个证书，改走 HTTP（服务器 80 端口提供 /app.apk）
                 if (url.startsWith("https://") && Uri.parse(url).getPath() != null && Uri.parse(url).getPath().endsWith("/app.apk")) {
@@ -82,6 +87,12 @@ public class MainActivity extends BridgeActivity {
                 // 没有能打开链接的应用：什么都不做
             }
         });
+    }
+
+    @Override
+    public void onDestroy() {
+        if (saver != null) saver.abort(); // 没存完的不留半个文件
+        super.onDestroy();
     }
 
     /** WebView 现在打开的网址（JavascriptInterface 在后台线程，getUrl 要在 UI 线程取，最多等 1 秒）。 */
@@ -172,6 +183,10 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private interface SaveStep {
+        void run() throws Exception;
+    }
+
     public final class NativeBridge {
         /**
          * App 内更新：返回 started（开始下载，进度看 window.__wrUpdate）/ need_permission（打开了「安装未知应用」设置页）
@@ -203,6 +218,57 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception e) {
                 updating.set(false);
                 return "error";
+            }
+        }
+
+        /** 开始存文件：返回空字符串 = 可以传内容，否则是出错原因（下面几个一样）。只给系统网页用。 */
+        @JavascriptInterface
+        public String saveBegin(String name, String mime) {
+            String page = currentUrl();
+            Uri u = page == null ? null : Uri.parse(page);
+            if (u == null || !"https".equals(u.getScheme()) || "localhost".equals(u.getHost())) return "not allowed";
+            return attempt(() -> saver.begin(name, mime));
+        }
+
+        /** 一段内容（base64）。 */
+        @JavascriptInterface
+        public String saveChunk(String base64) {
+            return attempt(() -> saver.write(base64));
+        }
+
+        /** 存完：成功返回 JSON（见 FileSaver.finish），失败返回 {"error": 原因}。 */
+        @JavascriptInterface
+        public String saveEnd() {
+            JSONObject[] r = {null};
+            String error = attempt(() -> r[0] = saver.finish());
+            return error.isEmpty() ? r[0].toString() : "{\"error\":" + JSONObject.quote(error) + "}";
+        }
+
+        @JavascriptInterface
+        public void saveAbort() {
+            saver.abort();
+        }
+
+        /** 用手机里的应用打开存好的文件（id 来自 saveEnd）；false = 没有能打开它的应用。 */
+        @JavascriptInterface
+        public boolean openSaved(int id) {
+            try {
+                Intent view = saver.openIntent(id);
+                if (view == null) return false;
+                startActivity(view);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        private String attempt(SaveStep step) {
+            try {
+                step.run();
+                return "";
+            } catch (Exception e) {
+                saver.abort();
+                return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             }
         }
 

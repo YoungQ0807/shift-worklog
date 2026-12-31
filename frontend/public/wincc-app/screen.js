@@ -403,7 +403,7 @@
     const [css, ...js] = await Promise.all(['app.css', 'i18n.js', 'draw.js', 'backdrop.js', 'chart.js', 'app.js', 'keys.js', 'display.js', 'trendview.js', 'parts.js', 'texts.js', 'screen.js', 'panel.js', 'manage.js', 'pages.js'].map(get)), safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
     const data = JSON.stringify({ lang: A.lang, view: A.disp.mine, meta: { sources: A.meta.sources }, points: A.points, screens: all, parts: A.parts.used(all.flatMap(s => s.data.items)), texts: A.texts.used(all), live: { ...A.live, faults: undefined }, lost: A.lost }).replace(/</g, '\\u003c');
     const page = `<!doctype html><html lang="${A.locale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WinCC</title><style>${css}</style></head><body><header id="bar"><nav id="tabs" role="tablist"></nav><div id="sources"></div></header><p id="notice" hidden></p><main id="view"></main><div id="toast"></div><datalist id="pointList"></datalist><datalist id="pointListAll"></datalist><script id="offlineData" type="application/json">${data}<\/script>${js.map(x => `<script>${safe(x)}<\/script>`).join('')}<script>APP.start()<\/script></body></html>`;
-    if (A.denied) return; A.download(`WinCC_${A.stamp()}.html`, page, 'text/html');
+    if (A.denied) return; await A.download(`WinCC_${A.stamp()}.html`, page, 'text/html');
   }
 
   const fileName = s => `${(s.name_en || s.name_zh || s.name_sr || 'screen').replace(/[\\/:*?"<>|]/g, '_')}.wincc.json`;
@@ -698,7 +698,7 @@
       return h('div', {}, h('label', {}, t('liquid')), h('div', { class: 'colors', style: 'margin:4px 0 8px' }, LIQUIDS.map(([k, c]) => h('button', { class: c === now ? 'on' : '', style: 'background:' + c, title: t(k), 'aria-label': t(k), 'aria-pressed': String(c === now), onclick: () => set(c) })), h('input', { type: 'color', value: now, title: t('q_own'), 'aria-label': t('q_own'), onchange: e => set(e.target.value) })), h('button', { onclick: all }, t('liqAll')));
     }
     const sel_ = (opts, val, fn) => h('select', { onchange: e => fn(e.target.value) }, opts.map(([k, l]) => h('option', { value: k, selected: k === val }, l)));
-    const exportFile = async () => { try { await known([{ data }]); A.download(fileName(names), JSON.stringify(toFile({ ...names, data, html })), 'application/json'); } catch (e) { A.fail(e); } };
+    const exportFile = async () => { try { await known([{ data }]); await A.download(fileName(names), JSON.stringify(toFile({ ...names, data, html })), 'application/json'); } catch (e) { A.fail(e); } };
     function importFile() { const f = h('input', { type: 'file', accept: '.json', onchange: async () => { try {
       const got = A.manage.parse(await f.files[0].text()); if (got.error || got.screens.length !== 1) { A.toast(t(got.error || 'imOne'), 9000); return; } const d = got.screens[0];
       if (got.parts.length) { await A.parts.send(got.parts, false); fillPalette(); }
