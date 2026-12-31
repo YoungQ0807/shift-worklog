@@ -1,7 +1,8 @@
 ﻿# 在真的 Windows 上测安装和更新（CI 的 windows-update.yml 用，会装服务、建数据库，不要在正式服务器上运行）：
 #  1. 用 install.ps1 装好
 #  2. 像网页那样写 update-request.json、启动计划任务 WorkRecordUpdate（SYSTEM），更新到这个提交
-#  3. 更新到一个「数据库升级了、但是程序起不来」的坏版本：要自动退回原来的程序和数据库，数据一条不丢
+#  3. 程序反复崩溃、服务正好在两次重启之间（Stopped）时停服务：不能再被 Windows 的失败恢复拉起来
+#  4. 更新到一个「数据库升级了、但是程序起不来」的坏版本：要自动退回原来的程序和数据库，数据一条不丢
 # 兼容 Windows PowerShell 5.1，UTF-8 带 BOM。
 param([Parameter(Mandatory)][string]$Sha)
 
@@ -65,7 +66,67 @@ try {
     Assert (-not (Test-Path "$root\update")) '临时目录删掉了'
     Assert ((Get-ScheduledTask WorkRecordWatchdog).State -ne 'Disabled') '看门狗开着'
 
-    Write-Host '=== 3. 坏版本自动退回'
+    Write-Host '=== 3. 反复崩溃时停服务'
+    Disable-ScheduledTask -TaskName WorkRecordWatchdog | Out-Null
+    $mainPy = "$backend\app\main.py"
+    $goodMain = [IO.File]::ReadAllBytes($mainPy)
+    Stop-Service WorkRecordApp -Force
+    [IO.File]::AppendAllText($mainPy, "`nraise RuntimeError('ci: crash loop')`n")
+    $crashFrom = Get-Date
+    Start-Service WorkRecordApp
+    # 等到崩溃后、Windows 还没重新拉起来的那一刻（自动退回以前就是在这时候把它当成「已经停了」）
+    $crashed = $false
+    for ($i = 0; $i -lt 240 -and -not $crashed; $i++) {
+        Start-Sleep -Milliseconds 250
+        $crashed = (Get-Service WorkRecordApp).Status -eq 'Stopped'
+    }
+    Assert $crashed '服务崩溃了，正在等 Windows 重新拉起'
+    $exit = (Get-CimInstance Win32_Service -Filter "Name='WorkRecordApp'").ExitCode
+    Write-Host "崩溃后的退出码：$exit"
+    & {
+        . "$repo\deploy\windows\common.ps1"
+        Stop-AppServices
+    }
+    Write-Host "$(Get-Date -Format 'HH:mm:ss')  Stop-AppServices 返回，观察 60 秒"
+    $revived = ''
+    for ($i = 0; $i -lt 240; $i++) {
+        Start-Sleep -Milliseconds 250
+        $now = [string](Get-Service WorkRecordApp).Status
+        if ($now -ne 'Stopped') { $revived = "$(Get-Date -Format 'HH:mm:ss') $now"; break }
+    }
+    Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = $crashFrom } -ErrorAction SilentlyContinue |
+        Sort-Object TimeCreated | ForEach-Object { Write-Host "$($_.TimeCreated.ToString('HH:mm:ss'))  $($_.Id)  $($_.Message)" }
+    Assert (-not $revived) "停了以后没有再被拉起来（$revived）"
+    Assert ([string](Get-Service WorkRecordApp).StartType -eq 'Automatic') '启动类型还是自动'
+    # 配置文件被短暂占用时会重试
+    $probe = "$root\tools\ci-lock.xml"
+    [IO.File]::WriteAllText($probe, 'old')
+    $job = Start-Job -ArgumentList $probe -ScriptBlock {
+        param($f)
+        $h = [IO.File]::Open($f, 'Open', 'Read', 'Read')
+        [IO.File]::WriteAllText("$f.locked", '')
+        Start-Sleep -Seconds 4
+        $h.Close()
+    }
+    for ($i = 0; $i -lt 120 -and -not (Test-Path "$probe.locked"); $i++) { Start-Sleep -Milliseconds 250 }
+    Assert (Test-Path "$probe.locked") '测试文件被占用了'
+    & {
+        . "$repo\deploy\windows\common.ps1"
+        Write-Utf8NoBom $probe 'new'
+    }
+    Assert ([IO.File]::ReadAllText($probe) -eq 'new') '文件被短暂占用时重试后写进去了'
+    Remove-Job $job -Force
+    Remove-Item $probe, "$probe.locked"
+    [IO.File]::WriteAllBytes($mainPy, $goodMain)
+    & {
+        . "$repo\deploy\windows\common.ps1"
+        Start-AppServices
+        Wait-Health
+    }
+    Assert (Healthy) '程序改好后服务能正常启动'
+    Enable-ScheduledTask -TaskName WorkRecordWatchdog | Out-Null
+
+    Write-Host '=== 4. 坏版本自动退回'
     $bad = 'C:\bad'
     & robocopy "$root\app" $bad /MIR /XD .venv node_modules static /XF .env /NFL /NDL /NJH /NJS /NP | Out-Null
     $rev = AppSql 'SELECT version_num FROM alembic_version'
