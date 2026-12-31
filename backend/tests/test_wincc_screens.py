@@ -5,6 +5,7 @@ from app import usage
 from app.db import SessionLocal, engine
 from app.models import AuditLog, Role, WinccPoint, WinccScreen, WinccScreenCheck, WinccSource
 from app.wincc.receiver import millis
+from app.wincc.screens import signature
 
 URL = "/api/wincc/screens"
 PAIR = ["Z", "DEMO_SCREEN"]
@@ -139,6 +140,43 @@ def test_hidden_points(api, hidden_points):
     assert res["bound"] == 3 and res["waiting"] == [item["tags"]["3"]]
     row = next(r for r in api() if r["id"] == res["id"])
     assert row["data"]["items"][0]["bind"] == dict(run=pid, value=pid, fault=inactive)
+
+
+def test_orebin_signature():
+    points = {1: PAIR, 2: ["Y", PAIR[1]]}
+    meters = [dict(show=True, point=i) for i in range(1, 10)]
+    hidden = dict(show=False, point=10)
+    shape = dict(type="orebin", vars=meters)
+    sig = signature(shape, points)
+    assert signature(dict(type="orebin", vars=[hidden, *meters[:8]]), points) == sig
+    assert signature(dict(type="orebin", vars=meters[:7]), points) != sig
+    assert signature(shape | dict(high=10), points) != sig
+    assert signature(shape | dict(vars=[meters[1], meters[0], *meters[2:]]), points) != sig
+    for change in (dict(point=2), dict(show=False), dict(mul=0), dict(mul=1.5)):
+        assert signature(shape | dict(vars=[meters[0] | change, *meters[1:]]), points) != sig
+    meters[0] = dict(show=True, wait=PAIR, mul=1.0, label_zh="DEMO", unit="m", dec=2)
+    assert signature(shape | dict(high=9.0, drop=50, x=1, label_zh="DEMO"), points) == sig
+
+
+def test_other_shape_keeps_original_signature():
+    shape = dict(type="pump", bind=dict(run=1, runBit=0.0), high=10, vars=[dict(show=True, point=2)])
+    assert signature(shape, {1: PAIR}) == "71d617dbf14ca9e0693926e2fe392896d29b1a3ba1138f449a0f31442a6e0e91"
+
+
+def test_orebin_check(api, hidden_points):
+    pid, other = hidden_points
+    var = dict(id="meter", show=True, point=pid)
+    data = dict(items=[dict(id="bin", type="orebin", vars=[var])])
+    sid = api("POST", body=dict(data=data))["id"]
+    api("PUT", f"/{sid}/checks", dict(item_id="bin", version=1, result="ok"))
+
+    def stale():
+        return next(c["stale"] for c in api(path="/checks") if c["screen_id"] == sid)
+
+    assert not stale()
+    var["point"] = other
+    api("PUT", f"/{sid}", dict(data=data, base_version=1))
+    assert stale()
 
 
 def test_wait_checks(api, request):

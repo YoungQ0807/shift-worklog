@@ -1128,6 +1128,7 @@ def set_screen_check(id: int, body: ScreenCheck, db: DB, uid: Edit):
             check = WinccScreenCheck(screen_id=id, item_id=body.item_id)
             db.add(check)
         ids = [v for k, v in shape.get("bind", {}).items() if k in drawings.PARAMS]
+        ids.extend(v["point"] for v in drawings.orebin_meters(shape) if v.get("point") is not None)
         check.sig = drawings.signature(shape, drawings.point_tags(db, ids) if ids else {})
         check.result = body.result
         check.note = body.note

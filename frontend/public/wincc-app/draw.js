@@ -60,6 +60,8 @@ const DRAW = (() => {
     tank: [90, 120, (w, h) => { const d = `M0 ${h * .12}Q${w / 2} ${-h * .08} ${w} ${h * .12}V${h * .92}Q${w / 2} ${h * 1.06} 0 ${h * .92}Z`; return P(d, 'inside') + liquid(d, w, h, h * .08, h * .98) + P(d, 'shell') + P(`M${w * .16} ${h * .18}V${h * .86}`, 'shine'); }, 'level'],
     sump: [100, 80, (w, h) => { const d = `M0 0H${w}L${w * .8} ${h}H${w * .2}Z`; return P(d, 'inside') + liquid(d, w, h, 4, h) + P(d, 'shell'); }, 'level'],
     bin: [100, 130, (w, h) => { const d = `M0 0H${w}V${h * .6}L${w * .6} ${h}H${w * .4}L0 ${h * .6}Z`, id = 'g' + (++uid); return `<pattern id="${id}" width="14" height="12" patternUnits="userSpaceOnUse"><path d="M1 8l4-6 5 2 3 6-6 2z" class="rock"/></pattern>` + P(d, 'inside') + liquid(d, w, h, 4, h).replace('class="liq"', `class="liq solid" style="fill:url(#${id})"`) + P(d, 'shell'); }, 'level'],
+    // 矿仓（料堆）：一排物料计各量一处高度，连起来就是料堆的坡面。会变的部分（料堆、读数）由 heap 画
+    orebin: [360, 260, (w, h) => pile(w, h, 25) + heap(w, h, { n: 4, high: 1, probes: [.62, .42, .24, .1].map(f => ({ f })) }), 'run'],
     fan: [90, 90, (w, h) => { const r = Math.min(w, h) * .4; return R(w * .5, h * .04, w * .5, h * .24, 'body') + C(w * .46, h * .48, r) + C(w * .46, h * .48, r * .78, 'dark') + spin(w * .46, h * .48, blades(r * .74, 7)) + R(w * .14, h * .9, w * .64, h * .1, 'steel', 2); }, 'run'],
     compressor: [140, 80, (w, h) => R(0, h * .5, w * .7, h * .38, 'body', h * .18) + motor(w * .66, h * .16, w * .3, h * .34) + R(w * .12, h * .1, w * .34, h * .42, 'body', 5) + C(w * .29, h * .3, h * .17, 'dark') + spin(w * .29, h * .3, blades(h * .15, 5)) + legs(w, h * .86, h * .14, [.12, .58]), 'run'],
     filterpress: [220, 90, (w, h) => R(0, h * .1, w * .09, h * .74, 'body', 3) + R(w * .91, h * .1, w * .09, h * .74, 'body', 3) + R(w * .09, h * .2, w * .82, h * .06, 'steel') + `<g class="press">` + Array.from({ length: 13 }, (_, i) => R(w * (.1 + i * .058), h * .16, w * .045, h * .6, i % 2 ? 'plate alt' : 'plate', 2)).join('') + `</g>` + R(w * .855, h * .4, w * .06, h * .12, 'steel') + legs(w, h * .84, h * .16, [.05, .95]), 'run'],
@@ -127,10 +129,51 @@ const DRAW = (() => {
       + P(`M${a} ${y - r}H${b}A${r} ${r} 0 0 1 ${b} ${y + r}H${a}A${r} ${r} 0 0 1 ${a} ${y - r}Z`, 'beltLoop', `style="stroke-width:${fx(t)}"`) + T.marks + ore(a, b, y - r - t / 2, k);
   }
 
+  /* ===== 矿仓（料堆）=====
+     只有物料计所在的位置是量出来的，两支之间连直线；最外面两支到仓壁是按坡度估的，画虚线。
+     没有数的那一支，它管的那一段画斜线，不拿旁边的数去补，也不当成空的。 */
+  const pileBox = (w, h) => ({ l: 3, r: w - 3, top: h * .13, bottom: h * .8, full: h * .22 }); // full = 量程顶在哪一高度，上面留一点空
+  /** 不变的部分：仓体、落料口、落下来的矿石（运行信号接上并且在运行才看得见）。drop = 落料口在仓宽的百分之几 */
+  function pile(w, h, drop) {
+    const { l, r, top, bottom } = pileBox(w, h), x = l + (r - l) * drop / 100, k = Math.min(w / 360, h / 260), id = 'c' + (++uid), gap = 26 * k, q = 13 * k;
+    const stones = [[-5, 3, 4], [4, 9, 3.2], [-1, 16, 4.6], [6, 21, 3]].map(([a, b, z]) => P(`M${fx((a - z) * k)} ${fx(b * k)}l${fx(z * .8 * k)} ${fx(-z * k)}l${fx(z * k)} ${fx(z * .4 * k)}l${fx(z * .3 * k)} ${fx(z * k)}l${fx(-z * k)} ${fx(z * .7 * k)}Z`, 'rock')).join('');
+    return P(`M${l} ${top}H${r}V${bottom}H${l}Z`, 'inside')
+      + `<clipPath id="${id}"><rect x="${l}" y="${top}" width="${r - l}" height="${bottom - top}"/></clipPath><g class="beltOre" clip-path="url(#${id})"><g transform="translate(${fx(x)} ${top})"><g class="pileFall" style="--go:${fx(gap)}px;${ms(time(gap, 90 * k))}">`
+      + Array.from({ length: Math.ceil((bottom - top) / gap) + 1 }, (_, i) => `<g transform="translate(0 ${fx((i - 1) * gap)})">${stones}</g>`).join('') + `</g></g></g>`
+      + P(`M${l} ${top}V${bottom}H${r}V${top}`, 'shell') + R(0, top - h * .02, w, h * .025, 'steel', 1) + P(`M${fx(x - q * 1.7)} 0H${fx(x + q * 1.7)}L${fx(x + q)} ${fx(top * .6)}V${fx(top + 4 * k)}H${fx(x - q)}V${fx(top * .6)}Z`, 'body');
+  }
+  const wide = s => [...String(s)].reduce((n, c) => n + (c > '\u2e80' ? 1 : .6), 0);
+  /** 会变的部分。d = {n 画几支, high 满仓高度, unit, size 字号, probes:[{f: 0～1 或 null（没有数）, name, text, cls}]} */
+  function heap(w, h, d) {
+    const { l, r, top, bottom, full } = pileBox(w, h), W = r - l, a = d.probes, n = d.n, at = i => fx(l + W * (i + .5) / n), edge = i => fx(l + W * i / n), Y = f => fx(bottom - (bottom - full) * Math.min(1, Math.max(0, f))), id = 'h' + (++uid), size = d.size || 13;
+    let ore = '', sure = '', guess = '', none = '', out = '';
+    for (let i = 0; i < a.length; i++) {
+      if (a[i].f == null) { none += `<rect x="${edge(i)}" y="${full}" width="${fx(W / n)}" height="${fx(bottom - full)}" fill="url(#${id}n)"/>`; continue; }
+      let j = i; while (j + 1 < a.length && a[j + 1].f != null) j++;
+      // 靠仓壁的一头照旁边那一段的坡度往下落（离墙半格）；旁边是没有数的，就平着画到那一段的边上
+      const end = (k, near, wall) => wall && near >= i && near <= j ? Math.max(0, a[k].f - Math.abs(a[k].f - a[near].f) / 2) : a[k].f;
+      const L = `${edge(i)} ${Y(end(i, i + 1, i === 0))}`, Z = `${edge(j + 1)} ${Y(end(j, j - 1, j === a.length - 1))}`, mid = a.slice(i, j + 1).map((p, m) => `${at(i + m)} ${Y(p.f)}`);
+      ore += `M${edge(i)} ${bottom}L${L}L${mid.join('L')}L${Z}V${bottom}Z`; sure += 'M' + mid.join('L'); guess += `M${L}L${mid[0]}M${mid.at(-1)}L${Z}`; i = j;
+    }
+    out += `<pattern id="${id}" width="14" height="12" patternUnits="userSpaceOnUse"><path d="M0 0H14V12H0Z" class="beltBed"/><path d="M1 8l4-6 5 2 3 6-6 2z" class="rock"/></pattern><pattern id="${id}n" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V8" class="pileNone"/></pattern>`
+      + none + (ore && `<path d="${ore}" fill="url(#${id})"/><path d="${sure}" class="pileTop"/><path d="${guess}" class="pileTop guess"/>`);
+    for (const f of [0, 1 / 3, 2 / 3, 1]) out += P(`M${r} ${Y(f)}h${-(f === 1 ? W : 7)}`, f === 1 ? 'pileTick full' : 'pileTick') + (d.unit == null ? '' : `<text class="pileScale" x="${r - 10}" y="${Y(f) - (f === 1 ? 6 : f ? 0 : 6)}" text-anchor="end" dominant-baseline="central">${esc(+(d.high * f).toFixed(d.high < 3 ? 2 : 1))}${f === 1 && d.unit ? ' ' + esc(d.unit) : ''}</text>`);
+    const bw = Math.min(W / n - Math.min(8, W / n * .15), size * 6.4), bh = fx(h * .095), by = fx(h * .895);
+    for (let i = 0; i < n; i++) {
+      const p = a[i], x = at(i), q = Math.min(6, W / n * .16);
+      if (p?.f != null) out += P(`M${x} ${fx(top + h * .04)}V${Y(p.f)}`, 'pileBeam') + C(x, Y(p.f), 3, 'pileDot');
+      out += R(fx(x - q), fx(top - h * .035), fx(q * 2), fx(h * .045), 'instr', 1) + P(`M${fx(x - q * .6)} ${fx(top + h * .01)}h${fx(q * 1.2)}l${fx(q * .5)} ${fx(h * .03)}h${fx(-q * 2.2)}Z`, 'instr');
+      if (p?.text == null) continue;
+      const fit = (s, z, room) => `style="font-size:${fx(Math.max(3, Math.min(z, room / Math.max(1, wide(s)))))}px"`;
+      out += `<text class="cap" x="${x}" y="${fx(h * .85)}" text-anchor="middle" dominant-baseline="central" ${fit(p.name, size - 1, W / n - 4)}>${esc(p.name)}</text><g class="pileVal ${p.cls || ''}">` + R(fx(x - bw / 2), by, fx(bw), bh, 'readout', 4) + `<text class="num" x="${x}" y="${fx(by + bh / 2)}" text-anchor="middle" dominant-baseline="central" ${fit(p.text, Math.min(size + 1, bh * .75), bw * .88)}>${esc(p.text)}</text></g>`;
+    }
+    return out;
+  }
+
   /* ===== 角度 =====
      全厂只用这几档，画面才整齐：皮带只有一种坡度 ±15°，其他设备横平竖直（给料机本身就带坡度）。旧画面里别的角度照原样画，改了才换成档位。
      neat = 按新排法画：皮带的支腿保持竖直、落在同一条地面线上，名称和读数让到转过以后的图形下面。只有点了角度按钮才有，旧画面不变样。 */
-  const TILT = 15, angles = type => type === 'conveyor' ? [0, -TILT, TILT, -90, 90] : ['text', 'frame', 'value', 'button', 'html'].includes(type) ? [0] /* 不用转；旧画面里转过的还能转回来 */ : [0, 90, 180, -90];
+  const TILT = 15, angles = type => type === 'conveyor' ? [0, -TILT, TILT, -90, 90] : ['text', 'frame', 'value', 'button', 'html', 'orebin'].includes(type) ? [0] /* 不用转；旧画面里转过的还能转回来 */ : [0, 90, 180, -90];
   const lean = it => { const a = (it.rot || 0) * Math.PI / 180; return [Math.sin(a), Math.cos(a)]; };
   const foot = it => { if (!it.neat || !it.rot) return it.h; const [s, c] = lean(it); return it.h / 2 + (Math.abs(it.w * s) + Math.abs(it.h * c)) / 2; };
   const sloped = it => !!it.neat && it.type === 'conveyor' && !!it.rot && Math.abs(lean(it)[0]) < .8; // 有竖直支腿的斜皮带
@@ -155,7 +198,7 @@ const DRAW = (() => {
 
   /** 一台设备的静态部分。label = 当前语言的名称，k = 名称的字缩到几成（译文太长时） */
   function item(it, label, k = 1) {
-    const { w } = it, h = foot(it) /* 名称、读数从这里往下排 */, m = it.flip ? ` translate(${w} 0) scale(-1 1)` : '', spin_ = `rotate(${it.rot || 0} ${w / 2} ${it.h / 2})${m}`, slope = it.neat && it.rot && it.type === 'conveyor';
+    const { w } = it, h = foot(it) /* 名称、读数从这里往下排 */, m = it.flip && it.type !== 'orebin' ? ` translate(${w} 0) scale(-1 1)` : '', spin_ = `rotate(${it.rot || 0} ${w / 2} ${it.h / 2})${m}`, slope = it.neat && it.rot && it.type === 'conveyor';
     const size = it.size || (it.type === 'text' ? 18 : 13);
     const cap = it.type === 'text' ? `<text class="cap free" x="0" y="${h / 2}" dominant-baseline="central" style="font-size:${(size) * k}px">${esc(label)}</text>`
       : it.type === 'frame' ? `<text class="cap frameCap" x="12" y="22" style="font-size:${(size + 1) * k}px">${esc(label)}</text>`
@@ -166,7 +209,7 @@ const DRAW = (() => {
       : it.type === 'transmitter' ? `<text class="cap" x="${w / 2}" y="${it.h - h - size - 7}" text-anchor="middle" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${it.h - h - 5}" text-anchor="middle" style="font-size:${size}px"></text>`
       : it.type === 'flowmeter' && Math.abs(it.rot || 0) % 180 === 90 ? `<text class="cap" x="${w / 2 + it.h / 2 + 6}" y="${it.h / 2 - 4}" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2 + it.h / 2 + 6}" y="${it.h / 2 + size + 1}" style="font-size:${size}px"></text>`
       : `<text class="cap" x="${w / 2}" y="${h + size + 3}" text-anchor="middle" style="font-size:${(size) * k}px">${esc(label)}</text><text class="num small" x="${w / 2}" y="${h + 2 * size + 6}" text-anchor="middle" style="font-size:${size}px"></text>`;
-    return `<g class="shape${it.rev ? ' rev' : ''}" ${COLOR.test(it.liquid || '') ? `style="--liq:${it.liquid}"` : ''} ${slope ? `>${sloped(it) ? trestle(it) : ''}<g transform="${spin_}">${conveyor(w, it.h, false)}</g>` : `transform="${spin_}">${shape(it.type, w, it.h)}`}</g>${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
+    return `<g class="shape${it.rev ? ' rev' : ''}" ${COLOR.test(it.liquid || '') ? `style="--liq:${it.liquid}"` : ''} ${slope ? `>${sloped(it) ? trestle(it) : ''}<g transform="${spin_}">${conveyor(w, it.h, false)}</g>` : `transform="${spin_}">${it.type === 'orebin' ? pile(w, it.h, it.drop ?? 25) : shape(it.type, w, it.h)}`}</g>${it.type === 'orebin' ? '<g class="heap"></g>' : ''}${cap}<text class="flag" x="${w}" y="2" text-anchor="middle"></text>`;
   }
   /** 刷新动态部分。st = {state, level:0~1|null, text, flag} */
   function apply(g, st) {
@@ -177,9 +220,12 @@ const DRAW = (() => {
       const top = +liq.dataset.top, bottom = +liq.dataset.bottom, f = st.level == null ? 0 : Math.min(1, Math.max(0, st.level));
       liq.setAttribute('y', bottom - (bottom - top) * f); liq.setAttribute('height', (bottom - top) * f);
     }
+    const top_ = st.heap && g.querySelector('.heap'); // 矿仓：读数变了才重画料堆
+    if (top_) { const key = JSON.stringify(st.heap); if (top_.dataset.key !== key) { top_.innerHTML = heap(st.heap.w, st.heap.h, st.heap); top_.dataset.key = key; } return flagOf(g, st); }
     const num = g.querySelector('.num'); if (num && num.textContent !== st.text) num.textContent = st.text;
-    const flag = g.querySelector('.flag'); if (flag && flag.textContent !== (st.flag || '')) flag.textContent = st.flag || '';
+    flagOf(g, st);
   }
+  const flagOf = (g, st) => { const flag = g.querySelector(':scope>.flag'); if (flag && flag.textContent !== (st.flag || '')) flag.textContent = st.flag || ''; };
   const pipePath = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join('');
   const pipe = p => `<path class="pipeBody" d="${pipePath(p.pts)}"/><path class="pipeFlow" d="${pipePath(p.pts)}"/>`;
   return { esc, get TYPES() { return [...OWN, ...[...added].filter(([, p]) => p.active).map(([k]) => k)]; }, isPart: type => /^part_/.test(type), opens, addPart, clearParts, liquid: partLiquid, LIQUID, COLOR, tint, can, size: t => [of(t)[0], of(t)[1]], shape, item, foot, sloped, angles, turns, apply, pipe, pipePath };
