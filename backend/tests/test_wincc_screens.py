@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from sqlalchemy import event, select
 
@@ -267,3 +269,25 @@ def test_direction_and_layout_flags(api):
         assert row["data"]["items"][0] == item | extra
     for bad in ({"rev": "yes"}, {"neat": 1}):
         api("POST", body=dict(name_en="DEMO", data={"items": [item | bad]}), status=422)
+
+
+def test_hidden_panel_is_kept_and_audited(api):
+    data = dict(items=[], pipes=[], panel="mill")
+    row = api("POST", body=dict(name_en="DEMO", data=data))
+    path = f"/{row['id']}"
+
+    def last():
+        with SessionLocal() as db:
+            log = db.scalar(select(AuditLog).filter_by(entity="wincc_screen", entity_id=row["id"], action="update")
+                            .order_by(AuditLog.id.desc()))
+            return json.loads(log.old_value or "{}"), json.loads(log.new_value or "{}")
+
+    row = api("PUT", path, dict(base_version=1, name_en="DEMO", data=data | {"hidden": True}))
+    assert row["data"]["hidden"] is True
+    assert next(s for s in api() if s["id"] == row["id"])["data"]["hidden"] is True
+    old, new = last()
+    assert old["panel_hidden"] is False and new["panel_hidden"] is True
+    api("PUT", path, dict(base_version=2, name_en="DEMO", data=data | {"hidden": True}))
+    assert "panel_hidden" not in last()[1]
+    api("PUT", path, dict(base_version=3, name_en="DEMO", data=data))
+    assert last()[1]["panel_hidden"] is False
