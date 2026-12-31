@@ -101,8 +101,19 @@ function New-RandomString([int]$Length = 40) {
     -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
 }
 
+# 文件正被别的程序短暂占用（例如服务程序正在读它的配置）时每秒重试一次，最多 15 次；其他错误马上报
 function Write-Utf8NoBom([string]$Path, [string]$Text) {
-    [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false))
+    for ($i = 1; ; $i++) {
+        try {
+            [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false))
+            return
+        } catch {
+            $code = $_.Exception.GetBaseException().HResult
+            # 0x80070020 = 共享冲突，0x80070021 = 文件被锁
+            if ($i -ge 15 -or ($code -ne -2147024864 -and $code -ne -2147024863)) { throw }
+            Start-Sleep -Seconds 1
+        }
+    }
 }
 
 # 读 backend\.env（KEY=VALUE）
@@ -404,12 +415,61 @@ function Stop-OneService([string]$Name) {
     if ((Get-Service -Name $Name).Status -ne 'Stopped') { throw "服务 $Name 停不下来。$why" }
 }
 
-function Stop-AppServices {
-    foreach ($n in @($SvcCaddy, $SvcWincc, $SvcApp)) {
-        $s = Get-Service -Name $n -ErrorAction SilentlyContinue
-        if ($s -and $s.Status -ne 'Stopped') { Write-Ok "停止服务 $n"; Stop-OneService $n }
+# 服务停着，但看起来是自己崩溃停的（退出码不是 0，也不是 1077「开机后没启动过」）；查不到就当成是，宁可多等
+function Test-CrashStopped([string]$Name) {
+    for ($i = 0; $i -lt 5; $i++) {
+        # 状态和退出码要一次读出来：分两次读，中间正好被拉起来的话，读到的是运行中的退出码 0，会漏掉
+        $svc = $null
+        try { $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction Stop } catch { Write-Note "查不到服务 $Name 的状态：$($_.Exception.Message)" }
+        if (-not $svc) { Start-Sleep -Seconds 1; continue }
+        if ($svc.State -ne 'Stopped') { Stop-OneService $Name; continue }
+        return ($svc.ExitCode -ne 0 -and $svc.ExitCode -ne 1077)
     }
-    if (Get-Service -Name $SvcApp -ErrorAction SilentlyContinue) {
+    return $true
+}
+
+# 服务崩溃后，Windows 排了一次重新启动，过 10～30 秒才执行，停服务、去掉失败恢复都取消不了它。所以先把服务设成「禁用」，
+# 等这一次过去（启动会被 Windows 拒绝），再改回原来的启动类型。等待时间要比服务配置里 onfailure 最长的 delay（30 秒）长。
+# 只禁用这几十秒、在这里就改回来，不留给后面的步骤：正好在这几十秒里断电或被强行结束，才会留下「禁用」，要手动改回
+function Clear-PendingRestart([string[]]$Names) {
+    $modes = @{}
+    foreach ($n in $Names) {
+        $mode = [string](Get-Service -Name $n).StartType
+        if ($mode -ne 'Disabled') { $modes[$n] = $mode }   # 本来就禁用的不会被拉起来，也不改它
+    }
+    if (-not $modes.Count) { return }
+    Write-Ok "等 40 秒，确认 Windows 不会再把崩溃的服务拉起来（$(@($modes.Keys) -join '、')）"
+    $failed = @()
+    try {
+        foreach ($n in @($modes.Keys)) { Set-Service -Name $n -StartupType Disabled }
+        foreach ($n in @($modes.Keys)) { Stop-OneService $n }   # 禁用之前那一瞬间可能已经被拉起来了
+        Start-Sleep -Seconds 40
+    } finally {
+        foreach ($n in @($modes.Keys)) {
+            for ($i = 1; $i -le 5; $i++) {
+                try { Set-Service -Name $n -StartupType $modes[$n]; break } catch {
+                    if ($i -eq 5) { $failed += "$n → $($modes[$n])（$($_.Exception.Message)）" } else { Start-Sleep -Seconds 2 }
+                }
+            }
+        }
+        if ($failed.Count) { throw "服务的启动类型没有改回来，请在「服务」里手动改：$($failed -join '；')" }
+    }
+}
+
+# -Force：不管退出码，三个服务都防一遍。更新失败退回时用：服务刚反复崩溃过，早先排的重启可能还没到时间，
+# 而服务后来又正常停过一次的话，退出码是 0，看不出来
+function Stop-AppServices([switch]$Force) {
+    $names = @(@($SvcCaddy, $SvcWincc, $SvcApp) | Where-Object { Get-Service -Name $_ -ErrorAction SilentlyContinue })
+    foreach ($n in $names) {
+        if ((Get-Service -Name $n).Status -ne 'Stopped') { Write-Ok "停止服务 $n"; Stop-OneService $n }
+    }
+    # 已经是 Stopped 的也要看：可能只是崩溃后还没重新拉起来
+    $guard = @($names | Where-Object { $Force -or (Test-CrashStopped $_) })
+    if ($guard.Count) {
+        Clear-PendingRestart $guard
+        foreach ($n in $names) { Stop-OneService $n }   # Caddy 被拉起来时会连带启动程序服务，最后都再确认一遍
+    }
+    if ($names -contains $SvcApp) {
         Start-Sleep -Seconds 2
         Stop-StaleApp
     }
