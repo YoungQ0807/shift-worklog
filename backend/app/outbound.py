@@ -1,7 +1,7 @@
 """发给外部 AI 之前的脱敏（用户 2026-12-31）。
 
 三个发送出口（translator._ask、analysis.call_model、assistant._post）都在这里过一遍：人名、工号、邮箱、
-电话、证件号、IP、MAC 换成代号，回答回来在内网换回去。对话的每一轮（含查询结果和历史）都重新过一遍。
+电话、证件号、IP、MAC、设备位号、网络设备名换成代号，回答回来在内网换回去。对话的每一轮（含查询结果和历史）都重新过一遍。
 代号对照只在内存里。设备名称、故障描述这类正文照常发送；图纸翻译和扫描件识别按用户要求不变。
 发给本地模型（内网地址）时不处理。
 """
@@ -42,6 +42,36 @@ def is_local(base_url: str) -> bool:
     return host == "localhost" or bool(ip and (ip.is_private or ip.is_loopback or ip.is_link_local))
 
 
+# 一个字符的设备名、一两位的纯数字位号：到处换会弄乱正文和数量，只在写明是设备的地方换
+_THING_LABELS = tuple(label + sep for label in ("位号", "设备编号", "设备名", "code", "equipment", "device", "from", "to")
+                      for sep in ("", " ", ":", ": ", "：", ' "', ': "', '": ', '": "', "="))
+
+
+def _short(t: str) -> bool:
+    return len(t) < 2 or (t.isdigit() and len(t) < 3)
+
+
+def tag(code: str) -> str:
+    """给模型看的位号：很短的标明“位号”，拼在一行里也认得出、换得掉。"""
+    return f"位号 {code}" if _short(code.strip()) else code
+
+
+def _things(translating: bool) -> list[str]:
+    """设备位号和网络设备名。问答和分析全部换；翻译时网络设备名只换像编号的（带字母或数字），
+    “核心交换机”这类普通词换掉就译不出来了。一两位的纯数字不换（会弄乱数量）。"""
+    from .db import SessionLocal
+    from .models import Equipment, TopologyLedger
+
+    with SessionLocal() as db:
+        codes = set(db.scalars(select(Equipment.code)))
+        devices = set()
+        for data in db.scalars(select(TopologyLedger.data)):
+            devices |= {str(d.get("设备名") or "") for d in (data or {}).get("devices") or [] if isinstance(d, dict)}
+    if translating:
+        devices = {d for d in devices if re.search("[A-Za-z0-9]", d)}
+    return [t for t in {x.strip() for x in codes | devices} if t]
+
+
 def _ip(text: str):
     try:
         return ipaddress.ip_address(text)
@@ -65,7 +95,7 @@ def _people() -> tuple[list[str], list[str]]:
 class Redactor:
     """一次请求用一个：同样的内容按同样的顺序得到同样的代号。"""
 
-    def __init__(self, names: list[str], numbers: list[str]):
+    def __init__(self, names: list[str], numbers: list[str], things: list[str] = ()):
         self.real: dict[str, str] = {}  # 代号 → 原文
         self._code: dict[str, str] = {}
         self._alias: dict[str, str] = {}  # 名字的拼音写法 → 原名
@@ -93,6 +123,13 @@ class Redactor:
             alts = [r"(?<![A-Za-z0-9_.-])" + re.escape(n) + end for n in numbers if len(n) >= 3]
             alts += [f"(?<={re.escape(label)})" + re.escape(n) + end for n in numbers if len(n) < 3 for label in _LABELS]
             groups.append(("NO", "|".join(alts)))
+        if things:  # 中文开头 / 结尾的设备名紧挨着中文也要认；编号不能只认出半截
+            things = sorted(things, key=len, reverse=True)
+            alts = [(f"(?<![{_W}])" if re.match(f"[{_W}]", t) else "") + f"(?i:{re.escape(t)})"
+                    + (f"(?![{_W}]|-[0-9A-Za-z])" if re.search(f"[{_W}]$", t) else "") for t in things if not _short(t)]
+            alts += [f"(?<={re.escape(label)})(?i:{re.escape(t)})(?![A-Za-z0-9_-]|\\.\\d)"
+                     for t in things if _short(t) for label in _THING_LABELS]
+            groups.append(("TAG", "|".join(alts)))
         self._re = re.compile("|".join(f"(?P<{k}>{p})" for k, p in groups))
 
     def _replace(self, m: re.Match) -> str:
@@ -135,7 +172,7 @@ class Redactor:
                 return m.group(0)
             return pseudonym.pinyin_name(value) if latin and m.group(0).startswith("NAME_") else value
 
-        return re.sub(r"(?:NAME|NO|MAIL|TEL|ID|IP|MAC)_X\d{2,}", back, s)
+        return re.sub(r"(?:NAME|NO|TAG|MAIL|TEL|ID|IP|MAC)_X\d{2,}", back, s)
 
     def _walk(self, value, latin: bool = False):
         if isinstance(value, str):
@@ -171,15 +208,15 @@ class Redactor:
         return reply
 
 
-QA_KEY = "ai_external_qa"  # 系统设置「允许 AI 问答发给外部服务」，默认关
+QA_KEY = "ai_external_qa"  # 系统设置「AI 问答发给外部服务（脱敏后）」，默认开（用户 2026-12-31：AI 不能停用）
 
 
 def external_qa_allowed(db) -> bool:
     from .models import AppSetting
 
     row = db.get(AppSetting, QA_KEY)
-    return row is not None and row.value is True
+    return row is None or row.value is True
 
 
-def redactor(base_url: str) -> Redactor | None:
-    return None if is_local(base_url) else Redactor(*_people())
+def redactor(base_url: str, *, translating: bool = False) -> Redactor | None:
+    return None if is_local(base_url) else Redactor(*_people(), _things(translating))
