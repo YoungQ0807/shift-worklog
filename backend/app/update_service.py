@@ -6,8 +6,8 @@ data\\update-request.json，再启动计划任务 WorkRecordUpdate（以 SYSTEM 
 
 每装一个新版本在 system_updates 记一行（更新记录，永久保留），网页更新和在服务器上运行脚本都算。
 
-访问 GitHub 只有三种时候，没有定时检查：点「检查更新」、点「开始更新」、更新完后台取一次这次改了什么
-（没取到时管理员可以在更新记录里点「重新获取」）。
+只在验证令牌、检查更新、开始更新、获取更新内容时访问 GitHub，没有定时检查。
+更新完后台取一次更新内容，没取到时管理员可以在更新记录里点「重新获取」。
 """
 
 import json
@@ -18,16 +18,21 @@ import subprocess
 import threading
 import time
 import uuid
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from . import audit
+from . import audit, secretbox
+from .config import get_settings
 from .db import SessionLocal
-from .models import AuditLog, SystemUpdate, User
+from .llm_config import key_hint
+from .models import AppSetting, AuditLog, SystemUpdate, User
 from .storage_service import data_dir
 
 TASK = "WorkRecordUpdate"  # deploy/windows/common.ps1 的 $TaskUpdate
@@ -39,8 +44,49 @@ VERSION_FILE = Path(__file__).with_name("version.txt")  # GitHub 打 ZIP 时填�
 STUCK_SECONDS = 60  # 提交这么久请求文件还在 = 计划任务没启动
 STALE_SECONDS = 2 * 3600 + 600  # 计划任务最长跑 2 小时，状态文件更久没动 = 中途断了（例如停电）
 MAX_COMMITS = 100
+TOKEN_KEY = "update_token"
 log = logging.getLogger(__name__)
 _history_lock = threading.Lock()  # 几个管理员同时打开页面时不重复记
+
+# 跳转地址、响应头和异常可能回显令牌。只屏蔽当前带令牌请求的 HTTP 日志。
+_private_request = ContextVar("update_private_request", default=False)
+for _logger in ("httpx", "httpcore.connection", "httpcore.http11", "httpcore.http2", "httpcore.proxy", "httpcore.socks"):
+    logging.getLogger(_logger).addFilter(lambda record: not _private_request.get())
+
+
+def _token(db: Session) -> tuple[str, str | None, str | None]:
+    value = db.scalar(select(AppSetting.value).where(AppSetting.key == TOKEN_KEY))
+    enc = value.get("token_enc") if isinstance(value, dict) else None
+    if isinstance(enc, str) and (token := secretbox.decrypt(enc)):
+        return token, "db", value.get("expires")
+    token = get_settings().github_update_token.strip()
+    return token, "env" if token else None, None
+
+
+def effective_token() -> str:
+    with SessionLocal() as db:
+        return _token(db)[0]
+
+
+def token_info(db: Session) -> dict:
+    token, source, expires = _token(db)
+    return {"set": bool(token), "source": source, "hint": key_hint(token), "expires": expires}
+
+
+def save_token(db: Session, token: str) -> None:
+    """先用新令牌验证，再一次写入，和审计一起由调用方提交。"""
+    token = token.strip()
+    if not token:
+        db.execute(delete(AppSetting).where(AppSetting.key == TOKEN_KEY))
+        return
+    if not re.fullmatch(r"github_pat_[A-Za-z0-9_]{20,250}", token):
+        raise RuntimeError("only fine-grained tokens are accepted")
+    _, expires = _latest(token)
+    value = {"token_enc": secretbox.encrypt(token), "expires": expires}
+    # 两个管理员同时首次保存也不会撞主键，验证期间不拿 SQLite 写锁。
+    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    stmt = insert(AppSetting).values(key=TOKEN_KEY, value=value)
+    db.execute(stmt.on_conflict_do_update(index_elements=[AppSetting.key], set_={"value": stmt.excluded.value}))
 
 
 def _version(f: Path) -> dict | None:
@@ -62,45 +108,88 @@ def _previous_sha() -> str | None:
     return v["sha"] if v else None
 
 
-def _get(path: str) -> httpx.Response:
-    return httpx.get(f"{REPO_API}/{path}", timeout=15, follow_redirects=True,
-                     headers={"Accept": "application/vnd.github+json", "User-Agent": "workrecord-updater"})
+def _get(path: str, token: str) -> httpx.Response:
+    def restrict_auth(request: httpx.Request) -> None:
+        # httpx 跨域跳转会去掉认证头，同域跳出本仓库也去掉。
+        url = str(request.url)
+        if token and token in url:
+            raise httpx.InvalidURL("unexpected token in URL")
+        if not url.startswith(REPO_API + "/"):
+            request.headers.pop("Authorization", None)
+
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "workrecord-updater"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    marker = _private_request.set(bool(token))
+    try:
+        with httpx.Client(timeout=15, follow_redirects=True, event_hooks={"request": [restrict_auth]}) as client:
+            r = client.get(f"{REPO_API}/{path}", headers=headers)
+        if r.status_code not in (401, 404):
+            r.raise_for_status()
+    except Exception as e:  # noqa: BLE001  带认证的请求不能把原异常或请求对象挂到异常链上
+        detail = type(e).__name__ if token else str(e)
+        if token and isinstance(e, httpx.HTTPStatusError):
+            detail = f"HTTP {e.response.status_code}"
+    else:
+        if r.status_code == 401:
+            raise RuntimeError("GitHub token invalid or expired")
+        return r
+    finally:
+        _private_request.reset(marker)
+    raise RuntimeError(f"cannot reach GitHub: {detail}")
 
 
-def _latest() -> dict:
-    r = _get(f"commits/{BRANCH}")
-    r.raise_for_status()
-    c = r.json()
-    return {"sha": c["sha"], "date": c["commit"]["committer"]["date"]}
+def _text(value: str, token: str) -> str:
+    if not isinstance(value, str) or (token and token in value):
+        raise RuntimeError("cannot reach GitHub: invalid response")
+    return value
 
 
-def _compare(old: str, new: str) -> tuple[str, list[dict]] | None:
-    """两个版本之间改了什么：(状态, 提交列表，新的在前)。GitHub 上没有其中一个版本返回 None。"""
-    r = _get(f"compare/{old}...{new}")
+def _latest(token: str) -> tuple[dict, str | None]:
+    r = _get(f"commits/{BRANCH}", token)
+    if r.status_code == 404:
+        raise RuntimeError("GitHub repository not accessible")
+    try:
+        c = r.json()
+        sha = _text(c["sha"], token)
+        date = _text(c["commit"]["committer"]["date"], token)
+        expires = r.headers.get("github-authentication-token-expiration")
+        if re.fullmatch("[0-9a-f]{40}", sha) and date:
+            return {"sha": sha, "date": date}, _text(expires, token) if expires else None
+    except (ValueError, KeyError, TypeError):
+        pass
+    raise RuntimeError("cannot reach GitHub: invalid response")
+
+
+def _compare(old: str, new: str, token: str) -> tuple[str, list[dict]] | None:
+    """两个版本之间改了什么：(状态, 提交列表，新的在前)。404 也可能是无权访问仓库。"""
+    r = _get(f"compare/{old}...{new}", token)
     if r.status_code == 404:
         return None
-    r.raise_for_status()
-    cmp = r.json()
-    return cmp["status"], [
-        {"title": c["commit"]["message"].split("\n")[0], "date": c["commit"]["committer"]["date"]}
-        for c in reversed(cmp["commits"]) if len(c["parents"]) < 2]  # 合并提交没有内容，不列
+    try:
+        cmp = r.json()
+        return cmp["status"], [
+            {"title": _text(c["commit"]["message"], token).split("\n")[0],
+             "date": _text(c["commit"]["committer"]["date"], token)}
+            for c in reversed(cmp["commits"]) if len(c["parents"]) < 2]  # 不列合并提交
+    except (ValueError, KeyError, TypeError):
+        pass
+    raise RuntimeError("cannot reach GitHub: invalid response")
 
 
 def check() -> dict:
     """问 GitHub 最新版本：{latest, newer, commits（这次会更新的内容，新的在前）}。连不上抛 RuntimeError。"""
-    try:
-        latest = _latest()
-        cur = current()
-        if cur and cur["sha"] == latest["sha"]:
-            return {"latest": latest, "newer": False, "commits": []}
-        if not cur:
-            return {"latest": latest, "newer": True, "commits": []}
-        cmp = _compare(cur["sha"], latest["sha"])
-        if cmp is None:  # GitHub 上没有现在这个版本：列不出改了什么，照样可以更新
-            return {"latest": latest, "newer": True, "commits": []}
-        return {"latest": latest, "newer": cmp[0] in ("ahead", "diverged"), "commits": cmp[1][:MAX_COMMITS]}
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
-        raise RuntimeError(f"cannot reach GitHub: {e}") from e
+    token = effective_token()
+    latest, _ = _latest(token)
+    cur = current()
+    if cur and cur["sha"] == latest["sha"]:
+        return {"latest": latest, "newer": False, "commits": []}
+    if not cur:
+        return {"latest": latest, "newer": True, "commits": []}
+    cmp = _compare(cur["sha"], latest["sha"], token)
+    if cmp is None:  # GitHub 上没有现在这个版本：列不出改了什么，照样可以更新
+        return {"latest": latest, "newer": True, "commits": []}
+    return {"latest": latest, "newer": cmp[0] in ("ahead", "diverged"), "commits": cmp[1][:MAX_COMMITS]}
 
 
 def _read_json(name: str) -> dict | None:
@@ -149,11 +238,8 @@ def request(sha: str, user: User, by_name: str) -> str:
         raise RuntimeError("update or restore already running")
     # 只装 master 上最新的、也就是管理员刚才在页面上看到的那个版本。
     # 不能页面给什么提交号就装什么：别人 fork 里的提交也能从本仓库的地址下载到
-    try:
-        latest = _latest()["sha"]
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
-        raise RuntimeError(f"cannot reach GitHub: {e}") from e
-    if sha != latest:
+    latest, _ = _latest(effective_token())
+    if sha != latest["sha"]:
         raise RuntimeError("newer version available; check again")
     rid = uuid.uuid4().hex
     f = data_dir() / REQUEST
@@ -243,11 +329,14 @@ def fetch_commits(db: Session, row: SystemUpdate) -> None:
     """从 GitHub 取这次更新改了什么，存库。连不上抛 RuntimeError。"""
     if row.from_sha is None:
         return
-    try:
-        cmp = _compare(row.from_sha, row.sha)
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
-        raise RuntimeError(f"cannot reach GitHub: {e}") from e
-    row.commits = cmp[1] if cmp else []
+    row_id, old, new = row.id, row.from_sha, row.sha
+    token = _token(db)[0]
+    db.rollback()  # 结束读事务，等 GitHub 时不占连接
+    cmp = _compare(old, new, token)
+    if cmp is None:
+        _latest(token)  # 先确认仓库能访问，不能把权限问题永久记成空列表
+    db.execute(update(SystemUpdate).where(SystemUpdate.id == row_id, SystemUpdate.commits.is_(None))
+               .values(commits=cmp[1] if cmp else []))
     db.commit()
 
 
@@ -258,4 +347,4 @@ def _fetch_missing() -> None:
                     SystemUpdate.commits.is_(None), SystemUpdate.from_sha.is_not(None)).order_by(SystemUpdate.id.desc())).all():
                 fetch_commits(db, row)
     except Exception as e:  # noqa: BLE001  取不到不影响使用，页面上可以重新获取
-        log.warning("没有取到更新内容：%s", e)
+        log.warning("没有取到更新内容：%s", type(e).__name__)

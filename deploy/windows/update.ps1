@@ -8,6 +8,9 @@
     Set-ExecutionPolicy -Scope Process Bypass -Force
     C:\WorkRecord\app\deploy\windows\update.ps1 -Online
 
+    仓库是私有的时候要有 GitHub 只读令牌：在网页「系统设置 → 系统更新 → 访问令牌」设一次就行；
+    没有设过、或者系统坏了读不出来时，脚本会提示输入（不显示、不保存）
+
 用法三：把新版本的代码解压到任意目录（或 git pull），然后以管理员身份：
     Set-ExecutionPolicy -Scope Process Bypass -Force
     cd <新版本目录>\deploy\windows
@@ -26,20 +29,47 @@ param([switch]$Online, [switch]$FromFile)
 . (Join-Path $PSScriptRoot 'common.ps1')
 Assert-Admin
 
-# 下载 ZIP 并解压到 $UpdateDir，返回新版本的目录
-function Get-NewSource([string]$Url) {
-    if ($env:WORKRECORD_UPDATE_URL) { $Url = $env:WORKRECORD_UPDATE_URL }
+# 下载 ZIP 并解压到 $UpdateDir，返回新版本的目录。$Ref 是分支名或提交号；设了只读令牌就从 API 下载（私有仓库只能这样）。
+# -Ask：有人在窗口前操作，GitHub 不让下载时提示输入令牌。不要叫人把令牌写在命令里，命令会留在历史记录里
+function Get-NewSource([string]$Url, [string]$Ref, [switch]$Ask) {
+    $req = @{}
+    $github = -not $env:WORKRECORD_UPDATE_URL
+    if ($env:WORKRECORD_UPDATE_URL) {
+        $Url = $env:WORKRECORD_UPDATE_URL   # 别的地址：不能把令牌发过去
+    } else {
+        $token = Get-UpdateToken
+        if ($token) {
+            $Url = "$UpdateRepoApi/zipball/$Ref"
+            $req = @{ Headers = (Get-GitHubHeader $token) }
+        }
+    }
     Write-Step '下载新版本'
     Write-Ok "从 $Url 下载……"
     if (Test-Path $UpdateDir) { Remove-Item $UpdateDir -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $UpdateDir | Out-Null
     $zip = Join-Path $UpdateDir 'new.zip'
     $ProgressPreference = 'SilentlyContinue'   # PowerShell 5.1 显示进度条会让下载慢很多
-    try {
-        Invoke-WebRequest -UseBasicParsing -TimeoutSec 600 -Uri $Url -OutFile $zip
+    while ($true) { try {
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 600 -Uri $Url -OutFile $zip @req
+        break
     } catch {
+        $code = 0
+        if ($_.Exception -is [Net.WebException] -and $_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+        if ($Ask -and $github -and ($code -eq 401 -or $code -eq 404)) {
+            $Ask = $false   # 只问一次
+            Write-Note '仓库是私有的，现在没有能用的访问令牌。'
+            $secure = Read-Host '请粘贴 GitHub 只读令牌（不显示、不保存），直接回车取消' -AsSecureString
+            $typed = (New-Object Net.NetworkCredential('', $secure)).Password.Trim()
+            if ($typed) {
+                $Url = "$UpdateRepoApi/zipball/$Ref"
+                $req = @{ Headers = (Get-GitHubHeader $typed) }
+                continue
+            }
+        }
+        if ($github -and $code -eq 401) { throw 'GitHub 不认访问令牌（过期、被删或填错了）。请在网页「系统设置 → 系统更新 → 访问令牌」换一个新的。' }
+        if ($github -and $code -eq 404) { throw '下载不到新版本：仓库是私有的，但没有设访问令牌，或者令牌没有这个仓库的权限。请在网页「系统设置 → 系统更新 → 访问令牌」检查。' }
         throw "下载失败：$($_.Exception.Message)。请检查服务器能不能上网（浏览器打开 github.com 试试），或者按部署指南 9.3 手动下载。"
-    }
+    } }
     $unzip = Join-Path $UpdateDir 'zip'
     Expand-Archive -Path $zip -DestinationPath $unzip -Force
     # ZIP 里多一层文件夹（例如 shift-worklog-master），找到里面有 backend\app\main.py 的那个
@@ -53,7 +83,7 @@ function Get-NewSource([string]$Url) {
 
 # -Online / -FromFile：先下载新版本，再运行新下载的那份 update.ps1（用的是新版本的更新步骤）
 if ($Online) {
-    $src = Get-NewSource $UpdateZipUrl
+    $src = Get-NewSource $UpdateZipUrl 'master' -Ask
     & (Join-Path $src 'deploy\windows\update.ps1')
     Remove-Item $UpdateDir -Recurse -Force -ErrorAction SilentlyContinue
     return
@@ -77,7 +107,7 @@ if ($FromFile) {
     try { Start-Transcript -Path (Join-Path $LogDir 'update.log') -Append | Out-Null } catch { Write-Note '没有写日志' }
     try {
         if ($st.sha -notmatch '^[0-9a-f]{40}$') { throw "版本号不对：$($st.sha)" }
-        $src = Get-NewSource "$UpdateRepoUrl/archive/$($st.sha).zip"
+        $src = Get-NewSource "$UpdateRepoUrl/archive/$($st.sha).zip" $st.sha
         & (Join-Path $src 'deploy\windows\update.ps1')
         $st.state = 'done'
     } catch {

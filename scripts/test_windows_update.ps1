@@ -53,6 +53,32 @@ try {
     AppSql "CREATE TABLE ci_probe (v text); INSERT INTO ci_probe VALUES ('kept')" | Out-Null
 
     Write-Host '=== 2. 网页发起的更新'
+    # 用只读令牌下载程序和安卓安装包（仓库改成私有以后只能这样）。先看 .env 里的读不读得到，再换成像网页那样加密存库的，更新用后一种
+    Assert ([bool]$env:CI_GITHUB_TOKEN) '有 GitHub 令牌'
+    [IO.File]::AppendAllText("$backend\.env", "GITHUB_UPDATE_TOKEN=$($env:CI_GITHUB_TOKEN)`r`n")
+    function ScriptToken { . "$repo\deploy\windows\common.ps1"; return Get-UpdateToken }
+    Assert ((ScriptToken) -ceq $env:CI_GITHUB_TOKEN) '脚本读得到 .env 里的令牌'
+    [IO.File]::WriteAllText("$backend\.env", $envText, (New-Object Text.UTF8Encoding $false))
+    Assert (-not (ScriptToken)) '没有令牌时返回空'
+    $py = @'
+import os
+from app import secretbox
+from app.db import SessionLocal
+from app.models import AppSetting
+with SessionLocal() as db:
+    db.add(AppSetting(key="update_token", value={"token_enc": secretbox.encrypt(os.environ["CI_GITHUB_TOKEN"]), "expires": None}))
+    db.commit()
+'@
+    [IO.File]::WriteAllText("$env:TEMP\ci_token.py", $py, (New-Object Text.UTF8Encoding $false))
+    Push-Location $backend
+    $env:PYTHONPATH = $backend
+    & "$backend\.venv\Scripts\python.exe" "$env:TEMP\ci_token.py"
+    $saved = $LASTEXITCODE
+    Remove-Item Env:\PYTHONPATH
+    Pop-Location
+    Assert ($saved -eq 0) '令牌加密存进了数据库'
+    Assert ((ScriptToken) -ceq $env:CI_GITHUB_TOKEN) '脚本读得到数据库里的令牌'
+    Remove-Item "$root\data\app" -Recurse -Force -ErrorAction SilentlyContinue
     $req = @{ id = 'ci1'; sha = $Sha; by = 'CI'; by_id = $null } | ConvertTo-Json
     [IO.File]::WriteAllText("$root\data\update-request.json", $req, (New-Object Text.UTF8Encoding $false))
     & schtasks /Run /TN WorkRecordUpdate
@@ -66,6 +92,9 @@ try {
     }
     Assert ($null -ne $st -and $st.state -eq 'done' -and $st.id -eq 'ci1') "更新完成（$($st.message)）"
     Assert (Healthy) '更新后系统能打开'
+    $updLog = Get-Content "$root\logs\update.log" -Raw -Encoding UTF8
+    Assert ($updLog.Contains('api.github.com/repos/') -and -not $updLog.Contains($env:CI_GITHUB_TOKEN)) '用令牌下载的，日志里没有令牌'
+    Assert ((Test-Path "$root\data\app\workrecord.apk") -and (Test-Path "$root\data\app\version.txt")) '安卓安装包也用令牌下载到了'
     Assert ((Get-Content "$backend\app\version.txt" -Raw).StartsWith($Sha)) '装的是要求的那个提交，版本号认得出来'
     Assert ((AppSql 'SELECT v FROM ci_probe') -eq 'kept') '数据还在'
     Assert (Test-Path "$backend\static\index.html") '网页文件在'

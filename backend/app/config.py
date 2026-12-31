@@ -14,6 +14,7 @@ class Settings(BaseSettings):
 
     admin_username: str = "admin"
     admin_password: str = "admin123"
+    github_update_token: str = ""
 
     # ---- DeepSeek 翻译 / AI 分析 ----
     deepseek_api_key: str = ""
