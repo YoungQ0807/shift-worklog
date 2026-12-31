@@ -26,6 +26,7 @@ const busy = ref(false)
 const testing = ref(null)
 const open = ref(false)
 const editing = ref(null)
+let editRev = 0 // 打开编辑框时的版本号：框开着时列表可能重读过，用新的会盖掉别人的修改
 const form = reactive({ name: '', enabled: true, lang: 'zh', topics: [], kinds: [], sources: [], url: '', secret: '', clearSecret: false })
 
 const nameOf = (b) => b.name || t('fsb.shared')
@@ -35,7 +36,7 @@ const sourceName = (code) => data.value.sources.find((s) => s.code === code)?.na
 const sourceCodes = computed(() => [...new Set([...data.value.sources.map((s) => s.code), ...(editing.value?.sources || [])])])
 const sourceText = (b) => (b.sources.length ? b.sources.map(sourceName).join(' / ') : t('fsb.allSources'))
 const inactive = (b) => b.topics.filter((k) => !data.value.active[k]).map((k) => t(`fsb.topic.${k}`)).join(' / ')
-const ready = computed(() => form.name.trim() && (editing.value?.url_hint || form.url.trim()) && (form.topics.length || form.kinds.length))
+const ready = computed(() => (editing.value?.shared || form.name.trim()) && (editing.value?.url_hint || form.url.trim()) && (form.topics.length || form.kinds.length))
 
 async function load() {
   data.value = (await api.get('/feishu/bots')).data
@@ -48,7 +49,7 @@ onMounted(async () => {
   }
 })
 
-/** 增删改都返回整个列表；别人先改过（409）就重新读一遍 */
+/** 增删改都返回整个列表；别人先改过（409）就重新读一遍，并关掉编辑框：里面是旧内容，再保存会盖掉别人的修改 */
 async function run(call) {
   busy.value = true
   try {
@@ -56,20 +57,24 @@ async function run(call) {
     ElMessage.success(t('common.saved'))
     return true
   } catch (e) {
-    if (e.response?.status === 409) await load()
+    if ([404, 409].includes(e.response?.status)) {
+      if (editing.value) open.value = false // 新建的没有旧内容，留着直接再点保存
+      await load()
+    }
     return false
   } finally {
     busy.value = false
   }
 }
 const bodyOf = (b) => ({
-  rev: data.value.rev, name: nameOf(b), enabled: b.enabled, lang: b.lang, topics: b.topics, kinds: b.kinds, sources: b.sources,
+  rev: data.value.rev, name: b.name || null, enabled: b.enabled, lang: b.lang, topics: b.topics, kinds: b.kinds, sources: b.sources,
 })
 
 function edit(b) {
+  editRev = data.value.rev
   editing.value = b
   Object.assign(form, b
-    ? { name: nameOf(b), enabled: b.enabled, lang: b.lang, topics: [...b.topics], kinds: [...b.kinds], sources: [...b.sources] }
+    ? { name: b.name || '', enabled: b.enabled, lang: b.lang, topics: [...b.topics], kinds: [...b.kinds], sources: [...b.sources] }
     : { name: '', enabled: true, lang: locale.value, topics: [], kinds: [], sources: [] },
   { url: '', secret: '', clearSecret: false })
   open.value = true
@@ -77,7 +82,7 @@ function edit(b) {
 async function save() {
   if (!ready.value || busy.value) return
   const b = editing.value
-  const body = { ...bodyOf(form), name: form.name.trim(), url: form.url.trim() || null, secret: form.clearSecret ? '' : form.secret.trim() || null }
+  const body = { ...bodyOf(form), rev: b ? editRev : data.value.rev, name: form.name.trim() || null, url: form.url.trim() || null, secret: form.clearSecret ? '' : form.secret.trim() || null }
   if (await run(() => (b ? api.put(`/feishu/bots/${b.id}`, body) : api.post('/feishu/bots', body)))) open.value = false
 }
 const toggle = (b) => run(() => api.put(`/feishu/bots/${b.id}`, { ...bodyOf(b), enabled: !b.enabled }))
@@ -129,13 +134,13 @@ const actions = (b) => [
               <span v-if="b.url_hint" class="muted">{{ b.url_hint }}</span>
               <span v-else class="bad">{{ t('fsb.urlBad') }}</span>
             </div>
-            <div v-if="b.topics.length" class="line"><span class="muted">{{ t('fsb.reports') }}</span> {{ b.topics.map((k) => t(`fsb.topic.${k}`)).join(' / ') }}</div>
-            <div v-if="b.kinds.length" class="line"><span class="muted">{{ t('fsb.alarms') }}</span> {{ b.kinds.map((k) => t(`fsb.kind.${k}`)).join(' / ') }} · {{ sourceText(b) }}</div>
+            <div v-if="b.topics.length" class="line"><span class="muted">{{ t('fsb.reports') }}</span>{{ b.topics.map((k) => t(`fsb.topic.${k}`)).join(' / ') }}</div>
+            <div v-if="b.kinds.length" class="line"><span class="muted">{{ t('fsb.alarms') }}</span>{{ b.kinds.map((k) => t(`fsb.kind.${k}`)).join(' / ') }} · {{ sourceText(b) }}</div>
             <div v-if="b.enabled && inactive(b)" class="line warn">{{ t('fsb.inactive', { x: inactive(b) }) }}</div>
             <div class="line">
               <span class="muted">{{ t('fsb.last') }}</span>
-              <span v-if="!b.last" class="muted"> {{ t('fsb.lastNone') }}</span>
-              <span v-else :class="b.last.ok ? 'good' : 'bad'"> {{ fmtFull(b.last.at) }} {{ b.last.ok ? t('fsb.lastOk') : t('fsb.lastBad', { x: b.last.error || '' }) }}</span>
+              <span v-if="!b.last" class="muted">{{ t('fsb.lastNone') }}</span>
+              <span v-else :class="b.last.ok ? 'good' : 'bad'">{{ fmtFull(b.last.at) }} {{ b.last.ok ? t('fsb.lastOk') : t('fsb.lastBad', { x: b.last.error || '' }) }}</span>
             </div>
           </div>
           <RowActions :items="actions(b)" />
@@ -148,7 +153,7 @@ const actions = (b) => [
       <el-form label-position="top" @submit.prevent>
         <p v-if="editing?.shared" class="muted">{{ t('fsb.sharedHint') }}</p>
         <ol v-if="!editing" class="steps muted"><li>{{ t('fsb.step1') }}</li><li>{{ t('fsb.step2') }}</li></ol>
-        <el-form-item :label="t('fsb.name')"><el-input v-model="form.name" maxlength="80" :placeholder="t('fsb.namePh')" /></el-form-item>
+        <el-form-item :label="t('fsb.name')"><el-input v-model="form.name" maxlength="80" :placeholder="t(editing?.shared ? 'fsb.shared' : 'fsb.namePh')" /></el-form-item>
         <el-form-item :label="t('fsb.url')">
           <el-input v-model="form.url" maxlength="500" autocomplete="off"
                     :placeholder="!editing ? 'https://open.feishu.cn/open-apis/bot/v2/hook/…' : editing.url_hint ? t('fsb.urlKeep', { hint: editing.url_hint }) : t('fsb.urlBad')" />
@@ -201,6 +206,7 @@ const actions = (b) => [
 .bot.off .bot-name b { color: var(--el-text-color-secondary); }
 .bot-main { min-width: 0; }
 .bot-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.line > .muted:first-child { margin-right: 4px; }
 .line { font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .good { color: var(--el-color-success); }
 .bad { color: var(--el-color-danger); font-size: 13px; }

@@ -227,7 +227,7 @@
     const putBots = async items => { bots = await A.call('/bots', { method: 'PUT', body: { rev: bots.rev, items } }); if (here()) drawBots(); A.toast(t('saved')); };
     const plain = ({ url_hint, has_secret, ...b }) => b, codes = b => b.sources.length ? b.sources.map(srcName).join(' / ') : t('allSrc');
     const drawBots = () => botCard.replaceChildren(h('h2', {}, t('bots')), h('p', { class: 'muted', style: 'margin-bottom:8px' }, t('botsHint')),
-      ...(bots.items.length ? [h('div', { class: 'scroll' }, h('table', {}, h('tbody', {}, bots.items.map(b => h('tr', {}, h('td', {}, h('b', {}, b.name), h('br'), h('span', { class: 'muted' }, b.url_hint)), h('td', {}, h('span', { class: 'pill ' + (b.enabled ? 'good' : '') }, t(b.enabled ? 'enabled' : 'offT'))), h('td', { class: 'muted' }, `${codes(b)} · ${b.kinds.map(k => t('bk_' + k)).join(' / ')}`),
+      ...(bots.items.length ? [h('div', { class: 'scroll' }, h('table', {}, h('tbody', {}, bots.items.map(b => h('tr', {}, h('td', {}, h('b', {}, b.name), h('br'), h('span', { class: 'muted' }, b.url_hint)), h('td', {}, h('span', { class: 'pill ' + (b.enabled ? 'good' : '') }, t(b.enabled ? 'enabled' : 'offT'))), h('td', { class: 'muted' }, b.kinds.length ? `${codes(b)} · ${b.kinds.map(k => t('bk_' + k)).join(' / ')}` : t('bk_none')),
         h('td', { class: 'nw right' }, h('button', { onclick: e => { const x = e.currentTarget; x.disabled = true; A.call(`/bots/${b.id}/test`, { method: 'POST', slow: true }).then(() => A.toast(t('sent'))).catch(A.fail).finally(() => { x.disabled = false; }); } }, t('botTest')), ' ', h('button', { onclick: () => botForm(b) }, t('editR')), ' ', h('button', { class: 'danger', onclick: async () => { if (await A.ask(t('delBot', { x: b.name }), t('del'), true)) putBots(bots.items.filter(x => x !== b).map(plain)).catch(A.fail); } }, t('del'))))))))] : []),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { disabled: bots.items.length >= 10, onclick: () => botForm(null) }, t('addBot'))));
     function botForm(b) {
@@ -240,7 +240,7 @@
         h('label', {}, t('botKinds')), h('div', { class: 'row' }, KINDS.map(k => tick(() => f.kinds, k, t('bk_' + k)))), h('label', {}, t('sources')), h('div', {}, h('div', { class: 'row' }, src.map(c => tick(() => f.sources, c, srcName(c)))), h('small', { class: 'muted' }, t('botSrcHint'))),
         h('label', {}, t('lang')), select([['zh', '中文'], ['sr', 'Srpski'], ['en', 'English']], f.lang, x => { f.lang = x; }, { 'aria-label': t('lang') }), h('span'), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.enabled, onchange: e => { f.enabled = e.target.checked; } }), t('enabled'))), err),
         [[t('cancel'), '', null], [t('save'), 'primary kb-ctrl', async () => {
-          err.textContent = !f.name ? t('needName') : !b && !url ? t('x_webhook') : !f.kinds.length ? t('botNoKind') : ''; if (err.textContent) return false;
+          err.textContent = !f.name ? t('needName') : !b && !url ? t('x_webhook') : !f.kinds.length && !f.topics?.length ? t('botNoKind') : ''; if (err.textContent) return false;
           const n = { ...f, ...(url ? { url } : {}), ...(clear ? { secret: '' } : secret ? { secret } : {}) }; try { await putBots(b ? bots.items.map(x => x === b ? n : plain(x)) : [...bots.items.map(plain), n]); } catch (e) { err.textContent = e.message; return false; }
         }]]);
     }

@@ -1361,6 +1361,10 @@ class WinccBot(Base):
     lang: Mapped[str] = mapped_column(String(2))
     sources: Mapped[list[str]] = mapped_column(JSON)
     kinds: Mapped[list[str]] = mapped_column(JSON)
+    topics: Mapped[list[str]] = mapped_column(JSON, default=list, server_default="[]")
+    last_at: Mapped[int | None] = mapped_column(BigInteger)  # UTC 毫秒
+    last_ok: Mapped[bool | None]
+    last_error: Mapped[str | None] = mapped_column(String(300))
 
 
 class WinccOutSelection:

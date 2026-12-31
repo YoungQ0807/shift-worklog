@@ -127,6 +127,7 @@ async function test() {
 .rsched-name { min-width: 72px; }
 .rsched-when { color: var(--el-text-color-regular); font-size: 13px; flex: 1 1 200px; }
 .rsched-hint { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; margin: 6px 0 10px; }
+.rsched-hint a { color: var(--el-color-primary); }
 .rsched-h { margin: 18px 0 8px; }
 .rsched-steps { font-size: 13px; color: var(--el-text-color-regular); line-height: 1.7; padding-left: 20px; margin: 8px 0; }
 .rsched-hook { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin: 8px 0; }
