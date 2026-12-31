@@ -179,7 +179,7 @@ try {
     Write-Step '自动退回原来的版本'
     try {
         Set-UpdateStep 'rollback'
-        Stop-AppServices
+        Stop-AppServices -Force
         if ($replaced) {
             Copy-Mirror $PreviousDir $AppDir '放回原来的程序'
             if (-not $hadWincc -and (Get-Service -Name $SvcWincc -ErrorAction SilentlyContinue)) {
