@@ -176,7 +176,7 @@ def _ask(messages: list[dict], parse, *, client: httpx.Client | None = None,
         "stream": False,
         **extra,
     }
-    hide = None if feature == "drawing" else outbound.redactor(cfg.base_url)  # 图纸翻译按用户要求不变
+    hide = None if feature == "drawing" else outbound.redactor(cfg.base_url, translating=True)  # 图纸翻译按用户要求不变
     if hide:
         body = hide.body(body)
     headers = {"Authorization": f"Bearer {cfg.api_key}"}

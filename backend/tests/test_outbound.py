@@ -74,6 +74,26 @@ def test_equipment_and_network_names():
     hidden = r.mask("PU-101 漏油，核心交换机1#掉线；PU-1012 正常")
     assert hidden == "TAG_X01 漏油，TAG_X02掉线；PU-1012 正常"
     assert r.restore(hidden) == "PU-101 漏油，核心交换机1#掉线；PU-1012 正常"
+    lower = r.mask("pu-101 又漏了")
+    assert "pu-101" not in lower and r.restore(lower) == "pu-101 又漏了"
+
+
+def test_short_tags_and_plain_device_names(client):
+    from app.db import SessionLocal
+    from app.models import TopologyLedger
+
+    with SessionLocal() as db:
+        assert db.get(TopologyLedger, 1) is None
+        db.add(TopologyLedger(id=1, version=1, data={"devices": [{"设备名": "测试核心交换机"}, {"设备名": "Q7"}, {"设备名": "12"}]}))
+        db.commit()
+    try:
+        asking, translating = outbound._things(False), outbound._things(True)
+        assert {"测试核心交换机", "Q7"} <= set(asking) and "12" not in asking
+        assert "Q7" in translating and "测试核心交换机" not in translating
+    finally:
+        with SessionLocal() as db:
+            db.delete(db.get(TopologyLedger, 1))
+            db.commit()
 
 
 def test_external_qa_is_open_by_default_and_can_be_closed(client, admin_h, monkeypatch):

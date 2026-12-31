@@ -42,17 +42,20 @@ def is_local(base_url: str) -> bool:
     return host == "localhost" or bool(ip and (ip.is_private or ip.is_loopback or ip.is_link_local))
 
 
-def _things() -> list[str]:
-    """设备位号和网络设备名。只收像编号的（三个字符以上、带字母或数字）：
-    “服务器”这类普通词换掉会让翻译和回答看不懂。"""
+def _things(translating: bool) -> list[str]:
+    """设备位号和网络设备名。问答和分析全部换；翻译时网络设备名只换像编号的（带字母或数字），
+    “核心交换机”这类普通词换掉就译不出来了。一两位的纯数字不换（会弄乱数量）。"""
     from .db import SessionLocal
     from .models import Equipment, TopologyLedger
 
     with SessionLocal() as db:
-        found = set(db.scalars(select(Equipment.code)))
+        codes = set(db.scalars(select(Equipment.code)))
+        devices = set()
         for data in db.scalars(select(TopologyLedger.data)):
-            found |= {str(d.get("设备名") or "") for d in (data or {}).get("devices") or [] if isinstance(d, dict)}
-    return [t.strip() for t in found if len(t.strip()) >= 3 and re.search("[A-Za-z0-9]", t)]
+            devices |= {str(d.get("设备名") or "") for d in (data or {}).get("devices") or [] if isinstance(d, dict)}
+    if translating:
+        devices = {d for d in devices if re.search("[A-Za-z0-9]", d)}
+    return [t for t in {x.strip() for x in codes | devices} if len(t) >= 2 and not (t.isdigit() and len(t) < 3)]
 
 
 def _ip(text: str):
@@ -107,7 +110,7 @@ class Redactor:
             alts += [f"(?<={re.escape(label)})" + re.escape(n) + end for n in numbers if len(n) < 3 for label in _LABELS]
             groups.append(("NO", "|".join(alts)))
         if things:  # 中文开头 / 结尾的设备名紧挨着中文也要认；编号不能只认出半截
-            alts = [(f"(?<![{_W}])" if re.match(f"[{_W}]", t) else "") + re.escape(t)
+            alts = [(f"(?<![{_W}])" if re.match(f"[{_W}]", t) else "") + f"(?i:{re.escape(t)})"
                     + (f"(?![{_W}]|-[0-9A-Za-z])" if re.search(f"[{_W}]$", t) else "")
                     for t in sorted(things, key=len, reverse=True)]
             groups.append(("TAG", "|".join(alts)))
@@ -199,5 +202,5 @@ def external_qa_allowed(db) -> bool:
     return row is None or row.value is True
 
 
-def redactor(base_url: str) -> Redactor | None:
-    return None if is_local(base_url) else Redactor(*_people(), _things())
+def redactor(base_url: str, *, translating: bool = False) -> Redactor | None:
+    return None if is_local(base_url) else Redactor(*_people(), _things(translating))
