@@ -278,7 +278,7 @@ def test_hidden_panel_is_kept_and_audited(api):
 
     def last():
         with SessionLocal() as db:
-            log = db.scalar(select(AuditLog).filter_by(entity="wincc_screen", entity_id=row["id"], action="update")
+            log = db.scalar(select(AuditLog).filter_by(entity="wincc_screen", entity_id=str(row["id"]), action="update")
                             .order_by(AuditLog.id.desc()))
             return json.loads(log.old_value or "{}"), json.loads(log.new_value or "{}")
 
