@@ -529,9 +529,18 @@ A supplied spare code takes priority within the current workshop. Without a code
 
 Compatible rows for one spare combine equipment links. Resolve conflicting values in Excel. Append is the default. Replace removes unlisted links only when equipment is supplied. Check source rows and link changes before confirming. Preview again if related data changed. Catalog imports leave quantities and reservations unchanged.
 
+**Protection against mistakes: check before saving, and undo**
+
+- When you edit a spare or an equipment part and click "Save", the system first lists "old value → new value". Nothing is written until you click "Confirm and save"; "Back to editing" returns to the form. For equipment it names what is removed and what is added. If nothing changed, the window just closes.
+- If you click "Cancel" or "×" or press Esc with unsaved input, the system asks first: "Keep editing" or "Close without saving".
+- After saving, **"Undo this change"** appears at the bottom of the page. It stays while you are on that page, disappears when you leave or refresh, and covers only the latest change. It first shows what will be restored; then click "Confirm undo". Marking a part as needing no spare can be undone the same way. Only the person who made the change can undo it, and only until someone else changes it. Photos are not undone. Batch handling, unlinking with a note and merging have no undo.
+- If two people change the same field at once, the second one sees "Not saved: someone else changed this record". Nobody's work is overwritten. Copy your input, close the window and open it again.
+
 **Issues and manual self-check**
 
-Open "Issues" to review "Needs review" findings, switch to "Resolved", or search problems, sources and notes. Each record retains the original problem, source file / worksheet / row and source data. Authorized managers can use "Add note" for a new finding, then "Notes and status" to record the result, link the relevant part or equipment and change its status. "Edit part" opens the actual catalog record so its parameters, manufacturer or equipment links can be corrected. Editing an issue note alone does not change the catalog or stock.
+Open "Issues" to review "Needs review" findings, switch to "Resolved", or search problems, sources and notes. Each record retains the original problem, source file / worksheet / row and source data. Authorized managers can use "Add note" for a new finding, then "Notes and status" to record the result, link the relevant part or equipment and change its status. "Edit part" opens the actual catalog record so its parameters, manufacturer or equipment links can be corrected. Editing an issue note alone does not change the catalog or stock. Search covers the problem, source and note, plus the code, name and model of the spare and the code and name of the equipment (in all three languages); with a search or filter "N found" is also shown.
+
+**What is wrong**: click “▸ What is wrong” under any finding. It shows which spare or equipment part it is about, the model and manufacturer entered now, and where they differ. Similar models are listed with the differing characters in red, next to “Edit spare” and “Edit equipment part”; possible duplicates are compared side by side. In the edit window the field to correct is red and has a suggestion; it is filled in only when you click it and takes effect only when you save. Once the field is right, the red mark disappears at once. After saving, the system rechecks just this finding and resolves it if the problem is gone. If the applicable equipment includes deactivated machines, remove them with the button offered, then save. Similar models are only a hint: check the actual item before changing anything. The source data is at the bottom under “View original data”.
 
 **By type and in bulk**: the "All types" dropdown lists how many items of each kind match the current filter (for example "Spare has no matching equipment part 31", "Manual entry · Stock consistency 3"); pick one to see only that kind. Authorized managers tick items on the left of the table (on a phone, at the top left of each card) or click "Select all N matching the filter" (not just this page), then:
 - "Mark handled" / "Reopen": after confirmation, changes them all at once.
@@ -786,7 +795,7 @@ The glossary lists technical terms such as ball mill, flotation machine and conv
 **Translation table** (the second tab on the same page): translations of diagram text, equipment names and drawing phrases. The same text is translated only once. Click "Edit" to fix a wrong translation; it is never overwritten. Diagrams change the next time they are opened; change saved names on the equipment itself, and drawings use the new translation only after they are translated again.
 
 ### 11.6 Audit log
-Every change, sign-in, handover and export is recorded here as "who did what to which item: old → new". Filter by account, type or date. Records cannot be edited or deleted.
+Every change, sign-in, handover and export is recorded here as "who did what to which item: old → new". Filter by account, type or date, or search by the code or name of a spare / equipment part. Click a record to see which fields changed. Records cannot be edited or deleted.
 
 Click any record to open it. A task opens its task details. Everything else (parts, spares, spare part alerts, people, settings and so on) opens "Change details", which lists everything that changed, including what was recorded when an item was created or deleted. If the item still exists, the "Open: …" button at the bottom right shows it as it is now. Passwords, keys and server addresses are only marked "changed".
 

@@ -167,6 +167,135 @@ def _decimal(value):
         return None
 
 
+def _key(module, kind, ident, code):
+    return f"check:{module}:{kind}:{ident}:{code}"
+
+
+def _raw(module, kind, ident, code, extra):
+    return {"module": module, "object_type": kind, "object_id": ident, "check_code": code, **(extra or {})}
+
+
+# 下面三个规则由全部自检（self_check）和只查一个对象（current_finding）共用，不要另写一份。
+def _check_part(db, part, dept, machine_map, finding):
+    """一个在用备件：必填资料、适用设备。"""
+    # 只查必填：名称 + 规格型号（能在现有备件里找到它就够了，用户 2026-12-08 定的）。
+    # 编码（不填自动生成）、生产厂家、主要技术参数、适用设备可以空着，不提醒。
+    missing = [] if any(not _blank(getattr(part, "name_" + lang)) for lang in ("zh", "sr", "en")) else ["名称"]
+    if _blank(part.model):
+        missing.append("规格型号")
+    if missing:
+        finding("spares", "part", part.id, "missing_fields", "备件资料缺少：" + "、".join(missing),
+                spare_id=part.id, raw={"missing_fields": missing})
+    invalid = [e.id for e in part.equipment if e.department_id != dept or not e.is_active]
+    # Read association rows too: a broken FK must not disappear through the relationship.
+    links = db.scalars(select(SpareEquipment.equipment_id).where(SpareEquipment.spare_id == part.id)).all()
+    invalid.extend(ident for ident in links if ident not in machine_map)
+    if invalid:
+        finding("spares", "part", part.id, "equipment_mapping", "备件适用设备包含停用、异车间或不存在的设备，需核对",
+                category="equipment", spare_id=part.id, raw={"equipment_ids": sorted(set(invalid))})
+
+
+def _check_equipment_part(item, machine, dept, matched, finding):
+    """一个在用设备部件：没填型号 / 没有对应的备件。"""
+    if machine.department_id != dept or item.no_spare:
+        return
+    info = {"equipment_id": machine.id, "part_name": {"zh": item.name_zh, "sr": item.name_sr, "en": item.name_en},
+            "model": item.model or "", "manufacturer": item.manufacturer or ""}
+    if part_match.norm(item.model) is None:
+        finding("equipment", "equipment_part", item.id, "no_model", "设备部件没填型号规格，找不到对应的备件",
+                category="equipment", equipment_id=machine.id, raw=info)
+    elif not matched:
+        finding("equipment", "equipment_part", item.id, "no_spare", "设备部件没有对应的备件（型号、厂家一样的）",
+                category="equipment", equipment_id=machine.id, raw=info)
+
+
+def _check_no_part(part, dept, matches, finding):
+    """一个在用备件：找不到用在哪个设备部件上。"""
+    # 型号没填的已经报「备件资料缺少」，这里不重复
+    if part.no_part_note or _blank(part.model) or matches:
+        return
+    stale = sorted(e.id for e in part.equipment if not e.is_active or e.department_id != dept)
+    finding("spares", "part", part.id, "no_part", "备件找不到对应的设备部件（型号、厂家一样的）",
+            category="equipment", spare_id=part.id,
+            raw={"model": part.model, "manufacturer": part.manufacturer, "inactive_equipment_ids": stale})
+
+
+def _auto_resolve(db, user, row):
+    # 自动关闭不记指纹：修好后同样的问题再出现要重新提醒
+    audit.log_changes(db, row, {"status": "resolved", "resolved_by": user.id, "resolved_at": utcnow(), "ack_signature": None},
+                      user_id=user.id, entity="spare_issue", entity_id=row.id)
+    row.updated_by, row.updated_at = user.id, utcnow()
+
+
+# 能只查一个对象的自检问题：资料和对应关系。库存、任务、账号等要对整个车间的账，只能全部自检
+SINGLE_CHECKS = {("part", code) for code in ("missing_fields", "equipment_mapping", "no_part", "duplicate")} | {
+    ("equipment_part", code) for code in ("no_spare", "no_model")}
+
+
+def single_check(row):
+    raw = row.raw or {}
+    return row.origin == "self_check" and (raw.get("object_type"), raw.get("check_code")) in SINGLE_CHECKS
+
+
+def current_finding(db, row, dept):
+    """按自检的规则只查这条异常说的那个对象：问题还在返回最新结果（同 self_check 的 findings），没了返回 None。只读。"""
+    kind, code, ident = (row.raw.get(k) for k in ("object_type", "check_code", "object_id"))
+    catalog = select(SparePart).where(SparePart.department_id == dept, spare_service.current_catalog())
+    if code == "duplicate":
+        return next((f for f in spare_duplicates.findings(db.scalars(catalog)) if f["source_key"] == row.source_key), None)
+    found = {}
+
+    def finding(module, kind, ident, code, problem, *, category="data", spare_id=None, equipment_id=None, raw=None):
+        key = _key(module, kind, ident, code)
+        found[key] = {"source_key": key, "category": category, "problem": problem, "origin": "self_check",
+                      "visibility": "department", "spare_id": spare_id, "equipment_id": equipment_id,
+                      "raw": _raw(module, kind, ident, code, raw)}
+
+    if kind == "part":
+        part = db.scalar(catalog.where(SparePart.id == ident, SparePart.is_active.is_(True)))
+        if part is not None:
+            if code == "no_part":
+                matches = part_match.parts_by_spare([part], part_match.active_parts(db, dept))[part.id]
+                _check_no_part(part, dept, matches, finding)
+            else:
+                _check_part(db, part, dept, {e.id: e for e in db.scalars(select(Equipment))}, finding)
+    else:
+        pair = next(((p, e) for p, e in part_match.active_parts(db, dept) if p.id == ident), None)
+        if pair is not None:
+            spares = db.scalars(catalog.where(SparePart.is_active.is_(True)))
+            matched = any(part_match.parts_by_spare(spares, [pair]).values())
+            _check_equipment_part(*pair, dept, matched, finding)
+    return found.get(row.source_key)
+
+
+def recheck(db, user, dept, row):
+    """只重查这一条：问题没了就关闭，还在就更新（同全部自检）。返回问题还在不在。"""
+    db.scalar(select(Department.id).where(Department.id == dept).with_for_update())
+    value = current_finding(db, row, dept)
+    if value is not None:
+        upsert_issue(db, user, dept, **value, reopen=True)
+    elif row.status == "open":
+        _auto_resolve(db, user, row)
+    db.flush()
+    return value is not None
+
+
+def recheck_related(db, user, dept, *, spare_ids=(), item_ids=()):
+    """重查这些备件、设备部件已经记过的异常（撤销后用）：问题又成立的重新打开，没了的关闭。不新增没记过的。"""
+    keys = [_key("spares", "part", i, code) for i in spare_ids for code in ("missing_fields", "equipment_mapping", "no_part")]
+    keys += [_key("equipment", "equipment_part", i, code) for i in item_ids for code in ("no_spare", "no_model")]
+    pairs = [pattern for i in spare_ids for pattern in (f"check:spares:part:{i}-%:duplicate", f"check:spares:part:%-{i}:duplicate")]
+    if not keys:
+        return
+    db.flush()
+    for row in db.scalars(select(SpareIssue).where(
+            SpareIssue.department_id == dept, SpareIssue.origin == "self_check",
+            or_(SpareIssue.source_key.in_(keys), *(SpareIssue.source_key.like(p) for p in pairs)))
+            .order_by(SpareIssue.id)).all():
+        if single_check(row):
+            recheck(db, user, dept, row)
+
+
 def self_check(db, user, dept):
     """Inspect current-workshop data and, for system admins, basic global health."""
     db.scalar(select(Department.id).where(Department.id == dept).with_for_update())
@@ -205,35 +334,20 @@ def self_check(db, user, dept):
 
     def finding(module, kind, ident, code, problem, *, category="data", spare_id=None,
                 equipment_id=None, raw=None, admin=False):
-        key = f"check:{module}:{kind}:{ident}:{code}"
+        key = _key(module, kind, ident, code)
         findings[key] = {"source_key": key, "category": category, "problem": problem,
             "origin": "self_check", "visibility": "admin" if admin else "department",
             "spare_id": spare_id if spare_id in own_parts else None,
             "equipment_id": equipment_id if machine_map.get(equipment_id) is not None and
                 machine_map[equipment_id].department_id == dept else None,
-            "raw": {"module": module, "object_type": kind, "object_id": ident, "check_code": code, **(raw or {})}}
+            "raw": _raw(module, kind, ident, code, raw)}
 
     for duplicate in spare_duplicates.findings(parts):
         findings[duplicate["source_key"]] = duplicate
 
     for part in parts:
-        if not part.is_active:
-            continue
-        # 只查必填：名称 + 规格型号（能在现有备件里找到它就够了，用户 2026-12-08 定的）。
-        # 编码（不填自动生成）、生产厂家、主要技术参数、适用设备可以空着，不提醒。
-        missing = [] if any(not _blank(getattr(part, "name_" + lang)) for lang in ("zh", "sr", "en")) else ["名称"]
-        if _blank(part.model):
-            missing.append("规格型号")
-        if missing:
-            finding("spares", "part", part.id, "missing_fields", "备件资料缺少：" + "、".join(missing),
-                    spare_id=part.id, raw={"missing_fields": missing})
-        invalid = [e.id for e in part.equipment if e.department_id != dept or not e.is_active]
-        # Read association rows too: a broken FK must not disappear through the relationship.
-        links = db.scalars(select(SpareEquipment.equipment_id).where(SpareEquipment.spare_id == part.id)).all()
-        invalid.extend(ident for ident in links if ident not in machine_map)
-        if invalid:
-            finding("spares", "part", part.id, "equipment_mapping", "备件适用设备包含停用、异车间或不存在的设备，需核对",
-                    category="equipment", spare_id=part.id, raw={"equipment_ids": sorted(set(invalid))})
+        if part.is_active:
+            _check_part(db, part, dept, machine_map, finding)
 
     # 设备部件 ↔ 备件（型号 + 厂家一样，app/part_match.py；用户 2026-12-15）：
     # 每个设备部件都要有备件（勾了「不需要备件」的除外），每个在用备件都要找得到用在哪个设备部件上
@@ -242,24 +356,10 @@ def self_check(db, user, dept):
     used = part_match.parts_by_spare([p for p in parts if p.is_active], pairs)
     active_spares = [p for p in parts if p.is_active]
     for item, machine in pairs:
-        if machine.department_id != dept or item.no_spare:
-            continue
-        info = {"equipment_id": machine.id, "part_name": {"zh": item.name_zh, "sr": item.name_sr, "en": item.name_en},
-                "model": item.model or "", "manufacturer": item.manufacturer or ""}
-        if part_match.norm(item.model) is None:
-            finding("equipment", "equipment_part", item.id, "no_model", "设备部件没填型号规格，找不到对应的备件",
-                    category="equipment", equipment_id=machine.id, raw=info)
-        elif not any(part_match.same(item.model, item.manufacturer, s.model, s.manufacturer) for s in active_spares):
-            finding("equipment", "equipment_part", item.id, "no_spare", "设备部件没有对应的备件（型号、厂家一样的）",
-                    category="equipment", equipment_id=machine.id, raw=info)
+        matched = any(part_match.same(item.model, item.manufacturer, s.model, s.manufacturer) for s in active_spares)
+        _check_equipment_part(item, machine, dept, matched, finding)
     for part in active_spares:
-        # 型号没填的已经报「备件资料缺少」，这里不重复
-        if part.no_part_note or _blank(part.model) or used.get(part.id):
-            continue
-        stale = sorted(e.id for e in part.equipment if not e.is_active or e.department_id != dept)
-        finding("spares", "part", part.id, "no_part", "备件找不到对应的设备部件（型号、厂家一样的）",
-                category="equipment", spare_id=part.id,
-                raw={"model": part.model, "manufacturer": part.manufacturer, "inactive_equipment_ids": stale})
+        _check_no_part(part, dept, used.get(part.id), finding)
     counts["equipment"] += len(pairs)
 
     movement_totals = defaultdict(lambda: Decimal(0))
@@ -434,10 +534,7 @@ def self_check(db, user, dept):
             continue
         if row.visibility == "admin" and user.role != "admin":
             continue
-        # 自动关闭不记指纹：修好后同样的问题再出现要重新提醒
-        audit.log_changes(db, row, {"status": "resolved", "resolved_by": user.id, "resolved_at": utcnow(), "ack_signature": None},
-                          user_id=user.id, entity="spare_issue", entity_id=row.id)
-        row.updated_by, row.updated_at = user.id, utcnow()
+        _auto_resolve(db, user, row)
         resolved += 1
     db.flush()  # 会话关了 autoflush：先写入刚关闭的，下面的「待核对」数才对
     result = {"scanned": sum(counts.values()), "created": created, "updated": updated, "resolved": resolved,

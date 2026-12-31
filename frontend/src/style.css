@@ -91,3 +91,7 @@ span.cell[data-rove]:focus-visible { outline: 3px solid var(--el-color-warning);
 .row-actions .el-button:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 3px; }
 /* 顶栏下拉菜单里现在选中的那一项（车间、显示模式……） */
 .el-dropdown-menu__item.on { color: var(--el-color-primary); font-weight: 600; }
+
+/* 底部有「撤销本次修改」时，页面和抽屉最下面留出位置，内容不被挡住 */
+.has-undo .page, .has-undo .el-drawer__body { padding-bottom: 88px; }
+@media (max-width: 767px) { .has-undo .el-drawer__body { padding-bottom: 148px; } }

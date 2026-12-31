@@ -22,6 +22,7 @@ const ENT = [
 const VERB = [
   ['auto_create', '自动派发了', 'je automatski dodelio', 'automatically dispatched'],
   ['merge', '合并了', 'je spojio', 'merged'],
+  ['undo', '撤销了修改：', 'je poništio izmenu:', 'undid a change to'],
   ['unlink_equipment', '取消了设备关联：', 'je uklonio vezu sa opremom:', 'unlinked equipment from'],
   ['segment', '修改了工作时段：', 'je izmenio vreme rada:', 'changed the work periods of'],
   ['backup', '执行了备份：', 'je pokrenuo rezervnu kopiju:', 'ran a backup:'],

@@ -1,18 +1,19 @@
 """操作记录（管理员）：按账号 / 对象类型 / 日期筛选，并给每条记录配上「对象名称」，前端拼成一句话显示。"""
 
 from datetime import date, datetime, time, timedelta
+import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import audit_read
+from .. import audit_read, change_undo
 from ..audit import DeviceNames
 from ..config import get_settings
 from ..db import get_db
 from ..audit_read import labels as _labels
-from ..models import AuditLog, User
+from ..models import AuditLog, Equipment, EquipmentPart, SparePart, User
 from ..schemas import AuditOut
 from ..security import require_admin
 
@@ -66,11 +67,43 @@ def detail(ids: str = Query(max_length=2199), lang: str = Query(default="zh", pa
                 target=audit_read.target(db, rows[0], lang) if rows else None)
 
 
+def _deleted_label(text):
+    old = json.loads(text or "{}")
+    name = old.get("name")
+    return " · ".join(v for v in (old.get("code"), *(name.values() if isinstance(name, dict) else [name])) if v)
+
+
+def _spare_search(db, q):
+    """按编号或名称找备件、设备部件的操作记录（% 和 _ 按普通字符处理）；已删除的按删除记录里的编号、名称找。"""
+    def like(*columns):
+        return or_(*(c.icontains(q, autoescape=True) for c in columns))
+
+    def names(model):
+        return [getattr(model, "name_" + lang) for lang in ("zh", "sr", "en")]
+
+    def logged(entity, ids):
+        # entity_id 是文字列：先取出编号再比较，SQLite 和 PostgreSQL 都行
+        return and_(AuditLog.entity == entity, AuditLog.entity_id.in_(ids))
+
+    spares = select(cast(SparePart.id, String)).where(like(SparePart.code, *names(SparePart)))
+    items = (select(cast(EquipmentPart.id, String)).join(Equipment, Equipment.id == EquipmentPart.equipment_id)
+             .where(like(*names(EquipmentPart), Equipment.code)))
+    conditions = [logged(change_undo.SPARE, spares), logged(change_undo.PART, items)]
+    key = q.casefold()
+    for entity in (change_undo.SPARE, change_undo.PART):
+        gone = [ident for ident, old in db.execute(select(AuditLog.entity_id, AuditLog.old_value).where(
+            AuditLog.entity == entity, AuditLog.action == "delete")) if key in _deleted_label(old).casefold()]
+        if gone:
+            conditions.append(logged(entity, gone))
+    return or_(*conditions)
+
+
 @router.get("", response_model=AuditPage)
 def list_audit(
     user_id: int | None = Query(default=None, description="-1 = 系统自动"),
     entity: str | None = None,
     entity_id: str | None = None,
+    q: str = Query(default="", max_length=200, description="备件、设备部件的编号或名称"),
     date_from: date | None = None,
     date_to: date | None = None,
     lang: str = Query(default="zh", pattern="^(zh|sr|en)$"),
@@ -79,7 +112,9 @@ def list_audit(
     db: Session = Depends(get_db),
     _: User = Depends(require_admin),
 ):
-    q = select(AuditLog)
+    search, q = q.strip(), select(AuditLog)
+    if search:
+        q = q.where(_spare_search(db, search))
     if user_id == -1:
         q = q.where(AuditLog.user_id.is_(None))
     elif user_id is not None:

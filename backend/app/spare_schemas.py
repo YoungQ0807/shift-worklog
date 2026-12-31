@@ -20,7 +20,24 @@ class SpareIn(BaseModel):
     note: Trilingual = Field(default_factory=Trilingual)
     is_active: bool = True
 
+class SpareExpected(BaseModel):
+    """编辑窗口打开时的原值，只带要改的栏目。"""
+    code: str | None = None
+    name: Trilingual | None = None
+    model: str | None = None
+    technical_parameters: str | None = None
+    manufacturer: str | None = None
+    order_number: str | None = None
+    unit: str | None = None
+    minimum_qty: Decimal | None = None
+    equipment_ids: list[int] | None = None
+    note: Trilingual | None = None
+    is_active: bool | None = None
+    no_part_note: str | None = None
+
+
 class SpareUpdate(BaseModel):
+    expected: SpareExpected | None = None
     code: str | None = Field(default=None, max_length=80)
     name: Trilingual | None = None
     lang: Lang | None = None
@@ -33,6 +50,7 @@ class SpareUpdate(BaseModel):
     equipment_ids: list[int] | None = Field(default=None, max_length=200)
     note: Trilingual | None = None
     is_active: bool | None = None
+    drop_missing_equipment: bool = False  # 人工点了「去掉这些无效设备」：连同已不存在的设备的关联一起清掉
     no_part_note: str | None = Field(default=None, max_length=500)  # 不对应设备部件的原因；"" 清空
 
 class UnlinkIn(BaseModel):

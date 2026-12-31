@@ -5,14 +5,14 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from .. import audit, permissions, spare_issue_service as service, spare_merge, spare_service
 from ..db import get_db
 from ..departments import get_dept
-from ..models import SpareIssue, SparePart, User, utcnow
+from ..models import Equipment, EquipmentPart, SpareIssue, SparePart, User, utcnow
 from ..schemas import UUIDStr
 from ..security import get_current_user
 
@@ -95,6 +95,33 @@ def _code():
     return SpareIssue.raw["check_code"].as_string()
 
 
+def _search(q, dept):
+    """搜问题、备注、来源，和关联的备件（编号、名称、型号）、设备（编号、名称）；疑似重复的两个备件、设备部件也按名称找。
+    % 和 _ 按普通字符处理。"""
+    q = q.strip()
+
+    def like(*columns):
+        return [c.icontains(q, autoescape=True) for c in columns]
+
+    def names(model):
+        return [getattr(model, "name_" + lang) for lang in ("zh", "sr", "en")]
+
+    raw = SpareIssue.raw
+    spares = select(SparePart.id).where(SparePart.department_id == dept, or_(
+        *like(SparePart.code, SparePart.model, *names(SparePart))))
+    machines = select(Equipment.id).where(or_(*like(Equipment.code, *names(Equipment))))
+    items = select(cast(EquipmentPart.id, String)).where(or_(*like(*names(EquipmentPart))))
+    return or_(
+        *like(SpareIssue.problem, SpareIssue.note, SpareIssue.source_file, SpareIssue.source_sheet),
+        SpareIssue.spare_id.in_(spares), SpareIssue.equipment_id.in_(machines),
+        # 疑似重复：spare_id 只是第一个，第二个在原始数据里
+        (_code() == "duplicate") & cast(raw[("ids", 1)].as_string(), String).in_(
+            spares.with_only_columns(cast(SparePart.id, String))),
+        (_obj() == "equipment_part") & or_(
+            cast(raw["object_id"].as_string(), String).in_(items),
+            *like(raw["model"].as_string(), *(raw[("part_name", lang)].as_string() for lang in ("zh", "sr", "en")))))
+
+
 def _filtered(user, dept, status="open", q="", kind="", duplicates_only=False):
     """状态 + 搜索 + 类型（+ 只看疑似重复）。类型：自检的 `check:<对象>.<问题代码>`，人工 / 导入的 `<来源>:<分类>`。"""
     query = service.visible_query(user, dept)
@@ -104,9 +131,7 @@ def _filtered(user, dept, status="open", q="", kind="", duplicates_only=False):
     if status != "all":
         query = query.where(SpareIssue.status == status)
     if q.strip():
-        pattern = "%" + q.strip() + "%"
-        query = query.where(or_(SpareIssue.problem.ilike(pattern), SpareIssue.note.ilike(pattern),
-                               SpareIssue.source_file.ilike(pattern), SpareIssue.source_sheet.ilike(pattern)))
+        query = query.where(_search(q, dept))
     if kind:
         origin, _, rest = kind.partition(":")
         if origin == "check":

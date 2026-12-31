@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 from fastapi import HTTPException
-from sqlalchemy import func, select, update, or_
+from sqlalchemy import delete, func, select, update, or_
 from sqlalchemy.orm import Session
 from . import audit, permissions, task_service
-from .models import (Equipment, SpareMerge, SparePart, SpareBalance, SpareUsage, SpareMovement, Task, User, Worker, utcnow)
+from .models import (Equipment, SpareEquipment, SpareMerge, SparePart, SpareBalance, SpareUsage, SpareMovement, Task, User, Worker, utcnow)
 from .schemas import Trilingual
 
 D = Decimal
@@ -174,7 +174,31 @@ def transfer(db, user, part, client_id, from_balance_id, location, quantity, not
     return out
 
 
-def save_part(db, user, dept, data, part=None):
+def snapshot(part):
+    """操作记录里存的备件资料；撤销和「旧值 → 新值」都按它比较（app/change_undo.py）。"""
+    return {"code": part.code, "model": part.model, "unit": part.unit,
+            "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer,
+            "order_number": part.order_number, "name": tri(part, "name"),
+            "source_lang": part.source_lang, "note": tri(part, "note"), "minimum_qty": str(part.minimum_qty),
+            "is_active": part.is_active, "equipment_ids": [e.id for e in part.equipment], "no_part_note": part.no_part_note}
+
+
+def check_code(db, dept, code, part):
+    with db.no_autoflush:
+        exists = db.scalar(select(SparePart.id).where(SparePart.department_id == dept, SparePart.code == code,
+                                                    SparePart.id != (part.id or 0)))
+    if exists:
+        raise HTTPException(409, "spare code already exists")
+
+
+def check_unit(db, part):
+    if (db.scalar(select(SpareMovement.id).where(SpareMovement.spare_id == part.id).limit(1)) or db.scalar(
+            select(SpareUsage.id).where(SpareUsage.spare_id == part.id).limit(1))):
+        raise HTTPException(409, "spare unit already used")
+
+
+def save_part(db, user, dept, data, part=None, change=None):
+    """change：这次保存的编号，记进操作记录，之后按它撤销（app/change_undo.py）。"""
     data = dict(data)
     creating = part is None
     if creating:
@@ -182,24 +206,14 @@ def save_part(db, user, dept, data, part=None):
         part = SparePart(department_id=dept, code=code, created_by=user.id, updated_by=user.id,
                          created_at=utcnow(), updated_at=utcnow())
         db.add(part)
-    old = {} if creating else {"code": part.code, "model": part.model, "unit": part.unit,
-        "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer, "order_number": part.order_number,
-        "name": {l: getattr(part, "name_" + l) for l in LANGS},
-        "note": {l: getattr(part, "note_" + l) for l in LANGS},
-        "minimum_qty": str(part.minimum_qty), "is_active": part.is_active, "equipment_ids": [e.id for e in part.equipment],
-        "no_part_note": part.no_part_note}
+    old = {} if creating else snapshot(part)
+    dropped = []
     code = (data.get("code") or part.code).strip()
     if not code or len(code) > 80:
         raise HTTPException(400, "spare code invalid")
-    with db.no_autoflush:
-        exists = db.scalar(select(SparePart.id).where(SparePart.department_id == dept, SparePart.code == code,
-                                                    SparePart.id != (part.id or 0)))
-    if exists:
-        raise HTTPException(409, "spare code already exists")
-    if "unit" in data and data["unit"] != part.unit and not creating and (db.scalar(
-            select(SpareMovement.id).where(SpareMovement.spare_id == part.id).limit(1)) or db.scalar(
-            select(SpareUsage.id).where(SpareUsage.spare_id == part.id).limit(1))):
-        raise HTTPException(409, "spare unit already used")
+    check_code(db, dept, code, part)
+    if "unit" in data and data["unit"] != part.unit and not creating:
+        check_unit(db, part)
     for field in ("model", "technical_parameters", "manufacturer", "order_number", "unit", "is_active"):
         if field in data and data[field] is not None:
             setattr(part, field, data[field])
@@ -228,24 +242,24 @@ def save_part(db, user, dept, data, part=None):
         if len(machines) != len(ids):
             raise HTTPException(400, "spare equipment invalid")
         part.equipment = machines
+        if data.get("drop_missing_equipment") and not creating:
+            gone = (SpareEquipment.spare_id == part.id, ~SpareEquipment.equipment_id.in_(select(Equipment.id)))
+            dropped = list(db.scalars(select(SpareEquipment.equipment_id).where(*gone)))
+            db.execute(delete(SpareEquipment).where(*gone))
     if "no_part_note" in data:
         part.no_part_note = (data["no_part_note"] or "").strip() or None
     part.updated_by, part.updated_at = user.id, utcnow()
     db.flush()
     audit.log(db, user_id=user.id, action="create" if creating else "update", entity="spare_part", entity_id=part.id,
-              old=old or None, new={"code": part.code, "model": part.model, "unit": part.unit,
-                 "technical_parameters": part.technical_parameters, "manufacturer": part.manufacturer, "order_number": part.order_number,
-                 "name": {l: getattr(part, "name_" + l) for l in LANGS},
-                 "note": {l: getattr(part, "note_" + l) for l in LANGS},
-                 "minimum_qty": str(part.minimum_qty), "is_active": part.is_active,
-                 "equipment_ids": [e.id for e in part.equipment], "no_part_note": part.no_part_note})
+              old=old or None, new=snapshot(part),
+              extra={"change": change, **({"dropped_missing": dropped} if dropped else {})} if change else None)
     return part
 
 
 def unlink(db, user, part, note):
     """「取消关联并备注」（用户 2026-12-15：设备取消了、备件还在）：去掉停用 / 别的车间 / 不存在的适用设备，
     记下原因；以后自检不再报「找不到对应的设备部件」和「适用设备包含停用……」。"""
-    from .models import SpareEquipment, SpareIssue
+    from .models import SpareIssue
     note = note.strip()
     if not note:
         raise HTTPException(400, "note required")

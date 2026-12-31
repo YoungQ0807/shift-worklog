@@ -1,0 +1,36 @@
+// 防手误保护（用户 2026-12-28）：保存前对比、未保存提醒、撤销本次修改、防止互相覆盖
+export default {
+  zh: {
+    title: '请核对改动', intro: '确认后才会保存。', back: '返回修改', save: '确认保存',
+    empty: '（空）', removed: '去掉', added: '加上', photo: '图片', photoChanged: '图片有变化', none: '没有改动',
+    langs: { zh: '中', sr: '塞', en: '英' }, sourceLang: '原文语言', sortOrder: '排列顺序',
+    leaveTitle: '还没有保存', leave: '填写的内容还没有保存，要关闭吗？', stay: '继续填写', discard: '不保存，关闭',
+    conflictTitle: '没有保存：这条记录已被别人改过',
+    conflict: '谁的内容都没有被覆盖。你填的内容还在这个窗口里，需要的话先抄下来；请关闭窗口，重新打开查看最新内容后再改。',
+    saved: '已修改：{name}', undo: '撤销本次修改', undoIntro: '撤销后会恢复成下面箭头右边的内容：', undoConfirm: '确认撤销',
+    undoPhoto: '图片不在撤销范围，这次改的图片会保留。', undoMissing: '有 {n} 台原来关联的设备已经不存在，放不回去。',
+    undone: '已撤销，恢复为修改前的内容', undoFailed: '没有撤销', auditSearch: '备件 / 部件的编号或名称',
+  },
+  sr: {
+    title: 'Proverite izmene', intro: 'Čuva se tek kada potvrdite.', back: 'Nazad na izmenu', save: 'Potvrdi i sačuvaj',
+    empty: '(prazno)', removed: 'Uklanja se', added: 'Dodaje se', photo: 'Slika', photoChanged: 'Slika je promenjena', none: 'Nema izmena',
+    langs: { zh: 'kineski', sr: 'srpski', en: 'engleski' }, sourceLang: 'Jezik originala', sortOrder: 'Redosled',
+    leaveTitle: 'Nije sačuvano', leave: 'Uneti podaci nisu sačuvani. Zatvoriti prozor?', stay: 'Nastavi unos', discard: 'Zatvori bez čuvanja',
+    conflictTitle: 'Nije sačuvano: neko drugi je izmenio ovaj zapis',
+    conflict: 'Ničiji podaci nisu prepisani. Vaš unos je i dalje u ovom prozoru; po potrebi ga prepišite. Zatvorite prozor i ponovo ga otvorite da vidite najnovije podatke.',
+    saved: 'Izmenjeno: {name}', undo: 'Poništi ovu izmenu', undoIntro: 'Posle poništavanja važi sadržaj desno od strelice:', undoConfirm: 'Potvrdi poništavanje',
+    undoPhoto: 'Slika se ne vraća; ostaje slika iz ove izmene.', undoMissing: 'Oprema koja više ne postoji ne može se vratiti: {n}.',
+    undone: 'Poništeno, vraćen je prethodni sadržaj', undoFailed: 'Nije poništeno', auditSearch: 'Šifra ili naziv rezervnog dela / dela opreme',
+  },
+  en: {
+    title: 'Check the changes', intro: 'Nothing is saved until you confirm.', back: 'Back to editing', save: 'Confirm and save',
+    empty: '(empty)', removed: 'Removed', added: 'Added', photo: 'Photo', photoChanged: 'Photo changed', none: 'No changes',
+    langs: { zh: 'Chinese', sr: 'Serbian', en: 'English' }, sourceLang: 'Original language', sortOrder: 'Order',
+    leaveTitle: 'Not saved yet', leave: 'What you entered has not been saved. Close anyway?', stay: 'Keep editing', discard: 'Close without saving',
+    conflictTitle: 'Not saved: someone else changed this record',
+    conflict: 'Nobody’s work was overwritten. What you entered is still in this window; copy it if you need it, then close the window and open it again to see the latest content.',
+    saved: 'Changed: {name}', undo: 'Undo this change', undoIntro: 'After undoing, the content to the right of the arrow applies:', undoConfirm: 'Confirm undo',
+    undoPhoto: 'Photos are not undone; the photo from this change stays.', undoMissing: 'Equipment that no longer exists cannot be linked again: {n}.',
+    undone: 'Undone, the previous content is back', undoFailed: 'Not undone', auditSearch: 'Code or name of a spare / equipment part',
+  },
+}

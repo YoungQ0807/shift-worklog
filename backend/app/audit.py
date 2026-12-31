@@ -69,6 +69,7 @@ def log_changes(
     entity: str,
     entity_id: Any,
     action: str = "update",
+    extra: dict | None = None,
 ) -> bool:
     """把 changes 里与 obj 当前值不同的字段写入 obj，并逐字段留痕。返回是否有改动。"""
     changed = False
@@ -78,7 +79,7 @@ def log_changes(
             continue
         setattr(obj, field, new)
         log(db, user_id=user_id, action=action, entity=entity, entity_id=entity_id,
-            field=field, old=old, new=new)
+            field=field, old=old, new=new, extra=extra)
         changed = True
     return changed
 

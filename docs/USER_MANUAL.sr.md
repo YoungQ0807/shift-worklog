@@ -531,9 +531,18 @@ Uneta šifra ima prednost u izabranom pogonu. Bez šifre se prvo porede proizvo�
 
 Redovi za isti deo se spajaju. Razlike u podacima ispravite u tabeli. Oprema se podrazumevano dodaje. Zamena uklanja veze sa nenavedenom opremom samo ako je oprema uneta. Proverite redove i izmene veza pre potvrde. Ponovite pregled ako se podaci promene. Uvoz podataka o delovima ne menja količine i rezervacije.
 
+**Zaštita od slučajnih grešaka: provera pre čuvanja i poništavanje**
+
+- Kada pri izmeni rezervnog dela ili dela opreme kliknete na „Sačuvaj”, prvo se prikazuje „stara vrednost → nova vrednost”. Podaci se upisuju tek posle „Potvrdi i sačuvaj”; „Nazad na izmenu” vraća na unos. Za opremu se navodi šta se uklanja i šta se dodaje. Ako nema izmena, prozor se samo zatvara.
+- Ako pre čuvanja kliknete na „Otkaži”, „×” ili pritisnete Esc, sistem pita: „Nastavi unos” ili „Zatvori bez čuvanja”.
+- Posle čuvanja se pri dnu strane pojavljuje **„Poništi ovu izmenu”**. Dugme ostaje dok ste na toj strani, nestaje kada je napustite ili osvežite i važi samo za poslednju izmenu. Prvo se prikazuje šta će biti vraćeno, a zatim kliknite na „Potvrdi poništavanje”. Isto važi i za oznaku da rezervni deo nije potreban. Izmenu može da poništi samo osoba koja ju je napravila, i to dok je neko drugi ne promeni. Slike se ne vraćaju. Grupna obrada, uklanjanje veze uz napomenu i spajanje nemaju poništavanje.
+- Ako dve osobe istovremeno menjaju isto polje, druga vidi „Nije sačuvano: neko drugi je izmenio ovaj zapis”. Ničiji podaci nisu prepisani. Prepišite svoj unos, zatvorite prozor i ponovo ga otvorite.
+
 **Nepravilnosti i ručna provera**
 
-Otvorite „Nepravilnosti" za nalaze „Za proveru", pređite na „Rešeno" ili pretražite probleme, izvore i napomene. Zapis čuva prvobitni problem, izvornu datoteku / list / red i izvorne podatke. Ovlašćena osoba preko „Nova napomena" dodaje nalaz, a preko „Napomena i obrada" beleži rezultat, povezuje deo ili opremu i menja stanje. „Izmeni deo" otvara stvarne podatke dela radi ispravke parametara, proizvođača ili veze sa opremom. Sama izmena napomene ne menja podatke dela ni zalihe.
+Otvorite „Nepravilnosti" za nalaze „Za proveru", pređite na „Rešeno" ili pretražite probleme, izvore i napomene. Zapis čuva prvobitni problem, izvornu datoteku / list / red i izvorne podatke. Ovlašćena osoba preko „Nova napomena" dodaje nalaz, a preko „Napomena i obrada" beleži rezultat, povezuje deo ili opremu i menja stanje. „Izmeni deo" otvara stvarne podatke dela radi ispravke parametara, proizvođača ili veze sa opremom. Sama izmena napomene ne menja podatke dela ni zalihe. Pretraga obuhvata problem, izvor i napomenu, kao i šifru, naziv i model rezervnog dela i šifru i naziv opreme (na sva tri jezika); uz pretragu ili filter prikazuje se i „Pronađeno: N”.
+
+**U čemu je problem**: ispod svakog nalaza kliknite „▸ U čemu je problem”. Prikazuje se o kom rezervnom delu ili delu opreme je reč, koji model i proizvođač su sada uneti i u čemu je razlika. Slični modeli su navedeni, različiti znakovi su crveni, a pored su dugmad „Izmeni rezervni deo” i „Izmeni deo opreme”; mogući duplikati prikazuju se uporedo. U prozoru za izmenu polje koje treba ispraviti je crveno i ima predlog; predlog se upisuje tek kada kliknete na njega, a važi tek posle čuvanja. Kada je unos ispravan, crvena oznaka odmah nestaje. Posle čuvanja sistem ponovo proverava samo taj nalaz i sam ga označava kao rešen ako problema više nema. Ako među odgovarajućom opremom ima isključene, uklonite je ponuđenim dugmetom pa sačuvajte. Slični modeli su samo pomoć: pre izmene proverite stvarni deo. Izvorni podaci su na dnu, pod „Prikaži izvorne podatke”.
 
 **Po vrsti i grupna obrada**: padajuća lista „Sve vrste" prikazuje koliko ima stavki svake vrste za trenutni filter (npr. „Rezervni deo nema odgovarajući deo opreme 31", „Ručni unos · Usklađenost zaliha 3"); izaberite jednu vrstu da vidite samo nju. Ovlašćena osoba označava stavke levo u tabeli (na telefonu u gornjem levom uglu kartice) ili klikne „Izaberi sve po filteru (N)" (ne samo ovu stranu), a zatim:
 - „Označi kao rešeno" / „Ponovo otvori": posle potvrde menja sve odjednom.
@@ -788,7 +797,7 @@ Rečnik sadrži stručne izraze kao što su kuglični mlin, flotaciona mašina i
 **Tabela prevoda** (druga kartica na istoj stranici): prevodi natpisa na šemama, naziva opreme i izraza sa crteža. Isti tekst se prevodi samo jednom. Pogrešan prevod ispravite dugmetom „Izmeni”; automatski prevod ga više ne menja. Šeme se menjaju pri sledećem otvaranju; već sačuvane nazive menjate kod same opreme, a crteži koriste novi prevod tek posle ponovnog prevođenja.
 
 ### 11.6 Evidencija izmena
-Ovde se beleži svaka izmena, prijava, predaja i izvoz u obliku „ko je uradio šta i na kom zapisu: staro → novo". Pretražujte po nalogu, vrsti ili datumu. Zapisi se ne mogu menjati ni brisati.
+Ovde se beleži svaka izmena, prijava, predaja i izvoz u obliku „ko je uradio šta i na kom zapisu: staro → novo". Pretražujte po nalogu, vrsti ili datumu, kao i po šifri ili nazivu rezervnog dela / dela opreme. Kliknite na zapis da vidite koja su polja izmenjena. Zapisi se ne mogu menjati ni brisati.
 
 ### 11.7 Izvoz u Excel
 Na listi zadataka ili strani za prisustvo izaberite „Izvoz u Excel". Izaberite „Period", „Ekipa", „Radnik" i „Jezik tabele". Izvoz sadrži ove listove:

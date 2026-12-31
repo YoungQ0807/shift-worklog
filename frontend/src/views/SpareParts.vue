@@ -11,6 +11,7 @@ import { fmtFull } from '../format'
 import { useAuth } from '../stores/auth'
 import { useActionsWidth,useNarrow } from '../rowActions'
 import { qty,spareName,spareEquipmentLabel,visibleSpareNote } from '../spareUi'
+import { raiseUndo,undo } from '../undo'
 import RowActions from '../components/RowActions.vue'
 import SpareForm from '../components/SpareForm.vue'
 import SpareActionDialog from '../components/SpareActionDialog.vue'
@@ -46,6 +47,7 @@ function act(part,kind){actionPart.value=part;actionMovement.value=null;actionKi
 function issue(part){requestPart.value=part;requestOpen.value=true}
 async function show(part){detail.value=(await api.get(`/spares/${part.id}`)).data;detailOpen.value=true}
 async function changed(){await load();usageList.value?.load();if(tab.value==='records')await loadMovements();if(detailOpen.value&&detail.value)detail.value=(await api.get(`/spares/${detail.value.id}`)).data}
+watch(()=>undo.done,changed)
 function requested(){usageStatus.value='pending';tab.value='records';changed()}
 function openTask(id){taskId.value=id;taskOpen.value=true}
 async function editIssuePart(id){await show({id});edit(detail.value)}
@@ -95,7 +97,7 @@ const detailActions=computed(()=>detail.value?[...(detail.value.can_receive?[{la
    <el-pagination v-if="movementTotal>30" v-model:current-page="movementPage" :page-size="30" :total="movementTotal" layout="prev,pager,next" @current-change="loadMovements" />
   </template>
   <SpareIssues v-else-if="tab==='issues'" @merged="changed" @count="issueCount=$event" @open-spare="id=>show({id})" @edit-spare="editIssuePart" />
-  <el-drawer v-model="detailOpen" :title="detail?detail.code+' · '+spareName(detail):''" :size="narrow?'100%':'600px'" append-to-body>
+  <el-drawer v-model="detailOpen" :title="detail?detail.code+' · '+spareName(detail):''" :size="narrow?'100%':'600px'" append-to-body @open="raiseUndo">
    <template v-if="detail"><img v-if="detail.photo_url" class="sp-detail-photo" :src="detail.photo_url" :alt="spareName(detail)" /><p v-if="detail.photo_from_part" class="sp-muted">{{t('spare.photoFromPart')}}</p><p class="sp-model">{{detail.model}}</p>
     <div class="sp-stock"><span>{{t('spare.onHand')}} <b>{{qty(detail.quantity)}}</b></span><span>{{t('spare.reserved')}} <b>{{qty(detail.reserved_qty)}}</b></span><span>{{t('spare.available')}} <b>{{qty(detail.available_qty)}}</b></span></div>
     <el-descriptions :column="1" border class="sp-detail"><el-descriptions-item v-if="detail.merged_codes?.length" :label="t('spare.merge.aliases')">{{detail.merged_codes.join(', ')}}</el-descriptions-item><el-descriptions-item :label="t('spare.orderNumber')">{{detail.order_number||'—'}}</el-descriptions-item><el-descriptions-item :label="t('spare.manufacturer')">{{detail.manufacturer||'—'}}</el-descriptions-item><el-descriptions-item :label="t('spare.technicalParameters')"><div class="sp-parameters">{{detail.technical_parameters||'—'}}</div></el-descriptions-item><el-descriptions-item :label="t('spare.minimum')">{{qty(detail.minimum_qty)}}</el-descriptions-item><el-descriptions-item :label="t('spare.equipment')">{{(detail.equipment||[]).map(spareEquipmentLabel).join(' · ')||'—'}}</el-descriptions-item><el-descriptions-item :label="t('spare.usedIn')"><div v-for="u in detail.used_in" :key="u.part_id" class="sp-used">{{u.equipment_code}} · {{localText(u.equipment_name).text}} · {{localText(u.part_name).text}}</div><span v-if="!detail.used_in?.length" class="sp-muted">{{detail.no_part_note ? t('spare.noPartNote')+'：'+detail.no_part_note : t('spare.usedInNone')}}</span></el-descriptions-item><el-descriptions-item :label="t('spare.note')">{{visibleSpareNote(detail.note||{},detail.source_lang)||'—'}}</el-descriptions-item></el-descriptions>
@@ -104,7 +106,7 @@ const detailActions=computed(()=>detail.value?[...(detail.value.can_receive?[{la
     <SpareUsageList :spare-id="detail.id" @changed="changed" @open-task="openTask" />
    </template>
   </el-drawer>
-  <SpareForm v-model="formOpen" :part="editing" @saved="changed" /><SpareActionDialog v-model="actionOpen" :kind="actionKind" :part="actionPart" :movement="actionMovement" @saved="changed" /><SpareUsageRequest v-model="requestOpen" :part="requestPart" @saved="requested" /><SpareExcelDialog v-model="excelOpen" :filters="{q:q||undefined,equipment_id:equipmentId||undefined,include_inactive:includeInactive,stock_status:stockStatus,incomplete}" @saved="changed" /><TaskDetail v-model="taskOpen" :task-id="taskId" @changed="changed" />
+  <SpareForm v-model="formOpen" :part="editing" @saved="changed" @conflict="changed" /><SpareActionDialog v-model="actionOpen" :kind="actionKind" :part="actionPart" :movement="actionMovement" @saved="changed" /><SpareUsageRequest v-model="requestOpen" :part="requestPart" @saved="requested" /><SpareExcelDialog v-model="excelOpen" :filters="{q:q||undefined,equipment_id:equipmentId||undefined,include_inactive:includeInactive,stock_status:stockStatus,incomplete}" @saved="changed" /><TaskDetail v-model="taskOpen" :task-id="taskId" @changed="changed" />
  </div>
 </template>
 <style scoped>

@@ -9,8 +9,9 @@
 import io
 import re
 from datetime import datetime
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from pathlib import Path
 from openpyxl import Workbook, load_workbook
@@ -18,7 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import audit, equipment_parts, part_match, permissions, translation_service, usage
+from .. import audit, change_undo, equipment_parts, part_match, permissions, translation_service, usage
 from ..db import begin_sqlite_write, get_db
 from ..models import Equipment, EquipmentPart, EquipmentPoint, Task, User, utcnow
 from ..schemas import Lang, Trilingual, UTCDateTime
@@ -275,7 +276,17 @@ def delete_equipment(eid: int, db: Session = Depends(get_db), user: User = Depen
     db.commit()
 
 
+class PartExpected(BaseModel):
+    """编辑窗口打开时的原值，只带要改的栏目。"""
+    name: Trilingual | None = None
+    model: str | None = None
+    manufacturer: str | None = None
+    quantity: int | None = None
+    no_spare: bool | None = None
+
+
 class PartIn(BaseModel):
+    expected: PartExpected | None = None
     quantity: int = Field(default=1, ge=1, le=2147483647, strict=True)
     name: Trilingual | None = None
     model: str | None = Field(default=None, max_length=200)  # 型号规格；送 "" 清空
@@ -435,9 +446,13 @@ def _part_for_write(db, user, eid, pid):
 
 
 @router.patch("/{eid}/parts/{pid}", response_model=list[PartOut])
-def update_part(eid: int, pid: int, body: PartIn, db: Session = Depends(get_db),
+def update_part(eid: int, pid: int, body: PartIn, response: Response, db: Session = Depends(get_db),
                 user: User = Depends(get_current_user)):
     part, used = _part_for_write(db, user, eid, pid)
+    change_undo.lock(db, part)
+    before = change_undo.part_snapshot(part)
+    if body.expected:
+        change_undo.check_expected(db, change_undo.PART, part, body.expected.model_dump(exclude_unset=True), before)
     changes = {}
     if body.name is not None:
         changes.update({f"name_{l}": v for l, v in _part_names(body.name).items()})
@@ -455,8 +470,14 @@ def update_part(eid: int, pid: int, body: PartIn, db: Session = Depends(get_db),
         if not body.is_active and not used and part.is_active:
             raise HTTPException(409, "unused part can be deleted")
         changes["is_active"] = body.is_active
-    audit.log_changes(db, part, changes, user_id=user.id, entity="equipment_part", entity_id=pid)
+    names, change = {l: changes.get(f"name_{l}") for l in LANGS}, uuid4().hex
+    extra = {"change": change}
+    if body.name is not None and not change_undo.same("name", before["name"], names):
+        extra["names"] = {"old": before["name"], "new": names}
+    changed = audit.log_changes(db, part, changes, user_id=user.id, entity="equipment_part", entity_id=pid, extra=extra)
     db.commit()
+    if changed:
+        response.headers[change_undo.HEADER] = change
     if body.name is not None:
         translation_service.enqueue_part(pid)
         db.expire(part)

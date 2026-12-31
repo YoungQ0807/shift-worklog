@@ -1,7 +1,7 @@
 <script setup>
-import { ElButton, ElDatePicker, ElOption, ElSelect } from 'element-plus'
+import { ElButton, ElDatePicker, ElInput, ElOption, ElSelect } from 'element-plus'
 // 操作记录（管理员）：像任务的修改记录一样逐条成句显示；左边下拉选账号，看这个人改了什么
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import dayjs from 'dayjs'
 import api from '../api'
@@ -19,7 +19,7 @@ const narrow = useNarrow()
 const auth = useAuth()
 const PAGE = 100
 const users = ref([])
-const filters = reactive({ user: 'all', entity: '', dates: null })
+const filters = reactive({ user: 'all', entity: '', dates: null, q: '' })
 const rows = ref([])
 const total = ref(0)
 const names = ref({}) // 记录里的设备 / 部件只有 id，编号和名称由服务器随这一页带回
@@ -38,6 +38,7 @@ async function load(append = false) {
     if (filters.user === 'system') params.user_id = -1
     else if (filters.user !== 'all') params.user_id = filters.user
     if (filters.entity) params.entity = filters.entity
+    if (filters.q.trim()) params.q = filters.q.trim() // 只查备件和设备部件
     if (filters.dates) [params.date_from, params.date_to] = filters.dates
     const { data } = await api.get('/audit', { params })
     if (current !== loadId) return
@@ -50,6 +51,9 @@ async function load(append = false) {
     if (current === loadId) loading.value = false
   }
 }
+let searchTimer
+function search() { clearTimeout(searchTimer); searchTimer = setTimeout(() => load(), 250) }
+onUnmounted(() => clearTimeout(searchTimer))
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
 onMounted(() => { loadUsers(); load() })
 
@@ -171,6 +175,7 @@ const userLabel = (u) => (u.user_id == null ? t('log.system') : u.name === u.use
         <el-select v-model="filters.entity" clearable :placeholder="t('log.entity')" class="w">
           <el-option v-for="e in ENTITIES" :key="e" :value="e" :label="listName(e)" />
         </el-select>
+        <el-input v-model="filters.q" clearable :placeholder="t('guard.auditSearch')" :title="t('guard.auditSearch')" class="w" @input="search" />
         <el-date-picker v-model="filters.dates" type="daterange" :single-panel="narrow" value-format="YYYY-MM-DD" unlink-panels
                         :start-placeholder="t('log.dateRange')" :end-placeholder="t('log.dateRange')" class="w" />
         <div class="muted small">{{ total }}</div>

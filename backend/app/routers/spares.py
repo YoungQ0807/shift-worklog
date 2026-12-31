@@ -1,13 +1,14 @@
 """Workshop spare catalog, reservations and a single confirmation ledger."""
 from pathlib import Path
 from typing import Literal
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from uuid import uuid4
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from fastapi.routing import APIRoute
 from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
-from .. import audit, permissions, spare_service as svc, task_service, translation_service
+from .. import audit, change_undo, permissions, spare_service as svc, task_service, translation_service
 from ..config import get_settings
 from ..db import get_db
 from ..departments import get_dept
@@ -208,13 +209,22 @@ def detail(spare_id: int, db: Session = Depends(get_db), user: User = Depends(ge
 
 
 @router.patch("/{spare_id:int}")
-def edit(spare_id: int, body: SpareUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user),
-         dept: int | None = Depends(get_dept)):
+def edit(spare_id: int, body: SpareUpdate, response: Response, db: Session = Depends(get_db),
+         user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
     who = permissions.who(db, user)
     svc.require(who, "spare.manage", dept)
     part = svc.get_part(db, spare_id, dept, lock=True)
-    svc.save_part(db, user, dept, body.model_dump(exclude_unset=True), part=part)
+    data = body.model_dump(exclude_unset=True)
+    expected, change = data.pop("expected", None), uuid4().hex
+    change_undo.lock(db, part)
+    before = svc.snapshot(part)
+    if expected:
+        change_undo.check_expected(db, change_undo.SPARE, part, expected, before)
+    svc.save_part(db, user, dept, data, part=part, change=change)
+    changed = change_undo.changed_fields(before, svc.snapshot(part))
     commit(db)
+    if changed:
+        response.headers[change_undo.HEADER] = change
     translation_service.enqueue_spare(part.id)
     return svc.part_out(db, part, who)
 

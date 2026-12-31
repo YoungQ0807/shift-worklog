@@ -1,26 +1,63 @@
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ElAutocomplete, ElInputNumber, ElButton, ElCheckbox, ElDialog, ElDrawer, ElForm, ElFormItem, ElImage, ElInput, ElOption, ElSelect, ElTable, ElTableColumn,
+  ElAlert, ElAutocomplete, ElInputNumber, ElButton, ElCheckbox, ElDialog, ElDrawer, ElForm, ElFormItem, ElImage, ElInput,
+  ElMessage, ElOption, ElSelect, ElTable, ElTableColumn,
   ElTag,
 } from 'element-plus'
 import api from '../api'
 import { useAuth } from '../stores/auth'
 import { localText } from '../i18n'
+import { spareName } from '../spareUi'
+import { triChanges } from '../spareChanges'
+import { offerUndo, photoSaved, raiseUndo, undo } from '../undo'
+import { confirmLeave } from '../unsaved'
+import { isBlank, makerMatches, norm, partMatches } from '../spareMatch'
+import ChangesDialog from './ChangesDialog.vue'
+import FixHint from './FixHint.vue'
 import RowActions from './RowActions.vue'
 import TriNames from './TriNames.vue'
 import { useActionsWidth } from '../rowActions'
 import { isNarrow } from '../format'
 import { confirmBox } from '../confirm'
 
-const props = defineProps({ equipment: { type: Object, default: null } })
+// focus：从异常提醒直接改一个部件 { partId, fixes: [{ field, reason, value?, need?, options? }] }，只开修改窗口，不显示部件列表
+const props = defineProps({ equipment: { type: Object, default: null }, focus: { type: Object, default: null } })
 const open = defineModel({ type: Boolean })
+const emit = defineEmits(['saved'])
+const fixOf = field => (editing.value && props.focus?.fixes?.find(f => f.field === field)) || null
+// 这一栏现在填的内容已经对上（规则同后端）：红框和提示消失，改回错的又出现。只管显示，不影响保存和保存后的复查
+function fixDone(field) {
+  const fix = fixOf(field)
+  if (!fix) return false
+  if (fix.need && noSpare.value) return true
+  if (fix.need === 'filled') return !isBlank(model.value)
+  if (fix.need === 'match') return [...fix.options, ...foundSpares.value].some(s => partMatches({ model: model.value, manufacturer: maker.value }, s))
+  if (fix.value === undefined) return false
+  return field === 'manufacturer' ? makerMatches(maker.value, fix.value) : norm(model.value) === norm(fix.value)
+}
+const fixClass = field => ({ 'is-error': !!fixOf(field) && !fixDone(field) })
+async function openFocused(current) {
+  const row = rows.value.find(r => r.id === props.focus.partId)
+  if (!row) {
+    if (current === generation) { open.value = false; ElMessage.warning(t('spare.alert.explain.objectGone')) }
+    return
+  }
+  edit(row)
+  await nextTick()
+  const first = props.focus.fixes?.[0]
+  if (first) form.value?.$el.querySelector(`[data-field="${first.field}"]`)?.scrollIntoView({ block: 'center' })
+}
 const { t } = useI18n()
 const rows = ref([])
 const equipmentList = ref([])
 const busy = ref(false)
 const editor = ref(false)
+const form = ref()
+watch(editor, shown => { if (!shown) raiseUndo(); if (!shown && props.focus) open.value = false })
+const changesDialog = ref(), conflict = ref(false)
+let blank = '' // 新增时：打开时的内容，用来判断有没有填过
 const copier = ref(false)
 const editing = ref(null)
 const sourceId = ref(null)
@@ -29,6 +66,7 @@ const auth = useAuth()
 const quantity = ref(1)
 const model = ref('')
 let searchId = 0
+const foundSpares = ref([]) // 填型号时查到过的在用备件，用来判断型号有没有对上
 
 async function findModels(query, done) {
   const request = ++searchId
@@ -38,6 +76,7 @@ async function findModels(query, done) {
     const { data } = await api.get('/spares', { params: { q: query.trim(), page_size: 50 } })
     if (request !== searchId) return
     if (!editor.value || dept !== auth.dept || !auth.can('spare.view') || model.value !== query) return done([])
+    foundSpares.value.push(...data.items)
     done(data.items.filter(s => s.model?.trim()).map(s => ({ ...s, value: s.model, dept })))
   } catch {
     if (request === searchId) done([])
@@ -97,13 +136,20 @@ watch(() => [open.value, props.equipment?.id], async ([active, id]) => {
   busy.value = true
   try {
     setRows((await api.get(base.value)).data, current)
-  } catch { /* API interceptor displays the error */ }
+  } catch { if (props.focus && current === generation) open.value = false /* API interceptor displays the error */ }
   finally { if (current === generation) busy.value = false }
+  if (props.focus && open.value && current === generation) openFocused(current)
+})
+watch(() => undo.done, async () => {
+  if (!open.value || !props.equipment || busy.value) return
+  const current = ++generation
+  try { setRows((await api.get(base.value)).data, current) } catch { /* API interceptor displays the error */ }
 })
 onUnmounted(() => { generation++; clearTimeout(timer); window.removeEventListener('resize', onResize); pickPhoto(null) })
 
 function edit(row) {
   editing.value = row
+  foundSpares.value = []
   name.value = { ...row?.name }
   searchId++
   quantity.value = row?.quantity ?? 1
@@ -113,7 +159,28 @@ function edit(row) {
   pickPhoto(null)
   dropPhoto.value = false
   if (fileInput.value) fileInput.value.value = ''
+  conflict.value = false
+  blank = typed()
   editor.value = true
+}
+
+const typed = () => JSON.stringify([name.value, quantity.value, model.value, maker.value, noSpare.value])
+const body = () => ({ name: name.value, quantity: quantity.value, model: model.value.trim(), manufacturer: maker.value.trim(), no_spare: noSpare.value })
+const photoChanged = row => !!photo.value || (dropPhoto.value && ownPhoto(row))
+// 和打开时比，改了哪几栏（结构同后端 change_undo.describe）
+function changes(row) {
+  const now = body(), out = triChanges('name', row.name, Object.fromEntries(langs.map(l => [l, (name.value[l] || '').trim()])))
+  for (const field of ['model', 'manufacturer', 'quantity', 'no_spare']) {
+    const old = typeof now[field] === 'string' ? (row[field] || '') : row[field]
+    if (old !== now[field]) out.push({ field, old, new: now[field] })
+  }
+  return out
+}
+async function closeEditor() {
+  if (busy.value) return
+  const row = editing.value
+  if ((photoChanged(row) || (row ? changes(row).length > 0 : typed() !== blank)) && !await confirmLeave(t)) return
+  editor.value = false
 }
 
 function pickPhoto(file) {
@@ -123,7 +190,9 @@ function pickPhoto(file) {
   if (file) dropPhoto.value = false
 }
 
+let written = null, failed = null // 最近一次写入的响应 / 错误
 async function write(method, suffix = '', data) {
+  written = failed = null
   if (busy.value) return false
   const current = ++generation
   const url = base.value
@@ -131,6 +200,7 @@ async function write(method, suffix = '', data) {
   busy.value = true
   try {
     const response = await api.request({ method, url: url + suffix, data })
+    written = response
     if (method === 'delete' && !suffix.endsWith('/photo')) {
       const id = Number(suffix.slice(1))
       setRows(rows.value.filter((row) => row.id !== id), current)
@@ -138,7 +208,8 @@ async function write(method, suffix = '', data) {
       setRows(response.data, current)
     }
     return current === generation
-  } catch {
+  } catch (err) {
+    failed = err
     if (open.value && current === generation) {
       try { setRows((await api.get(url, { silent: true })).data, current) } catch { /* retain rows */ }
     }
@@ -148,13 +219,44 @@ async function write(method, suffix = '', data) {
   }
 }
 
+let asking = false
 async function save() {
-  if (!Number.isInteger(quantity.value) || quantity.value < 1) return
+  if (!Number.isInteger(quantity.value) || quantity.value < 1 || busy.value || asking) return
   const row = editing.value
+  const list = row ? changes(row) : [], withPhoto = photoChanged(row)
+  if (row) {
+    if (!list.length && !withPhoto) {
+      ElMessage.info(t('guard.none'))
+      editor.value = false
+      emit('saved')
+      return
+    }
+    asking = true
+    try {
+      if (!await changesDialog.value.ask({ kind: 'part', changes: withPhoto ? [...list, { field: 'photo' }] : list,
+        title: t('guard.title'), intro: t('guard.intro'), back: t('guard.back'), ok: t('guard.save') })) return
+    } finally { asking = false }
+    if (!editor.value) return
+  }
+  conflict.value = false
   const before = new Set(rows.value.map((r) => r.id))
-  if (!await write(row ? 'patch' : 'post', row ? `/${row.id}` : '', { name: name.value, quantity: quantity.value, model: model.value.trim(), manufacturer: maker.value.trim(), no_spare: noSpare.value })) return
+  if (!row || list.length) {
+    // 修改：只提交改了的栏目，带上打开时的原值；期间被别人改过后端返回 409
+    const now = body(), fields = [...new Set(list.map(c => c.field))]
+    const pick = from => Object.fromEntries(fields.map(f => [f, from[f] ?? null]))
+    const ok = await write(row ? 'patch' : 'post', row ? `/${row.id}` : '', row ? { ...pick(now), expected: pick(row) } : now)
+    if (row && written) offerUndo('part', row.id, written, `${props.equipment?.code || ''} · ${localText(name.value).text}`)
+    if (failed?.response?.status === 409 && failed.response.data?.detail === 'record changed by others') {
+      conflict.value = true
+      await nextTick()
+      form.value?.$el.scrollIntoView({ block: 'start' })
+    }
+    if (!ok) return
+  }
   // 新加的部件：保存后才有编号，再传图片
   const id = row?.id ?? rows.value.find((r) => !before.has(r.id))?.id
+  // 图片没传成功时可以再点保存：从这次保存好的内容重新比较，不会再加一个部件
+  if (withPhoto) editing.value = rows.value.find((r) => r.id === id) || row
   if (id && photo.value) {
     const data = new FormData()
     data.append('file', photo.value)
@@ -162,7 +264,9 @@ async function save() {
   } else if (id && dropPhoto.value && ownPhoto(row)) {
     if (!await write('delete', `/${id}/photo`)) return
   }
+  if (row && withPhoto) photoSaved(list.length > 0)
   editor.value = false
+  emit('saved')
 }
 
 async function openCopy() {
@@ -215,8 +319,8 @@ function actions(row, index) {
 </script>
 
 <template>
-  <el-drawer v-model="open" :title="equipment ? `${t('parts.title')} · ${label(equipment)}` : t('parts.title')"
-             size="min(660px, 100%)" append-to-body>
+  <el-drawer :model-value="open && !focus" @update:model-value="v => { open = v }" :title="equipment ? `${t('parts.title')} · ${label(equipment)}` : t('parts.title')"
+             size="min(660px, 100%)" append-to-body @open="raiseUndo">
     <div class="equipment-parts-manager" v-loading="busy">
       <div class="toolbar">
         <el-button type="primary" @click="edit(null)">{{ t('parts.add') }}</el-button>
@@ -269,12 +373,15 @@ function actions(row, index) {
     </div>
   </el-drawer>
 
-  <el-dialog v-model="editor" data-enter="save" :title="t(editing ? 'parts.rename' : 'parts.add')" width="min(460px, 94vw)" append-to-body>
-    <el-form label-position="top" @submit.prevent="save">
+  <el-dialog v-model="editor" data-enter="save" :title="t(editing ? 'parts.rename' : 'parts.add')" width="min(460px, 94vw)" append-to-body
+             :close-on-click-modal="false" :before-close="closeEditor">
+    <el-alert v-if="conflict" type="error" show-icon :closable="false" class="ep-conflict" :title="t('guard.conflictTitle')" :description="t('guard.conflict')" />
+    <el-form ref="form" label-position="top" @submit.prevent="save">
       <el-form-item :label="t('eq.name')" required>
         <TriNames v-model="name" prefix="" :maxlength="200" />
       </el-form-item>
-      <el-form-item :label="t('parts.model')">
+      <p v-if="focus && editing && equipment" class="ep-hint">{{ label(equipment) }}</p>
+      <el-form-item data-field="model" :class="fixClass('model')" :label="t('parts.model')">
         <el-autocomplete v-if="auth.can('spare.view')" :key="auth.dept" v-model="model"
           :fetch-suggestions="findModels" :debounce="300" :placeholder="t('parts.searchModel')"
           maxlength="200" clearable style="width: 100%" @select="chooseModel">
@@ -284,12 +391,14 @@ function actions(row, index) {
           </template>
         </el-autocomplete>
         <el-input v-else v-model="model" maxlength="200" :placeholder="t('parts.modelPh')" />
+        <FixHint :fix="fixOf('model')" :ok="fixDone('model')" @apply="v => { model = v }" />
       </el-form-item>
       <el-form-item :label="t('parts.quantity')">
         <el-input-number v-model="quantity" :min="1" :max="2147483647" :precision="0" />
       </el-form-item>
-      <el-form-item :label="t('parts.maker')">
+      <el-form-item data-field="manufacturer" :class="fixClass('manufacturer')" :label="t('parts.maker')">
         <el-input v-model="maker" maxlength="200" />
+        <FixHint :fix="fixOf('manufacturer')" :ok="fixDone('manufacturer')" @apply="v => { maker = v }" />
         <small class="ep-hint">{{ t('parts.matchHint') }}</small>
         <el-checkbox v-model="noSpare">{{ t('parts.noSpare') }}</el-checkbox>
       </el-form-item>
@@ -307,10 +416,12 @@ function actions(row, index) {
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="editor = false">{{ t('common.cancel') }}</el-button>
+      <el-button @click="closeEditor">{{ t('common.cancel') }}</el-button>
       <el-button type="primary" :loading="busy" :disabled="!quantity || !langs.some((l) => name[l]?.trim())" @click="save">{{ t('common.save') }}</el-button>
     </template>
   </el-dialog>
+
+  <ChangesDialog ref="changesDialog" />
 
   <el-dialog v-model="copier" data-enter="ctrl" :title="t('parts.copy')" width="min(460px, 94vw)" append-to-body>
     <el-select v-model="sourceId" filterable :placeholder="t('eq.pick')" style="width: 100%">
@@ -325,6 +436,7 @@ function actions(row, index) {
 
 <style scoped>
 .equipment-parts-manager { min-height: 160px; }
+.ep-conflict { margin-bottom: 14px; }
 .ep-model { word-break: break-all; }
 .ep-name { display: flex; align-items: center; gap: 8px; }
 .ep-name .ep-thumb { margin: 0; flex: none; }

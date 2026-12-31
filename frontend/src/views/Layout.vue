@@ -16,6 +16,7 @@ import { LANGS, localName } from '../i18n'
 import { inApp, openAppSetup } from '../nativeApp'
 import AppUpdate from '../components/AppUpdate.vue'
 import FeedbackDialog from '../components/FeedbackDialog.vue'
+import UndoBar from '../components/UndoBar.vue'
 import { canSeeRoster, peopleTabs } from '../people'
 import { useAuth } from '../stores/auth'
 import { enterDept } from '../plants'
@@ -259,6 +260,7 @@ async function changePassword() {
     <KeyboardHelp v-if="desktop" v-model="kbOpen" />
     <FeedbackDialog ref="feedback" />
     <AppUpdate v-if="inApp" ref="appUpdate" />
+    <UndoBar />
   </div>
 </template>
 
