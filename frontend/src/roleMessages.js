@@ -2,7 +2,7 @@
 // perms 里保留已经不用的旧权限名（equipment_docs、spare_stock、spare_import_export）：操作记录里的历史还要显示。
 const perms = {
   zh: {
-    planning_manage: '检修安排（设置检修时间）', equipment_manage: '新增、修改设备和部件', equipment_import: 'Excel 导入设备', equipment_export: '导出设备台账和设备统计 Excel', equipment_docs_download: '下载设备资料原件（不影响在线预览）', wincc_export: 'MPP MES：导出（历史数据、变量表、画面、离线网页）', wincc_import: 'MPP MES：导入（变量备注、画面、部件文件）', topology_export: '两张拓扑图：导出（台账、图纸、离线网页、IP 清单）', topology_import: '两张拓扑图：导入文件',
+    planning_manage: '检修安排（设置检修时间）', equipment_manage: '新增、修改设备和部件', equipment_import: 'Excel 导入设备', equipment_export: '导出设备台账和设备统计 Excel', equipment_docs_download: '下载设备资料原件（不影响在线预览）', wincc_export: 'MPP MES：导出（历史数据、变量表、画面、离线网页）', wincc_import: 'MPP MES：导入（变量备注、画面、底图、部件文件）', topology_export: '两张拓扑图：导出（台账、图纸、离线网页、IP 清单）', topology_import: '两张拓扑图：导入文件',
     equipment_retire: '停用、删除设备', equipment_docs_upload: '上传设备资料（图纸 / 说明书）', equipment_docs_delete: '删除设备资料',
     ai_import: 'AI 智能导入设备资料', project_manage: '建项目、加子项目、改派', export: '导出任务 Excel',
     spare_receive: '入库、调拨', spare_issue: '确认发料、退回', spare_import: '备件 Excel 导入', spare_export: '备件 Excel 导出',
@@ -10,7 +10,7 @@ const perms = {
     worker_schedule: '个人长期排班',
   },
   sr: {
-    planning_manage: 'Plan remonta (termini)', equipment_manage: 'Dodavanje i izmena opreme i delova', equipment_import: 'Excel uvoz opreme', equipment_export: 'Izvoz opreme i statistike u Excel', equipment_docs_download: 'Preuzimanje originalne dokumentacije (pregled je uvek dostupan)', wincc_export: 'MPP MES: izvoz (istorija, promenljive, šeme, HTML)', wincc_import: 'MPP MES: uvoz (opisi, šeme, delovi)', topology_export: 'Obe topologije: izvoz (evidencija, crteži, HTML, IP adrese)', topology_import: 'Obe topologije: uvoz datoteka',
+    planning_manage: 'Plan remonta (termini)', equipment_manage: 'Dodavanje i izmena opreme i delova', equipment_import: 'Excel uvoz opreme', equipment_export: 'Izvoz opreme i statistike u Excel', equipment_docs_download: 'Preuzimanje originalne dokumentacije (pregled je uvek dostupan)', wincc_export: 'MPP MES: izvoz (istorija, promenljive, šeme, HTML)', wincc_import: 'MPP MES: uvoz (opisi, šeme, podloge, delovi)', topology_export: 'Obe topologije: izvoz (evidencija, crteži, HTML, IP adrese)', topology_import: 'Obe topologije: uvoz datoteka',
     equipment_retire: 'Isključivanje i brisanje opreme', equipment_docs_upload: 'Otpremanje dokumentacije opreme', equipment_docs_delete: 'Brisanje dokumentacije opreme',
     ai_import: 'AI uvoz dokumentacije opreme', project_manage: 'Projekti (novi, podprojekti, preraspodela)', export: 'Izvoz zadataka u Excel',
     spare_receive: 'Prijem i premeštanje delova', spare_issue: 'Potvrda izdavanja i povraćaj', spare_import: 'Excel uvoz delova', spare_export: 'Excel izvoz delova',
@@ -18,7 +18,7 @@ const perms = {
     worker_schedule: 'Lični stalni raspored',
   },
   en: {
-    planning_manage: 'Shutdown planning (set shutdown times)', equipment_manage: 'Add and edit equipment and parts', equipment_import: 'Import equipment from Excel', equipment_export: 'Export equipment list and statistics to Excel', equipment_docs_download: 'Download original documents (online preview is not affected)', wincc_export: 'MPP MES: export (history, tags, diagrams, offline page)', wincc_import: 'MPP MES: import (tag comments, diagrams, part files)', topology_export: 'Both topologies: export (register, drawings, offline page, IP list)', topology_import: 'Both topologies: import files',
+    planning_manage: 'Shutdown planning (set shutdown times)', equipment_manage: 'Add and edit equipment and parts', equipment_import: 'Import equipment from Excel', equipment_export: 'Export equipment list and statistics to Excel', equipment_docs_download: 'Download original documents (online preview is not affected)', wincc_export: 'MPP MES: export (history, tags, diagrams, offline page)', wincc_import: 'MPP MES: import (tag comments, diagrams, backgrounds, part files)', topology_export: 'Both topologies: export (register, drawings, offline page, IP list)', topology_import: 'Both topologies: import files',
     equipment_retire: 'Deactivate and delete equipment', equipment_docs_upload: 'Upload equipment documents', equipment_docs_delete: 'Delete equipment documents',
     ai_import: 'AI equipment document import', project_manage: 'Projects (create, add sub-projects, reassign)', export: 'Export tasks to Excel',
     spare_receive: 'Receive and transfer stock', spare_issue: 'Confirm issue and returns', spare_import: 'Spare parts Excel import', spare_export: 'Spare parts Excel export',

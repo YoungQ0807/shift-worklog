@@ -52,7 +52,7 @@ async function load(append = false) {
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
 onMounted(() => { loadUsers(); load() })
 
-const ENTITIES = ['task', 'equipment', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'fault_snapshot', 'experience_card', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_view', 'wincc_out_client', 'wincc_out_push', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
+const ENTITIES = ['task', 'equipment', 'equipment_doc', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'fault_snapshot', 'experience_card', 'wincc', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_view', 'wincc_out_client', 'wincc_out_push', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
 
 // ---- 把同一次操作（同一人、同一对象、同一动作、2 秒内）的多条字段改动合成一句 ----
 const entries = computed(() => {
@@ -135,6 +135,7 @@ function target(e) {
     return `${noun} ${Q.value[0]}${MENU_NAMES[key] ? defaultMenuName(key) : key}${Q.value[1]}${dept ? `（${localName(dept)}）` : ''}`
   }
   if (e.entity === 'setting' && e.entity_id === 'experience_enabled') return `${noun} ${Q.value[0]}${t('rcard.setLabel')}${Q.value[1]}`
+  if (te(`log.transfer.${e.entity_id}`)) return `${noun} ${Q.value[0]}${t(`log.transfer.${e.entity_id}`)}${Q.value[1]}` // 导入导出的文件种类（/api/transfers）
   const name = e.label ? `${Q.value[0]}${e.label}${Q.value[1]}` : ''
   const id = /^\d+$/.test(e.entity_id) && e.entity !== 'holiday' ? ` #${e.entity_id}` : (e.label ? '' : ` ${e.entity_id}`)
   return `${noun}${id} ${name}`.trim()

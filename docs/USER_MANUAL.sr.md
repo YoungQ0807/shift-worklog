@@ -467,7 +467,7 @@ Na strani „Oprema" su „Šifra opreme", „Naziv", „Lokacija", „Model / t
   Prevod je mašinski: **za povezivanje i parametre merodavan je originalni crtež**. Ako se oznake ili brojevi ne slažu, prevod se ne koristi i ostaje kineski tekst. Skenovi, fotografije, crteži sa tekstom pretvorenim u linije i PDF sa više od 500 strana ne mogu se prevesti. Za stotine strana prevod traje dugo (napredak se vidi iznad); prozor možete zatvoriti i vratiti se kasnije. PDF sa više od 60 strana ne prevodi se automatski posle otpremanja; kliknite na jezik da prevod počne. Ko ima pravo otpremanja može da dopuni rečnik termina i klikne „Prevedi ponovo”.
 - Izaberite **„Kopiraj delove sa druge opreme”**, odaberite izvornu opremu i kliknite „Potvrdi”. Sistem dodaje njene aktivne delove koji nedostaju (zajedno sa modelom i slikom).
 - **Više dokumenata odjednom.** Pri vrhu strane kliknite **„AI uvoz dokumenata”** i izaberite datoteke ili fasciklu. Sistem predlaže naslov, vrstu i opremu; ništa se ne čuva dok ne proverite i potvrdite. Potrebna su oba prava: „AI uvoz dokumentacije opreme” i „Otpremanje dokumentacije opreme”.
-- Na telefonu je svaka oprema na posebnoj kartici, sa dugmadima ispod; izvoz i uvoz su pod „Excel ▾”.
+- Na telefonu je svaka oprema na posebnoj kartici, sa dugmadima ispod; izvoz i uvoz su pod „Excel ▾” ako imate oba prava, a sa jednim pravom vidi se samo to dugme.
 - **„Rezultat provere"** u detaljima zadatka prikazuje svu opremu ovog zadatka. Ko može da pokrene / završi ili izmeni zadatak, može odmah da klikne „Ispravno", „Problem otklonjen" ili „Problem nije otklonjen" i izabere „Deo" i „Kategorija kvara"; čuva se odmah (potrebna je veza sa serverom). Na kartici zadatka stoji upozorenje „⚠ Neotklonjen problem: N".
 - **„AI procena"** uz deo ili kategoriju znači da je sistem pogodio na osnovu opisa posla (posebno za svaku opremu). Kad ih promenite, sistem čuva ručni izbor i više ga ne menja; pri predaji rezultat svake opreme prelazi na sledeći segment.
 - Dodirnite **broj zadataka** da vidite zadatke te opreme (otvoreni / svi).
@@ -602,7 +602,7 @@ Prava su u „Uloge i prava": „Topologija mreže: pregled" imaju svi, a „Top
 
 **Ko može da menja.** Podrazumevano svi mogu da gledaju, a samo administratori sistema mogu da menjaju, izvoze i uvoze (izvoz i uvoz su posebna prava „Obe topologije: izvoz” i „Obe topologije: uvoz datoteka”). Ko nema pravo, ne vidi dugmad za izmene, a server odbija njegove izmene. Da bi i drugi mogli da menjaju, administrator sistema otvara „Upravljanje" → „Nalozi i prava" → „Uloge i prava":
 
-- **Rukovodioci**: izaberite „Upravnik pogona", otvorite „Topologija", postavite „Topologija video-nadzora: izmena" na „cela fabrika" i kliknite „Pregledaj i sačuvaj". Šema je jedna za celu fabriku, pa svaki upravnik pogona tada može da menja celu šemu.
+- **Rukovodioci**: izaberite „Upravnik grupe", otvorite „Topologija", postavite „Topologija video-nadzora: izmena" na „cela fabrika" i kliknite „Pregledaj i sačuvaj". Šema je jedna za celu fabriku, pa svaki upravnik grupe tada može da menja celu šemu.
 - **Određene osobe**: napravite novu ulogu, postavite „Topologija video-nadzora: izmena" na celu fabriku i sačuvajte, pa u spisku radnika dodelite tu ulogu osobi. Svako ima samo jednu ulogu, zato pri pravljenju nove pod „Početna prava" izaberite dosadašnju ulogu te osobe, pa podesite isti način prijave.
 
 **Posle postavljanja sistema na novi server** šema je prazna. Podatke uvezite jednom:
@@ -663,7 +663,7 @@ Ako je izabrana pogrešna datoteka (knjiga šifara, izvoz iz WinCC-a, datoteka s
 
 **Automatski prevod natpisa**: kad uvezete, nacrtate ili sačuvate šemu, sistem u pozadini prevodi njen naziv i natpise na druga dva jezika. Prevod se vidi za nekoliko minuta, ništa ne treba da kliknete. Pogrešan prevod ispravite u „Upravljanje šemama → Prevod natpisa” dugmetom „Izmeni”; menja se na svim šemama sa istim natpisom i automatski prevod ga više ne menja. Za stavke „Neuspelo” kliknite „Ponovi neuspele” ili upišite prevod. Ako pri izmeni šeme sami upišete više jezika, prikazuje se ono što ste upisali. Natpisi unutar uvezenog HTML-a ili slike se ne prevode.
 
-**Provera na terenu** (uz pravo izmene, radi i na telefonu): kliknite „Provera na terenu”. Uz svaki uređaj sa signalom rada, kvara ili nivoa stoji oznaka: ? nije provereno, ✓ slaže se, ✗ ne slaže se, ! signal je menjan posle provere. „Sledeći” vodi od uređaja do uređaja. Ako je stanje isto kao u pogonu kliknite „Slaže se”, inače „Ne slaže se” i upišite napomenu. Bez podataka „Slaže se” nije dostupno. „Preuzmi zapisnik provere” daje tabelu za onoga ko ispravlja šemu.
+**Provera na terenu** (uz pravo izmene, radi i na telefonu): kliknite „Provera na terenu”. Uz svaki uređaj sa signalom rada, kvara ili nivoa stoji oznaka: ? nije provereno, ✓ slaže se, ✗ ne slaže se, ! signal je menjan posle provere. „Sledeći” vodi od uređaja do uređaja. Ako je stanje isto kao u pogonu kliknite „Slaže se”, inače „Ne slaže se” i upišite napomenu. Bez podataka „Slaže se” nije dostupno. „Preuzmi zapisnik provere” (potrebno je pravo „MPP MES: izvoz”) daje tabelu za onoga ko ispravlja šemu.
 
 **Upravljanje šemama**: redosled, naziv, izvoz jedne šeme i brisanje (prvo se preuzima kopija). „Rezervna kopija svih” čuva sve u jednoj datoteci, koja se vraća preko „Uvezi datoteke šema”. Ovde su i „Nova šema” i „Uvezi HTML / sliku”.
 

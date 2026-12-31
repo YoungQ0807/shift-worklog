@@ -467,7 +467,7 @@ If a result is unclear, tap "Why?". It lists each step **in the order it applies
   This is machine translation: **for wiring and parameters the original drawing prevails**. If tags or numbers do not match, the translation is not used and the Chinese text stays. Scans, photos, drawings whose text was turned into lines and PDFs over 500 pages cannot be translated. Hundreds of pages take long (the progress is shown above); you can close the window and come back later. PDFs over 60 pages are not translated automatically after upload; click a language to start. People with upload permission can add terms to the glossary and click “Translate again”.
 - Choose **“Copy parts from another equipment”**, pick the source equipment and click “OK”. The system adds its active parts that are missing from this equipment (with their model and photo).
 - **Many documents at once.** Click **“AI document import”** at the top of the page and choose files or a folder. The system suggests a title, type and equipment for each; nothing is saved until you check and confirm. This needs both “AI equipment document import” and “Upload equipment documents”.
-- On a phone each piece of equipment is a card with its buttons underneath; export and import are under “Excel ▾”.
+- On a phone each piece of equipment is a card with its buttons underneath; export and import are under “Excel ▾” if you have both permissions; with only one you see just that button.
 - **"Check result"** in the task details lists every piece of equipment of the task. Anyone who can start / complete or edit the task can click "OK", "Problem fixed" or "Problem not fixed" there and choose "Part" and "Fault category"; it is saved at once (needs a connection to the server). The task card shows "⚠ N problem(s) not fixed".
 - **"AI guess"** next to a part or category means the system guessed it from the work text (separately for each piece of equipment). Once you change it, your choice is kept and not overwritten; on handover each piece of equipment's result moves to the next segment.
 - Click the **task count** to see that equipment's tasks (open / all).
@@ -602,7 +602,7 @@ Permissions are in "Roles & permissions": everyone has "Network topology: view";
 
 **Who can edit.** By default everyone can view and only system administrators can edit, export and import (export and import are separate permissions: "Both topologies: export" and "Both topologies: import files"). People without the permission do not see the edit buttons, and the server refuses their changes. To let others edit, a system administrator opens "Admin" → "Accounts & permissions" → "Roles & permissions":
 
-- **Managers**: choose "Workshop manager", open "Topology", set "Camera topology: edit" to "whole plant" and click "Review & save". There is one map for the plant, so every workshop manager can then edit all of it.
+- **Managers**: choose "Team group manager", open "Topology", set "Camera topology: edit" to "whole plant" and click "Review & save". There is one map for the plant, so every team group manager can then edit all of it.
 - **Selected people**: create a new role, set "Camera topology: edit" to the whole plant, save it, then give that role to the person in the worker roster. Each person has one role only, so choose their present role under "Starting permissions" when you create the new one, then set the same sign-in method.
 
 **After deploying the system to a new server** the map is empty. Import the data once:
@@ -663,7 +663,7 @@ If you chose the wrong file (password book, raw WinCC export, a file that still 
 
 **Automatic translation of text on diagrams**: after you import, draw or save a diagram, the system translates its name and labels into the other two languages in the background. They appear within a few minutes, with nothing to click. To fix a wrong translation, open "Manage diagrams → Label translations" and click "Edit"; it changes on every diagram with the same text and is never overwritten. For "Failed" items click "Retry failed" or type the translation. If you type several languages yourself while editing, yours are shown. Text inside an imported HTML page or image is not translated.
 
-**Field check** (edit permission, also on a phone): click "Field check". Each device with a running, fault or level signal gets a mark: ? not checked, ✓ correct, ✗ wrong, ! the signal changed after the check. "Next" takes you from device to device. If the diagram matches the plant click "Correct", otherwise "Wrong" and add a note. "Correct" is not available while there is no data. "Download check record" gives a table for whoever corrects the diagram.
+**Field check** (edit permission, also on a phone): click "Field check". Each device with a running, fault or level signal gets a mark: ? not checked, ✓ correct, ✗ wrong, ! the signal changed after the check. "Next" takes you from device to device. If the diagram matches the plant click "Correct", otherwise "Wrong" and add a note. "Correct" is not available while there is no data. "Download check record" (needs "MPP MES: export") gives a table for whoever corrects the diagram.
 
 **Manage diagrams**: order, rename, export one, delete (a backup is downloaded first). "Back up all" saves everything in one file that "Import diagram files" can restore. "New diagram" and "Import HTML / image" are here too.
 

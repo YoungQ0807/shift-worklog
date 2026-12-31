@@ -12,7 +12,9 @@ from .. import audit, translation_service
 from ..db import get_db
 from ..departments import get_dept
 from ..models import Department, Role, User, Worker
-from ..permissions import GROUPS, LEADER_PERMS, MEMBER_PERMS, PERMS, Who, controls, normalize, require, role_of, who, within
+from ..permissions import (
+    GROUPS, LEADER_PERMS, MEMBER_PERMS, PERMS, TRANSFER_PERMS, Who, controls, normalize, require, role_of, who, within,
+)
 from ..security import get_current_user, require_admin
 
 router = APIRouter(prefix="/api/roles", tags=["roles"])
@@ -77,9 +79,10 @@ def _out(db: Session, r: Role, show_permissions: bool = True) -> RoleOut:
 @router.get("/perms", response_model=list[PermDef])
 def perm_defs(_: User = Depends(get_current_user)):
     """所有权限和每个权限可选的范围（页面按这个画表格）。"""
-    sensitive = {"equipment.retire", "equipment.docs_delete", "ai.import", "spare.adjust",
+    sensitive = {*TRANSFER_PERMS, "equipment.retire", "equipment.docs_delete", "ai.import", "spare.adjust",
                  "worker.assign_role", "worker.account", "topology.edit", "camera.edit", "wincc.edit", "wincc.link", "wincc.snapshot_edit"}
     needs = {"ai.import": ["equipment.docs_upload"], "equipment.import": ["equipment.manage"],
+             "wincc.export": ["wincc.view"], "wincc.import": ["wincc.edit"],
              "wincc.link": ["equipment.manage"], "wincc.snapshot_edit": ["wincc.snapshot"]}
     needs.update({k: ["spare.view"] for k in GROUPS["spare"] if k != "spare.view"})
     return [PermDef(key=k, scopes=list(PERMS[k]), group=g, sensitive=k in sensitive, needs=needs.get(k, []))
@@ -97,7 +100,8 @@ def presets(_: User = Depends(get_current_user)):
         if group == "task":
             options = {"member": {k: MEMBER_PERMS[k] for k in keys}, "leader": leader, "full": full}
         elif group == "equipment":
-            full.pop("ai.import")
+            for key in ("ai.import", "equipment.export", "equipment.docs_download"):
+                full.pop(key)
             daily = dict.fromkeys(full, "none") | {"equipment.manage": "dept", "equipment.docs_upload": "dept"}
             options = {"off": off, "daily": daily, "full": full}
         elif group == "spare":
@@ -108,12 +112,15 @@ def presets(_: User = Depends(get_current_user)):
         elif group == "ai":
             options = {"off": off, "ask": off | {"ai.ask": "dept"}, "full": full}
         elif group == "topology":
-            options = {"off": off, "view": leader, "edit": dict.fromkeys(keys, "all")}
+            view = {"topology.view": "all", "camera.view": "all", "topology.edit": "none", "camera.edit": "none"}
+            # 导出、导入单独授权：快捷档不带，也不关掉已经给的
+            options = {"off": off, "view": view, "edit": dict.fromkeys(view, "all")}
         elif group == "overview":
             view = dict.fromkeys(keys, "all")
             options = {"off": off, "view": view}
         elif group == "wincc":
-            view = off | {"wincc.view": "all"}
+            view = {k: v for k, v in off.items() if k not in TRANSFER_PERMS}
+            view["wincc.view"] = "all"
             options = {"off": off, "view": view, "edit": view | {"wincc.edit": "all"}}
         result[group] = [{"key": key, "permissions": perms} for key, perms in options.items()]
     return result

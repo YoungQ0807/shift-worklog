@@ -366,6 +366,10 @@ def template(month: str | None = None, team_id: int | None = None, db: Session =
     sheet.write_month(ws, y, m, sheet.group_by_team(workers, teams), att.effective(db, workers, start, end))
     buf = io.BytesIO()
     wb.save(buf)
+    period = f"{y:04d}-{m:02d}"
+    audit.log(db, user_id=user.id, action="export", entity="attendance", entity_id=period,
+              extra={"month": period, "team_id": team_id, "department_id": target})
+    db.commit()
     return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="attendance_{y}-{m:02d}.xlsx"'})
 

@@ -554,6 +554,7 @@ def _header_key(h: str) -> tuple[str, str | None] | None:
 def export_equipment(lang: Lang = "zh", db: Session = Depends(get_db), user: User = Depends(get_current_user),
                      dept: int | None = Depends(get_dept)):
     """导出当前车间的设备和全厂共用的设备。"""
+    permissions.require(permissions.who(db, user).dept_ok("equipment.export", dept))
     i = LANGS.index(lang)
     wb = Workbook()
     ws = wb.active

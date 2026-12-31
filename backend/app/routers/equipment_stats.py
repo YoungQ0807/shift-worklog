@@ -94,9 +94,9 @@ class ChainOut(BaseModel):
     fault: bool = False
 
 
-def _check(db: Session, user: User, eid: int | None = None) -> None:
+def _check(db: Session, user: User, eid: int | None = None) -> permissions.Who:
     w = permissions.who(db, user)
-    ok = user.role == "admin" or w.scope("task.view") in ("dept", "all") or w.has("equipment.manage")
+    ok = w.is_admin or w.scope("task.view") in ("dept", "all") or w.has("equipment.manage")
     permissions.require(ok, "no permission to view equipment statistics")
     if eid is not None:
         equipment = db.get(Equipment, eid)
@@ -104,6 +104,7 @@ def _check(db: Session, user: User, eid: int | None = None) -> None:
             raise HTTPException(404, "equipment not found")
         if equipment.department_id is not None:
             permissions.require(departments.sees(w, equipment.department_id), "not your department")
+    return w
 
 
 def _range(start: date | None, end: date | None) -> tuple[date, date]:
@@ -223,7 +224,8 @@ TITLE = {"zh": "设备统计", "sr": "Statistika opreme", "en": "Equipment stati
 @router.get("/xlsx")
 def export_stats(start: date | None = None, end: date | None = None, lang: Lang = "zh", db: Session = Depends(get_db),
                  user: User = Depends(get_current_user), dept: int | None = Depends(get_dept)):
-    _check(db, user)
+    w = _check(db, user)
+    permissions.require(w.dept_ok("equipment.export", dept))
     start, end = _range(start, end)
     rows, _idle = _stats(db, dept, start, end)
     tz = get_settings().tz

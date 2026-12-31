@@ -207,6 +207,7 @@ async function load() {
   try {
     const query = showing && isPdf(row.filename) ? '?lang=' + showing : ''
     const { data } = await api.post('/equipment/docs/' + row.id + '/preview' + query)
+    if (doc.value?.id === row.id) doc.value.can_download = data.can_download // 按这份资料所在车间算，问答里点开的也准
     if (current !== loadId || !doc.value || showing !== shown.value) return
     url.value = data.url + (query && '&v=' + turn) + (Number.isInteger(row.page) && row.page > 0 ? '#page=' + row.page : '')
   } catch {
@@ -298,6 +299,12 @@ function onTranslated(info) {
 const cadAsk = computed(() => (shown.value ? asker() : null))
 const fileQuery = computed(() => (shown.value && isPdf(doc.value.filename) ? { lang: shown.value } : {}))
 const fileName = computed(() => (fileQuery.value.lang ? doc.value.filename.replace(/\.pdf$/i, '') + `.${shown.value}.pdf` : doc.value.filename))
+// 新标签页里能直接另存，按下载留痕（服务器也核对权限）
+async function openTab() {
+  const to = url.value
+  try { await api.post('/equipment/docs/' + doc.value.id + '/preview', null, { params: { ...fileQuery.value, tab: 1 } }) } catch { return } // 原因由 api 统一提示
+  window.open(to, '_blank', 'noopener')
+}
 defineExpose({ show, close })
 </script>
 
@@ -308,7 +315,7 @@ defineExpose({ show, close })
     <div v-if="doc" ref="box" class="preview-box" :class="{ full }">
       <div class="preview-actions">
         <span>{{ doc.filename }}</span>
-        <a v-if="canDownload && url && !isCad(doc.filename)" :href="url" target="_blank" rel="noopener noreferrer">{{ t('docs.openTab') }} ↗</a>
+        <a v-if="canDownload && url && !isCad(doc.filename)" :href="url" target="_blank" rel="noopener noreferrer" @click.prevent="openTab">{{ t('docs.openTab') }} ↗</a>
         <el-button v-if="canDownload" size="small" @click="download('/equipment/docs/' + doc.id + '/file', fileQuery, fileName)">{{ t('docs.download') }}</el-button>
         <el-button size="small" type="primary" plain class="preview-full" @click="toggleFull">{{ t(full ? 'docs.exitFull' : 'docs.full') }}</el-button>
       </div>
@@ -320,7 +327,7 @@ defineExpose({ show, close })
         <div class="preview-state" role="status">
           <span>{{ message }}</span>
           <template v-if="lang && state">
-            <button v-if="state.twin" type="button" @click="show({ ...state.twin, title: state.twin['title_' + locale] || state.twin.title, can_manage: doc.can_manage, equipment_id: doc.equipment_id })">{{ t('docs.tr.openTwin') }}</button>
+            <button v-if="state.twin" type="button" @click="show({ ...state.twin, title: state.twin['title_' + locale] || state.twin.title, can_manage: doc.can_manage, can_download: doc.can_download, equipment_id: doc.equipment_id })">{{ t('docs.tr.openTwin') }}</button>
             <button v-if="state.twin" type="button" @click="pick(lang, { anyway: true })">{{ t('docs.tr.anyway') }}</button>
             <button v-if="state.status === 'failed'" type="button" @click="pick(lang, options)">{{ t('docs.tr.retry') }}</button>
             <button v-if="state.status === 'done' && doc.can_manage" type="button" @click="pick(lang, { ...options, redo: true })">{{ t('docs.tr.redo') }}</button>

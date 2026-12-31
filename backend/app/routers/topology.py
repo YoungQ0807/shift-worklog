@@ -13,6 +13,7 @@ from ..db import get_db
 from ..models import TopologyLedger, TopologyVersion, User, Worker
 from ..schemas import UTCDateTime
 from ..security import get_current_user
+from . import transfers
 
 router = APIRouter(prefix="/api/topology", tags=["topology"])
 MAX_TEMPLATE = 8 * 1024 * 1024
@@ -22,6 +23,8 @@ class LedgerOut(BaseModel):
     version: int
     data: dict | None
     can_edit: bool
+    can_export: bool
+    can_import: bool
     user_id: int
     saved_at: UTCDateTime | None
 
@@ -52,7 +55,7 @@ class VersionOut(BaseModel):
 
 def viewer(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> permissions.Who:
     w = permissions.who(db, user)
-    permissions.require(w.has("topology.view") or w.has("topology.edit"))
+    permissions.require(transfers.can_view(w, "topology"))
     return w
 
 
@@ -65,6 +68,7 @@ def editor(w: permissions.Who = Depends(viewer)) -> permissions.Who:
 def read(w: permissions.Who = Depends(viewer), db: Session = Depends(get_db)):
     row = db.get(TopologyLedger, 1)
     return LedgerOut(version=row.version if row else 0, data=row.data if row else None, can_edit=w.has("topology.edit"),
+                     can_export=transfers.can_export(w, "topology"), can_import=transfers.can_import(w, "topology"),
                      user_id=w.user.id, saved_at=row.saved_at if row else None)
 
 

@@ -23,6 +23,7 @@ from ..db import get_db
 from ..models import CameraPhoto, CameraText, CameraTopology, CameraTopologyVersion, User, Worker, utcnow
 from ..schemas import UTCDateTime
 from ..security import camera_photo_url, get_current_user, verify_camera_photo_token
+from . import transfers
 
 router = APIRouter(prefix="/api/camera-topology", tags=["camera-topology"])
 KEEP = 100  # 历史版本留多少条
@@ -43,6 +44,8 @@ class TopologyOut(BaseModel):
     nodes: list[dict] | None
     device_max: int
     can_edit: bool
+    can_export: bool
+    can_import: bool
     user_id: int
     saved_at: UTCDateTime | None
     photos: dict[str, PhotoOut]
@@ -82,7 +85,7 @@ class TranslateIn(BaseModel):
 
 def viewer(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> permissions.Who:
     w = permissions.who(db, user)
-    permissions.require(w.has("camera.view") or w.has("camera.edit"))
+    permissions.require(transfers.can_view(w, "camera"))
     return w
 
 
@@ -103,7 +106,8 @@ def read(w: permissions.Who = Depends(viewer), db: Session = Depends(get_db)):
     texts = {t.source: {"zh": t.text_zh or "", "sr": t.text_sr or "", "en": t.text_en or "", "source_lang": t.source_lang}
              for t in db.scalars(select(CameraText).where(CameraText.translation_status == "done"))}
     return TopologyOut(version=row.version if row else 0, nodes=camera_topology.to_page(nodes) if row else None,
-                       device_max=row.data.get("device_max", 0) if row else 0, can_edit=w.has("camera.edit"), user_id=w.user.id,
+                       device_max=row.data.get("device_max", 0) if row else 0, can_edit=w.has("camera.edit"),
+                       can_export=transfers.can_export(w, "camera"), can_import=transfers.can_import(w, "camera"), user_id=w.user.id,
                        saved_at=row.saved_at if row else None, photos=_photos(db), texts=texts)
 
 

@@ -42,7 +42,7 @@ const canLink = computed(() => canManage.value && auth.can('wincc.link')) // 关
 const pointsOpen = ref(false)
 const pointsEquipment = ref(null)
 const canRetire = computed(() => auth.can('equipment.retire'))
-const canImport = computed(() => canManage.value && auth.can('equipment.import'))
+const canImport = computed(() => auth.deptOk('equipment.manage') && auth.deptOk('equipment.import'))
 const canExport = computed(() => auth.deptOk('equipment.export')) // 默认只有系统管理员（用户 2026-12-31）
 // AI 智能导入（用户 2026-12-23 从 AI 问答页挪来）：不要求有 AI 问答权限
 const canReview = computed(() => auth.deptOk('ai.import') && auth.deptOk('equipment.docs_upload'))

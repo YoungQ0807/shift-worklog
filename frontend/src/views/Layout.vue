@@ -44,8 +44,8 @@ watch(() => auth.dept, (d) => loadMenus(d), { immediate: true })
 const item = (key, icon, ok = true, name = key) => (ok && !menuHidden(key) ? [{ name, label: menuName(key), icon }] : [])
 // 「拓扑图」下拉里的页面
 const topology = computed(() => (menuHidden('topo_menu') ? [] : [
-  ...item('topology', Connection, auth.can('topology.view')),
-  ...item('camera_topology', VideoCamera, auth.can('camera.view'), 'camera-topology'),
+  ...item('topology', Connection, auth.can('topology.view') || auth.can('topology.edit')),
+  ...item('camera_topology', VideoCamera, auth.can('camera.view') || auth.can('camera.edit'), 'camera-topology'),
 ]))
 const examAdmin = computed(() => ['exam.manage', 'exam.assign', 'exam.grade'].some((p) => auth.can(p)))
 const examTotal = ref(0)

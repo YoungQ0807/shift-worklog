@@ -881,7 +881,7 @@ function startServerMode() {
   $('#fileImportHtml').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importLedgerHtml(f); };
   if (!HOST.version) {
     const bn = $('#banner');
-    bn.innerHTML = `<span>${S.readOnlyHard ? '还没有台账数据，请联系管理员导入。' : '还没有台账数据。请导入以前单独使用的 HTML 台账文件，或直接新增设备。'}</span>${S.readOnlyHard ? '' : '<button class="btn sm primary" id="bnImport">导入台账 HTML</button>'}`;
+    bn.innerHTML = `<span>${S.readOnlyHard ? '还没有台账数据，请联系管理员导入。' : '还没有台账数据。请导入以前单独使用的 HTML 台账文件，或直接新增设备。'}</span>${!HOST.canImport ? '' : '<button class="btn sm primary" id="bnImport">导入台账 HTML</button>'}`;
     bn.classList.add('show');
     const b = $('#bnImport'); if (b) b.onclick = () => $('#fileImportHtml').click();
   }

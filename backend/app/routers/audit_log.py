@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..audit import DeviceNames
 from ..config import get_settings
 from ..db import get_db
-from ..models import AiReport, AuditLog, Feedback, GlossaryTerm, InspectionTemplate, Project, Role, Overtime, Task, Team, User, WinccOutClient, WinccOutPush, Worker
+from ..models import AiReport, AuditLog, EquipmentDoc, Feedback, GlossaryTerm, InspectionTemplate, Project, Role, Overtime, Task, Team, User, WinccOutClient, WinccOutPush, Worker
 from ..schemas import AuditOut
 from ..security import require_admin
 
@@ -74,6 +74,8 @@ def _labels(db: Session, rows: list[AuditLog], lang: str) -> dict[int, str]:
         names[("feedback", str(f.id))] = _short(getattr(f, f"content_{lang}") or getattr(f, f"content_{f.content_lang}") or "")
     for r in db.scalars(select(Role).where(Role.id.in_(ids("role")))):
         names[("role", str(r.id))] = getattr(r, f"name_{lang}")
+    for d in db.scalars(select(EquipmentDoc).where(EquipmentDoc.id.in_(ids("equipment_doc")))):
+        names[("equipment_doc", str(d.id))] = _short(d.filename)
     for a in db.scalars(select(AiReport).where(AiReport.id.in_(ids("ai_report")))):
         names[("ai_report", str(a.id))] = f"{a.start} ~ {a.end}"
     team_names = {t.id: getattr(t, f"name_{lang}") for t in db.scalars(select(Team))} if "overtime" in want else {}
@@ -129,7 +131,8 @@ def list_audit(
     labels = _labels(db, rows, lang)
     devices = DeviceNames(db, rows, lang)
     return AuditPage(total=total, equipment_codes=devices.codes, part_names=devices.parts, items=[
-        AuditItem(**AuditOut.model_validate(r).model_dump(), user_name=names.get(r.user_id), label=labels.get(r.id),
+        AuditItem(**AuditOut.model_validate(r).model_dump(), user_name=names.get(r.user_id), label=_short((r.extra or {}).get("filename") or "") if r.entity == "equipment_doc" and r.action == "export"
+                  else labels.get(r.id),
                   via_ai=bool((r.extra or {}).get("ai_question")))
         for r in rows])
 
