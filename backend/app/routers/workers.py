@@ -67,6 +67,18 @@ def _edit_ok(db: Session, user: User, who: "permissions.Who", w, perm: str) -> s
     raise HTTPException(status.HTTP_403_FORBIDDEN, "not your department")
 
 
+def _check_edit(db: Session, user: User, who: "permissions.Who", w: Worker, *perms: str) -> str:
+    """能不能改名册里已有的这个人：网页上改、删除、Excel 导入都走这里。返回最后一项的 _edit_ok。"""
+    _guard_protected(db, user, w)
+    wide = _wide(db, w)
+    how = "own"
+    for perm in perms:
+        how = _edit_ok(db, user, who, w, perm)
+        if how == "own" and wide and who.scope(perm) != "all":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot edit a factory-wide account")
+    return how
+
+
 def _place(db: Session, body, team_id: int | None) -> tuple[int | None, int | None]:
     """直属人员的位置 (workshop_id, plant_id)；都空 = 公司直属。"""
     if team_id is not None or body.department_id is not None or (body.workshop_id and body.plant_id):
@@ -296,10 +308,7 @@ def delete_worker(worker_id: int, db: Session = Depends(get_db), admin: User = D
     if w is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     who = permissions.who(db, admin)
-    how = _edit_ok(db, admin, who, w, "worker.manage")
-    _guard_protected(db, admin, w)
-    if how == "own" and _wide(db, w) and who.scope("worker.manage") != "all":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "cannot edit a factory-wide account")
+    _check_edit(db, admin, who, w, "worker.manage")
     refs = usage.worker_refs(db, w.id)
     u = db.scalar(select(User).where(User.worker_id == w.id))
     if u is not None:
@@ -340,13 +349,7 @@ def update_worker(worker_id: int, body: WorkerUpdate, db: Session = Depends(get_
         required.append("worker.manage")
     if role_changed:
         required.append("worker.assign_role")
-    _guard_protected(db, admin, w)
-    wide = _wide(db, w)
-    how = "own"
-    for perm in required:
-        how = _edit_ok(db, admin, who, w, perm)
-        if how == "own" and wide and who.scope(perm) != "all":
-            raise HTTPException(403, "cannot edit a factory-wide account")
+    how = _check_edit(db, admin, who, w, *required)
     direct = changes.pop("direct", False)
     old_mode = permissions.account_mode(db, w)
     if direct:  # 调去公司 / 厂部 / 车间直属
@@ -460,8 +463,9 @@ def _account_out(db: Session, w: Worker) -> AccountOut:
 
 
 def _can_manage_account(db: Session, user: User, w: Worker, who=None, scope=None, protected=None) -> bool:
-    """系统管理员：任何人；车间管理员（员工名册权限）：本车间的人（全厂范围角色的人除外）；
-    有「重设成员个人密码」权限的班长：本班组用班组账号登录的人。"""
+    """系统管理员：任何人；车间管理员（员工账号权限）：本车间的人（全厂范围角色的人除外）；
+    有「重设成员个人密码」权限的班长：本班组用班组账号登录的人。
+    除系统管理员外，对方的权限都不能超过自己的（permissions.controls，用户 2026-12-31）。"""
     if user.role == "admin":
         return True
     if user.worker_id != w.id and (areas.protected(db, w) if protected is None else w.id in protected):
@@ -471,6 +475,8 @@ def _can_manage_account(db: Session, user: User, w: Worker, who=None, scope=None
     covered = areas.covers(db, scope or areas.of(db, user), w.department_id, w.workshop_id, w.plant_id)
     if covered and (role is None or areas.role_within_limit(db, role.permissions)):
         return True
+    if user.worker_id != w.id and not permissions.controls(db, who, role):
+        return False
     if who.dept_ok("worker.account", w.department_id) and (who.scope("worker.account") == "all" or not _wide(db, w)):
         return True
     return (role is not None and permissions.account_mode(db, w) == "pin" and who.team_ok("worker.pin", w.team_id))
@@ -716,7 +722,6 @@ async def import_workers(file: UploadFile = File(...), dry_run: bool = False, db
     fields = {f.label: f for f in db.scalars(select(WorkerField))}
 
     errors, plan, seen_no = [], [], set()
-    guarded = areas.protected_ids(db)
     for n, r in enumerate(rows[1:], start=2):
         get = lambda k: s(r[cols[k]]) if k in cols and cols[k] < len(r) else ""
         name, no = get("name"), get("no")
@@ -753,9 +758,18 @@ async def import_workers(file: UploadFile = File(...), dry_run: bool = False, db
             errors.append(f"{n}: {no} belongs to another department")
             continue
         extra = {custom[i]: s(r[i]) if i < len(r) else "" for i in custom}
-        if target is not None and not who.is_admin and target.id != admin.worker_id and target.id in guarded:
-            errors.append(f"{n}: {name}: only the system administrator can change a manager")
-            continue
+        if target is not None and not who.is_admin:
+            old = target.extra or {}
+            # 导出后原样导回来的行不算改，不拦
+            if (name != target.name or (no and no != target.employee_no)
+                    or (active is not None and active != target.is_active)
+                    or ("team" in cols and team_id != target.team_id)
+                    or any(v != old.get(str(fields[k].id) if k in fields else "", "") for k, v in extra.items())):
+                try:
+                    _check_edit(db, admin, who, target, "worker.manage")
+                except HTTPException as e:
+                    errors.append(f"{n}: {name}: {e.detail}")
+                    continue
         plan.append((target, name, no or None, team_id, active, extra))
     if errors:
         return ImportResult(created=0, updated=0, unchanged=0, columns_added=[], errors=errors)
@@ -801,6 +815,7 @@ async def import_workers(file: UploadFile = File(...), dry_run: bool = False, db
             a = True
         b = _set_extra(db, target, new_extra, admin.id, action="import")
         if a or b:
+            worker_history.sync_account(db, target)  # 改成离职的，账号一起停用
             updated += 1
         else:
             unchanged += 1
@@ -892,10 +907,11 @@ class OpenAllOut(BaseModel):
 def open_all_accounts(db: Session = Depends(get_db), admin: User = Depends(get_current_user),
                       dept: int | None = Depends(get_dept)):
     """给当前车间名册里还没有账号的在职员工都开账号（默认密码，第一次登录必须改）。"""
-    _manager(db, admin, dept, "worker.account")
+    who = _manager(db, admin, dept, "worker.account")
+    scope, guarded = areas.of(db, admin), areas.protected_ids(db)
     n = 0
     for w in db.scalars(select(Worker).where(Worker.is_active.is_(True), Worker.department_id == dept)):
-        if ensure_account(db, w, admin.id) is not None:
+        if _can_manage_account(db, admin, w, who, scope, guarded) and ensure_account(db, w, admin.id) is not None:
             n += 1
     db.commit()
     return OpenAllOut(created=n, password=app_settings.default_password(db))

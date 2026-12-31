@@ -702,10 +702,10 @@ Open "People & schedule" → "Workers".
   - For management accounts, the username is the employee number.
 - "Open accounts for people without one" creates accounts for everyone in the roster who still needs one.
 - Use "Add column" to add custom columns, such as phone or certificate. You can rename or delete them.
-- "Import Excel" / "Export Excel". Rows are matched by employee number. Check then confirm. People missing from the sheet are kept. Unrecognized headers become new columns.
+- "Import Excel" / "Export Excel". Rows are matched by employee number. Check then confirm. People missing from the sheet are kept. Unrecognized headers become new columns. Marking a person inactive also disables their account; if they return, enable the account separately.
 - Buttons on each row:
   - "Photo": uploaded photos are cropped to a square automatically.
-  - "Account": open an account, reset the password, disable or unlock it.
+  - "Account": open an account, reset the password, disable or unlock it. Except for the system administrator, you do not see this button for people with more permissions than you.
   - "Long-term schedule": set a personal cycle or change teams.
   - **"Delete"** (red and last): deletes only people **whose records have never been used**, such as test entries or mistakes, along with their accounts. If the person has tasks, attendance, overtime, sign-ins or audit records, the system tells you where the record was used. Turn off "Active" to keep their history.
 - In the "Role" column, choose "Shift leader", "Deputy leader", "Team member" or a custom role.
@@ -747,6 +747,8 @@ Scopes:
 
 ### 11.3 Accounts
 Open "Admin" → "Accounts & permissions" → "Accounts". This page lists all sign-in accounts. Create **system administrator** accounts here. Open other accounts in the worker roster. Click "Account" to change the username or password (the same window as in the roster); you can also unlock and disable accounts. Use "Relink" to link an account to the right person in the roster. For example, link an old team leader account such as t1_leader1 to the actual team leader. The username, password and history stay the same. If the account automatically opened when that person became a team leader has never been used to sign in, it is automatically deleted. Then delete or disable the old roster entry (the person with the same name as the account). You can **delete** administrator accounts that have never signed in. Accounts linked to roster entries are deleted together with the person in the roster.
+
+If "**Left, can still sign in**" appears next to the heading, tick it, check the people and disable their accounts (earlier Excel imports did not disable the account).
 
 With several workshops, the accounts of the current workshop are shown first; use the list at the top right to choose another workshop or "All workshops". System administrator accounts are always shown.
 
