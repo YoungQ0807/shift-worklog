@@ -174,7 +174,7 @@ def _rows(ctx: Ctx, tasks: list[Task]) -> list[dict]:
     devices = task_equipment.rows(ctx.db, tasks)
     eids = {d.equipment_id for ds in devices.values() for d in ds}
     pids = {d.equipment_part_id for ds in devices.values() for d in ds if d.equipment_part_id}
-    eq = {e.id: f"{e.code} {_l(e, 'name', ctx.lang)}".strip()
+    eq = {e.id: f"{outbound.tag(e.code)} {_l(e, 'name', ctx.lang)}".strip()
           for e in ctx.db.scalars(select(Equipment).where(Equipment.id.in_(eids or [-1])))}
     parts = {p.id: _l(p, "name", ctx.lang) for p in ctx.db.scalars(select(EquipmentPart).where(EquipmentPart.id.in_(pids or [-1])))}
     cfg = app_settings.get_all(ctx.db)
@@ -259,7 +259,7 @@ def tool_equipment_history(ctx: Ctx, equipment: str, days: int = 180) -> dict:
             title = getattr(doc, f"title_{ctx.lang}", None) or doc.title
             docs.append(title)
             ctx.sources[("doc", doc.id, None)] = {"type": "doc", "id": doc.id, "title": title,
-                "filename": doc.filename, "equipment": e.code, "page": None}
+                "filename": doc.filename, "equipment": outbound.tag(e.code), "page": None}
         out.append({
             "code": e.code, "name": _l(e, "name", ctx.lang), "area": _l(e, "area", ctx.lang), "model": e.model,
             "active": e.is_active, "since": since.isoformat(), "tasks_total": len(tasks), "by_kind": by_kind,
@@ -324,7 +324,7 @@ def tool_search_documents(ctx: Ctx, query: str, equipment: str = "") -> dict:
     else:
         ids = list(ctx.db.scalars(select(Equipment.id).where(*_equipment_scope(ctx))))
     hits = knowledge.search(ctx.db, query, ids, limit=5, lang=ctx.lang)
-    names = {e.id: f"{e.code} {_l(e, 'name', ctx.lang)}" for e in ctx.db.scalars(
+    names = {e.id: f"{outbound.tag(e.code)} {_l(e, 'name', ctx.lang)}" for e in ctx.db.scalars(
         select(Equipment).where(Equipment.id.in_({h["equipment_id"] for h in hits} or {-1})))}
     for h in hits:
         h["equipment"] = names.get(h.pop("equipment_id"))
@@ -346,7 +346,7 @@ def tool_recommend_workers(ctx: Ctx, equipment: str = "", kind: str = "", descri
         r["team"] = teams.get(r.pop("team_id"), "-")
         r.pop("worker_id")
     return {"shift_date": d.isoformat(), "shift": k,
-            "equipment": f"{eq[0].code} {_l(eq[0], 'name', ctx.lang)}" if eq else None,
+            "equipment": f"{outbound.tag(eq[0].code)} {_l(eq[0], 'name', ctx.lang)}" if eq else None,
             "candidates_on_duty": len(ids), "ranking": recs,
             "how": "score from the last 365 days: same part ×3, same equipment ×2, similar content ×2, same kind, "
                    "minus busy now / already assigned"}

@@ -51,6 +51,11 @@ def _short(t: str) -> bool:
     return len(t) < 2 or (t.isdigit() and len(t) < 3)
 
 
+def tag(code: str) -> str:
+    """给模型看的位号：很短的标明“位号”，拼在一行里也认得出、换得掉。"""
+    return f"位号 {code}" if _short(code.strip()) else code
+
+
 def _things(translating: bool) -> list[str]:
     """设备位号和网络设备名。问答和分析全部换；翻译时网络设备名只换像编号的（带字母或数字），
     “核心交换机”这类普通词换掉就译不出来了。一两位的纯数字不换（会弄乱数量）。"""

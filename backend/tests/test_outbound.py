@@ -87,6 +87,14 @@ def test_one_letter_and_two_digit_tags():
     assert r.mask("12 台泵，A 班") == "12 台泵，A 班"
 
 
+def test_several_devices_in_one_line():
+    r = outbound.Redactor([], [], ["12", "A"])
+    joined = json.dumps({"equipment": "; ".join(f"{outbound.tag(c)} 泵" for c in ("12", "A", "PU-101"))}, ensure_ascii=False)
+    hidden = r.mask(joined)
+    assert "12" not in hidden and "A 泵" not in hidden and r.restore(hidden) == joined
+    assert outbound.tag("PU-101") == "PU-101"
+
+
 def test_short_tags_and_plain_device_names(client):
     from app.db import SessionLocal
     from app.models import TopologyLedger
