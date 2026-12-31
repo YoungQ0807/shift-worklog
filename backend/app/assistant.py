@@ -22,7 +22,7 @@ import httpx
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import ai_changes, app_settings, departments, dispatch, knowledge, llm_config, outbound, permissions, planning_service
+from . import ai_changes, ai_terms, app_settings, departments, dispatch, knowledge, llm_config, outbound, permissions, planning_service
 from . import roster, task_equipment, topology, topology_edit, translation_service, work_periods
 from .models import (Department, Equipment, EquipmentDoc, EquipmentPart, SpareBalance, SparePart, Task, Team, TopologyLedger,
                      Plant, User, Worker, Workshop, utcnow)
@@ -634,9 +634,10 @@ def _system(ctx: Ctx) -> str:
     dept = ctx.db.get(Department, ctx.dept) if ctx.dept else None
     worker = ctx.db.get(Worker, ctx.user.worker_id) if ctx.user.worker_id else None
     desc = "the system administrator" if ctx.who.is_admin else f"{worker.name if worker else ctx.user.username}"
-    return SYSTEM.format(user_desc=desc, now=ctx.now.strftime("%Y-%m-%d %H:%M"), today=ctx.now.date().isoformat(),
+    prompt = SYSTEM.format(user_desc=desc, now=ctx.now.strftime("%Y-%m-%d %H:%M"), today=ctx.now.date().isoformat(),
                          weekday=ctx.now.strftime("%A"), shift_date=d.isoformat(), shift=SHIFT_NAMES.get(k, k),
                          dept=COMPANY_SCOPE if ctx.company else _l(dept, "name", ctx.lang) if dept else "-", lang_name=LANG_NAME[ctx.lang])
+    return prompt + ai_terms.rule(ctx.lang, "assistant")
 
 
 def run_tool(ctx: Ctx, name: str, raw_args: str) -> str:
@@ -741,7 +742,7 @@ def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
                     from .translator import to_latin
 
                     answer = to_latin(answer)
-                return answer, tokens
+                return ai_terms.answer(answer, ctx.lang, ctx.used), tokens
             messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls[:4]})
             if "reasoning_content" in msg:
                 messages[-1]["reasoning_content"] = msg["reasoning_content"]

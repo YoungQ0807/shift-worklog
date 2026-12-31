@@ -38,6 +38,8 @@
 - **Radi na telefonu i bez mreže.** I tamo gde je Wi-Fi slab možete uneti, započeti i završiti zadatke. Šalju se automatski kada se veza vrati.
 - **Čuva zapis o svakoj izmeni.** Administrator vidi ko je šta promenio i kada. Zapisi se ne mogu menjati ni brisati.
 
+Kliknite na bilo koji zapis da ga otvorite. Zadatak otvara detalje zadatka. Sve ostalo (delovi opreme, rezervni delovi, upozorenja o delovima, ljudi, podešavanja itd.) otvara „Detalji izmene", gde se vidi sve što je promenjeno, i ono što je zapisano pri dodavanju ili brisanju. Ako zapis još postoji, dugme „Otvori: …" dole desno prikazuje njegovo sadašnje stanje. Za lozinke, ključeve i adrese servera piše samo „izmenjeno".
+
 ## 2. Otvaranje sistema i instalacija na telefon
 
 - U pregledaču na računaru u pogonu ili na telefonu otvorite adresu koju vam je dao administrator (na primer, `https://192.168.1.10`).

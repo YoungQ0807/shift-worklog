@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from . import attendance_service as att, work_periods
-from . import app_settings, llm_config, outbound, overtime_service, planning_service, translation_service
+from . import ai_terms, app_settings, llm_config, outbound, overtime_service, planning_service, translation_service
 from .analysis_html import KINDS, LABELS, PRIORITIES
 from .db import SessionLocal
 from .models import AiReport, Task, TaskHandover, Team, Worker, utcnow
@@ -336,7 +336,7 @@ def build_messages(stats: dict, lang: str, *, masked: bool = True, kind: str = "
                   .replace('"who":"PERSON_01"', '"who":"<name>"'))
     hint = REPORT_KIND.get(kind)
     return [
-        {"role": "system", "content": system},
+        {"role": "system", "content": system + ai_terms.rule(lang)},
         {"role": "user", "content": (hint + "\n\n" if hint else "") + "Statistics (JSON):\n" + json.dumps(stats, ensure_ascii=False)},
     ]
 
@@ -434,6 +434,7 @@ def run_report(report_id: int) -> None:
                 report["attention"] = [a for a in report["attention"]
                                        if a["who"] in (people if a["kind"] == "person" else teams)]
                 rep.report_json = real_names(report, roster, rep.lang)
+            rep.report_json = ai_terms.report(rep.report_json, rep.lang)
             rep.report_md = render_markdown(rep.report_json, rep.lang)
             rep.usage, rep.model = usage, model
             rep.status = "done"

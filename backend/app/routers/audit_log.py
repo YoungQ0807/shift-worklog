@@ -2,15 +2,17 @@
 
 from datetime import date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import audit_read
 from ..audit import DeviceNames
 from ..config import get_settings
 from ..db import get_db
-from ..models import AiReport, AuditLog, Feedback, GlossaryTerm, InspectionTemplate, Project, Role, Overtime, Task, Team, User, WinccOutClient, WinccOutPush, Worker
+from ..audit_read import labels as _labels
+from ..models import AuditLog, User
 from ..schemas import AuditOut
 from ..security import require_admin
 
@@ -26,6 +28,7 @@ class AuditItem(AuditOut):
 class AuditPage(BaseModel):
     items: list[AuditItem]
     total: int
+    names: dict[str, dict[str, str]] = {}
     # 这一页用到的设备编号、部件名称
     equipment_codes: dict[int, str] = {}
     part_names: dict[int, str] = {}
@@ -38,57 +41,29 @@ class AuditUser(BaseModel):
     count: int
 
 
-def _short(s: str | None, n: int = 40) -> str:
-    s = (s or "").replace("\n", " ").strip()
-    return s if len(s) <= n else s[:n] + "…"
+class DetailItem(AuditItem):
+    extra: dict | None
 
 
-def _labels(db: Session, rows: list[AuditLog], lang: str) -> dict[int, str]:
-    """批量查出每条记录对应对象的名称（对象已删除时尽量从记录里取）。"""
-    want: dict[str, set] = {}
-    for r in rows:
-        want.setdefault(r.entity, set()).add(r.entity_id)
-
-    def ids(entity):
-        return [int(x) for x in want.get(entity, ()) if str(x).isdigit()]
-
-    names: dict[tuple[str, str], str] = {}
-    for t in db.scalars(select(Task).where(Task.id.in_(ids("task")))):
-        text = getattr(t, f"content_{lang}") or getattr(t, f"content_{t.source_lang}") or ""
-        names[("task", str(t.id))] = _short(text)
-    for u in db.scalars(select(User).where(User.id.in_(ids("user")))):
-        names[("user", str(u.id))] = f"{u.full_name}（{u.username}）" if u.full_name != u.username else u.username
-    workers = dict(db.execute(select(Worker.id, Worker.name)).all()) if want.keys() & {"worker", "attendance", "overtime"} else {}
-    for i in ids("worker"):
-        if i in workers:
-            names[("worker", str(i))] = workers[i]
-    for t in db.scalars(select(Team).where(Team.id.in_(ids("team")))):
-        names[("team", str(t.id))] = getattr(t, f"name_{lang}")
-    for g in db.scalars(select(GlossaryTerm).where(GlossaryTerm.id.in_(ids("glossary")))):
-        names[("glossary", str(g.id))] = f"{g.zh} / {g.sr} / {g.en}"
-    for i in db.scalars(select(InspectionTemplate).where(InspectionTemplate.id.in_(ids("inspection")))):
-        names[("inspection", str(i.id))] = i.name
-    for pr in db.scalars(select(Project).where(Project.id.in_(ids("project")))):
-        names[("project", str(pr.id))] = _short(getattr(pr, f"name_{lang}") or getattr(pr, f"name_{pr.source_lang}") or "")
-    for f in db.scalars(select(Feedback).where(Feedback.id.in_(ids("feedback")))):
-        names[("feedback", str(f.id))] = _short(getattr(f, f"content_{lang}") or getattr(f, f"content_{f.content_lang}") or "")
-    for r in db.scalars(select(Role).where(Role.id.in_(ids("role")))):
-        names[("role", str(r.id))] = getattr(r, f"name_{lang}")
-    for a in db.scalars(select(AiReport).where(AiReport.id.in_(ids("ai_report")))):
-        names[("ai_report", str(a.id))] = f"{a.start} ~ {a.end}"
-    team_names = {t.id: getattr(t, f"name_{lang}") for t in db.scalars(select(Team))} if "overtime" in want else {}
-    for o in db.scalars(select(Overtime).where(Overtime.id.in_(ids("overtime")))):
-        who = workers.get(o.worker_id) if o.worker_id else team_names.get(o.team_id)
-        names[("overtime", str(o.id))] = f"{who} {o.day}"
-    for entity, model in (("wincc_out_client", WinccOutClient), ("wincc_out_push", WinccOutPush)):
-        if entity in want:
-            for ident, name in db.execute(select(model.id, model.name).where(model.id.in_(ids(entity)))):
-                names[(entity, str(ident))] = name
-    for eid in want.get("attendance", ()):  # "员工id:日期"
-        parts = str(eid).split(":")
-        if len(parts) == 2 and parts[0].isdigit():
-            names[("attendance", eid)] = f"{workers.get(int(parts[0]), '#' + parts[0])} {parts[1]}"
-    return {r.id: names.get((r.entity, r.entity_id)) for r in rows}
+@router.get("/detail")
+def detail(ids: str = Query(max_length=2199), lang: str = Query(default="zh", pattern="^(zh|sr|en)$"),
+           db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    keys = [audit_read.ident(v) for v in ids.split(",")]
+    if len(keys) > 200 or None in keys:
+        raise HTTPException(400)
+    rows = db.scalars(select(AuditLog).where(AuditLog.id.in_(keys)).order_by(AuditLog.id.desc())).all()
+    users = dict(db.execute(select(User.id, User.full_name).where(User.id.in_({r.user_id for r in rows}))).all())
+    items = []
+    for row in rows:
+        data = AuditOut.model_validate(row).model_dump() | audit_read.detail_values(row)
+        items.append(DetailItem(**data, user_name=users.get(row.user_id), label=None,
+                                via_ai=bool((row.extra or {}).get("ai_question"))))
+    labels = _labels(db, items, lang)
+    for item in items:
+        item.label = labels[item.id]
+    names, codes = audit_read.references(db, rows, lang)
+    return dict(items=items, names=names, equipment_codes=codes, part_names=names["part"],
+                target=audit_read.target(db, rows[0], lang) if rows else None)
 
 
 @router.get("", response_model=AuditPage)
@@ -125,11 +100,12 @@ def list_audit(
         q = q.where(AuditLog.action != "translate")
     total = db.scalar(select(func.count()).select_from(q.subquery()))
     rows = list(db.scalars(q.order_by(AuditLog.id.desc()).limit(limit).offset(offset)))
-    names = dict(db.execute(select(User.id, User.full_name)).all())
+    users = dict(db.execute(select(User.id, User.full_name)).all())
     labels = _labels(db, rows, lang)
     devices = DeviceNames(db, rows, lang)
-    return AuditPage(total=total, equipment_codes=devices.codes, part_names=devices.parts, items=[
-        AuditItem(**AuditOut.model_validate(r).model_dump(), user_name=names.get(r.user_id), label=labels.get(r.id),
+    names, _ = audit_read.references(db, rows, lang)
+    return AuditPage(total=total, names=names, equipment_codes=devices.codes, part_names=devices.parts, items=[
+        AuditItem(**AuditOut.model_validate(r).model_dump(), user_name=users.get(r.user_id), label=labels.get(r.id),
                   via_ai=bool((r.extra or {}).get("ai_question")))
         for r in rows])
 

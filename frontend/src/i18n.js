@@ -9,6 +9,7 @@ import roleMessages from './roleMessages'
 import examMessages from './examMessages'
 import feedbackMessages from './feedbackMessages'
 import feishuMessages from './feishuMessages'
+import { auditMessages } from './auditMessages'
 import homeInspectionMessages from './homeInspectionMessages'
 
 // 塞尔维亚语一律用拉丁字母（sr-Latn）。塞语文案请塞方同事校对。
@@ -126,7 +127,7 @@ const messages = {
     takeover: { section: '待接班', preview: '待接班', ready: '可接班', leaving: '待移交', action: '接班并开始', group: '共 {n} 项 · 项目进度 {done}/{total}',
       previewHint: '{at} 换班后由 {team} 接班；换班前仍由原班组操作。', readyHint: '已经换班：{team} 可以接班；没人接的，{at} 自动转给 {team}。', leavingHint: '本班已下班：做完了请点「完成」。没人接的，{at} 自动转给 {team}。', done: '已接班', pick: '已接班，请选参与人员' },
     continuation: { pause: '今天先到这', resume: '取消暂停', continue: '接着干', continued: '已接续', round: '第 {n} 次', previousEnd: '上一次的结束时间', autoTeam: '按当前班次自动选择', myStart: '我这一段的开始时间', takenHint: '上一班已经开始干，移交给本班接着干' },
-    history: { pause: '今天先到这', resume: '取消暂停', continue: '接着干', create: '创建', update: '修改',  status: '状态', attach: '添加图片', detach: '删除图片', handover: '移交', receive: '接收移交', discard: '废弃', auto_update: '预订自动归属', auto_create: '巡查自动派发', translate: '机器翻译', translate_manual: '人工校对译文', retranslate: '重新翻译', log: '班次日志', log_delete: '删除班次日志', segment: '修改这一段', to_project: '转成项目' },
+    history: { assign: '改派', pause: '今天先到这', resume: '取消暂停', continue: '接着干', create: '创建', update: '修改',  status: '状态', attach: '添加图片', detach: '删除图片', handover: '移交', receive: '接收移交', discard: '废弃', auto_update: '预订自动归属', auto_create: '巡查自动派发', translate: '机器翻译', translate_manual: '人工校对译文', retranslate: '重新翻译', log: '班次日志', log_delete: '删除班次日志', segment: '修改这一段', to_project: '转成项目' },
     ho: {
       ownNext: '本班组（下一个班）', segmentEnd: '这一段的结束时间', continued: '接续 · 第 {n} 段', parts: '各段', totalHours: '合计 {n} 小时', partHours: '{n} 小时',
       handover: '移交', discard: '废弃', to: '移交给', suggested: '系统建议', note: '交接说明', notePh: '交给下一班需要注意的事项（会作为对方任务的遗留问题）',
@@ -546,7 +547,7 @@ const messages = {
     takeover: { section: 'Za preuzimanje', preview: 'Čeka preuzimanje', ready: 'Može se preuzeti', leaving: 'Čeka predaju', action: 'Preuzmi i započni', group: 'Stavki: {n} · projekat {done}/{total}',
       previewHint: 'U {at} počinje nova smena i {team} može da preuzme. Do tada radi prethodna ekipa.', readyHint: 'Počela je nova smena: {team} može da preuzme. Ako niko ne preuzme, predaje se automatski u {at}.', leavingHint: 'Vaša smena je završena: ako je posao gotov, izaberite „Završi”. Ako niko ne preuzme, {team} ga automatski dobija u {at}.', done: 'Preuzeto', pick: 'Preuzeto. Izaberite radnike.' },
     continuation: { pause: 'Danas do ovde', resume: 'Nastavi danas', continue: 'Nastavi rad', continued: 'Nastavljeno', round: '{n}. put', previousEnd: 'Završetak prethodnog rada', autoTeam: 'Automatski prema smeni', myStart: 'Početak moje etape', takenHint: 'Prethodna smena je počela rad i predala ga ovoj smeni' },
-    history: { pause: 'Danas do ovde', resume: 'Nastavi danas', continue: 'Nastavi rad', create: 'Kreirano', update: 'Izmena', status: 'Status', attach: 'Dodata slika', detach: 'Obrisana slika', handover: 'Predato', receive: 'Primljeno', discard: 'Odbačeno', auto_update: 'Automatska dodela zakazanog zadatka', auto_create: 'Automatski (obilazak)', translate: 'Mašinski prevod', translate_manual: 'Ručna ispravka prevoda', retranslate: 'Ponovni prevod', log: 'Dnevnik smene', log_delete: 'Obrisan zapis dnevnika', segment: 'Izmena etape', to_project: 'Pretvoreno u projekat' },
+    history: { assign: 'Dodeljeno', pause: 'Danas do ovde', resume: 'Nastavi danas', continue: 'Nastavi rad', create: 'Kreirano', update: 'Izmena', status: 'Status', attach: 'Dodata slika', detach: 'Obrisana slika', handover: 'Predato', receive: 'Primljeno', discard: 'Odbačeno', auto_update: 'Automatska dodela zakazanog zadatka', auto_create: 'Automatski (obilazak)', translate: 'Mašinski prevod', translate_manual: 'Ručna ispravka prevoda', retranslate: 'Ponovni prevod', log: 'Dnevnik smene', log_delete: 'Obrisan zapis dnevnika', segment: 'Izmena etape', to_project: 'Pretvoreno u projekat' },
     ho: {
       ownNext: 'Svoja ekipa (sledeća smena)', segmentEnd: 'Kraj ove etape', continued: 'Nastavak · etapa {n}', parts: 'Etape rada', totalHours: 'Ukupno {n} h', partHours: '{n} h',
       handover: 'Predaj', discard: 'Odbaci', to: 'Predaj smeni', suggested: 'predlog sistema', note: 'Napomena za primopredaju', notePh: 'Šta sledeća smena treba da zna (postaje preostali problem kod njih)',
@@ -966,7 +967,7 @@ const messages = {
     takeover: { section: 'To take over', preview: 'Waiting for takeover', ready: 'Available for takeover', leaving: 'Waiting for handover', action: 'Take over and start', group: '{n} items · project {done}/{total}',
       previewHint: '{team} can take over after the shift change at {at}. Until then the current team works on it.', readyHint: 'The shift has changed: {team} can take over. If nobody does, it is handed over automatically at {at}.', leavingHint: 'Your shift is over: if the work is finished, choose “Done”. If nobody takes over, it goes to {team} automatically at {at}.', done: 'Taken over', pick: 'Taken over. Please choose the workers.' },
     continuation: { pause: 'Stop for today', resume: 'Resume today', continue: 'Continue work', continued: 'Continued', round: 'Round {n}', previousEnd: 'End of previous work', autoTeam: 'Automatic by shift', myStart: 'Start of my stage', takenHint: 'Started by the previous shift and handed over to this shift' },
-    history: { pause: 'Stop for today', resume: 'Resume today', continue: 'Continue work', create: 'Created', update: 'Edited', status: 'Status', attach: 'Photo added', detach: 'Photo deleted', handover: 'Handed over', receive: 'Received', discard: 'Discarded', auto_update: 'Automatic booking assignment', auto_create: 'Auto (inspection)', translate: 'Machine translation', translate_manual: 'Translation corrected', retranslate: 'Retranslated', log: 'Shift log', log_delete: 'Log entry deleted', segment: 'Stage edited', to_project: 'Turned into a project' },
+    history: { assign: 'Reassigned', pause: 'Stop for today', resume: 'Resume today', continue: 'Continue work', create: 'Created', update: 'Edited', status: 'Status', attach: 'Photo added', detach: 'Photo deleted', handover: 'Handed over', receive: 'Received', discard: 'Discarded', auto_update: 'Automatic booking assignment', auto_create: 'Auto (inspection)', translate: 'Machine translation', translate_manual: 'Translation corrected', retranslate: 'Retranslated', log: 'Shift log', log_delete: 'Log entry deleted', segment: 'Stage edited', to_project: 'Turned into a project' },
     ho: {
       ownNext: 'Own team (next shift)', segmentEnd: 'End of this stage', continued: 'Continued · stage {n}', parts: 'Work stages', totalHours: 'Total {n} h', partHours: '{n} h',
       handover: 'Hand over', discard: 'Discard', to: 'Hand over to', suggested: 'suggested', note: 'Handover note', notePh: 'What the next shift needs to know (becomes their open issue)',
@@ -1296,12 +1297,20 @@ for (const lang of ['zh', 'sr', 'en']) {
   Object.assign(messages[lang].rp.perms, examMessages[lang].perms)
   Object.assign(messages[lang].rp.groups, { exam: examMessages[lang].title })
   Object.assign(messages[lang].rp.presets, { exam: examMessages[lang].presets })
-  Object.assign(messages[lang].log.verb, examMessages[lang].verbs)
+  // 考试的「导入」是核对后的确认，说法不同，单独放，不能盖掉别处的「导入」
+  const { import: examImport, ...examVerbs } = examMessages[lang].verbs
+  Object.assign(messages[lang].log.verb, examVerbs)
+  messages[lang].log.examImport = examImport
   Object.assign(messages[lang].log.ent, { exam_question: examMessages[lang].entQuestion, exam_import: examMessages[lang].entImport, exam_paper: examMessages[lang].entPaper, exam_settings: examMessages[lang].entSettings })
   Object.assign(messages[lang].log.ent, { spare: spareMessages[lang].title, spare_part: spareMessages[lang].title, spare_issue: spareMessages[lang].issues, spare_usage: spareMessages[lang].usageTitle, spare_movement: spareMessages[lang].records, spare_import: spareMessages[lang].excel })
   Object.assign(messages[lang].log.ent, { feedback: feedbackMessages[lang].title })
   Object.assign(messages[lang].log.field, { reply: feedbackMessages[lang].reply })
   Object.assign(messages[lang].log.verb, { self_check: { zh: '检查了', sr: 'proverio', en: 'checked' }[lang] })
+  const audit = auditMessages[lang]
+  Object.assign(messages[lang].log.ent, audit.ent)
+  Object.assign(messages[lang].log.verb, audit.verb)
+  Object.assign(messages[lang].log.field, audit.field)
+  Object.assign(messages[lang].log, { val: audit.val, item: audit.item, list: audit.list, ui: audit.ui })
   Object.assign(messages[lang].log.field, { technical_parameters: spareMessages[lang].technicalParameters, manufacturer: spareMessages[lang].manufacturer })
 }
 

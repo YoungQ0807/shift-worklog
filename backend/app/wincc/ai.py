@@ -11,7 +11,7 @@ import re
 
 from sqlalchemy import func, select
 
-from .. import analysis, llm_config
+from .. import ai_terms, analysis, llm_config
 from ..models import WinccEvent, WinccPoint, WinccScreen
 from ..translator import to_latin
 
@@ -150,6 +150,7 @@ def _parse(names, lang):
         rest = re.sub(r"\[(P\d+)\]", lambda m: "" if m[1] in names else m[0], text)
         if re.search(r"\d", rest):
             return None
+        text = ai_terms.clean(text, lang)
         text = re.sub(r"\[(P\d+)\]", lambda m: f"{left}{names[m[1]]}{right}", to_latin(text) if lang == "sr" else text)
         return " ".join(text.split())[:600]
 
@@ -169,7 +170,7 @@ def _parse(names, lang):
 def summarize(content, names, lang, attempts=2):
     """调模型。失败抛 analysis.AnalysisError。调用前先结束数据库事务：可能要等几分钟。"""
     messages = [
-        dict(role="system", content=SYSTEM + LANGUAGE[lang] + "。"),
+        dict(role="system", content=SYSTEM + LANGUAGE[lang] + "。" + ai_terms.rule(lang, "wincc")),
         dict(role="user", content=json.dumps(content, ensure_ascii=False)),
     ]
     return analysis.call_model(messages, feature="wincc_report", parse=_parse(names, lang), attempts=attempts)[0]
