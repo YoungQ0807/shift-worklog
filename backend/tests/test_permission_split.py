@@ -19,6 +19,7 @@ migration = import_module("migrations.versions.0057_role_permissions")
 
 
 ADDED_AFTER_0057 = {
+    "equipment.export", "equipment.docs_download", "topology.export", "topology.import", "wincc.export", "wincc.import",
     "experience.confirm", "overview.view", "role.manage",
     "exam.manage", "exam.assign", "exam.grade", "exam.scores", "menu.manage",
     "wincc.view", "wincc.edit", "wincc.link", "wincc.snapshot", "wincc.snapshot_edit",
@@ -65,7 +66,7 @@ def test_roles_contract(client, admin_h):
     base = "/api/roles"
     defs = client.get(base + "/perms", headers=admin_h).json()
     assert [k for keys in permissions.GROUPS.values() for k in keys] == list(permissions.PERMS)
-    assert [d["key"] for d in defs] == list(permissions.PERMS) and len(defs) == 58
+    assert [d["key"] for d in defs] == list(permissions.PERMS) and len(defs) == 64
     presets = client.get(base + "/presets", headers=admin_h).json()
     assert presets.keys() == permissions.GROUPS.keys()
     snapshot_edit = next(d for d in defs if d["key"] == "wincc.snapshot_edit")

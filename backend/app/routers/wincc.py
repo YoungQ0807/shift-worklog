@@ -43,7 +43,7 @@ from ..security import get_current_user, require_admin
 from ..wincc import ai, parts, protocol, reports, screens as drawings, store, texts, views
 from ..wincc.views import revision as _revision
 from ..wincc.receiver import millis, source_version, state
-from . import translation
+from . import transfers, translation
 
 router = APIRouter(prefix="/api/wincc", tags=["wincc"])
 DB = Annotated[Session, Depends(get_db)]
@@ -53,7 +53,7 @@ Language = Literal["zh", "sr", "en"]
 
 def viewer(db: DB, user: User = Depends(get_current_user)):
     w = permissions.who(db, user)
-    permissions.require(w.has("wincc.view") or w.has("wincc.edit"))
+    permissions.require(transfers.can_view(w, "wincc"))
     return w
 
 
@@ -66,6 +66,14 @@ def editor(w: View):
 
 
 Edit = Annotated[int, Depends(editor)]
+
+
+def importer(w: View):
+    permissions.require(transfers.can_import(w, "wincc"))
+    return w.user.id
+
+
+Import = Annotated[int, Depends(importer)]
 
 
 def _get(db, model, ident, lock=False):
@@ -89,6 +97,8 @@ def _sources(db):
 def meta(db: DB, w: View):
     return dict(
         can_edit=w.has("wincc.edit"),
+        can_export=transfers.can_export(w, "wincc"),
+        can_import=transfers.can_import(w, "wincc"),
         is_admin=w.is_admin,
         now=millis(),
         sources=[dict(code=s.code, name=s.name) for s in _sources(db)],
@@ -209,7 +219,7 @@ def _save_points(db, named):
 
 
 @router.post("/points/import")
-def import_points(body: ImportPoints, db: DB, uid: Edit):
+def import_points(body: ImportPoints, db: DB, uid: Import):
     rows, _ = _lock_points(db, body.items)
     named, updated = [], 0
     for item in body.items:
@@ -228,6 +238,8 @@ def import_points(body: ImportPoints, db: DB, uid: Edit):
                 original = next((v for v in names.values() if v.strip()), "")
                 changes.update({k: v if v.strip() else original for k, v in names.items()})
         updated += _update_point(db, uid, row, changes)
+    audit.log(db, user_id=uid, action="import", entity="wincc", entity_id="wincc_points",
+              extra={"count": len(body.items), "updated": updated})
     _save_points(db, named)
     return {"updated": updated}
 
@@ -578,6 +590,7 @@ def _safe(text):
 
 @router.get("/export.csv")
 def export(db: DB, w: View, points: str, start: int, end: int, step: int = Query(ge=1)):
+    permissions.require(transfers.can_export(w, "wincc"))
     result = _range(db, points, start, end, 100000, step)
     ids = [s["id"] for s in result["series"]]
     tags = {p.id: p for p in db.scalars(select(WinccPoint).where(WinccPoint.id.in_(ids)))}
@@ -847,7 +860,7 @@ def delete_part(uid: str, db: DB, user_id: Edit, base_version: int | None = None
 
 
 @router.post("/parts/import")
-def import_parts(body: dict, db: DB, user_id: Edit):
+def import_parts(body: dict, db: DB, user_id: Import):
     parts.fields(body, "items replace")
     items = body["items"]
     parts.check(type(body["replace"]) is bool and isinstance(items, list) and 1 <= len(items) <= 50)
@@ -1030,7 +1043,7 @@ def _check_version(row, version):
 
 
 @router.post("/screens/import")
-def import_screens(body: ScreenImport, db: DB, uid: Edit):
+def import_screens(body: ScreenImport, db: DB, uid: Import):
     points = drawings.point_ids(db)
     results = []
     for item in body.items:

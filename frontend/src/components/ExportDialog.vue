@@ -34,11 +34,11 @@ const teamWorkers = computed(() => workers.value.filter((w) => (form.team_id ? w
 async function submit() {
   busy.value = true
   try {
-    await download('/export/tasks', {
+    const ok = await download('/export/tasks', {
       start: form.range[0], end: form.range[1], lang: form.lang,
       team_id: form.team_id || undefined, worker_id: form.worker_id || undefined,
     }, 'worklog.xlsx')
-    visible.value = false
+    if (ok) visible.value = false
   } finally {
     busy.value = false
   }

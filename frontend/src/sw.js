@@ -24,7 +24,7 @@ registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { deny
 // WinCC 监控：旧数值不能当成现在的
 // 题库和考试：答案不能留在共用手机的离线缓存里
 // 意见反馈：共用手机，换人后不能看到上一个人的
-const NO_CACHE = [/^\/api\/feedback(?:\/|$)/, /^\/api\/exams(?:\/|$)/, /^\/api\/(?:camera-)?topology(?:\/|$)/, /^\/api\/wincc(?:\/|$)/, /^\/api\/fault-snapshots(?:\/|$)/, /^\/api\/equipment\/docs\/\d+\/(?:preview|file)$/, /^\/api\/assistant\/imports(?:\/|$)/, /^\/api\/analysis\/\d+\/html$/, /^\/api\/auth\/login/, /^\/api\/auth\/teams/, /^\/api\/export\//, /^\/api\/attendance\/template/, /^\/api\/glossary\/export/]
+const NO_CACHE = [/^\/api\/feedback(?:\/|$)/, /^\/api\/exams(?:\/|$)/, /^\/api\/(?:camera-)?topology(?:\/|$)/, /^\/api\/wincc(?:\/|$)/, /^\/api\/fault-snapshots(?:\/|$)/, /^\/api\/equipment\/docs\/\d+\/(?:preview|file)$/, /^\/api\/assistant\/imports(?:\/|$)/, /^\/api\/analysis\/\d+\/html$/, /^\/api\/auth\/login/, /^\/api\/auth\/teams/, /^\/api\/export\//, /^\/api\/equipment\/export\//, /^\/api\/equipment-stats\/xlsx/, /^\/api\/attendance\/template/, /^\/api\/glossary\/export/]
 
 // img 请求没有登录头，只能沿用该页面最近一次带登录头的读取上下文。
 const photoScopes = new Map()

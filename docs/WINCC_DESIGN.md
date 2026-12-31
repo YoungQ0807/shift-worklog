@@ -103,10 +103,11 @@ WinCC 服务器 → 操作员站（MicaCollector，可用 win-x86 版） → 采
 ## 4. 网页接口（`/api/wincc`）
 
 时间一律 UTC 毫秒整数。权限：`wincc.view` 看；`wincc.edit` 改点名、画面、报表；来源、密钥、保留时间只有系统管理员。新权限默认**只有系统管理员有**，在「角色权限」里给别的角色开。
+导入导出另外授权：`wincc.export`（要能看或能改）、`wincc.import`（还要 `wincc.edit`）。`/points/import`、`/parts/import`、`/screens/import`、`/export.csv` 由服务器直接核对；浏览器里生成或读取的文件（变量表、画面、离线 HTML、底图）先调 `POST /api/transfers`。只有修改权限的人仍能存自动备份和保存冲突时自己的修改（`wincc_backup`）。
 
 | 接口 | 内容 |
 |---|---|
-| `GET /meta` | `{can_edit, is_admin, now, sources:[{code,name}], feishu_ready}` |
+| `GET /meta` | `{can_edit, can_export, can_import, is_admin, now, sources:[{code,name}], feishu_ready}` |
 | `GET /points` | `[{id, source, item_id, alias, name_zh, name_sr, name_en, unit, kind:"number"|"bool", decimals, lo, hi, lo_delay, hi_delay, alarm, active, source_deleted}]`，延时是整数秒 0～3600。点表包到了自动建；别名、单位只在第一次带入，之后以网页改的为准 |
 | `PUT /points` | `[{id, 要改的字段…}]` → 改完的列表 |
 | `POST /points/import` | `{items:[{id, text?, base?, 其他要改的字段同 PUT…}]}`，1～5000 条，整批成功或回滚 → `{updated}`。`text` = 只有一种语言的备注，不能和 `name_*` 同时给。和现有任一语言相同就不动。空着的语言先放原文，后台翻译，不等模型。可带预览时的 `base = [name_zh, name_sr, name_en]`（恰好三个字符串）。只有带 `text` 或 `name_*` 时才在锁行后逐项原样核对，任一不同（含刚回填译文）整批返回 409 `wincc point was changed by someone else`。不带 `base` 不核对 |

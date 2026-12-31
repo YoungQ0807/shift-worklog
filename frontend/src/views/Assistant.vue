@@ -1,6 +1,6 @@
 <script setup>
 import { menuName } from '../branding'
-import { ElButton, ElCheckbox, ElInput, ElTag } from 'element-plus'
+import { ElButton, ElCheckbox, ElInput, ElMessage, ElTag } from 'element-plus'
 // AI 智能问答：AI 只调用系统里固定的查询（按提问人的权限），数字来自系统
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -43,7 +43,7 @@ async function viewSource(source) {
   }
   if (source.type === 'topology') return openDevice(source.id)
   const path = '/equipment/docs/' + source.id + '/file'
-  if (!canPreview(source.filename)) return download(path, {}, source.filename)
+  if (!canPreview(source.filename)) return auth.can('equipment.docs_download') ? download(path, {}, source.filename) : ElMessage.warning(t('docs.noDownload'))
   return preview.value.show(source)
 }
 const past = ref([])
@@ -127,7 +127,7 @@ onMounted(loadPast)
                 {{ s.type === 'task' ? '#' + s.id : s.type === 'topology' ? t('topo.device') : s.equipment }} · {{ s.title }}
                 <span v-if="s.page"> · {{ t('review.page', { n: s.page }) }}</span>
               </button>
-              <el-button v-if="s.type === 'doc'" link type="primary"
+              <el-button v-if="s.type === 'doc' && auth.can('equipment.docs_download')" link type="primary"
                 @click="download('/equipment/docs/' + s.id + '/file', {}, s.filename)">{{ t('docs.download') }}</el-button>
             </div>
           </details>

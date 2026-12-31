@@ -57,6 +57,7 @@ main{max-width:none}
 .host-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 20px;background:#d9364f;color:#fff}.host-bar span{flex:1;min-width:240px}
 dialog.host-history{width:min(680px,94vw);max-height:86vh;overflow:auto}.host-history ul{list-style:none;margin:12px 0;padding:0}
 .host-history li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line2)}.host-history li>div{display:grid}
+.no-export :is(#saveHtml,#downloadDrawing,#xlExport,#backup),.no-import :is(#restore,#xlImport),.no-export.no-import #ioBtn{display:none!important}
 .read-only :is(#add,#edit,#remove,#undoChange,#confirmSave,#addRegion,#below,#moveDevice,#restore,#pnlAdd,#pnlDel,#pnlMenu,#xlImport,.pnl-addrow,.pnl-more,.pnl-x,.pnl-ro button,.pnl-grp button,.add-photo,.asset-gallery .danger,.asset-gallery figcaption button,.area-pencil,.cam-held button,.cam-place button.danger,[data-add-area]){display:none!important}
 .primary:hover,button.ux-btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:#fff}#ctxMenu button.ux-btn.primary:hover{background:var(--accent-soft);color:var(--accent)}
 /* 手机：工具栏不再钉在顶部（四行按钮会挡住约三分之一屏幕的图纸），用户 2026-12-23 */

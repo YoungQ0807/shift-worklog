@@ -10,6 +10,7 @@ import router from './router'
 import { i18n, personName, setLang } from './i18n'
 import './style.css'
 import { inApp } from './nativeApp'
+import { saveOrThrow } from './saveFile'
 import { installTheme } from './theme'
 import { installBackClose } from './backClose'
 import { installPinchZoom } from './pinchZoom'
@@ -25,6 +26,7 @@ app.directive('rove', vRove) // 方向键在列表 / 表格里移动（只在电
 app.directive('press', vPress) // 不是按钮但能点的东西：能用键盘停到、回车点它
 app.mount('#app')
 installKeyboard()
+if (inApp) window.__wrSave = saveOrThrow // 嵌进来的独立页面在 App 里下载用（见 saveFile.js）
 
 // 安卓 App / 装到主屏幕的 PWA：返回键先关弹窗、抽屉（见 backClose.js）
 if (inApp || window.matchMedia?.('(display-mode: standalone)').matches) installBackClose()

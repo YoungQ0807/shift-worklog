@@ -42,7 +42,8 @@ const canLink = computed(() => canManage.value && auth.can('wincc.link')) // 关
 const pointsOpen = ref(false)
 const pointsEquipment = ref(null)
 const canRetire = computed(() => auth.can('equipment.retire'))
-const canImport = computed(() => canManage.value && auth.can('equipment.import'))
+const canImport = computed(() => auth.deptOk('equipment.manage') && auth.deptOk('equipment.import'))
+const canExport = computed(() => auth.deptOk('equipment.export')) // 默认只有系统管理员（用户 2026-12-31）
 // AI 智能导入（用户 2026-12-23 从 AI 问答页挪来）：不要求有 AI 问答权限
 const canReview = computed(() => auth.deptOk('ai.import') && auth.deptOk('equipment.docs_upload'))
 const reviewOpen = ref(false)
@@ -198,7 +199,7 @@ const fileInput = ref(null)
       <span class="spacer" />
       <el-input v-model="q" :placeholder="t('eq.search')" clearable style="width: 280px" @input="onSearch" @clear="load" />
       <el-checkbox v-model="showInactive" @change="load">{{ t('eq.showInactive') }}</el-checkbox>
-      <el-dropdown v-if="canImport" class="eq-xlsx" trigger="click" @command="(c) => (c === 'import' ? fileInput.click() : exportXlsx())">
+      <el-dropdown v-if="canImport && canExport" class="eq-xlsx" trigger="click" @command="(c) => (c === 'import' ? fileInput.click() : exportXlsx())">
         <el-button :loading="imp.busy">Excel ▾</el-button>
         <template #dropdown>
           <el-dropdown-menu>
@@ -207,7 +208,8 @@ const fileInput = ref(null)
           </el-dropdown-menu>
         </template>
       </el-dropdown>
-      <el-button v-else @click="exportXlsx">{{ t('eq.export') }}</el-button>
+      <el-button v-else-if="canImport" :loading="imp.busy" @click="fileInput.click()">{{ t('eq.import') }}</el-button>
+      <el-button v-else-if="canExport" @click="exportXlsx">{{ t('eq.export') }}</el-button>
       <input ref="fileInput" type="file" accept=".xlsx" hidden @change="pickFile">
       <el-button v-if="canReview" type="primary" plain @click="reviewOpen = true">{{ t('review.open') }}</el-button>
       <el-button v-if="canManage" type="primary" @click="openEdit(null)">{{ t('eq.add') }}</el-button>

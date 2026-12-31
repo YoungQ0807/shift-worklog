@@ -283,7 +283,9 @@ def test_glossary_import_export(client, admin_h, leader_h):
     assert r == {"added": 1, "updated": 1, "skipped": 1}
     g = {x["zh"]: x for x in client.get("/api/glossary", headers=leader_h).json()}
     assert g["球磨机"]["sr"] == "kuglični mlin" and g["球磨机"]["note"] == "已校对"
-    exp = client.get("/api/glossary/export", headers=leader_h)
+    assert client.get("/api/glossary/export", headers=leader_h).status_code == 403
+    exp = client.get("/api/glossary/export", headers=admin_h)
+    assert exp.status_code == 200
     assert exp.text.startswith("﻿zh,sr,en,category,note") and "kuglični mlin" in exp.text
 
 

@@ -20,11 +20,12 @@ const open = defineModel({ type: Boolean })
 const { t, locale } = useI18n()
 const displayTitle = row => row['title_' + locale.value] || row.title
 const preview = ref(null)
+const canDownload = ref(false)
 const findable = name => isPdf(name) || isCad(name) // 预览里能接着找
 function showPreview(row, hit) {
   const search = result.value && findable(row.filename) && hitsOf(row).total_pages_matched ? result.value.query : ''
   const to = hit || (search && hitsOf(row).hits[0]) || {}
-  preview.value.show({ ...row, title: displayTitle(row), can_manage: canManage.value, search, page: to.page, lang: to.lang })
+  preview.value.show({ ...row, title: displayTitle(row), can_manage: canManage.value, can_download: canDownload.value, search, page: to.page, lang: to.lang })
 }
 
 // ---- 搜索（用户 2026-12-25）：标题、文件名、正文；按回车或点「搜索」才查，不调 AI ----
@@ -128,6 +129,7 @@ async function load(retries = 12, silent = false) {
       timer = setTimeout(() => load(retries - 1, true).catch(() => {}), 5000)
     }
     canManage.value = data.can_upload
+    canDownload.value = data.can_download
     readCads()
   } finally {
     if (generation === current) loading.value = false
@@ -252,7 +254,8 @@ async function remove(row) {
         </div>
         <div class="eqdocs-act">
           <el-button v-if="canPreview(row.filename)" size="small" type="primary" plain @click="showPreview(row)">{{ t('docs.preview') }}</el-button>
-          <el-button size="small" @click="download(`/equipment/docs/${row.id}/file`, {}, row.filename)">{{ t('docs.download') }}</el-button>
+          <span v-if="!canDownload && !canPreview(row.filename)" class="muted small">{{ t('docs.noDownload') }}</span>
+          <el-button v-if="canDownload" size="small" @click="download(`/equipment/docs/${row.id}/file`, {}, row.filename)">{{ t('docs.download') }}</el-button>
           <el-button v-if="row.can_delete" size="small" type="danger" plain @click="remove(row)">{{ t('common.delete') }}</el-button>
         </div>
         <div v-if="hitsOf(row).hits.length" class="eqdocs-hits">

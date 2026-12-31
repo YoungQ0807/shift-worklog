@@ -11,7 +11,7 @@ import {
   ElInput, ElMessage, ElTable, ElTableColumn,
   ElTabPane, ElTabs, ElTag,
 } from 'element-plus'
-import api from '../api'
+import api, { download } from '../api'
 import { confirmBox } from '../confirm'
 
 const { t } = useI18n()
@@ -67,12 +67,7 @@ async function importCsv(e) {
   load()
 }
 async function exportCsv() {
-  const { data } = await api.get('/glossary/export', { responseType: 'blob' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(data)
-  a.download = 'glossary.csv'
-  a.click()
-  URL.revokeObjectURL(a.href)
+  await download('/glossary/export', {}, 'glossary.csv')
 }
 async function retryFailed() {
   await api.post('/translation/retry-failed')

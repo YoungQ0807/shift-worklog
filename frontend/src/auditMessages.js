@@ -2,6 +2,7 @@
 // 后端新加 entity、action、field 时在这里加一行，漏了 backend/tests/test_audit_translations.py 会报。
 // 每行：键、中文、塞语（拉丁字母）、英语
 const ENT = [
+  ['wincc', 'WinCC', 'WinCC', 'WinCC'],
   ['app_setting', '固定按钮设置', 'podešavanje stalnih dugmadi', 'fixed button settings'],
   ['area_admin', '厂部 / 车间管理员', 'administratora celine / pogona', 'division / workshop administrator'],
   ['department', '班组单位', 'jedinicu', 'unit'],
@@ -284,6 +285,25 @@ const VAL = {
 }
 // 没有编号、用固定代号表示的对象（entity_id 里的 - 换成 _）
 const ITEM = [
+  // 导入导出的文件种类（/api/transfers）
+  ['wincc_points', '变量表', 'promenljive', 'variables'],
+  ['wincc_html', '离线 HTML', 'HTML za rad bez mreže', 'offline HTML'],
+  ['wincc_screens', '画面文件', 'datoteke šema', 'diagram files'],
+  ['wincc_parts', '部件文件', 'datoteke delova', 'part files'],
+  ['wincc_checks', '现场核对', 'provera na terenu', 'field check'],
+  ['wincc_import', '画面或底图文件', 'datoteka šeme ili podloge', 'diagram or background file'],
+  ['wincc_backup', '修改前的备份', 'rezervna kopija pre izmene', 'backup before a change'],
+  ['topology_xlsx', 'xlsx 台账', 'xlsx evidencija', 'xlsx register'],
+  ['topology_html', '离线 HTML', 'HTML za rad bez mreže', 'offline HTML'],
+  ['topology_dxf', 'CAD 图纸', 'CAD crtež', 'CAD drawing'],
+  ['topology_svg', 'SVG 图', 'SVG šema', 'SVG diagram'],
+  ['topology_import', '文件', 'datoteka', 'file'],
+  ['camera_json', '整份数据', 'svi podaci', 'all data'],
+  ['camera_html', '离线 HTML', 'HTML za rad bez mreže', 'offline HTML'],
+  ['camera_cad', 'CAD 图纸', 'CAD crtež', 'CAD drawing'],
+  ['camera_ips', 'IP 清单', 'spisak IP adresa', 'IP list'],
+  ['camera_import', '文件', 'datoteka', 'file'],
+  ['camera_backup', '没存上的修改', 'nesačuvane izmene', 'unsaved changes'],
   ['app_name', '系统名称', 'naziv sistema', 'system name'],
   ['backup', '备份', 'rezervna kopija', 'backup'],
   ['default_password', '默认密码', 'podrazumevana lozinka', 'default password'],

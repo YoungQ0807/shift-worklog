@@ -24,6 +24,7 @@
   M.pick = () => { const f = h('input', { type: 'file', accept: '.json', multiple: true, onchange: () => read([...f.files]).catch(A.fail) }); f.click(); };
   /** 把文件拖到画面上也行 */
   M.drop = el => {
+    if (!A.meta.can_import) return;
     const files = e => [...(e.dataTransfer?.types || [])].includes('Files'); let n = 0;
     el.ondragenter = e => { if (files(e)) { e.preventDefault(); n++; el.classList.add('dropping'); } }; el.ondragover = e => { if (files(e)) e.preventDefault(); };
     el.ondragleave = e => { if (files(e) && --n <= 0) { n = 0; el.classList.remove('dropping'); } };
@@ -71,8 +72,8 @@
     }
     async function go() {
       if (unsure) await settle(use());
-      const u = use(), over = u.filter(r => r.to !== 'new').map(r => A.flow.all().find(s => s.id === r.to));
-      if (over.length) { if (!await A.ask(t('imAsk', { x: over.map(s => '· ' + A.name(s)).join('\n') }), t('imReplace'), true)) return false; await M.backup(over); } // 先把要换掉的存一份到本机
+      const u = use(), to = u.map(r => r.to), over = u.filter(r => r.to !== 'new').map(r => A.flow.all().find(s => s.id === r.to));
+      if (over.length) { if (!await A.ask(t('imAsk', { x: over.map(s => '· ' + A.name(s)).join('\n') }), t('imReplace'), true)) return false; await M.backup(over); if (!d.open || u.some((r, i) => r.to !== to[i])) return false; } // 先把要换掉的存一份到本机；等的时候取消了、改了要换哪张，就不导
       const own = [...new Map(u.flatMap(r => r.s.parts || []).map(p => [p.uid, p])).values()]; if (own.length) await A.parts.send(own, false); // 先放部件，库里已有的不动
       // 服务器一次收 30 张，每批一起成功或一起不改；中途失败时，已经导入的不会再导一次
       try { for (let i = 0; i < u.length; i += MAX) { const a = u.slice(i, i + MAX), res = await send(a, false); a.forEach((r, k) => finish(r, res[k])); } }
@@ -85,20 +86,21 @@
   }
   function done(rows) {
     const wait = [...new Map(rows.flatMap(r => r.info.waiting.map(w => [w.join(':'), [w, A.name(r.s)]]))).values()], first = rows[0].info.id, lost = rows.filter(r => r.info.lost || r.s.dropped);
-    const csv = () => A.download(`WinCC_${t('imWaitFile')}_${A.stamp()}.csv`, toCsv([[t('source', { x: '' }).trim(), t('tag'), t('flow')], ...wait.map(([w, n]) => [...w, n])]), 'text/csv');
-    const d = A.dialog(t('imDone', { x: rows.length }), h('div', {}, wait.length ? [h('p', {}, t('imWaitWhy', { x: wait.length })), h('ul', { class: 'waitList' }, wait.slice(0, 200).map(([w]) => h('li', {}, w.join(':')))), h('button', { onclick: csv }, t('imWaitCsv'))] : !lost.length && h('p', {}, t('imAllOk')), lost.map(r => h('p', { class: 'err' }, A.name(r.s) + '：' + [r.info.lost && t('imLost', { x: r.info.lost }), r.s.dropped && t('imLostShape', { x: r.s.dropped })].filter(Boolean).join('；'))), h('p', { class: 'muted' }, t('imNext'))), [[t('imLook'), 'primary', null]]);
+    const csv = () => A.transfer('wincc_points').then(() => A.download(`WinCC_${t('imWaitFile')}_${A.stamp()}.csv`, toCsv([[t('source', { x: '' }).trim(), t('tag'), t('flow')], ...wait.map(([w, n]) => [...w, n])]), 'text/csv')).catch(A.fail);
+    const d = A.dialog(t('imDone', { x: rows.length }), h('div', {}, wait.length ? [h('p', {}, t('imWaitWhy', { x: wait.length })), h('ul', { class: 'waitList' }, wait.slice(0, 200).map(([w]) => h('li', {}, w.join(':')))), A.meta.can_export && h('button', { onclick: csv }, t('imWaitCsv'))] : !lost.length && h('p', {}, t('imAllOk')), lost.map(r => h('p', { class: 'err' }, A.name(r.s) + '：' + [r.info.lost && t('imLost', { x: r.info.lost }), r.s.dropped && t('imLostShape', { x: r.s.dropped })].filter(Boolean).join('；'))), h('p', { class: 'muted' }, t('imNext'))), [[t('imLook'), 'primary', null]]);
     d.addEventListener('close', () => A.go('flow', { screen: first })); d.querySelector('.foot button').focus();
   }
 
   // ---- 备份 ----
-  const backup = M.backup = async list => { await A.flow.known(list); const out = []; for (const s of list) out.push(A.flow.toFile({ ...s, html: await A.flow.backOf(s) })); const own = [...new Map(out.flatMap(s => s.parts || []).map(p => [p.uid, p])).values()]; for (const s of out) delete s.parts; A.download(`WinCC_${t('bkFile')}_${A.stamp()}.json`, JSON.stringify({ wincc_screens: 1, screens: out, ...(own.length ? { parts: own } : {}) }), 'application/json'); };
+  /** 删除、覆盖以前自动留底，编辑的人都能存；「备份全部画面」是导出，要导出权限 */
+  const backup = M.backup = async (list, kind = 'wincc_backup') => { await A.transfer(kind); await A.flow.known(list); const out = []; for (const s of list) out.push(A.flow.toFile({ ...s, html: await A.flow.backOf(s) })); const own = [...new Map(out.flatMap(s => s.parts || []).map(p => [p.uid, p])).values()]; for (const s of out) delete s.parts; await A.download(`WinCC_${t('bkFile')}_${A.stamp()}.json`, JSON.stringify({ wincc_screens: 1, screens: out, ...(own.length ? { parts: own } : {}) }), 'application/json'); };
   /** 表格软件会把 = + - @ 开头的格子当公式，前面加一个单引号 */
   const toCsv = rows => '\uFEFF' + rows.map(r => r.map(x => { let v = String(x ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",;\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(',')).join('\r\n');
 
   // ---- 管理画面 ----
   M.open = async () => {
     await A.flow.load(); let checks = await A.flow.loadChecks(), busy = false; const bodyEl = h('tbody');
-    const d = wide(A.dialog(t('manage'), h('div', {}, h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: () => { d.close(); M.pick(); } }, t('importData')), h('button', { onclick: () => { d.close(); A.flow.blank(); } }, t('newScreen')), h('button', { title: t('bgHint'), onclick: () => { d.close(); A.flow.importBack().catch(A.fail); } }, t('bgImport')), h('button', { onclick: () => { d.close(); A.parts.open(() => { if (A.tab === 'flow') A.go('flow'); }).catch(A.fail); } }, t('parts')), h('button', { onclick: run(A.texts.open) }, t('texts')), h('button', { title: t('bkTip'), onclick: run(() => backup(A.flow.all())) }, t('bkAll')), h('button', { onclick: run(A.flow.saveHtml) }, t('saveHtml')), h('button', { onclick: run(M.checksCsv) }, t('ckCsv'))),
+    const d = wide(A.dialog(t('manage'), h('div', {}, h('div', { class: 'row gap' }, A.meta.can_import && h('button', { class: 'primary', onclick: () => { d.close(); M.pick(); } }, t('importData')), h('button', { onclick: () => { d.close(); A.flow.blank(); } }, t('newScreen')), A.meta.can_import && h('button', { title: t('bgHint'), onclick: () => { d.close(); A.flow.importBack().catch(A.fail); } }, t('bgImport')), h('button', { onclick: () => { d.close(); A.parts.open(() => { if (A.tab === 'flow') A.go('flow'); }).catch(A.fail); } }, t('parts')), h('button', { onclick: run(A.texts.open) }, t('texts')), A.meta.can_export && h('button', { title: t('bkTip'), onclick: run(() => backup(A.flow.all(), 'wincc_screens')) }, t('bkAll')), A.meta.can_export && h('button', { onclick: run(A.flow.saveHtml) }, t('saveHtml')), A.meta.can_export && h('button', { onclick: run(M.checksCsv) }, t('ckCsv'))),
       h('div', { class: 'scroll imTable' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('order')), h('th', {}, t('name')), h('th', { class: 'num' }, t('imDevs')), h('th', {}, t('waiting')), h('th', {}, t('ck')), h('th', {}))), bodyEl))), [[t('close'), '', null]]));
     d.addEventListener('close', () => { if (A.tab === 'flow') A.go('flow', { keep: true }); });
     function run(fn) { return () => Promise.resolve(fn()).catch(A.fail); }
@@ -111,7 +113,7 @@
       bodyEl.replaceChildren(...all.map((s, i) => {
         const parts = A.flow.parts(s), todo = s.data.panel ? [] : parts.filter(A.flow.toCheck), wait = parts.reduce((n, x) => n + Object.keys(x.wait || {}).length, 0), got = todo.map(x => checks.get(s.id + '/' + x.id)).filter(c => c && !c.stale), bad = got.filter(c => c.result === 'bad').length;
         return h('tr', { 'data-k': s.id }, h('td', { class: 'moves' }, h('button', { disabled: !i, 'aria-label': t('up'), title: t('up'), onclick: () => move(i, -1) }, '↑'), h('button', { disabled: i === all.length - 1, 'aria-label': t('down'), title: t('down'), onclick: () => move(i, 1) }, '↓')), h('td', {}, h('button', { class: 'link', onclick: () => { A.go('flow', { screen: s.id, keep: true }); d.close(); } }, A.name(s)), s.data.panel && h('small', { class: 'muted' }, t('panels') + (s.data.hidden ? ' · ' + t('pnHiddenTag') : ''))), h('td', { class: 'num' }, s.data.items.length), h('td', {}, wait ? h('span', { class: 'pill warn' }, wait) : '—'), h('td', {}, todo.length ? `${got.length} / ${todo.length}` : '—', bad > 0 && ' ', bad > 0 && h('span', { class: 'pill bad' }, t('ckBad', { x: bad }))),
-          h('td', { class: 'moves' }, s.data.panel && h('button', { title: t('pnHideTip'), onclick: () => act(() => A.flow.setHidden(s, !s.data.hidden)) }, t(s.data.hidden ? 'pnShow' : 'pnHide')), h('button', { onclick: () => rename(s) }, t('rename')), h('button', { onclick: run(async () => { await A.flow.known([s]); A.download(A.flow.fileName(s), JSON.stringify(A.flow.toFile({ ...s, html: await A.flow.backOf(s) })), 'application/json'); }) }, t('export1')), h('button', { class: 'danger', onclick: () => drop(s) }, t('del'))));
+          h('td', { class: 'moves' }, s.data.panel && h('button', { title: t('pnHideTip'), onclick: () => act(() => A.flow.setHidden(s, !s.data.hidden)) }, t(s.data.hidden ? 'pnShow' : 'pnHide')), h('button', { onclick: () => rename(s) }, t('rename')), A.meta.can_export && h('button', { onclick: run(async () => { await A.transfer('wincc_screens'); await A.flow.known([s]); await A.download(A.flow.fileName(s), JSON.stringify(A.flow.toFile({ ...s, html: await A.flow.backOf(s) })), 'application/json'); }) }, t('export1')), h('button', { class: 'danger', onclick: () => drop(s) }, t('del'))));
       }));
       if (!all.length) bodyEl.append(h('tr', {}, h('td', { colSpan: 6, class: 'muted' }, t('noScreens'))));
     }
@@ -120,9 +122,10 @@
 
   // ---- 核对记录 ----
   M.checksCsv = async () => {
+    await A.transfer('wincc_checks');
     const got = await A.flow.loadChecks(), rows = [[t('flow'), t('device'), t('signals'), t('ckResult'), t('ckNote'), t('ckWho'), t('ckWhen')]];
     for (const s of A.flow.all()) for (const it of A.flow.parts(s)) { const g = [...A.flow.sigs(it), ...A.flow.meters(it)]; const c = got.get(s.id + '/' + it.id); if (!g.length || !(c || (!s.data.panel && A.flow.toCheck(it)))) continue; rows.push([A.name(s), A.flow.title(s, it), g.map(([k, id, bit, w]) => `${t(k)}: ${w ? w.join(':') + ' (' + t('waiting') + ')' : A.byId.get(id).source + ':' + A.byId.get(id).item_id}${bit != null ? ' #' + bit : ''}`).join('\n'), t(!c ? 'ckNone' : c.stale ? 'ckOld' : c.result === 'ok' ? 'ckOk' : 'ckNo'), c?.note, c?.by, c && A.time(c.at)]); }
-    A.download(`WinCC_${t('ck')}_${A.stamp()}.csv`, toCsv(rows), 'text/csv');
+    await A.download(`WinCC_${t('ck')}_${A.stamp()}.csv`, toCsv(rows), 'text/csv');
   };
 
   // ---- 找设备 ----

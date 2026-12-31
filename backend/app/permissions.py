@@ -44,8 +44,10 @@ GROUPS = {
     "equipment": {
         "equipment.manage": ("none", "dept", "all"),  # 新增、修改设备及部件
         "equipment.import": ("none", "dept", "all"),  # Excel 导入设备
+        "equipment.export": ("none", "dept", "all"),  # 设备台账、设备统计 Excel
         "equipment.retire": ("none", "dept", "all"),  # 启用、停用、删除设备
         "equipment.docs_upload": ("none", "dept", "all"),  # 上传设备资料
+        "equipment.docs_download": ("none", "dept", "all"),  # 下载设备资料和译文
         "equipment.docs_delete": ("none", "dept", "all"),  # 删除设备资料
         "ai.import": ("none", "dept", "all"),  # AI 识别导入设备资料（含 OCR）
     },
@@ -86,14 +88,18 @@ GROUPS = {
     },
     "topology": {
         "topology.view": ("none", "all"),  # 网络拓扑图：看（台账全厂一份，不分车间）
-        "topology.edit": ("none", "all"),  # 网络拓扑图：修改、导入
+        "topology.edit": ("none", "all"),  # 网络拓扑图：修改
         "camera.view": ("none", "all"),  # 监控视频拓扑图：看（全厂一份）
-        "camera.edit": ("none", "all"),  # 监控视频拓扑图：修改、导入
+        "camera.edit": ("none", "all"),  # 监控视频拓扑图：修改
+        "topology.export": ("none", "all"),  # 网络、监控两张图共用
+        "topology.import": ("none", "all"),
     },
     "overview": {"overview.view": ("none", "all")},  # 看运营总览（全公司的数字，只给领导和指定人员）
     "wincc": {  # WinCC 相关的权限都放这一组（用户 2026-12-27）
         "wincc.view": ("none", "all"),  # WinCC 监控：看
         "wincc.edit": ("none", "all"),  # WinCC 监控：改点名、画面、报表
+        "wincc.export": ("none", "all"),
+        "wincc.import": ("none", "all"),
         "wincc.link": ("none", "all"),  # 给设备关联测点（还要能管那台设备）
         "wincc.snapshot": ("none", "all"),  # 还要能看任务
         "wincc.snapshot_edit": ("none", "all"),  # 还要能改任务
@@ -102,7 +108,10 @@ GROUPS = {
 PERMS = {key: scopes for group in GROUPS.values() for key, scopes in group.items()}
 
 # 运营总览、拓扑图和 WinCC 全厂一份、和车间无关：有它不算「全厂范围的角色」，否则车间管理员管不了本车间的人
-NO_DEPT = {*GROUPS["wincc"], "overview.view", "topology.view", "topology.edit", "camera.view", "camera.edit"}
+NO_DEPT = {*GROUPS["wincc"], *GROUPS["topology"], "overview.view"}
+
+TRANSFER_PERMS = {"equipment.export", "equipment.docs_download", "topology.export", "topology.import",
+                  "wincc.export", "wincc.import"}
 
 
 def within(who: "Who", perms: dict | None) -> bool:
@@ -127,6 +136,7 @@ def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
 
 
 LEADER_PERMS = {
+    **dict.fromkeys(TRANSFER_PERMS, "none"),
     "wincc.view": "none", "wincc.edit": "none", "wincc.link": "none",
     "wincc.snapshot": "none", "wincc.snapshot_edit": "none",
     "exam.manage": "none", "exam.assign": "none", "exam.grade": "none", "exam.scores": "none",
@@ -152,6 +162,7 @@ MEMBER_PERMS.update({"spare.view": "dept", "spare.request": "self", "topology.vi
 # 车间管理员：本车间里什么都能做（相当于本车间的管理员）
 DEPT_ADMIN_PERMS = {k: ("dept" if "dept" in v else [s for s in v if s != "all"][-1]) for k, v in PERMS.items()}
 
+DEPT_ADMIN_PERMS.update(dict.fromkeys(TRANSFER_PERMS, "none"))  # 导入导出、资料下载须单独授权
 DEPT_ADMIN_PERMS["overview.view"] = "none"  # 看运营总览须单独授权
 DEPT_ADMIN_PERMS["ai.import"] = "none"  # 允许外部识别须单独授权
 DEPT_ADMIN_PERMS["topology.view"] = DEPT_ADMIN_PERMS["camera.view"] = "all"  # 修改拓扑图须单独授权（全厂一份）
