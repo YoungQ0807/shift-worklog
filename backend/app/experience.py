@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.orm import raiseload
 
-from . import analysis, llm_config, task_equipment
+from . import ai_terms, analysis, llm_config, task_equipment
 from .db import SessionLocal, begin_sqlite_write
 from .fault_snapshots import endpoints
 from .models import (AppSetting, Equipment, EquipmentPart, ExperienceCard as Card, SparePart,
@@ -235,7 +235,7 @@ def validate(text, data, refs, ps=None):
                or (ps and ps.text(v) != v)
                or not _tokens(v) <= allowed for v in values.values()):
             continue
-        fields[key] = values
+        fields[key] = {lang: ai_terms.clean(v, lang) for lang, v in values.items()}
         evidence[key] = [refs[i-1] for i in dict.fromkeys(ids)]
     return fields, evidence
 
@@ -353,7 +353,7 @@ def _generate(ident, at):
             db.commit()
             return
         data, refs, ps = materials(db, c)
-    messages = [dict(role="system", content=PROMPT),
+    messages = [dict(role="system", content=PROMPT + ai_terms.rule("en", "experience")),
                 dict(role="user", content=json.dumps(data, ensure_ascii=False))]
     try:
         result = analysis.call_model(messages, feature="experience", parse=lambda s: validate(s, data, refs, ps), attempts=1)[0]

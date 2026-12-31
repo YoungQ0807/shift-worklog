@@ -69,7 +69,7 @@ onMounted(async () => {
   await loadList()
   // 飞书消息里的「查看完整报告」链接：/analysis?open=报告编号
   const wanted = Number(route.query.open)
-  if (wanted) open(wanted).catch(() => list.value.length && open(list.value[0].id))
+  if (wanted) open(wanted).catch(() => {}) // 打不开时由 api.js 提示，不能换成别的报告
   else if (list.value.length) open(list.value[0].id)
 })
 const resending = ref(false)
@@ -196,7 +196,7 @@ const perMember = (p) => (p ? `${p.min} / ${p.median} / ${p.max}` : '—')
           </div>
           <div class="muted small">
             <el-tag :type="statusType[r.status]" size="small">{{ t(`ai.st.${r.status}`) }}</el-tag>
-            {{ fmtFull(r.created_at) }} · {{ r.lang }}
+            {{ fmtFull(r.created_at) }} · {{ LANGS.find((l) => l.code === r.lang)?.label || r.lang }}
           </div>
         </div>
       </aside>

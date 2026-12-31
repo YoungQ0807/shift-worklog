@@ -40,6 +40,7 @@ const equipmentName = spareEquipmentLabel
 const source = row => [row.source_file, row.source_sheet, row.source_row ? t('spare.alert.sourceRow', { n: row.source_row }) : ''].filter(Boolean).join(' · ')
 // 自检的问题文字存的是中文；按问题代码换成当前界面语言（人工 / 导入记的问题原样显示）
 const FIELD_LABELS = { '名称': 'name', '规格型号': 'model', '备件编码': 'code', '生产厂家': 'manufacturer', '主要技术参数': 'technicalParameters', '适用设备': 'equipment' }
+const refLabel = f => te('log.field.' + f) ? t('log.field.' + f) : t('log.ui.other')
 function problemText(row) {
   const raw = row?.raw || {}
   if (row?.origin !== 'self_check' || !raw.object_type || !raw.check_code) return row?.problem || ''
@@ -57,7 +58,7 @@ function problemText(row) {
   if (raw.object_type === 'equipment_part' && te(base + code)) {
     return t(base + code, { part: localText(raw.part_name || {}).text, model: [raw.model, raw.manufacturer].filter(Boolean).join(' · ') })
   }
-  if (code.startsWith('missing_') && te(base + 'missing_ref')) return t(base + 'missing_ref', { field: raw.field || code.slice(8) })
+  if (code.startsWith('missing_') && te(base + 'missing_ref')) return t(base + 'missing_ref', { field: refLabel(raw.field || code.slice(8)) })
   if (te(base + code)) return t(base + code)
   if (raw.object_type === 'health' && te(base + 'other')) return t(base + 'other')
   return row.problem

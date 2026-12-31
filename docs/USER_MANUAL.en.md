@@ -788,6 +788,8 @@ The glossary lists technical terms such as ball mill, flotation machine and conv
 ### 11.6 Audit log
 Every change, sign-in, handover and export is recorded here as "who did what to which item: old → new". Filter by account, type or date. Records cannot be edited or deleted.
 
+Click any record to open it. A task opens its task details. Everything else (parts, spares, spare part alerts, people, settings and so on) opens "Change details", which lists everything that changed, including what was recorded when an item was created or deleted. If the item still exists, the "Open: …" button at the bottom right shows it as it is now. Passwords, keys and server addresses are only marked "changed".
+
 ### 11.7 Export to Excel
 In the task list or Attendance, click "Export to Excel". Choose "Period", "Team", "Worker" and "Sheet language". The export includes these sheets:
 - Task details.

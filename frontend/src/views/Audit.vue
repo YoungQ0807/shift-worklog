@@ -8,9 +8,9 @@ import api from '../api'
 import { MENU_NAMES, defaultMenuName } from '../branding'
 import { localName, personName } from '../i18n'
 import { fmtFull } from '../format'
-import { DEVICE_FIELDS, deviceText } from '../deviceText'
-import { shortEntry } from '../cycle'
+import { parseValue, useAuditFormat } from '../auditFormat'
 import { useAuth } from '../stores/auth'
+import AuditDetail from '../components/AuditDetail.vue'
 import TaskDetail from '../components/TaskDetail.vue'
 import { useNarrow } from '../rowActions'
 
@@ -43,6 +43,7 @@ async function load(append = false) {
     if (current !== loadId) return
     const old = append ? names.value : {}
     names.value = { equipment_codes: { ...old.equipment_codes, ...data.equipment_codes }, part_names: { ...old.part_names, ...data.part_names } }
+    for (const k of Object.keys(data.names || {})) names.value[k] = { ...old[k], ...data.names[k] }
     rows.value = append ? [...rows.value, ...data.items] : data.items
     total.value = data.total
   } finally {
@@ -52,7 +53,18 @@ async function load(append = false) {
 watch(() => [filters.user, filters.entity, filters.dates, locale.value], () => load())
 onMounted(() => { loadUsers(); load() })
 
-const ENTITIES = ['task', 'equipment', 'user', 'worker', 'attendance', 'overtime', 'inspection', 'glossary', 'holiday', 'shift_config', 'team', 'setting', 'menu', 'ai_report', 'topology', 'camera_topology', 'fault_snapshot', 'experience_card', 'wincc_screen', 'wincc_point', 'wincc_report', 'wincc_source', 'wincc_view', 'wincc_out_client', 'wincc_out_push', 'wincc_settings', 'wincc_history', 'feedback', 'export', 'system']
+const ENTITIES = [
+  'task', 'task_log', 'project', 'work_plan', 'maintenance_window', 'inspection',
+  'equipment', 'equipment_part', 'equipment_doc', 'fault_snapshot', 'experience_card',
+  'spare_part', 'spare_issue', 'spare_usage', 'spare_movement', 'spare_import',
+  'worker', 'user', 'role', 'attendance', 'overtime', 'team', 'holiday', 'shift_config',
+  'plant', 'workshop', 'department', 'area_admin',
+  'exam_paper', 'exam_question', 'exam_import', 'exam_settings', 'feedback', 'ai_report', 'report_schedule',
+  'glossary', 'translation', 'topology', 'camera_topology', 'camera_photo',
+  'wincc_screen', 'wincc_screen_check', 'wincc_part', 'wincc_point', 'wincc_point_table', 'wincc_trend_group', 'wincc_report', 'wincc_source', 'wincc_view',
+  'wincc_settings', 'wincc_history', 'wincc_out_client', 'wincc_out_push', 'wincc_bot', 'feishu_webhook',
+  'setting', 'app_setting', 'menu', 'export', 'system',
+]
 
 // ---- 把同一次操作（同一人、同一对象、同一动作、2 秒内）的多条字段改动合成一句 ----
 const entries = computed(() => {
@@ -69,60 +81,18 @@ const entries = computed(() => {
   return out
 })
 
-function parse(v) {
-  if (v == null) return null
-  try { return JSON.parse(v) } catch { return v }
-}
-function fieldLabel(f, entity) {
-  const m = /^(content|leftover|discard_reason)_(zh|sr|en)$/.exec(f)
-  if (m) return `${t('tr.fields.' + m[1])} (${m[2]})`
-  if (DEVICE_FIELDS.includes(f)) return t('log.field.devices')
-  if (f?.startsWith('perm:')) return t('rp.perms.' + f.slice(5).replace('.', '_')) // 角色权限的某一项
-  if (['card_status', 'phenomenon', 'cause', 'action', 'result'].includes(f) && entity === 'experience_card') return t(f === 'card_status' ? 'rcard.status' : 'rcard.' + f)
-  return te(`log.field.${f}`) ? t(`log.field.${f}`) : te(`topo.cf.${f}`) ? t(`topo.cf.${f}`) : f
-}
-function fmtVal(f, v) {
-  v = parse(v)
-  if (DEVICE_FIELDS.includes(f)) return deviceText(v, names.value, t)
-  if (v == null || v === '') return '∅'
-  if (f?.startsWith('perm:') && te(`rp.scopes.${v}`)) return t(`rp.scopes.${v}`)
-  if (f === 'pattern' && Array.isArray(v)) return v.map((k) => shortEntry(k, t)).join(' ')
-  if (f === 'schedule' && typeof v === 'object') { // 员工排班变更：从哪天起 · 班组 · 跟班组 / 个人循环
-    const team = v.team_id ? localName(auth.teamById(v.team_id)) : t('ws.noTeam')
-    const how = v.pattern ? `${t('ws.personal')} ${v.pattern.map((k) => shortEntry(k, t)).join(' ')}` : t('ws.follow')
-    return `${v.from <= '2000-01-01' ? t('ws.since') : v.from} · ${team} · ${how}`
-  }
-  if (f === 'wincc_points' && Array.isArray(v)) { // 设备关联的测点：位号（用途 · 部件）
-    return v.map((x) => `${x.point}（${[t('epts.' + x.role), x.part].filter(Boolean).join(' · ')}）`).join('、') || '∅'
-  }
-  if (Array.isArray(v)) return v.join('、') || '∅'
-  if (typeof v === 'boolean') return v ? t('common.yes') : t('common.no')
-  if (f === 'team_shift' && /^\d{4}-\d{2}-\d{2} \w+$/.test(String(v))) {
-    const [d, k] = String(v).split(' ')
-    return `${d} ${te('shift.' + k) ? t('shift.' + k) : k}`
-  }
-  if (f === 'team_id' || f === 'to_team') return localName(auth.teamById(Number(v))) || String(v)
-  if (f === 'status' && te(`status.${v}`)) return t(`status.${v}`)
-  if (f === 'status' && te(`att.st.${v}`)) return t(`att.st.${v}`)
-  if (f === 'status' && te(`fb.status.${v}`)) return t(`fb.status.${v}`)
-  if (f === 'card_status') return te(`rcard.st.${v}`) ? t(`rcard.st.${v}`) : String(v)
-  if (f === 'fault_source') return te(`snap.src.${v}`) ? t(`snap.src.${v}`) : String(v)
-  if (f === 'role') return t(`users.${v}`)
-  if (f === 'avatar') return '🖼'
-  if (/(_at|^at_time)$/.test(f) || /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(String(v))) {
-    const d = dayjs(String(v).replace(' ', 'T'))
-    if (d.isValid() && String(v).length > 10) return fmtFull(String(v).replace(' ', 'T'))
-  }
-  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${fieldLabel(k)}: ${x}`).join('；')
-  const s = String(v)
-  return s.length > 80 ? s.slice(0, 80) + '…' : s
-}
+const listName = (e) => t((locale.value === 'sr' && te(`log.list.${e}`) ? 'log.list.' : 'log.ent.') + e)
+const fmt = useAuditFormat({ t, te, auth })
+const fieldLabel = (f, entity) => fmt.label(f, entity) ?? t('log.ui.other')
+const fmtVal = (f, v, entity) => fmt.value(f, parseValue(v, f), { entity, names: names.value })
 const Q = computed(() => (locale.value === 'zh' ? ['「', '」'] : locale.value === 'sr' ? ['„', '”'] : ['“', '”']))
 function who(e) {
   return e.user_id == null ? t('log.system') : (personName(e.user_name) || '#' + e.user_id)
 }
 function verb(e) {
   if (e.entity === 'experience_card' && te(`rcard.log.${e.action}`)) return t(`rcard.log.${e.action}`)
+  if (e.entity === 'exam_import' && e.action === 'import') return t('log.examImport')
+  if (e.action === 'restore' && e.entity !== 'setting') return t('log.verb.restore_item') // 「从备份恢复了数据」只用于系统恢复
   return te(`log.verb.${e.action}`) ? t(`log.verb.${e.action}`) : e.action
 }
 function target(e) {
@@ -134,9 +104,18 @@ function target(e) {
     const dept = auth.multiDept ? auth.departments.find((d) => d.code === code) : null
     return `${noun} ${Q.value[0]}${MENU_NAMES[key] ? defaultMenuName(key) : key}${Q.value[1]}${dept ? `（${localName(dept)}）` : ''}`
   }
-  if (e.entity === 'setting' && e.entity_id === 'experience_enabled') return `${noun} ${Q.value[0]}${t('rcard.setLabel')}${Q.value[1]}`
   const name = e.label ? `${Q.value[0]}${e.label}${Q.value[1]}` : ''
-  const id = /^\d+$/.test(e.entity_id) && e.entity !== 'holiday' ? ` #${e.entity_id}` : (e.label ? '' : ` ${e.entity_id}`)
+  // 自检、导出题库记的是单位编号
+  const dept = /^department:(\d+)$/.exec(e.entity_id)?.[1] || (e.entity === 'exam_question' && e.action === 'export' && e.entity_id)
+  if (dept) {
+    const d = auth.departments.find((x) => x.id === Number(dept))
+    return d ? `${noun}（${localName(d)}）` : noun
+  }
+  const item = `log.item.${e.entity_id.replace(/-/g, '_')}`
+  if (!e.label && te(item)) return `${noun} ${Q.value[0]}${t(item)}${Q.value[1]}`
+  // 导入批次号、内部代号对人没有意义，不显示
+  const internal = /^[0-9a-f]{8}-[0-9a-f-]{27}$|^\w+:\d+$/.test(e.entity_id) || ['setting', 'app_setting', 'exam_settings'].includes(e.entity)
+  const id = /^\d+$/.test(e.entity_id) && e.entity !== 'holiday' ? ` #${e.entity_id}` : ((e.label && e.entity !== 'holiday') || internal ? '' : ` ${e.entity_id}`)
   return `${noun}${id} ${name}`.trim()
 }
 // 每条记录下面显示的细节：字段改动 / 移交去向 / 图片名 / 废弃原因……
@@ -155,19 +134,25 @@ function details(e) {
     }
     if (!c.field) continue
     if (c.action === 'discard') { out.push(`${t('ho.discardReason')}: ${fmtVal('', c.new_value)}`); continue }
-    if (c.field === 'to_team') { out.push(`→ ${fmtVal('to_team', c.new_value)}`); continue }
-    out.push(`${fieldLabel(c.field, e.entity)}: ${fmtVal(c.field, c.old_value)} → ${fmtVal(c.field, c.new_value)}`)
+    if (c.field === 'to_team') { out.push(`→ ${fmtVal('to_team', c.new_value, e.entity)}`); continue }
+    out.push(`${fieldLabel(c.field, e.entity)}: ${fmtVal(c.field, c.old_value, e.entity)} → ${fmtVal(c.field, c.new_value, e.entity)}`)
   }
   return out
 }
 
 const detailOpen = ref(false)
 const detailId = ref(null)
+const entry = ref(null)
+const entryOpen = ref(false)
+// 任务直接打开任务；其他的先看这次操作的详情，里面再打开对象
 function openEntity(e) {
   if (e.entity === 'task' && /^\d+$/.test(e.entity_id)) {
     detailId.value = Number(e.entity_id)
     detailOpen.value = true
+    return
   }
+  entry.value = { ids: e.changes.map((c) => c.id), at: e.at, title: `${who(e)} ${verb(e)} ${target(e)}` }
+  entryOpen.value = true
 }
 const userLabel = (u) => (u.user_id == null ? t('log.system') : u.name === u.username ? u.username : `${personName(u.name)}（${u.username}）`)
 </script>
@@ -184,16 +169,16 @@ const userLabel = (u) => (u.user_id == null ? t('log.system') : u.name === u.use
           </el-option>
         </el-select>
         <el-select v-model="filters.entity" clearable :placeholder="t('log.entity')" class="w">
-          <el-option v-for="e in ENTITIES" :key="e" :value="e" :label="t(`log.ent.${e}`)" />
+          <el-option v-for="e in ENTITIES" :key="e" :value="e" :label="listName(e)" />
         </el-select>
         <el-date-picker v-model="filters.dates" type="daterange" :single-panel="narrow" value-format="YYYY-MM-DD" unlink-panels
                         :start-placeholder="t('log.dateRange')" :end-placeholder="t('log.dateRange')" class="w" />
         <div class="muted small">{{ total }}</div>
       </aside>
 
-      <section v-rove="'.entry.link'" v-loading="loading" class="list">
+      <section v-rove="'.entry'" v-loading="loading" class="list">
         <div v-if="!entries.length && !loading" class="muted">{{ t('log.empty') }}</div>
-        <div v-for="e in entries" :key="e.id" :class="['entry', { link: e.entity === 'task' }]" @click="openEntity(e)">
+        <div v-for="e in entries" :key="e.id" class="entry" @click="openEntity(e)">
           <div class="when">{{ fmtFull(e.at) }}</div>
           <div class="what">
             <b :class="{ sys: e.user_id == null }">{{ who(e) }}</b>
@@ -209,6 +194,7 @@ const userLabel = (u) => (u.user_id == null ? t('log.system') : u.name === u.use
       </section>
     </div>
     <TaskDetail v-model="detailOpen" :task-id="detailId" />
+    <AuditDetail v-model="entryOpen" :entry="entry" />
   </div>
 </template>
 
@@ -220,9 +206,8 @@ const userLabel = (u) => (u.user_id == null ? t('log.system') : u.name === u.use
 .filters :deep(.el-date-editor.el-range-editor) { width: 100% !important; box-sizing: border-box; }
 .cnt { float: right; color: var(--el-text-color-secondary); font-size: 12px; margin-left: 12px; }
 .list { background: var(--el-bg-color); border-radius: 8px; padding: 4px 16px; min-height: 120px; }
-.entry { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
-.entry.link { cursor: pointer; }
-.entry.link:hover .target { color: var(--el-color-primary); }
+.entry { padding: 10px 0; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.entry:hover .target { color: var(--el-color-primary); }
 .when { font-size: 12px; color: var(--el-text-color-secondary); }
 .what { margin-top: 2px; line-height: 1.6; }
 .sys { color: var(--el-text-color-secondary); }

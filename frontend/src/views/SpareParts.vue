@@ -32,7 +32,7 @@ const moveW=useActionsWidth(()=>[t('spare.reverse')])
 async function load(){loading.value=true;try{const r=(await api.get('/spares',{params:{q:q.value||undefined,equipment_id:equipmentId.value||undefined,include_inactive:includeInactive.value,stock_status:stockStatus.value,incomplete:incomplete.value,page:page.value,page_size:50}})).data;rows.value=r.items||[];total.value=r.total||0}finally{loading.value=false}}
 async function loadMovements(){const r=(await api.get('/spares/movements',{params:{page:movementPage.value,page_size:30}})).data;movements.value=r.items||[];movementTotal.value=r.total||0}
 async function loadEquipment(){equipment.value=(await api.get('/equipment')).data}
-onMounted(()=>{load();loadEquipment()})
+onMounted(()=>{load();loadEquipment();if(tab.value==='records')loadMovements()})
 watch(()=>route.query.equipment_id,v=>{equipmentId.value=Number(v)||null;page.value=1;load()})
 watch(equipmentId,v=>{router.replace({query:{...route.query,equipment_id:v||undefined}});page.value=1;load()})
 watch(()=>auth.dept,()=>{equipmentId.value=null;issueCount.value=0;rows.value=[];page.value=1;load();loadEquipment();if(tab.value==='records')loadMovements()})
