@@ -311,6 +311,18 @@ There are two services. They **start automatically when the PC starts** and rest
 4. If the update fails, **the previous version is put back automatically** and no data is lost. The reason is shown in "Last update"; details are on the server in `C:\WorkRecord\logs\update.log`.
 5. "Update history" shows the time and content of every earlier update.
 
+**If the repository is private: set an access token once** (not needed while it is public)
+
+1. Sign in to GitHub with the repository owner's account, open Settings → Developer settings → Personal access tokens → Fine-grained tokens and click "Generate new token".
+2. **Expiration**: choose the expiry date (at most one year). **Repository access**: "Only select repositories", only this system's repository. **Permissions**: add only **Contents** and leave it **Read-only**.
+3. Copy the token (starts with `github_pat_`, shown only once). Do not post it in chat groups.
+4. On the page "Settings → System update" click "Set token…", paste it and save. The system checks it with GitHub first.
+5. When it is about to expire, that line shows a warning; create a new token and set it again before then.
+
+> The order matters: first update the server to a version that has "Set token…", set the token and make sure "Check for updates" works, and only **then** make the repository private.
+> Right after making it private, **click "Check for updates" once more**: while the repository is public, even a token without access to it passes the check. If it says the repository is not accessible, review step 2, create the token again and set it. If it is urgent, update by manual download as described below.
+> If the page does not open, run `update.ps1 -Online` below on the server; if it cannot download, it asks you to paste the token (not shown, not saved). Do not type the token into a command.
+
 > Before the first use, update once on the server with the command below (older versions do not have this feature). After that you can always update from the web page.
 
 **Download and update automatically on the server** (when the page does not open, or the first time). Open PowerShell as administrator (see 6.1) and type, one line at a time:

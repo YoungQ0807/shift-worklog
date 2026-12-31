@@ -25,8 +25,9 @@ $SvcApp    = 'WorkRecordApp'
 $SvcCaddy  = 'WorkRecordCaddy'
 $TaskBackup = 'WorkRecordBackup'
 # 从这里下载最新代码：update.ps1 -Online 下载 master 分支的 ZIP，网页「系统更新」下载管理员确认的那个提交的 ZIP
-# （backend/app/update_service.py 的 REPO_API 是同一个仓库）。仓库改成私有后要换成别的下载方式
+# （backend/app/update_service.py 的 REPO_API 是同一个仓库）。设了只读令牌（见 Get-UpdateToken）时改从 $UpdateRepoApi 下载，仓库是私有的也能用
 $UpdateRepoUrl = 'https://github.com/sy0814/shift-worklog'
+$UpdateRepoApi = 'https://api.github.com/repos/sy0814/shift-worklog'
 $UpdateZipUrl = "$UpdateRepoUrl/archive/refs/heads/master.zip"
 if ($env:WORKRECORD_UPDATE_URL) { $UpdateZipUrl = $env:WORKRECORD_UPDATE_URL }
 $TaskWatchdog = 'WorkRecordWatchdog'
@@ -533,17 +534,53 @@ function Register-UpdateTask {
     Register-ScheduledTask -TaskName $TaskUpdate -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 }
 
+# 从私有仓库下载用的 GitHub 只读令牌，没有就返回空（仓库公开时不需要）。不要把它写到屏幕或日志里。和网页用同一个：
+# 先看网页「系统设置 → 系统更新 → 访问令牌」存的（加密在数据库里，由程序解密），没有再看 backend\.env 的 GITHUB_UPDATE_TOKEN
+function Get-UpdateToken {
+    $ErrorActionPreference = 'Continue'   # 只在本函数内生效：程序写到错误输出的内容不当成致命错误
+    # update.ps1 -Online 刚才让人输入的（只在内存里，新版本的 update.ps1 由它调用，看得到这个变量）
+    $typed = Get-Variable -Name TypedToken -ValueOnly -ErrorAction SilentlyContinue
+    if ($typed) { return $typed }
+    $ok = '^[A-Za-z0-9_.\-]{20,2000}$'
+    if ((Test-Path $VenvPy) -and (Test-Path (Join-Path $Backend 'app\update_token.py'))) {
+        Push-Location $Backend   # 程序从当前目录读 .env
+        try {
+            $out = "$(& $VenvPy -m app.update_token 2>$null)".Trim()
+            if ($LASTEXITCODE -eq 0 -and $out -match $ok) { return $out }
+        } catch {
+            Write-Note '没有读到网页上设的访问令牌'
+        } finally { Pop-Location }
+    }
+    $envToken = "$((Read-EnvFile $EnvFile)['GITHUB_UPDATE_TOKEN'])"
+    if ($envToken -match $ok) { return $envToken }
+    return ''
+}
+
+# 只能用在 $UpdateRepoApi 的地址上。GitHub 会转到带临时签名的下载地址，转过去时 PowerShell 自己会去掉 Authorization
+function Get-GitHubHeader([string]$Token, [string]$Accept = 'application/vnd.github+json') {
+    return @{ Authorization = "Bearer $Token"; Accept = $Accept }
+}
+
 function Update-MobileApk {
     # 下载最新的安卓 App 安装包到 data\app（workrecord.apk + version.txt），手机从 http://服务器地址/app.apk 下载安装。
     # 版本没变就跳过；下载失败只提示，不影响系统更新
     $dir = Join-Path $DataDir 'app'
     $tmpVer = Join-Path $env:TEMP 'workrecord-app-version.txt'
     $tmpApk = Join-Path $env:TEMP 'workrecord-app.apk'
+    $verReq = @{ Uri = "$MobileReleaseUrl/version.txt" }
+    $apkReq = @{ Uri = "$MobileReleaseUrl/workrecord.apk" }
     $oldProgress = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'   # PowerShell 5.1 显示进度条时下载很慢
     try {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri "$MobileReleaseUrl/version.txt" -OutFile $tmpVer
+        $token = Get-UpdateToken
+        if ($token) {   # 私有仓库的安装包只能按编号从 API 下载
+            $rel = Invoke-RestMethod -UseBasicParsing -TimeoutSec 30 -Uri "$UpdateRepoApi/releases/tags/android-latest" -Headers (Get-GitHubHeader $token)
+            $h = Get-GitHubHeader $token 'application/octet-stream'
+            $verReq = @{ Uri = [string]($rel.assets | Where-Object { $_.name -eq 'version.txt' }).url; Headers = $h }
+            $apkReq = @{ Uri = [string]($rel.assets | Where-Object { $_.name -eq 'workrecord.apk' }).url; Headers = $h }
+        }
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 @verReq -OutFile $tmpVer
         $ver = (Get-Content -Raw -Encoding UTF8 $tmpVer).Trim()
         $apk = Join-Path $dir 'workrecord.apk'
         $verFile = Join-Path $dir 'version.txt'
@@ -553,7 +590,7 @@ function Update-MobileApk {
             Write-Ok "安卓 App 已是最新版本 $ver"
             return
         }
-        Invoke-WebRequest -UseBasicParsing -TimeoutSec 600 -Uri "$MobileReleaseUrl/workrecord.apk" -OutFile $tmpApk
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 600 @apkReq -OutFile $tmpApk
         Move-Item -Path $tmpApk -Destination $apk -Force
         Write-Utf8NoBom $verFile $ver
         Write-Ok "安卓 App $ver 已下载：手机浏览器打开 http://服务器地址/app.apk 安装"

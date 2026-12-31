@@ -34,4 +34,6 @@ jobs:
         with:
           node-version: "22"
       - shell: powershell
+        env:
+          CI_GITHUB_TOKEN: ${{ github.token }}  # 只读；测用令牌从私有仓库下载
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test_windows_update.ps1 -Sha ${{ github.sha }}

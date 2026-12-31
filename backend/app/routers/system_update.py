@@ -1,9 +1,13 @@
 """「系统设置 → 系统更新」（仅系统管理员）：检查新版本、在网页上更新（app/update_service.py、deploy/windows/update.ps1）。"""
 
 import os
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,12 +25,24 @@ class Version(BaseModel):
     date: str
 
 
+class TokenIn(BaseModel):
+    token: SecretStr = Field(max_length=300)
+
+
+class TokenInfo(BaseModel):
+    set: bool
+    source: Literal["db", "env"] | None
+    hint: str
+    expires: str | None
+
+
 class UpdateOut(BaseModel):
     current: Version | None  # None = 不知道（不是从 GitHub 的 ZIP 装的）
     status: dict | None  # 最近一次更新（update.ps1 写的）
     pending: bool  # 已提交、计划任务还没开始
     stuck: bool  # 提交 60 秒后计划任务还没启动
     windows: bool
+    token: TokenInfo
 
 
 class Commit(BaseModel):
@@ -60,7 +76,40 @@ class UpdateIn(BaseModel):
 @router.get("", response_model=UpdateOut)
 def get_update(db: Session = Depends(get_db), _: User = Depends(require_admin)):
     us.sync_history(db)
-    return UpdateOut(current=us.current(), status=us.status(), pending=us.pending(), stuck=us.stuck(), windows=os.name == "nt")
+    return UpdateOut(current=us.current(), status=us.status(), pending=us.pending(), stuck=us.stuck(),
+                     windows=os.name == "nt", token=us.token_info(db))
+
+
+class TokenRoute(APIRoute):
+    def get_route_handler(self):
+        original = super().get_route_handler()
+
+        async def handle(request):
+            try:
+                return await original(request)
+            except RequestValidationError:
+                # 默认 422 的 input 可能包含整个请求体。
+                return JSONResponse(status_code=422, content={"detail": "invalid token input"})
+        return handle
+
+
+def put_token(body: TokenIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    user_id = admin.id
+    db.rollback()  # 先归还鉴权用的连接
+    token = body.token.get_secret_value().strip()
+    try:
+        us.save_token(db, token)
+    except RuntimeError as e:
+        code = status.HTTP_502_BAD_GATEWAY if str(e).startswith("cannot reach") else status.HTTP_400_BAD_REQUEST
+        raise HTTPException(code, f"update: {e}") from None
+    audit.log(db, user_id=user_id, action="system_update_token", entity="setting", entity_id="update",
+              new={"token": "changed" if token else "cleared"})
+    info = us.token_info(db)
+    db.commit()
+    return info
+
+
+router.add_api_route("/token", put_token, methods=["PUT"], response_model=TokenInfo, route_class_override=TokenRoute)
 
 
 @router.get("/history", response_model=list[HistoryOut])
@@ -85,7 +134,8 @@ def fetch_history_commits(update_id: int, db: Session = Depends(get_db), _: User
 
 
 @router.post("/check", response_model=CheckOut)
-def check_update(_: User = Depends(require_admin)):
+def check_update(db: Session = Depends(get_db), _: User = Depends(require_admin)):
+    db.rollback()
     try:
         return us.check()
     except RuntimeError as e:
@@ -96,6 +146,7 @@ def check_update(_: User = Depends(require_admin)):
 def start_update(body: UpdateIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     if not verify_password(body.password, admin.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong password")
+    db.close()  # 管理员信息已加载，等待网络和计划任务时不占连接
     try:
         rid = us.request(body.sha, admin, admin.full_name or admin.username)
     except (RuntimeError, OSError) as e:

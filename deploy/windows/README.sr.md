@@ -313,6 +313,18 @@ Postoje dva servisa. **Sami se pokreću kada se računar uključi** i sami se po
 4. Ako ažuriranje ne uspe, **automatski se vraća prethodna verzija** i podaci se ne gube. Razlog piše u redu „Poslednje ažuriranje”, a detalji su na serveru u `C:\WorkRecord\logs\update.log`.
 5. Dugme „Istorija ažuriranja” pokazuje vreme i sadržaj svih ranijih ažuriranja.
 
+**Ako je repozitorijum privatan: jednom podesite pristupni token** (dok je javan, nije potreban)
+
+1. Prijavite se na GitHub nalogom vlasnika repozitorijuma, otvorite Settings → Developer settings → Personal access tokens → Fine-grained tokens i kliknite „Generate new token”.
+2. **Expiration**: izaberite datum isteka (najviše godinu dana). **Repository access**: „Only select repositories”, samo repozitorijum ovog sistema. **Permissions**: dodajte samo **Contents** i ostavite **Read-only**.
+3. Kopirajte token (počinje sa `github_pat_`, prikazuje se samo jednom). Ne šaljite ga u grupe za ćaskanje.
+4. Na stranici „Podešavanja → Ažuriranje sistema” kliknite „Podesi token…”, nalepite ga i sačuvajte. Sistem ga prvo proverava na GitHub-u.
+5. Kada se bliži istek, u tom redu se pojavljuje upozorenje; pre isteka napravite novi token i ponovo ga podesite.
+
+> Redosled je važan: prvo ažurirajte server na verziju koja ima „Podesi token…”, podesite token i uverite se da „Proveri ažuriranja” radi, pa **tek onda** repozitorijum učinite privatnim.
+> Odmah posle toga **još jednom kliknite „Proveri ažuriranja”**: dok je repozitorijum javan, proveru prolazi i token koji nema pristup tom repozitorijumu. Ako piše da repozitorijum nije dostupan, proverite korak 2, napravite novi token i ponovo ga podesite. Ako je hitno, ažurirajte ručnim preuzimanjem (ispod).
+> Ako se stranica ne otvara, na serveru pokrenite `update.ps1 -Online` (ispod); ako preuzimanje nije moguće, skripta traži da nalepite token (ne prikazuje se i ne čuva). Ne upisujte token u komandu.
+
 > Pre prvog korišćenja sistem treba jednom ažurirati na serveru komandom ispod (starije verzije nemaju ovu opciju). Posle toga uvek možete ažurirati sa stranice.
 
 **Automatsko preuzimanje i ažuriranje na serveru** (kada se stranica ne otvara, ili prvi put). Otvorite PowerShell kao administrator (vidi 6.1) i ukucajte, jednu po jednu:
