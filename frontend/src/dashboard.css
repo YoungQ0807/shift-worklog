@@ -18,3 +18,8 @@
 .dash-boxes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 .dash-boxes div { background: var(--el-fill-color-light); border-radius: 6px; padding: 8px 10px; }
 .dash-boxes b { display: block; font-size: 22px; color: var(--dash-num); min-height: 30px; }
+
+/* 选矿厂的固定按钮和车间按钮 */
+.shop-chip { padding: 7px 18px; border: 1px solid var(--el-border-color-light); border-radius: 5px; background: var(--el-bg-color); color: var(--el-text-color-primary); text-decoration: none; white-space: nowrap; }
+.shop-chip.on { background: var(--chip-on-bg); border-color: var(--chip-on-bg); color: var(--chip-on-text); }
+@media (max-width: 767px) { .shop-chip { padding: 7px 12px; } }
