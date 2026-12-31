@@ -416,7 +416,8 @@ Skripta za instalaciju / ažuriranje pravi zakazani zadatak **WorkRecordWatchdog
 - **Jezik upozorenja**: podrazumevano kineski. Za srpski ili engleski na veb stranici u „Sistemska podešavanja → Skladište i rezervne kopije → Jezik upozorenja na serveru“ izaberite „Srpski“ ili „English“ i sačuvajte. Važi od sledeće provere (u roku od 5 minuta); ponovno pokretanje nije potrebno. Tekstovi grešaka koje daje sam Windows (uzrok „Greška koju je zabeležio Windows“) su na jeziku Windows-a i ne mogu da se prevedu.
 - Isti problem iskače **najviše jednom u 60 minuta**; kad se reši, dobijete još jednu poruku da je otklonjen.
 - Neuspela kopija i pun disk se **prikazuju i kao crveno obaveštenje na početnoj strani** kad se administrator prijavi.
-- Tokom ažuriranja skripta pauzira čuvara i na kraju ga ponovo uključi. **Ako ažuriranje pukne na pola, čuvar ostaje pauziran**: rešite problem i ponovo pokrenite `update.ps1`.
+- Tokom ažuriranja skripta pauzira čuvara i na kraju ga ponovo uključi, i kad se neuspelo ažuriranje automatski vrati na staru verziju. **Ako usred ažuriranja nestane struje ili se prozor nasilno zatvori, čuvar ostaje pauziran**: rešite problem i ponovo pokrenite `update.ps1`.
+- Kad se servis stalno ruši, skripta za ažuriranje / vraćanje prikazuje „等 40 秒，确认 Windows 不会再把崩溃的服务拉起来“ (čeka 40 sekundi da Windows ne bi ponovo pokrenuo srušeni servis). To je normalno, ne zatvarajte prozor. **Ako baš tada nestane struje ili se prozor zatvori, servisi ostaju „Disabled“**: u prozoru Services vratite Startup type za `WorkRecordApp`, `WorkRecordWincc` i `WorkRecordCaddy` na Automatic i pokrenite ih, pa ponovo pokrenite `update.ps1`.
 - Windows Home nema program za iskačuće prozore (msg.exe): tamo dobijate samo dnevnik događaja i log fajl.
 
 Poruke u prozoru su na kineskom:

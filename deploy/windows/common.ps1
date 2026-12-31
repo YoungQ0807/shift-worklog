@@ -415,45 +415,61 @@ function Stop-OneService([string]$Name) {
     if ((Get-Service -Name $Name).Status -ne 'Stopped') { throw "服务 $Name 停不下来。$why" }
 }
 
-# 服务是自己崩溃停的（退出码不是 0，也不是 1077「开机后没启动过」）：Windows 已经排了一次重新启动，过 10～30 秒才执行，
-# 停服务、去掉失败恢复都取消不了它。所以先把服务设成「禁用」，等这一次过去（启动会被 Windows 拒绝），再改回原来的启动类型。
-# 只禁用这几十秒、在这里就改回来，不留给后面的步骤：万一中途断电，也不会留下一个开机不启动的服务。
-# 正常停下的服务退出码是 0，直接返回，不多等。等待时间要比服务配置里 onfailure 最长的 delay（30 秒）长
-function Clear-PendingRestart([string]$Name) {
-    # 状态和退出码要一次读出来：分两次读，中间正好被拉起来的话，读到的是运行中的退出码 0，会漏掉
-    for ($i = 0; $i -lt 6; $i++) {
-        $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
-        if (-not $svc -or $svc.State -eq 'Stopped') { break }
-        Stop-OneService $Name
+# 服务停着，但看起来是自己崩溃停的（退出码不是 0，也不是 1077「开机后没启动过」）；查不到就当成是，宁可多等
+function Test-CrashStopped([string]$Name) {
+    for ($i = 0; $i -lt 5; $i++) {
+        # 状态和退出码要一次读出来：分两次读，中间正好被拉起来的话，读到的是运行中的退出码 0，会漏掉
+        $svc = $null
+        try { $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction Stop } catch { Write-Note "查不到服务 $Name 的状态：$($_.Exception.Message)" }
+        if (-not $svc) { Start-Sleep -Seconds 1; continue }
+        if ($svc.State -ne 'Stopped') { Stop-OneService $Name; continue }
+        return ($svc.ExitCode -ne 0 -and $svc.ExitCode -ne 1077)
     }
-    if (-not $svc) { return }
-    if ($svc.State -eq 'Stopped' -and ($svc.ExitCode -eq 0 -or $svc.ExitCode -eq 1077)) { return }
-    $mode = [string](Get-Service -Name $Name).StartType
-    if ($mode -eq 'Disabled') { return }   # 本来就禁用的不会被拉起来，也不改它
-    Write-Ok "服务 $Name 是崩溃停的，等 40 秒，确认 Windows 不会再把它拉起来"
+    return $true
+}
+
+# 服务崩溃后，Windows 排了一次重新启动，过 10～30 秒才执行，停服务、去掉失败恢复都取消不了它。所以先把服务设成「禁用」，
+# 等这一次过去（启动会被 Windows 拒绝），再改回原来的启动类型。等待时间要比服务配置里 onfailure 最长的 delay（30 秒）长。
+# 只禁用这几十秒、在这里就改回来，不留给后面的步骤：正好在这几十秒里断电或被强行结束，才会留下「禁用」，要手动改回
+function Clear-PendingRestart([string[]]$Names) {
+    $modes = @{}
+    foreach ($n in $Names) {
+        $mode = [string](Get-Service -Name $n).StartType
+        if ($mode -ne 'Disabled') { $modes[$n] = $mode }   # 本来就禁用的不会被拉起来，也不改它
+    }
+    if (-not $modes.Count) { return }
+    Write-Ok "等 40 秒，确认 Windows 不会再把崩溃的服务拉起来（$(@($modes.Keys) -join '、')）"
+    $failed = @()
     try {
-        Set-Service -Name $Name -StartupType Disabled
-        Stop-OneService $Name   # 禁用之前那一瞬间可能已经被拉起来了
+        foreach ($n in @($modes.Keys)) { Set-Service -Name $n -StartupType Disabled }
+        foreach ($n in @($modes.Keys)) { Stop-OneService $n }   # 禁用之前那一瞬间可能已经被拉起来了
         Start-Sleep -Seconds 40
-        Stop-OneService $Name
     } finally {
-        for ($i = 1; ; $i++) {
-            try { Set-Service -Name $Name -StartupType $mode; break } catch {
-                if ($i -ge 5) { throw "服务 $Name 的启动类型没有改回 $mode，请在「服务」里手动改回来：$($_.Exception.Message)" }
-                Start-Sleep -Seconds 2
+        foreach ($n in @($modes.Keys)) {
+            for ($i = 1; $i -le 5; $i++) {
+                try { Set-Service -Name $n -StartupType $modes[$n]; break } catch {
+                    if ($i -eq 5) { $failed += "$n → $($modes[$n])（$($_.Exception.Message)）" } else { Start-Sleep -Seconds 2 }
+                }
             }
         }
+        if ($failed.Count) { throw "服务的启动类型没有改回来，请在「服务」里手动改：$($failed -join '；')" }
     }
 }
 
-function Stop-AppServices {
-    foreach ($n in @($SvcCaddy, $SvcWincc, $SvcApp)) {
-        $s = Get-Service -Name $n -ErrorAction SilentlyContinue
-        if (-not $s) { continue }
-        if ($s.Status -ne 'Stopped') { Write-Ok "停止服务 $n"; Stop-OneService $n }
-        Clear-PendingRestart $n   # 已经是 Stopped 的也要看：可能只是崩溃后还没重新拉起来
+# -Force：不管退出码，三个服务都防一遍。更新失败退回时用：服务刚反复崩溃过，早先排的重启可能还没到时间，
+# 而服务后来又正常停过一次的话，退出码是 0，看不出来
+function Stop-AppServices([switch]$Force) {
+    $names = @(@($SvcCaddy, $SvcWincc, $SvcApp) | Where-Object { Get-Service -Name $_ -ErrorAction SilentlyContinue })
+    foreach ($n in $names) {
+        if ((Get-Service -Name $n).Status -ne 'Stopped') { Write-Ok "停止服务 $n"; Stop-OneService $n }
     }
-    if (Get-Service -Name $SvcApp -ErrorAction SilentlyContinue) {
+    # 已经是 Stopped 的也要看：可能只是崩溃后还没重新拉起来
+    $guard = @($names | Where-Object { $Force -or (Test-CrashStopped $_) })
+    if ($guard.Count) {
+        Clear-PendingRestart $guard
+        foreach ($n in $names) { Stop-OneService $n }   # Caddy 被拉起来时会连带启动程序服务，最后都再确认一遍
+    }
+    if ($names -contains $SvcApp) {
         Start-Sleep -Seconds 2
         Stop-StaleApp
     }

@@ -414,7 +414,8 @@ The install / update script creates a scheduled task **WorkRecordWatchdog** that
 - **Alert language**: Chinese by default. To switch to Serbian or English, choose "Srpski" or "English" on the web page under "System settings → Storage and backup → Server alert language" and save. It takes effect at the next check (within 5 minutes); no restart needed. Error texts that come from Windows itself (the "Error recorded by Windows" cause) are in the Windows system language and cannot be translated.
 - The same problem pops up **at most once every 60 minutes**; when it is fixed you get one more message saying it has recovered.
 - Failed backups and low disk space are **also shown as a red notice on the home page** when an administrator logs in.
-- During an update the script pauses the watchdog and turns it back on at the end. **If the update fails halfway, the watchdog stays paused**: fix the problem and run `update.ps1` again.
+- During an update the script pauses the watchdog and turns it back on at the end, also after a failed update has been rolled back automatically. **If the power fails or the window is force-closed in the middle of an update, the watchdog stays paused**: fix the problem and run `update.ps1` again.
+- When a service keeps crashing, the update / restore script shows "等 40 秒，确认 Windows 不会再把崩溃的服务拉起来" (waiting 40 seconds to make sure Windows does not restart the crashed service). This is normal, do not close the window. **If the power fails or the window is closed right then, the services stay "Disabled"**: open Services, set the Startup type of `WorkRecordApp`, `WorkRecordWincc` and `WorkRecordCaddy` back to Automatic and start them, then run `update.ps1` again.
 - Windows Home has no popup program (msg.exe): there you only get the event log and the log file.
 
 The popup messages are in Chinese:
