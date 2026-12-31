@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from pydantic import (
-    BaseModel, Field, FiniteFloat, StrictBool, StrictInt, StringConstraints, field_validator, model_validator,
+    BaseModel, Field, FiniteFloat, StrictBool, StrictInt, StringConstraints, ValidationError, field_validator, model_validator,
 )
 from sqlalchemy import func, or_, select, text, tuple_, update
 from sqlalchemy.orm import Session
@@ -637,6 +637,7 @@ class Variable(BaseModel):
     unit: str = Field("", max_length=20)
     dec: StrictInt | None = Field(None, ge=0, le=6)
     mul: Num | None = None
+    pos: Num | None = Field(None, ge=0, le=100)  # 物料计位置，占仓宽的百分比
     show: StrictBool = False
 
 
@@ -661,6 +662,10 @@ class Shape(BaseModel):
     rev: StrictBool = False  # 反向运行，只改动画方向
     size: Num | None = None
     thick: Num | None = None
+    high: Num | None = Field(None, ge=0.1, le=10000)
+    drop: Num | None = Field(None, ge=5, le=95)
+    span: Num | None = Field(None, ge=0.5, le=1000)
+    angle: Num | None = Field(None, ge=10, le=60)
     pts: list[tuple[Num, Num]] = []
     bind: dict[str, StrictBool | Num] = {}
     wait: dict[Literal["run", "fault", "value", "level"], Tag] = {}
@@ -716,7 +721,13 @@ class Screen(Names):
     @field_validator("data")
     @classmethod
     def drawing(cls, value):
-        Drawing.model_validate(value)  # 保留前端扩展字段
+        try:
+            Drawing.model_validate(value)  # 保留前端扩展字段
+        except ValidationError as exc:
+            # 1e999 等会解析成无穷大，不能随校验错误原样写回 JSON。
+            if any(e["type"] == "finite_number" for e in exc.errors()):
+                raise HTTPException(422) from exc
+            raise
         for shape in drawings.shapes(value):
             if "wait" in shape:
                 for key in shape.get("bind", {}):

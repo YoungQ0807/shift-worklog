@@ -108,7 +108,7 @@ def resolve(data, points, tags=None):
 def orebin_meters(shape):
     if shape.get("type") != "orebin":
         return ()
-    return islice((v for v in shape.get("vars") or [] if v.get("show") is True), 8)
+    return islice((v for v in shape.get("vars") or [] if v.get("show") is True), 12)
 
 
 def _number(value):
@@ -136,5 +136,8 @@ def signature(shape, by_id):
             point = var.get("point")
             tag = by_id.get(point, point) if point is not None else var.get("wait")
             mul = var.get("mul")
-            values["vars"].append((tag, 1 if mul is None else _number(mul)))
+            meter = [tag, 1 if mul is None else _number(mul)]
+            if var.get("pos") is not None:  # 未设置位置时保留旧摘要
+                meter.append(_number(var["pos"]))
+            values["vars"].append(meter)
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
