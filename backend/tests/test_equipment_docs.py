@@ -193,7 +193,7 @@ def test_cad_migration(engine):
     from sqlalchemy.orm import Session
 
     from app import migrate
-    from app.models import Equipment, EquipmentDocChunk
+    from app.models import EquipmentDocChunk
     from .test_migrations import _seed
 
     cfg = migrate.alembic_config()
@@ -201,9 +201,10 @@ def test_cad_migration(engine):
         cfg.attributes["connection"] = c
         command.upgrade(cfg, "0071")
         _seed(c)
+        # 0071 还没有厂部，按当时的设备表写入。
+        c.execute(text("INSERT INTO equipment (id, code, source_lang, translation_status, created_by, updated_by, "
+                       "created_at, updated_at) VALUES (1, 'CAD', 'en', 'pending', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
         with Session(c) as db:
-            db.add(Equipment(id=1, code="CAD", source_lang="en", created_by=1, updated_by=1))
-            db.flush()
             for i, ext in enumerate(["acad", "dxf", "pdf"], 1):
                 db.add(EquipmentDoc(id=i, equipment_id=1, title=ext, filename=ext, path=ext, size=1,
                                     content_type="application/" + ext, created_by=1))

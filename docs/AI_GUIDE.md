@@ -40,6 +40,7 @@ backend/
     security.py           密码哈希、JWT、get_current_user（含「必须先改密码」拦截）、图片签名
     permissions.py        ★ 角色权限：PERMS、Who、who(db, user)
     departments.py        ★ 车间：当前车间（get_dept 依赖，X-Department 头）、员工车间跟班组同步（before_flush）；`sees(who, 车间, 班组)` = 能不能看某车间，`require_active` = 停用的车间不收新工作
+    plant_owner.py        ★ 数据属于哪个厂（plant_id，before_flush 统一填；创建处不用管）。用 insert() / update() 绕过 ORM 写这些表时要自己填；新表要按厂分的加到这里
     audit.py              ★ 留痕：log() / log_changes()
     shifts.py             ★ 排班引擎（纯函数）：Cycle、TeamInfo、Schedule
     schedule_service.py   从库里构造 Schedule（含「成员带出来的班次」）、local_now()、循环校验

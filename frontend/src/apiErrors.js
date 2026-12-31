@@ -160,7 +160,7 @@ const T = {
   shop_used: ['车间下面还有单位，不能删除', 'U pogonu još ima jedinica, ne može se obrisati', 'The workshop still has units'],
   shop_name: ['请填写车间名称', 'Unesite naziv pogona', 'Enter a workshop name'],
   plant_name: ['请填写厂部名称', 'Unesite naziv celine', 'Enter a division name'],
-  plant_used: ['厂部下面还有车间（选矿厂固定保留），不能删除', 'Celina ima pogone (Flotacija uvek ostaje), ne može se obrisati', 'The division still has workshops (the concentrator always stays)'],
+  plant_used: ['厂部还有车间、人员或以前的数据（选矿厂固定保留），不能删除', 'Celina ima pogone, ljude ili ranije podatke (Flotacija uvek ostaje), ne može se obrisati', 'The division still has workshops, people or past data (the concentrator always stays)'],
   plant_missing: ['厂部不存在，请刷新页面', 'Celina ne postoji, osvežite stranu', 'Division not found, refresh the page'],
   order_stale: ['列表已经变了，请刷新页面后再排', 'Lista se promenila, osvežite stranu', 'The list has changed, refresh the page'],
   dept_keep: ['至少要保留一个在用的车间', 'Mora ostati bar jedan aktivan pogon', 'Keep at least one active workshop'],
