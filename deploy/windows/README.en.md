@@ -320,7 +320,7 @@ There are two services. They **start automatically when the PC starts** and rest
 5. When it is about to expire, that line shows a warning; create a new token and set it again before then.
 
 > The order matters: first update the server to a version that has "Set token…", set the token and make sure "Check for updates" works, and only **then** make the repository private.
-> Right after making it private, **click "Check for updates" once more**: while the repository is public, even a token without access to it passes the check. If it says the repository is not accessible, review step 2, create the token again and set it. If it is urgent, make the repository public again for now, or update by manual download as described below.
+> Right after making it private, **click "Check for updates" once more**: while the repository is public, even a token without access to it passes the check. If it says the repository is not accessible, review step 2, create the token again and set it. If it is urgent, update by manual download as described below.
 > If the page does not open, run `update.ps1 -Online` below on the server; if it cannot download, it asks you to paste the token (not shown, not saved). Do not type the token into a command.
 
 > Before the first use, update once on the server with the command below (older versions do not have this feature). After that you can always update from the web page.

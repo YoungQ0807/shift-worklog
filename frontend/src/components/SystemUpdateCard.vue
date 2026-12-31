@@ -149,8 +149,9 @@ async function poll() {
     </div>
     <p class="muted su-hint">{{ st.windows ? t('upd.hint') : t('upd.notWindows') }}</p>
     <p class="su-token">
-      <span class="muted">{{ t('upd.token') }}：</span><span :class="token.cls">{{ token.text }}</span>
+      <span class="muted">{{ t('upd.token') }}：</span>
       <el-button size="small" @click="openToken">{{ t('upd.tokenBtn') }}</el-button>
+      <span :class="token.cls">{{ token.text }}</span>
     </p>
     <!-- 检查结果：高度固定，内容多了在里面滚动，出来时下面不跳 -->
     <div class="su-result">
@@ -225,7 +226,7 @@ async function poll() {
 .su-now { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
 .su-now .el-button + .el-button { margin-left: 0; }
 .su-hint { margin: 8px 0; font-size: 13px; line-height: 1.5; }
-/* 按钮跟在文字后面；塞语长，窄屏会换行，先留够高度，设好或清除令牌后下面不跳 */
+/* 按钮在文字前面，文字变长时按钮不动；塞语长，窄屏会换行，先留够高度，设好或清除令牌后下面不跳 */
 .su-token { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0; font-size: 13px; line-height: 1.5; }
 @media (max-width: 900px) { .su-token { min-height: 52px; align-content: flex-start; } }
 @media (max-width: 600px) { .su-token { min-height: 118px; } }

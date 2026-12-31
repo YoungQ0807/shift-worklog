@@ -61,6 +61,7 @@ function Get-NewSource([string]$Url, [string]$Ref, [switch]$Ask) {
             $secure = Read-Host '请粘贴 GitHub 只读令牌（不显示、不保存），直接回车取消' -AsSecureString
             $typed = (New-Object Net.NetworkCredential('', $secure)).Password.Trim()
             if ($typed) {
+                $script:TypedToken = $typed   # 后面下载安卓安装包也用它，见 Get-UpdateToken
                 $Url = "$UpdateRepoApi/zipball/$Ref"
                 $req = @{ Headers = (Get-GitHubHeader $typed) }
                 continue

@@ -538,6 +538,9 @@ function Register-UpdateTask {
 # 先看网页「系统设置 → 系统更新 → 访问令牌」存的（加密在数据库里，由程序解密），没有再看 backend\.env 的 GITHUB_UPDATE_TOKEN
 function Get-UpdateToken {
     $ErrorActionPreference = 'Continue'   # 只在本函数内生效：程序写到错误输出的内容不当成致命错误
+    # update.ps1 -Online 刚才让人输入的（只在内存里，新版本的 update.ps1 由它调用，看得到这个变量）
+    $typed = Get-Variable -Name TypedToken -ValueOnly -ErrorAction SilentlyContinue
+    if ($typed) { return $typed }
     $ok = '^[A-Za-z0-9_.\-]{20,2000}$'
     if ((Test-Path $VenvPy) -and (Test-Path (Join-Path $Backend 'app\update_token.py'))) {
         Push-Location $Backend   # 程序从当前目录读 .env

@@ -78,6 +78,9 @@ with SessionLocal() as db:
     Pop-Location
     Assert ($saved -eq 0) '令牌加密存进了数据库'
     Assert ((ScriptToken) -ceq $env:CI_GITHUB_TOKEN) '脚本读得到数据库里的令牌'
+    $TypedToken = 'ci-typed'
+    Assert ((ScriptToken) -ceq 'ci-typed') '窗口里输入的令牌优先'
+    Remove-Variable TypedToken
     Remove-Item "$root\data\app" -Recurse -Force -ErrorAction SilentlyContinue
     $req = @{ id = 'ci1'; sha = $Sha; by = 'CI'; by_id = $null } | ConvertTo-Json
     [IO.File]::WriteAllText("$root\data\update-request.json", $req, (New-Object Text.UTF8Encoding $false))

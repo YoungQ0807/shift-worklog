@@ -322,7 +322,7 @@ Postoje dva servisa. **Sami se pokreću kada se računar uključi** i sami se po
 5. Kada se bliži istek, u tom redu se pojavljuje upozorenje; pre isteka napravite novi token i ponovo ga podesite.
 
 > Redosled je važan: prvo ažurirajte server na verziju koja ima „Podesi token…”, podesite token i uverite se da „Proveri ažuriranja” radi, pa **tek onda** repozitorijum učinite privatnim.
-> Odmah posle toga **još jednom kliknite „Proveri ažuriranja”**: dok je repozitorijum javan, proveru prolazi i token koji nema pristup tom repozitorijumu. Ako piše da repozitorijum nije dostupan, proverite korak 2, napravite novi token i ponovo ga podesite. Ako je hitno, privremeno vratite repozitorijum na javan ili ažurirajte ručnim preuzimanjem (ispod).
+> Odmah posle toga **još jednom kliknite „Proveri ažuriranja”**: dok je repozitorijum javan, proveru prolazi i token koji nema pristup tom repozitorijumu. Ako piše da repozitorijum nije dostupan, proverite korak 2, napravite novi token i ponovo ga podesite. Ako je hitno, ažurirajte ručnim preuzimanjem (ispod).
 > Ako se stranica ne otvara, na serveru pokrenite `update.ps1 -Online` (ispod); ako preuzimanje nije moguće, skripta traži da nalepite token (ne prikazuje se i ne čuva). Ne upisujte token u komandu.
 
 > Pre prvog korišćenja sistem treba jednom ažurirati na serveru komandom ispod (starije verzije nemaju ovu opciju). Posle toga uvek možete ažurirati sa stranice.
