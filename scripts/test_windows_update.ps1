@@ -113,18 +113,20 @@ try {
     Start-Service WorkRecordApp
     Start-Sleep -Seconds 1
     Stop-Service WorkRecordApp -Force
-    Write-Host "正常停下后的退出码：$((Get-CimInstance Win32_Service -Filter "Name='WorkRecordApp'").ExitCode)"
+    $exit = (Get-CimInstance Win32_Service -Filter "Name='WorkRecordApp'").ExitCode
+    Assert ($exit -eq 0) "正常停下后的退出码是 0（$exit），看不出刚崩溃过"
     Set-Service WorkRecordWincc -StartupType Manual   # 看看不是「自动」的会不会原样改回
     & {
         . "$repo\deploy\windows\common.ps1"
         Stop-AppServices -Force
     }
     $revived = $false
-    for ($i = 0; $i -lt 60 -and -not $revived; $i++) {
+    for ($i = 0; $i -lt 160 -and -not $revived; $i++) {   # 40 秒，比排着的 30 秒长：没等就返回的话这里能看到
         Start-Sleep -Milliseconds 250
         $revived = (Get-Service WorkRecordApp).Status -ne 'Stopped'
     }
-    ScmEvents $crashFrom | Out-Null
+    $ids = ScmEvents $crashFrom
+    Assert ($ids -contains 7031 -and $ids -contains 7032) '正常停过以后，早先排的重启还是来了，而且被拒绝了'
     Assert (-not $revived) '崩溃后又正常停过一次，也没有再被拉起来'
     Assert ([string](Get-Service WorkRecordWincc).StartType -eq 'Manual') '「手动」的服务改回了手动'
     # 禁用以后出错，启动类型也要改回来
