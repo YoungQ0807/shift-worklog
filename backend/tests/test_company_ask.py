@@ -1,4 +1,5 @@
 """公司级 AI 问答：查全部班组，只给系统管理员。"""
+import pytest
 from app import assistant, permissions
 from app.db import SessionLocal
 from app.models import Department, Task, User
@@ -23,3 +24,11 @@ def test_company_scope_covers_all_units(client, admin_h, rollback_case):
         first = db.query(Department).order_by(Department.id).first()
         assert all(name.startswith(first.name_zh) or " " in name for name in assistant._team_names(ctx).values())
         assert assistant.tool_on_duty(ctx)["on_duty"] >= 0
+
+
+@pytest.fixture(autouse=True)
+def _external_qa(monkeypatch):
+    """这里测的是问答本身：当作系统管理员已打开「发给外部服务」（开关本身在 test_outbound.py 测）。"""
+    from app import outbound
+
+    monkeypatch.setattr(outbound, "external_qa_allowed", lambda db: True)

@@ -493,3 +493,11 @@ def test_ai_slash_port_occupancy():
     changes[1]["values"]["a_port"] = "GE1/0/1"
     _, _, errors = topology_edit.plan(data, changes, "2026-12-26")
     assert "already used" in errors[0]
+
+
+@pytest.fixture(autouse=True)
+def _external_qa(monkeypatch):
+    """这里测的是问答本身：当作系统管理员已打开「发给外部服务」（开关本身在 test_outbound.py 测）。"""
+    from app import outbound
+
+    monkeypatch.setattr(outbound, "external_qa_allowed", lambda db: True)

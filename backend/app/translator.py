@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from . import llm_config
+from . import llm_config, outbound
 from .config import get_settings
 
 LANGS = ("zh", "sr", "en")
@@ -176,6 +176,9 @@ def _ask(messages: list[dict], parse, *, client: httpx.Client | None = None,
         "stream": False,
         **extra,
     }
+    hide = None if feature == "drawing" else outbound.redactor(cfg.base_url)  # 图纸翻译按用户要求不变
+    if hide:
+        body = hide.body(body)
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
     url = cfg.base_url.rstrip("/") + "/chat/completions"
     own = client is None
@@ -201,6 +204,8 @@ def _ask(messages: list[dict], parse, *, client: httpx.Client | None = None,
                 raise TranslationError(f"unexpected response: {llm_config.error_text(cfg, r.text, 300)}") from e
             if not isinstance(content, str):
                 raise TranslationError("unexpected response content")
+            if hide:
+                content = hide.restore(content)
             try:
                 return parse(content)
             except TranslationError as e:  # 内容不合格（如空内容），再试一次

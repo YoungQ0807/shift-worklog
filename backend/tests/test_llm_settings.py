@@ -399,3 +399,11 @@ def test_assistant_total_budget(client, admin_h, monkeypatch):
     response = client.post("/api/assistant/ask", headers=admin_h, json={"question": "test"})
     assert response.status_code == 502 and timeouts == [120, 120, 38] and clock[0] == 280
     assert "timeout" in response.json()["detail"]
+
+
+@pytest.fixture(autouse=True)
+def _external_qa(monkeypatch):
+    """这里测的是问答本身：当作系统管理员已打开「发给外部服务」（开关本身在 test_outbound.py 测）。"""
+    from app import outbound
+
+    monkeypatch.setattr(outbound, "external_qa_allowed", lambda db: True)

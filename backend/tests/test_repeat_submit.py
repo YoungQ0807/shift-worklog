@@ -173,6 +173,7 @@ def test_exam(client, room, shop):
 
 @pytest.mark.parametrize("cancel", [False, True])
 def test_proposal(client, admin_h, ledger, monkeypatch, cancel):
+    monkeypatch.setattr("app.outbound.external_qa_allowed", lambda db: True)
     q, _ = _ask(client, admin_h, monkeypatch, [
         {"action": "update", "item": "link", "target": "T-001", "values": {"a_port": "6"}}])
     path = f"/api/assistant/{q['id']}/proposal"

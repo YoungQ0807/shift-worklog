@@ -1,4 +1,5 @@
 import json
+import re
 import uuid
 
 import httpx
@@ -221,8 +222,9 @@ def test_names_pseudonymized_and_restored(client, admin_h, llm, data, masked):
     assert "张伟" in {p["name"] for p in rep["stats"]["people"]}  # 本地统计是真名
 
 
-def test_real_names_by_default(client, admin_h, llm, data):
-    """默认不隐去：真名发给模型；英语报告里中文名本地加拼音，模型自己写了拼音的不重复加。"""
+def test_real_names_by_default(client, admin_h, llm, data, monkeypatch):
+    """内网模型、默认不隐去：真名发给模型；英语报告里中文名本地加拼音，模型自己写了拼音的不重复加。"""
+    monkeypatch.setattr("app.outbound.is_local", lambda url: True)
     teams = {t["code"]: t["id"] for t in client.get("/api/teams", headers=admin_h).json()}
     ws = client.post("/api/workers/bulk", headers=admin_h, json={"names": ["李强"], "team_id": teams["T3"]}).json()
     h3 = login(client, "t3_leader1", "t3_leader1")
@@ -244,6 +246,26 @@ def test_real_names_by_default(client, admin_h, llm, data):
         rj = db.get(AiReport, r["id"]).report_json
     assert rj["summary"] == "李强 (Li Qiang) did one task; 李强 (Li Qiang) again"
     assert [a["who"] for a in rj["attention"]] == ["李强 (Li Qiang)"]  # 编出来的人不要
+
+
+def test_external_model_never_gets_names(client, admin_h, llm, data):
+    """外部服务：就算没勾「隐去姓名」，发出去的也只有代号，回来换回真名。"""
+    teams = {t["code"]: t["id"] for t in client.get("/api/teams", headers=admin_h).json()}
+    ws = client.post("/api/workers/bulk", headers=admin_h, json={"names": ["李强"], "team_id": teams["T3"]}).json()
+    client.post("/api/tasks", headers=login(client, "t3_leader1", "t3_leader1"), json={
+        "client_id": str(uuid.uuid4()), "lang": "zh", "recorded_at": _at(10),
+        "content": "李强更换 5 号泵", "worker_ids": [ws[0]["id"]]})
+
+    def reply(body):
+        code = re.search(r"NAME_X\d+", body["messages"][1]["content"]).group(0)
+        return json.dumps({"summary": f"{code} did one task", "points": [], "attention": []})
+
+    llm.reply = reply
+    r = client.post("/api/analysis", headers=admin_h,
+                    json={"start": START, "end": END, "team_id": data["team"], "lang": "zh"}).json()
+    assert "李强" not in json.dumps(llm.bodies[-1], ensure_ascii=False)
+    with SessionLocal() as db:
+        assert "NAME_X" not in db.get(AiReport, r["id"]).report_json["summary"]
 
 
 def test_pinyin_and_display():

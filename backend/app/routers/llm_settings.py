@@ -9,9 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
-from .. import analysis, audit, llm_config, translation_service, translator
-from ..db import get_db
-from ..models import User
+from .. import analysis, audit, llm_config, outbound, translation_service, translator
+from ..db import SessionLocal, get_db
+from ..models import AppSetting, User
 from ..security import require_admin
 
 router = APIRouter(prefix="/api/settings/llm", tags=["settings"])
@@ -46,6 +46,12 @@ class LLMOut(BaseModel):
     presets: dict
     thinking_supported: bool
     features: list[FeatureOut]
+    local: bool  # 接口在内网：AI 问答直接可用
+    external_qa: bool  # 允许 AI 问答发给外部服务
+
+
+class ExternalQaIn(BaseModel):
+    allowed: bool
 
 
 class LLMIn(BaseModel):
@@ -101,7 +107,9 @@ def _out() -> LLMOut:
     presets = {k: {kk: vv for kk, vv in v.items() if kk != "extra_body"} for k, v in llm_config.PRESETS.items()}
     for key, preset in presets.items():
         preset["thinking"] = "thinking" in llm_config.PRESETS[key]["extra_body"]
-    return LLMOut(thinking_supported=c.thinking_supported, features=[c.feature(k) for k in llm_config.FEATURES],
+    with SessionLocal() as db:
+        external_qa = outbound.external_qa_allowed(db)
+    return LLMOut(local=outbound.is_local(c.base_url), external_qa=external_qa, thinking_supported=c.thinking_supported, features=[c.feature(k) for k in llm_config.FEATURES],
                   provider=c.provider, base_url=c.base_url, translate_model=c.translate_model,
                   analysis_model=c.analysis_model, api_key_set=bool(c.api_key),
                   api_key_hint=llm_config.key_hint(c.api_key), source=c.source, presets=presets)
@@ -159,6 +167,21 @@ def reset_llm(db: Session = Depends(get_db), admin: User = Depends(require_admin
               old={"features": old}, new={"features": {}})
     db.commit()
     llm_config.invalidate()
+    return _out()
+
+
+@router.put("/external-qa", response_model=LLMOut)
+def put_external_qa(body: ExternalQaIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    old = outbound.external_qa_allowed(db)
+    row = db.get(AppSetting, outbound.QA_KEY)
+    if row is None:
+        db.add(AppSetting(key=outbound.QA_KEY, value=body.allowed))
+    else:
+        row.value = body.allowed
+    if old != body.allowed:
+        audit.log(db, user_id=admin.id, action="update", entity="setting", entity_id=outbound.QA_KEY,
+                  old={"allowed": old}, new={"allowed": body.allowed})
+    db.commit()
     return _out()
 
 
