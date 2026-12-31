@@ -1,7 +1,7 @@
 """发给外部 AI 之前的脱敏（用户 2026-12-31）。
 
 三个发送出口（translator._ask、analysis.call_model、assistant._post）都在这里过一遍：人名、工号、邮箱、
-电话、证件号、IP、MAC 换成代号，回答回来在内网换回去。对话的每一轮（含查询结果和历史）都重新过一遍。
+电话、证件号、IP、MAC、设备位号、网络设备名换成代号，回答回来在内网换回去。对话的每一轮（含查询结果和历史）都重新过一遍。
 代号对照只在内存里。设备名称、故障描述这类正文照常发送；图纸翻译和扫描件识别按用户要求不变。
 发给本地模型（内网地址）时不处理。
 """
@@ -42,6 +42,19 @@ def is_local(base_url: str) -> bool:
     return host == "localhost" or bool(ip and (ip.is_private or ip.is_loopback or ip.is_link_local))
 
 
+def _things() -> list[str]:
+    """设备位号和网络设备名。只收像编号的（三个字符以上、带字母或数字）：
+    “服务器”这类普通词换掉会让翻译和回答看不懂。"""
+    from .db import SessionLocal
+    from .models import Equipment, TopologyLedger
+
+    with SessionLocal() as db:
+        found = set(db.scalars(select(Equipment.code)))
+        for data in db.scalars(select(TopologyLedger.data)):
+            found |= {str(d.get("设备名") or "") for d in (data or {}).get("devices") or [] if isinstance(d, dict)}
+    return [t.strip() for t in found if len(t.strip()) >= 3 and re.search("[A-Za-z0-9]", t)]
+
+
 def _ip(text: str):
     try:
         return ipaddress.ip_address(text)
@@ -65,7 +78,7 @@ def _people() -> tuple[list[str], list[str]]:
 class Redactor:
     """一次请求用一个：同样的内容按同样的顺序得到同样的代号。"""
 
-    def __init__(self, names: list[str], numbers: list[str]):
+    def __init__(self, names: list[str], numbers: list[str], things: list[str] = ()):
         self.real: dict[str, str] = {}  # 代号 → 原文
         self._code: dict[str, str] = {}
         self._alias: dict[str, str] = {}  # 名字的拼音写法 → 原名
@@ -93,6 +106,11 @@ class Redactor:
             alts = [r"(?<![A-Za-z0-9_.-])" + re.escape(n) + end for n in numbers if len(n) >= 3]
             alts += [f"(?<={re.escape(label)})" + re.escape(n) + end for n in numbers if len(n) < 3 for label in _LABELS]
             groups.append(("NO", "|".join(alts)))
+        if things:  # 中文开头 / 结尾的设备名紧挨着中文也要认；编号不能只认出半截
+            alts = [(f"(?<![{_W}])" if re.match(f"[{_W}]", t) else "") + re.escape(t)
+                    + (f"(?![{_W}]|-[0-9A-Za-z])" if re.search(f"[{_W}]$", t) else "")
+                    for t in sorted(things, key=len, reverse=True)]
+            groups.append(("TAG", "|".join(alts)))
         self._re = re.compile("|".join(f"(?P<{k}>{p})" for k, p in groups))
 
     def _replace(self, m: re.Match) -> str:
@@ -135,7 +153,7 @@ class Redactor:
                 return m.group(0)
             return pseudonym.pinyin_name(value) if latin and m.group(0).startswith("NAME_") else value
 
-        return re.sub(r"(?:NAME|NO|MAIL|TEL|ID|IP|MAC)_X\d{2,}", back, s)
+        return re.sub(r"(?:NAME|NO|TAG|MAIL|TEL|ID|IP|MAC)_X\d{2,}", back, s)
 
     def _walk(self, value, latin: bool = False):
         if isinstance(value, str):
@@ -171,15 +189,15 @@ class Redactor:
         return reply
 
 
-QA_KEY = "ai_external_qa"  # 系统设置「允许 AI 问答发给外部服务」，默认关
+QA_KEY = "ai_external_qa"  # 系统设置「AI 问答发给外部服务（脱敏后）」，默认开（用户 2026-12-31：AI 不能停用）
 
 
 def external_qa_allowed(db) -> bool:
     from .models import AppSetting
 
     row = db.get(AppSetting, QA_KEY)
-    return row is not None and row.value is True
+    return row is None or row.value is True
 
 
 def redactor(base_url: str) -> Redactor | None:
-    return None if is_local(base_url) else Redactor(*_people())
+    return None if is_local(base_url) else Redactor(*_people(), _things())

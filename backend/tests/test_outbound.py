@@ -69,14 +69,21 @@ def test_every_round_is_masked(monkeypatch):
     assert body["messages"][-1]["content"].endswith('"10.1.2.3"}')  # 原来的对话不改
 
 
-def test_external_qa_is_closed_by_default(client, admin_h, monkeypatch):
+def test_equipment_and_network_names():
+    r = outbound.Redactor([], [], ["PU-101", "核心交换机1#"])
+    hidden = r.mask("PU-101 漏油，核心交换机1#掉线；PU-1012 正常")
+    assert hidden == "TAG_X01 漏油，TAG_X02掉线；PU-1012 正常"
+    assert r.restore(hidden) == "PU-101 漏油，核心交换机1#掉线；PU-1012 正常"
+
+
+def test_external_qa_is_open_by_default_and_can_be_closed(client, admin_h, monkeypatch):
     calls = []
     monkeypatch.setattr(translation_service, "client_factory",
                         lambda: httpx.Client(transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(500))))
     url = "/api/settings/llm/external-qa"
-    client.put(url, headers=admin_h, json={"allowed": False})
+    assert client.get("/api/settings/llm", headers=admin_h).json()["external_qa"] is True
+    out = client.put(url, headers=admin_h, json={"allowed": False}).json()
+    assert out["external_qa"] is False and out["local"] is False
     r = client.post("/api/assistant/ask", headers=admin_h, json={"question": "x", "company": True})
     assert r.status_code == 403 and not calls
-    out = client.put(url, headers=admin_h, json={"allowed": True}).json()
-    assert out["external_qa"] is True and out["local"] is False
-    client.put(url, headers=admin_h, json={"allowed": False})
+    client.put(url, headers=admin_h, json={"allowed": True})
