@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import ai_changes, assistant, dispatch, permissions, task_service
+from .. import ai_changes, assistant, dispatch, llm_config, outbound, permissions, task_service
 from ..db import begin_sqlite_write, get_db
 from ..departments import get_dept
 from ..models import AiQuestion, User, Worker, utcnow
@@ -66,6 +66,9 @@ def _require_ask(db: Session, user: User) -> permissions.Who:
 def ask(body: AskIn, db: Session = Depends(get_db), user: User = Depends(get_current_user),
         dept: int | None = Depends(get_dept)):
     w = _require_ask(db, user)
+    # 问答会把工单、人员、设备、网络资料交给模型：默认只给本地模型（用户 2026-12-31）
+    if not (outbound.is_local(llm_config.current().base_url) or outbound.external_qa_allowed(db)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "AI assistant is closed for external AI services")
     if body.company:
         permissions.require(w.is_admin, "admin only")
         dept = None

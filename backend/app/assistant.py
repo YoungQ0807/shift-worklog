@@ -22,7 +22,7 @@ import httpx
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import ai_changes, app_settings, departments, dispatch, knowledge, llm_config, permissions, planning_service
+from . import ai_changes, app_settings, departments, dispatch, knowledge, llm_config, outbound, permissions, planning_service
 from . import roster, task_equipment, topology, topology_edit, translation_service, work_periods
 from .models import (Department, Equipment, EquipmentDoc, EquipmentPart, SpareBalance, SparePart, Task, Team, TopologyLedger,
                      Plant, User, Worker, Workshop, utcnow)
@@ -675,6 +675,9 @@ def _remaining(deadline: float) -> float:
 
 def _post(client: httpx.Client, cfg, body: dict, *, deadline: float = float("inf")) -> dict:
     url = cfg.base_url.rstrip("/") + "/chat/completions"
+    hide = outbound.redactor(cfg.base_url)
+    if hide:
+        body = hide.body(body)
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
     last = None
     timeout = 120 if llm_config.thinking_enabled(body) else CALL_TIMEOUT
@@ -694,7 +697,8 @@ def _post(client: httpx.Client, cfg, body: dict, *, deadline: float = float("inf
         if r.status_code != 200:
             raise AssistantError(f"HTTP {r.status_code}: {llm_config.error_text(cfg, r.text, 200)}")
         try:
-            return r.json()
+            reply = r.json()
+            return hide.answer(reply) if hide and isinstance(reply, dict) else reply
         except ValueError:
             last = "invalid response"
     _remaining(deadline)

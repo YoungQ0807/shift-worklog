@@ -76,6 +76,12 @@ const payload = () => ({
   features: Object.fromEntries(Object.entries(form.features).map(([k, f]) => [k, { model: f.model || '', thinking: f.thinking }])),
 })
 
+// 问答会带工单、人员、设备、网络资料：发给外部服务默认关，打开要确认
+async function setExternal(allowed) {
+  if (allowed) await confirmBox(t('sys.extQaConfirm'), t('sys.extQa'), { type: 'warning' })
+  cur.value = { ...cur.value, external_qa: (await api.put('/settings/llm/external-qa', { allowed })).data.external_qa }
+  ElMessage.success(t('common.saved'))
+}
 async function fetchModels() {
   busy.models = true
   const no = ++modelsNo
@@ -126,6 +132,11 @@ onMounted(load)
       </div>
     </template>
     <el-alert :title="t('sys.fixedNote')" type="info" :closable="false" show-icon class="mb" />
+    <div class="ext-qa">
+      <el-switch :model-value="cur.local || cur.external_qa" :disabled="cur.local" :aria-label="t('sys.extQa')"
+                 :before-change="() => setExternal(!cur.external_qa).then(() => false, () => false)" />
+      <div><b>{{ t('sys.extQa') }}</b><div class="muted">{{ cur.local ? t('sys.extQaLocal') : t('sys.extQaNote') }}</div></div>
+    </div>
     <el-form label-width="auto" label-position="left" class="ai-form" style="max-width: 640px">
       <el-form-item :label="t('sys.provider')">
         <el-select v-model="form.provider" style="width: 100%" @change="changeProvider">
@@ -204,6 +215,7 @@ onMounted(load)
 
 <style scoped>
 .mb { margin-bottom: 12px; }
+.ext-qa { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; max-width: 640px; line-height: 1.5; }
 .hdr { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .muted { color: var(--el-text-color-secondary); font-size: 13px; font-weight: normal; }
 .row { display: flex; gap: 8px; width: 100%; }

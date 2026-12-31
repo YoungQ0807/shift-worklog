@@ -668,3 +668,11 @@ def test_equipment_history_gives_part_models(client, admin_h, equip):
         ctx = assistant.Ctx(db, user, permissions.who(db, user), 1, "en")
         got = assistant.tool_equipment_history(ctx, equip["code"])["equipment"][0]
     assert got["parts"] == [{"name": "Motor", "model": "1LE1001", "manufacturer": "Siemens"}]
+
+
+@pytest.fixture(autouse=True)
+def _external_qa(monkeypatch):
+    """这里测的是问答本身：当作系统管理员已打开「发给外部服务」（开关本身在 test_outbound.py 测）。"""
+    from app import outbound
+
+    monkeypatch.setattr(outbound, "external_qa_allowed", lambda db: True)

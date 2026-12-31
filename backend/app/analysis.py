@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from . import attendance_service as att, work_periods
-from . import app_settings, llm_config, overtime_service, planning_service, translation_service
+from . import app_settings, llm_config, outbound, overtime_service, planning_service, translation_service
 from .analysis_html import KINDS, LABELS, PRIORITIES
 from .db import SessionLocal
 from .models import AiReport, Task, TaskHandover, Team, Worker, utcnow
@@ -375,6 +375,9 @@ def call_model(messages: list[dict], parse=parse_report, *, feature: str, attemp
         raise AnalysisError("AI API not configured")
     model, extra = cfg.use(feature)
     body = {"model": model, "messages": messages, "stream": False, "response_format": {"type": "json_object"}, **extra}
+    hide = outbound.redactor(cfg.base_url)
+    if hide:
+        body = hide.body(body)
     headers = {"Authorization": f"Bearer {cfg.api_key}"}
     url = cfg.base_url.rstrip("/") + "/chat/completions"
     last = None
@@ -394,7 +397,8 @@ def call_model(messages: list[dict], parse=parse_report, *, feature: str, attemp
                 raise AnalysisError(f"HTTP {r.status_code}: {llm_config.error_text(cfg, r.text, 300)}")
             try:
                 j = r.json()
-                report = parse(j["choices"][0]["message"]["content"])
+                content = j["choices"][0]["message"]["content"]
+                report = parse(hide.restore(content) if hide else content)
             except (ValueError, KeyError, IndexError, TypeError, RecursionError):
                 last = "invalid JSON report or missing summary"
                 continue
