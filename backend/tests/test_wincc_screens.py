@@ -67,8 +67,9 @@ def test_validation(api, client, admin_h):
                  {"value": ["ZZ", "Y"]}, {"value": ["Z"]}]:
         api("POST", body=dict(data={"items": [{"wait": wait}]}), status=422)
     headers = admin_h | {"Content-Type": "application/json"}
-    invalid = '{"data":{"items":[{"bind":{"mul":1e999}}]}}'
-    assert client.post(URL, headers=headers, content=invalid).status_code == 422
+    for shape in ['{"bind":{"mul":1e999}}', '{"high":1e999}', '{"vars":[{"id":"m","pos":1e999}]}']:
+        invalid = '{"data":{"items":[' + shape + ']}}'
+        assert client.post(URL, headers=headers, content=invalid).status_code == 422
     for items in [[], [EMPTY] * 31, [EMPTY | dict(name_en=" ")], [EMPTY | dict(html="a\0")],
                   [EMPTY | dict(target_id=1)] * 2, [EMPTY | dict(tags={"1": ["z", "X"]})]]:
         api("POST", "/import", dict(items=items, dry_run=True), 422)
@@ -144,20 +145,66 @@ def test_hidden_points(api, hidden_points):
     assert row["data"]["items"][0]["bind"] == dict(run=pid, value=pid, fault=inactive)
 
 
+def test_orebin_validation(api):
+    meter = dict(id="m", show=True)
+    shape = dict(type="orebin", vars=[meter])
+    body = dict(data=dict(items=[shape]))
+    for key, low, high in [("pos", 0, 100), ("high", 0.1, 10000), ("drop", 5, 95),
+                           ("span", 0.5, 1000), ("angle", 10, 60)]:
+        target = meter if key == "pos" else shape
+        for value in (low - 0.01, high + 0.01, str(low), True):
+            target[key] = value
+            api("POST", body=body, status=422)
+        target[key] = None
+    api("POST", body=body)
+
+
+def test_orebin_round_trip(api, hidden_points):
+    pid, _ = hidden_points
+    data = dict(items=[
+        dict(type="orebin", high=h, drop=d, span=s, angle=a,
+             vars=[dict(id="m", show=True, point=pid, pos=p)])
+        for h, d, s, a, p in [(0.1, 5, 0.5, 10, 0), (10000, 95, 1000, 60, 100), (9, 25, 12, 35, 42.5)]
+    ])
+    sid = api("POST", body=dict(data=data))["id"]
+    exported = next(r["data"] for r in api() if r["id"] == sid)
+    assert exported == data
+    item = EMPTY | dict(data=exported, tags={str(pid): PAIR})
+    res = api("POST", "/import", dict(items=[item], dry_run=False))["results"][0]
+    assert res["bound"] == 3
+    assert next(r["data"] for r in api() if r["id"] == res["id"]) == data
+
+
+def test_orebin_legacy_signature():
+    meter = dict(show=True, point=1)
+    shape = dict(type="orebin", vars=[meter])
+    old = "56707afdabf36d1ffb16d6b29992e901b4bb2cb54095d033a9c7cd2b2862dd45"
+    assert signature(shape, {1: PAIR}) == old
+    meter["pos"] = None
+    assert signature(shape, {1: PAIR}) == old
+    meter["pos"] = 0
+    left = signature(shape, {1: PAIR})
+    assert left != old
+    meter["pos"] = 0.0
+    assert signature(shape, {1: PAIR}) == left
+    meter["pos"] = 50
+    assert signature(shape, {1: PAIR}) != left
+
+
 def test_orebin_signature():
     points = {1: PAIR, 2: ["Y", PAIR[1]]}
-    meters = [dict(show=True, point=i) for i in range(1, 10)]
-    hidden = dict(show=False, point=10)
+    meters = [dict(show=True, point=i) for i in range(1, 14)]
+    hidden = dict(show=False, point=14, pos=20)
     shape = dict(type="orebin", vars=meters)
     sig = signature(shape, points)
-    assert signature(dict(type="orebin", vars=[hidden, *meters[:8]]), points) == sig
-    assert signature(dict(type="orebin", vars=meters[:7]), points) != sig
+    assert signature(dict(type="orebin", vars=[hidden, *meters[:12]]), points) == sig
+    assert signature(dict(type="orebin", vars=meters[:11]), points) != sig
     assert signature(shape | dict(high=10), points) != sig
     assert signature(shape | dict(vars=[meters[1], meters[0], *meters[2:]]), points) != sig
     for change in (dict(point=2), dict(show=False), dict(mul=0), dict(mul=1.5)):
         assert signature(shape | dict(vars=[meters[0] | change, *meters[1:]]), points) != sig
     meters[0] = dict(show=True, wait=PAIR, mul=1.0, label_zh="DEMO", unit="m", dec=2)
-    assert signature(shape | dict(high=9.0, drop=50, x=1, label_zh="DEMO"), points) == sig
+    assert signature(shape | dict(high=9.0, drop=50, span=12, angle=35, x=1, label_zh="DEMO"), points) == sig
 
 
 def test_other_shape_keeps_original_signature():
