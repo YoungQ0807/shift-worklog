@@ -346,4 +346,5 @@ def delete_plant(plant_id: int, db: Session = Depends(get_db), admin: User = Dep
     audit.log(db, user_id=admin.id, action="delete", entity="plant", entity_id=plant.id,
               old={"name_zh": plant.name_zh, "code": plant.code})
     db.delete(plant)
+    # 历史记录等也会引用厂部。由外键统一拦截，area_admins 仍级联删除。
     _commit(db, 409, "division in use")

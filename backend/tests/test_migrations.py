@@ -195,8 +195,10 @@ def test_audit_trigger_installed_by_migration(engine):
 
 def _seed(c):
     if not c.execute(text("SELECT count(*) FROM departments")).scalar():  # 迁移 0017 会建默认车间；create_all 不会
-        c.execute(text("INSERT INTO departments (id, code, name_zh, name_sr, name_en, sort_order, is_active, created_at) "
-                       "VALUES (1, 'D1', '车间', 'Pogon', 'Workshop', 0, true, CURRENT_TIMESTAMP)"))
+        c.execute(text("INSERT INTO plants (id, code, name_zh, name_sr, name_en, sort_order) "
+                       "VALUES (1, 'concentrator', '选矿厂', 'P', 'P', 0)"))
+        c.execute(text("INSERT INTO departments (id, code, name_zh, name_sr, name_en, sort_order, is_active, created_at, plant_id) "
+                       "VALUES (1, 'D1', '车间', 'Pogon', 'Workshop', 0, true, CURRENT_TIMESTAMP, 1)"))
     c.execute(text("INSERT INTO teams (id, code, name_zh, name_sr, name_en, kind, pattern, cycle_start, holiday_off, "
                    "is_main, sort_order, department_id) VALUES (1, 'T1', '1班', 'Smena 1', 'Team 1', 'cycle', "
                    "'[\"day\",\"day\",\"middle\",\"middle\",\"night\",\"night\",\"off\",\"off\"]', "
@@ -685,3 +687,74 @@ def test_0087_downgrade_moves_shops_of_added_divisions(engine):
         cfg.attributes["connection"] = c
         command.downgrade(cfg, "0086")
         assert c.execute(text("SELECT plant FROM workshops WHERE name_zh = '锅炉'")).scalar() == "concentrator"
+
+
+def test_0093_plant_owner(engine, caplog):
+    import json
+
+    cfg = migrate.alembic_config()
+    with engine.begin() as c:
+        cfg.attributes["connection"] = c
+        command.upgrade(cfg, "0092")
+        _seed(c)
+        plants = dict(c.execute(text("SELECT code, id FROM plants")).all())
+        mine, default = plants["mining"], plants["concentrator"]
+        c.execute(text("INSERT INTO workshops (id, name_zh, name_sr, name_en, plant, sort_order, created_at) "
+                       "VALUES (9, '矿', 'M', 'M', 'mining', 0, CURRENT_TIMESTAMP)"))
+        c.execute(text("UPDATE departments SET workshop_id=9 WHERE id=1"))
+        c.execute(text("INSERT INTO departments (id, code, name_zh, name_sr, name_en, sort_order, created_at) "
+                       "VALUES (2, 'D2', '直属', 'D', 'D', 2, CURRENT_TIMESTAMP)"))
+        c.execute(text("INSERT INTO equipment (id, code, source_lang, translation_status, department_id, "
+                       "created_by, updated_by, created_at, updated_at) VALUES "
+                       "(1, 'A', 'zh', 'done', 1, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+                       "(2, 'B', 'zh', 'done', NULL, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+        c.execute(text("INSERT INTO projects (team_id, source_lang, translation_status, created_by, updated_by, "
+                       "created_at, updated_at) VALUES (1, 'zh', 'done', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+        c.execute(text("INSERT INTO spare_parts (id, code, department_id, created_by, updated_by, created_at, updated_at) "
+                       "VALUES (1, 'S', 1, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"))
+        c.execute(text("INSERT INTO spare_balances (id, spare_id, location) VALUES (1, 1, 'A')"))
+        c.execute(text("INSERT INTO spare_movements (client_id, group_id, department_id, spare_id, balance_id, kind, "
+                       "quantity, before_qty, after_qty, user_id, at) VALUES ('m','g',1,1,1,'in',1,0,1,1,CURRENT_TIMESTAMP)"))
+        c.execute(text('INSERT INTO ai_reports (id, department_id, team_id, created_at, start, "end", lang, status, model) '
+                       "VALUES (:id,:dept,:team,CURRENT_TIMESTAMP,'2026-12-01','2026-12-01','zh','done','')"),
+                  [dict(id=1, dept=2, team=1), dict(id=2, dept=None, team=1), dict(id=3, dept=None, team=None)])
+        c.execute(text("INSERT INTO wincc_sources (code, name, allowed_ip) VALUES ('A', 'A', '')"))
+        c.execute(text("INSERT INTO wincc_out_pushes (name, url_enc) VALUES ('a', ''), ('b', '')"))
+        c.execute(text("DELETE FROM wincc_out_pushes WHERE id=2"))
+
+    for attempt in range(2):
+        with engine.begin() as c:
+            cfg.attributes["connection"] = c
+            command.upgrade(cfg, "0093")
+            for table in ("departments", "equipment"):
+                assert c.scalars(text(f"SELECT plant_id FROM {table} ORDER BY id")).all() == [mine, default]
+            for table in ("tasks", "projects", "spare_movements"):
+                assert c.scalars(text(f"SELECT plant_id FROM {table}")).one() == mine
+            assert c.scalars(text("SELECT plant_id FROM ai_reports ORDER BY id")).all() == [default, mine, None]
+            assert "ai_reports 无法确定归属 1 条" in caplog.text
+            assert c.scalar(text("SELECT plant_id FROM wincc_sources")) == default
+            assert c.scalar(text("SELECT plant_id FROM wincc_out_pushes")) == default
+            assert c.scalar(text("SELECT count(*) FROM task_workers")) == 1
+            value = c.scalar(text("SELECT value FROM app_settings WHERE key='instance_id'"))
+            if engine.dialect.name == "sqlite":
+                value = json.loads(value)
+            assert uuid.UUID(value).version == 4
+            if attempt == 0:
+                instance = value
+                command.downgrade(cfg, "0092")
+                assert "plant_id" not in {col["name"] for col in inspect(c).get_columns("tasks")}
+                assert c.scalar(text("SELECT content_zh FROM tasks")) == "检查球磨机"
+            else:
+                assert value == instance
+                c.execute(text("INSERT INTO wincc_out_pushes (name, url_enc) VALUES ('c', '')"))
+                assert c.scalar(text("SELECT id FROM wincc_out_pushes WHERE name='c'")) == 3
+
+
+def test_0093_missing_concentrator(engine):
+    cfg = migrate.alembic_config()
+    with engine.begin() as c:
+        cfg.attributes["connection"] = c
+        command.upgrade(cfg, "0092")
+        c.execute(text("DELETE FROM plants WHERE code='concentrator'"))
+        with pytest.raises(RuntimeError, match="concentrator"):
+            command.upgrade(cfg, "0093")
