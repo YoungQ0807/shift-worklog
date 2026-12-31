@@ -75,6 +75,8 @@ const APP = (() => {
     let v = false; const d = dialog(t('title'), h('p', {}, text), [[t('cancel'), '', () => {}], [okText || t('ok'), danger ? 'danger' : 'primary', () => { v = true; }]]);
     d.addEventListener('close', () => res(v)); d.querySelectorAll('.foot button')[danger ? 0 : 1].focus();
   });
+  /** 导出、导入以前先问服务器：核对权限并留痕（/api/transfers），没有权限会抛错 */
+  const transfer = kind => call('/../transfers', { method: 'POST', body: { kind } });
   /** 存文件。安卓 App 里没存成会抛错：先备份再删除、覆盖的地方一定要 await */
   async function download(nameText, data, type) { const b = data instanceof Blob ? data : new Blob([data], { type }); let save; try { save = window.top.__wrSave; } catch { /* 被别的网站嵌着 */ } if (save) return save(b, nameText); if (/WorkRecordApp\//.test(navigator.userAgent)) throw Error(t('appSave')); const u = URL.createObjectURL(b), a = h('a', { href: u, download: nameText }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); }
   const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; };
@@ -161,6 +163,6 @@ const APP = (() => {
     drawSources(); if (A.only == null) { go(A.offline ? 'flow' : A.disp.tabs()[0]); return; }
     try { await A.panel.alone(v, A.only); } catch (e) { v.replaceChildren(h('div', { class: 'empty' }, t('failed', { x: e.message }), h('div', { class: 'row' }, h('button', { onclick: () => location.reload() }, t('retry'))))); }
   }
-  return Object.assign(A, { $, h, t, locale, code, call, fail, toast, name, pname, pshow, drawTabs, fmt, time, pct, now, dialog, ask, download, stamp, picker, usable, number, valid, pkey, go, loadPoints, fillPoints, setLang, start, dirty: () => !!A.isDirty?.() });
+  return Object.assign(A, { $, h, t, locale, code, call, fail, toast, name, pname, pshow, drawTabs, fmt, time, pct, now, dialog, ask, transfer, download, stamp, picker, usable, number, valid, pkey, go, loadPoints, fillPoints, setLang, start, dirty: () => !!A.isDirty?.() });
 })();
 window.winccApp = APP; // 外层页面（views/Wincc.vue）用：换语言、离开前检查

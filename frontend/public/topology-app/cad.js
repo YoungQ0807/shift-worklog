@@ -725,6 +725,7 @@ async function exportDxf() {
   try {
     const mode = (document.getElementById('cadLang') || {}).value || 'bi';
     try { localStorage.setItem('ptopo-cadlang', mode); } catch (_) {}
+    await askTransfer('topology_dxf');
     const r = await buildDxf(mode);
     const name = `网络拓扑图_${{ zh: 'CN', en: 'EN', sr: 'SR', bisr: 'CN-SR' }[mode] || 'CN-EN'}_${cadDate().replace(/-/g, '')}.dxf`;
     const blob = new Blob([r.text], { type: 'application/dxf' });

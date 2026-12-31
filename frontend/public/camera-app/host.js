@@ -33,14 +33,16 @@ const HOST = (() => {
   const OFF = document.currentScript.dataset.offline !== undefined; // 下载的离线查看版：数据和程序都在这一个文件里
   const OFF_TAG = '<script id="offlineData" type="application/json">';
   const H = {
-    lang: Math.max(0, CODES.indexOf(q.get('lang'))), version: 0, canEdit: false, userId: 0, conflict: false,
+    lang: Math.max(0, CODES.indexOf(q.get('lang'))), version: 0, canEdit: false, canExport: false, canImport: false, userId: 0, conflict: false,
     photoUrls: {}, photoThumbs: {}, photoInfo: {}, texts: {}, key: 'camera-topology',
     t(k, v = {}) { return T[k][H.lang].replace(/\{(\w)\}/g, (_, n) => v[n] ?? ''); },
+    /** 导出、导入以前先问服务器：核对权限并留痕（/api/transfers），没有权限会抛错 */
+    transfer: kind => H.call('/../transfers', { method: 'POST', body: JSON.stringify({ kind }) }),
     async call(path, opt = {}) {
       const headers = { Authorization: 'Bearer ' + (localStorage.getItem('token') || '') };
       if (typeof opt.body === 'string') headers['Content-Type'] = 'application/json';
       const r = await fetch('/api/camera-topology' + path, { ...opt, headers, cache: 'no-store' });
-      if (r.ok) return r.json();
+      if (r.ok) return r.status === 204 ? null : r.json();
       if (r.status === 401 && window.parent !== window) window.parent.postMessage({ type: 'topology-auth' }, location.origin);
       let detail = ''; try { detail = (await r.json()).detail; } catch { /* 不是 JSON */ }
       throw Object.assign(Error(typeof detail === 'string' && detail ? detail : 'HTTP ' + r.status), { status: r.status });
@@ -60,7 +62,7 @@ const HOST = (() => {
     showConflict() {
       if (H.conflict) return; H.conflict = true;
       const bar = el('div', undefined, 'host-bar'), get = el('button', H.t('download')), go = el('button', H.t('reload'), 'primary');
-      get.onclick = () => H.app.exportData();
+      get.onclick = () => H.app.exportData('camera_backup');
       go.onclick = () => { H.dropDraft(); H.reloading = true; location.reload(); };
       bar.append(el('span', H.t('conflict')), get, go); document.body.prepend(bar);
     },
@@ -97,6 +99,7 @@ const HOST = (() => {
       if (!confirm(ask)) return;
       const box = el('dialog', undefined, 'host-wait'), line = el('p'); box.append(line); box.oncancel = e => e.preventDefault(); document.body.append(box); box.showModal();
       try {
+        await H.transfer('camera_import');
         if (!await H.app.flush()) throw Error('save');
         const renamed = new Map(); let n = 0;
         for (const id of d.used) {
@@ -143,7 +146,7 @@ const HOST = (() => {
     dirty: () => !!H.app?.dirty(),
     flush: () => H.app ? H.app.flush() : Promise.resolve(true),
     label() { const b = document.getElementById('history'); if (b) b.textContent = H.t('history'); const e = document.getElementById('hostEmpty');
-      if (e) { e.querySelector('p').textContent = H.t(H.canEdit ? 'empty' : 'emptyView'); const go = e.querySelector('button'); if (go) go.textContent = H.t('importData'); } },
+      if (e) { e.querySelector('p').textContent = H.t(H.canImport ? 'empty' : 'emptyView'); const go = e.querySelector('button'); if (go) go.textContent = H.t('importData'); } },
   };
   // ---- 离线查看版 ----
   // 把页面、样式、程序和数据装进一个 HTML；d 和「导出数据」的内容一样，另带小图
@@ -176,7 +179,7 @@ const HOST = (() => {
     const wait = document.getElementById('hostWait');
     try {
       const d = await H.call('');
-      Object.assign(H, { version: d.version, canEdit: d.can_edit, userId: d.user_id, texts: d.texts, key: 'camera-topology.u' + d.user_id, empty: !d.nodes });
+      Object.assign(H, { version: d.version, canEdit: d.can_edit, canExport: d.can_export, canImport: d.can_import, userId: d.user_id, texts: d.texts, key: 'camera-topology.u' + d.user_id, empty: !d.nodes });
       for (const [id, p] of Object.entries(d.photos)) { H.photoUrls[id] = p.url; H.photoInfo[id] = { width: p.width, height: p.height, file: id + '.jpg' }; }
       const nodes = d.nodes || [], server = JSON.stringify(nodes), k = H.key;
       const draft = localStorage.getItem(k), dirty = draft !== null && draft !== localStorage.getItem(k + '.confirmed');
@@ -186,10 +189,10 @@ const HOST = (() => {
       if (!stale) localStorage.setItem(k + '.base', String(d.version));
       localStorage.setItem(k + '.maxDevice', String(d.device_max));
       globalThis.cadTopology = nodes;
-      document.body.classList.toggle('read-only', !H.canEdit);
+      for (const [c, on] of [['read-only', !H.canEdit], ['no-export', !H.canExport], ['no-import', !H.canImport]]) document.body.classList.toggle(c, on);
       if (H.empty) {
         const e = el('div'); e.id = 'hostEmpty'; e.append(el('p'));
-        if (H.canEdit) { const go = el('button'); go.type = 'button'; go.className = 'primary'; go.onclick = () => document.getElementById('restore').click(); e.append(go); }
+        if (H.canImport) { const go = el('button'); go.type = 'button'; go.className = 'primary'; go.onclick = () => document.getElementById('restore').click(); e.append(go); }
         document.getElementById('boardDock').append(e);
       }
       for (const f of ['app.js']) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = f; s.onload = ok; s.onerror = () => no(Error(f)); document.body.append(s); });

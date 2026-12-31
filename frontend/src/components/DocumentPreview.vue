@@ -10,11 +10,15 @@ import api, { download } from '../api'
 import { cadTexts } from '../docTranslate'
 import { sendTexts } from '../cadIndex'
 import { termsOf } from '../docSearch'
+import { useAuth } from '../stores/auth'
 
 const emit = defineEmits(['read']) // CAD 图的文字存好了：资料列表上改成「可检索」
 const { t, locale } = useI18n()
 const doc = ref(null)
 const url = ref('')
+// 下载原件要单独的权限（用户 2026-12-31），「新标签页打开」等于下载，一起管
+const auth = useAuth()
+const canDownload = computed(() => doc.value?.can_download ?? auth.can('equipment.docs_download'))
 const failed = ref(false)
 let loadId = 0 // 预览只认最后一次请求
 
@@ -304,8 +308,8 @@ defineExpose({ show, close })
     <div v-if="doc" ref="box" class="preview-box" :class="{ full }">
       <div class="preview-actions">
         <span>{{ doc.filename }}</span>
-        <a v-if="url && !isCad(doc.filename)" :href="url" target="_blank" rel="noopener noreferrer">{{ t('docs.openTab') }} ↗</a>
-        <el-button size="small" @click="download('/equipment/docs/' + doc.id + '/file', fileQuery, fileName)">{{ t('docs.download') }}</el-button>
+        <a v-if="canDownload && url && !isCad(doc.filename)" :href="url" target="_blank" rel="noopener noreferrer">{{ t('docs.openTab') }} ↗</a>
+        <el-button v-if="canDownload" size="small" @click="download('/equipment/docs/' + doc.id + '/file', fileQuery, fileName)">{{ t('docs.download') }}</el-button>
         <el-button size="small" type="primary" plain class="preview-full" @click="toggleFull">{{ t(full ? 'docs.exitFull' : 'docs.full') }}</el-button>
       </div>
       <div v-if="translatable" class="preview-tr">

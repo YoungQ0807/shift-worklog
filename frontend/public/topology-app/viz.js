@@ -308,6 +308,7 @@ function resolvedCssVars() {
   return m;
 }
 async function exportSvg(sel, filename) {
+  try { await askTransfer('topology_svg'); } catch (e) { toast(T('导出失败：') + e.message, true); return; }
   const svg = $(sel), vars = resolvedCssVars(), sub = t => t.replace(/var\((--[\w-]+)\)/g, (_, k) => vars[k] || '#888');
   const css = sub([...document.styleSheets].flatMap(s => { try { return [...s.cssRules]; } catch (_) { return []; } }).map(r => r.cssText).filter(t => t.startsWith('svg')).join('\n'));
   const clone = svg.cloneNode(true); clone.removeAttribute('style'); clone.querySelectorAll('#aEdit,#mFib').forEach(x => x.remove());

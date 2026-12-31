@@ -1418,19 +1418,21 @@ async function wholeData(){
  for(const id of usedPhotoIds(nodes))photos[id]={width:photoInfo(id).width,height:photoInfo(id).height,src:jpegUrl(await photoBytes(id))};
  return {version:2,nodes,photos,deviceMax:deviceMaximum(),texts:HOST.texts};
 }
-async function exportFile(ext,type,make,done){
+async function exportFile(ext,type,make,done,kind){
  if(photoBusy)return;photoBusy=true;render();notifyAction(null,'preparingData');
  try{
+  await HOST.transfer(kind);
   const day=new Date(),name='camera-topology-'+[day.getFullYear(),day.getMonth()+1,day.getDate()].map(x=>String(x).padStart(2,'0')).join('')+ext;
   await downloadFile(new Blob([await make(await wholeData())],{type}),name);notifyAction(true,done,name);
  }catch(e){console.error(e);notifyAction(false,'backupFailed')}finally{photoBusy=false;render()}
 }
-const exportData=()=>exportFile('.json','application/json',d=>JSON.stringify(d),'backupStarted');
+// kind：camera_backup = 保存冲突时下载自己没存上的修改，编辑的人都能存
+const exportData=(kind='camera_json')=>exportFile('.json','application/json',d=>JSON.stringify(d),'backupStarted',kind);
 // 离线查看版：一个 HTML，不联网也能看全部设备、IP 和照片，只能看不能改（用户 2026-12-24）
 const exportHtml=()=>exportFile('.html','text/html',async d=>{
  for(const id of Object.keys(d.photos))d.photos[id].thumb=jpegUrl(await photoBytes(id,photoThumb(id)));
  return HOST.offlineHtml(d);
-},'htmlSaved');
+},'htmlSaved','camera_html');
 $('saveHtml').onclick=()=>{if(!window.mbGuard())void exportHtml()};
 $('backup').onclick=()=>{if(!window.mbGuard())void exportData()};
 $('restore').onclick=()=>{if(!uxBusy()&&!window.mbGuard())$('file').click()};
@@ -2163,6 +2165,7 @@ async function exportDrawing(){
  const snapshot=data.slice();
  $('downloadDrawing').disabled=true;exportNotice('preparingCad');notifyAction(null,'preparingCad');
  try{
+  await HOST.transfer('camera_cad');
   await new Promise(resolve=>setTimeout(resolve,40));
   const files=[{name:'监控拓扑.dxf',bytes:new TextEncoder().encode(buildTopologyDrawing(snapshot,drawingPhotos))}];
   for(const id of usedPhotoIds(snapshot)){
@@ -4004,6 +4007,7 @@ camFile.onchange=async()=>{
  const f=camFile.files[0];camFile.value='';if(!f)return;
  let parsed;try{parsed=camParse(await camReadXlsx(await f.arrayBuffer()))}catch(e){console.warn(e);notifyAction(false,'xlBadFile');return}
  if(!parsed.used||!parsed.rows.length){notifyAction(false,'xlNoSheet');return}
+ try{await HOST.transfer('camera_import')}catch(e){alert(HOST.t('importFailed',{x:e.message}));return}
  camImportOpen(f.name,parsed,{kind:'issue'});
 };
 function camImportOpen(file,parsed,view){
@@ -4025,7 +4029,7 @@ function camExportAsk(view={kind:'all'}){
  if(uxBusy()||window.mbGuard())return;ckReturn=null;camSync();
  const rows=camRows(),sw=rows.filter(r=>!r.swLoc).length,foot=el('footer');
  foot.append(button(t('xlOutAnyway'),async()=>{const d=new Date(),z=x=>String(x).padStart(2,'0'),name='Camera IP addresses in MPP '+z(d.getDate())+'.'+z(d.getMonth()+1)+'.'+d.getFullYear()+'.xlsx';
-  try{await downloadFile(camWriteXlsx(rows),name)}catch(e){console.error(e);notifyAction(false,'backupFailed');return}
+  try{await HOST.transfer('camera_ips');await downloadFile(camWriteXlsx(rows),name)}catch(e){console.error(e);notifyAction(false,'backupFailed');return}
   camDlg.close();notifyAction(true,'xlOutDone',name)},'primary'),button(t('cancel'),()=>camDlg.close()));camDlg.className='wide';
  camDlg.replaceChildren(el('h2',t('xlOutTitle')),el('p',uxFill(t('xlOutAll'),{n:rows.length,p:rows.filter(r=>r.pool).length})),ckTable(()=>ckData().filter(ckWorst),view,()=>camExportAsk(view)),...(sw?[el('small',uxFill(t('xlSwNote'),{n:sw}))]:[]),foot);camDlg.showModal();
 }

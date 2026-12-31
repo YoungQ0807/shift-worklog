@@ -83,16 +83,16 @@
   X.send = async (list, replace) => { const out = []; for (const p of list) out.push({ ...(await A.call('/parts/import', { method: 'POST', slow: true, body: { replace, items: [p] } })).results[0], p }); if (list.length) await X.load(); return out; };
 
   // ---- 部件库页面 ----
-  const file = list => JSON.stringify({ wincc_parts: 1, parts: list.map(X.pack) }), save = (n, list) => A.download(`${n.replace(/[\\/:*?"<>|]/g, '_')}.wincc-part.json`, file(list), 'application/json');
+  const file = list => JSON.stringify({ wincc_parts: 1, parts: list.map(X.pack) }), save = async (n, list, kind = 'wincc_backup') => { await A.transfer(kind); return A.download(`${n.replace(/[\\/:*?"<>|]/g, '_')}.wincc-part.json`, file(list), 'application/json'); };
   X.open = async onclose => {
     await X.load(); const grid = h('div', { class: 'partGrid' }), run = fn => () => Promise.resolve(fn()).catch(A.fail);
-    const d = A.dialog(t('parts'), h('div', {}, h('p', { class: 'muted' }, t('pIntro')), h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: () => editor(null, draw) }, t('pNew')), h('button', { onclick: () => pick(draw) }, t('pImport')), h('button', { onclick: run(() => save(t('parts') + '_' + A.stamp(), all)) }, t('pExportAll'))), grid), [[t('close'), '', null]]);
+    const d = A.dialog(t('parts'), h('div', {}, h('p', { class: 'muted' }, t('pIntro')), h('div', { class: 'row gap' }, h('button', { class: 'primary', onclick: () => editor(null, draw) }, t('pNew')), A.meta.can_import && h('button', { onclick: () => pick(draw) }, t('pImport')), A.meta.can_export && h('button', { onclick: run(() => save(t('parts') + '_' + A.stamp(), all, 'wincc_parts')) }, t('pExportAll'))), grid), [[t('close'), '', null]]);
     d.classList.add('wide'); if (onclose) d.addEventListener('close', onclose);
     async function act(fn) { try { await fn(); await X.load(); } catch (e) { A.fail(e); await X.load().catch(() => {}); } draw(); }
     function draw() {
       const body = p => ({ base_version: p.version, ...names(p), def: p.def, active: p.active });
       grid.replaceChildren(...all.map(p => h('div', { class: 'partCard' + (p.active ? '' : ' off') }, X.svg(p.def), h('b', {}, A.name(p)), h('small', { class: 'muted' }, t('pUsed', { x: p.used }) + (p.active ? '' : ' · ' + t('pOff'))),
-        h('div', { class: 'row' }, h('button', { onclick: () => editor(p, draw) }, t('pEdit')), h('button', { onclick: () => history(p, draw) }, t('pOld')), h('button', { onclick: run(() => save(A.name(p), [p])) }, t('export1')), h('button', { title: t('pOffTip'), onclick: () => act(() => A.call('/parts/' + p.uid, { method: 'PUT', slow: true, body: { ...body(p), active: !p.active } })) }, t(p.active ? 'pStop' : 'pStart')),
+        h('div', { class: 'row' }, h('button', { onclick: () => editor(p, draw) }, t('pEdit')), h('button', { onclick: () => history(p, draw) }, t('pOld')), A.meta.can_export && h('button', { onclick: run(() => save(A.name(p), [p], 'wincc_parts')) }, t('export1')), h('button', { title: t('pOffTip'), onclick: () => act(() => A.call('/parts/' + p.uid, { method: 'PUT', slow: true, body: { ...body(p), active: !p.active } })) }, t(p.active ? 'pStop' : 'pStart')),
           h('button', { class: 'danger', disabled: p.used > 0, title: p.used ? t('pInUse') : '', onclick: async () => { if (await A.ask(t('pDel', { x: A.name(p) }), t('del'), true)) act(async () => { await save(A.name(p), [p]); await A.call(`/parts/${p.uid}?base_version=${p.version}`, { method: 'DELETE' }); }); } }, t('del'))))));
       if (!all.length) grid.append(h('p', { class: 'muted' }, t('pNone')));
     }

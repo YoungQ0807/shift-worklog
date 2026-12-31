@@ -90,6 +90,7 @@
 - **出勤只存例外**，某人某天的判定只在 `attendance_service.resolve` 一处。
 - **某个班次谁算在岗只在 `app/roster.py` 一处算**（首页、能选的人、任务归属、班组权限都用它，不要另写一套）。
 - **后端所有「谁能做什么」都走 `permissions.who(db, user)`**，新权限加到 `PERMS`（AI_GUIDE 不变量 1）；只给系统管理员的功能用 `require_admin` / `who.is_admin`，不进 `PERMS`。
+- **导入导出是单独的权限，默认只给系统管理员**（用户 2026-12-31；设备、资料原件、拓扑图、WinCC）：浏览器里生成的文件也要先调 `POST /api/transfers` 核对权限并留痕。
 - 只能删完全没用过的员工 / 账号（`app/usage.py`），用过的只能停用。
 
 ### 任务、项目、备件

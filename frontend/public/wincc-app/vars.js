@@ -13,7 +13,7 @@
     const cell = x => { if (x == null) return ''; if (typeof x === 'number') return sr ? String(x).replace('.', ',') : String(x); const s = /^[=+\-@\t\r']/.test(x) ? "'" + x : x; return /[",;\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     return '\ufeff' + [COLS.map(c => c[0]), ...list.map(p => COLS.map(c => c[1](p)))].map(r => r.map(cell).join(sr ? ';' : ',')).join('\r\n') + '\r\n';
   };
-  V.save = list => A.download(`WinCC_${t('vFile')}_${A.stamp()}.csv`, new Blob([V.csv(list)], { type: 'text/csv' }));
+  V.save = async list => { await A.transfer('wincc_points'); return A.download(`WinCC_${t('vFile')}_${A.stamp()}.csv`, new Blob([V.csv(list)], { type: 'text/csv' })); };
 
   // ---- 读文件 ----
   /** 有 BOM 的照 BOM；没有的先当 UTF-8，读不通再按界面语言猜（Excel 另存的 CSV），猜的要提示人核对 */

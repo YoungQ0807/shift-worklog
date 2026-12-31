@@ -459,6 +459,7 @@ html[lang=en] #bar h1{display:none}
 .readonly #btnUndo,.readonly #btnRedo,.readonly #btnSave,.readonly #btnImport,.readonly #btnImportHtml,.readonly [id^="add-"],.readonly #dEdit,.readonly #dLink,
 .readonly .device-batch-bar,.readonly #drApply,.readonly #alApply,.readonly .dict-t tr.add,.readonly #dText{display:none!important}
 .readonly .dict-t .act button:not([data-ver]){display:none}
+.no-export :is(#btnExport,#btnHtml,#aExp,#mSvg),.no-import :is(#btnImport,#btnImportHtml,#ip-import){display:none!important}
 .readonly #ip-import,.readonly #ip-pick,.readonly #ip-tpl{display:none}
 .ip-import{display:flex;flex-direction:column;gap:10px}
 .ip-src{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
