@@ -7,7 +7,7 @@ import { colWidth, tagsWidth, useActionsWidth, useNarrow } from '../rowActions'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  ElButton, ElDialog, ElForm, ElFormItem, ElInput,
+  ElButton, ElCheckbox, ElDialog, ElForm, ElFormItem, ElInput,
   ElMessage, ElMessageBox, ElOption, ElSelect, ElTable,
   ElTableColumn, ElTag,
 } from 'element-plus'
@@ -38,7 +38,11 @@ const deptOf = (u) => workers.value.find((w) => w.id === u.worker_id)?.departmen
 const inDept = (u) => !manyDept.value || !deptFilter.value || !deptOf(u) || deptOf(u) === deptFilter.value
 const teamText = (u) => auth.teamLabel(u.team_id) || (manyDept.value && deptOf(u) && deptOf(u) !== auth.dept ? auth.deptName(deptOf(u)) : '')
 const admins = computed(() => users.value.filter((u) => u.role === 'admin'))
-const staff = computed(() => users.value.filter((u) => u.role !== 'admin' && inDept(u)))
+// 名册里已经离职、账号却还能登录的（以前用 Excel 导入改离职留下的）：列出来由人核对后停用
+const isLeaver = (u) => u.role !== 'admin' && u.is_active && workers.value.find((w) => w.id === u.worker_id)?.is_active === false
+const leavers = computed(() => users.value.filter(isLeaver))
+const onlyLeavers = ref(false)
+const staff = computed(() => (onlyLeavers.value ? leavers.value : users.value.filter((u) => u.role !== 'admin' && inDept(u))))
 
 // ---- 列宽：按当前语言的实际文字算（表头和内容取宽的），三种语言都不折行、不截断 ----
 const pageEl = ref(null)
@@ -172,7 +176,8 @@ const freeWorkers = computed(() => workers.value.filter((w) => !users.value.some
 
     <div class="staff-head">
       <h3>{{ t('users.staff') }}</h3>
-      <el-select v-if="manyDept" v-model="deptFilter" class="dept-sel" :aria-label="t('dept.title')">
+      <el-checkbox v-if="leavers.length || onlyLeavers" v-model="onlyLeavers" class="leavers" :title="t('users.leaversHint')">{{ t('users.leavers', { n: leavers.length }) }}</el-checkbox>
+      <el-select v-if="manyDept" v-model="deptFilter" :disabled="onlyLeavers" class="dept-sel" :aria-label="t('dept.title')">
         <el-option v-for="d in auth.departments" :key="d.id" :value="d.id" :label="localName(d)" />
         <el-option :value="0" :label="t('dept.all')" />
       </el-select>
@@ -253,7 +258,13 @@ const freeWorkers = computed(() => workers.value.filter((w) => !users.value.some
 h3 { margin: 16px 0 8px; font-size: 15px; }
 .staff-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 8px; }
 .staff-head h3 { margin: 0; }
+/* 出现时不撑高这一行，也不把车间下拉挤走 */
+.leavers { flex: 1; min-width: 0; height: 24px; }
 .dept-sel { width: 220px; max-width: 55%; }
+@media (max-width: 767px) {
+  .staff-head { flex-wrap: wrap; }
+  .leavers { order: 1; flex: 1 0 100%; }
+}
 .tags { display: flex; gap: 4px; flex-wrap: nowrap; }
 /* 说明文字：电脑上一行，放不下显示省略号（鼠标放上去看全文） */
 @media (min-width: 768px) { .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }

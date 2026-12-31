@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from pydantic import (
-    BaseModel, Field, FiniteFloat, StrictBool, StrictInt, StringConstraints, field_validator, model_validator,
+    BaseModel, Field, FiniteFloat, StrictBool, StrictInt, StringConstraints, ValidationError, field_validator, model_validator,
 )
 from sqlalchemy import func, or_, select, text, tuple_, update
 from sqlalchemy.orm import Session
@@ -92,7 +92,7 @@ def meta(db: DB, w: View):
         is_admin=w.is_admin,
         now=millis(),
         sources=[dict(code=s.code, name=s.name) for s in _sources(db)],
-        feishu_ready=bool(feishu.config(db)[0]),
+        feishu_ready=bool(feishu.targets(db, "wincc_report")),
         ai_ready=llm_config.current().configured,
     )
 
@@ -637,6 +637,7 @@ class Variable(BaseModel):
     unit: str = Field("", max_length=20)
     dec: StrictInt | None = Field(None, ge=0, le=6)
     mul: Num | None = None
+    pos: Num | None = Field(None, ge=0, le=100)  # 物料计位置，占仓宽的百分比
     show: StrictBool = False
 
 
@@ -661,6 +662,10 @@ class Shape(BaseModel):
     rev: StrictBool = False  # 反向运行，只改动画方向
     size: Num | None = None
     thick: Num | None = None
+    high: Num | None = Field(None, ge=0.1, le=10000)
+    drop: Num | None = Field(None, ge=5, le=95)
+    span: Num | None = Field(None, ge=0.5, le=1000)
+    angle: Num | None = Field(None, ge=10, le=60)
     pts: list[tuple[Num, Num]] = []
     bind: dict[str, StrictBool | Num] = {}
     wait: dict[Literal["run", "fault", "value", "level"], Tag] = {}
@@ -716,7 +721,13 @@ class Screen(Names):
     @field_validator("data")
     @classmethod
     def drawing(cls, value):
-        Drawing.model_validate(value)  # 保留前端扩展字段
+        try:
+            Drawing.model_validate(value)  # 保留前端扩展字段
+        except ValidationError as exc:
+            # 1e999 等会解析成无穷大，不能随校验错误原样写回 JSON。
+            if any(e["type"] == "finite_number" for e in exc.errors()):
+                raise HTTPException(422) from exc
+            raise
         for shape in drawings.shapes(value):
             if "wait" in shape:
                 for key in shape.get("bind", {}):
@@ -1128,6 +1139,7 @@ def set_screen_check(id: int, body: ScreenCheck, db: DB, uid: Edit):
             check = WinccScreenCheck(screen_id=id, item_id=body.item_id)
             db.add(check)
         ids = [v for k, v in shape.get("bind", {}).items() if k in drawings.PARAMS]
+        ids.extend(v["point"] for v in drawings.orebin_meters(shape) if v.get("point") is not None)
         check.sig = drawings.signature(shape, drawings.point_tags(db, ids) if ids else {})
         check.result = body.result
         check.note = body.note
@@ -1153,14 +1165,20 @@ def update_screen(id: int, body: Update, db: DB, uid: Edit):
         row.html = html
     row.sort = data.pop("sort", row.sort)
     changed = {k: v for k, v in data.items() if getattr(row, k) != v}
+    old = {k: getattr(row, k) for k in changed}
+    new = dict(changed)
+    # 数据面板隐藏 / 取消隐藏：图形没变，单独记一笔
+    was, now = (d.get("hidden") is True for d in (row.data, layout))
+    if was != now:
+        old["panel_hidden"], new["panel_hidden"] = was, now
     audit.log(
         db,
         user_id=uid,
         action="update",
         entity="wincc_screen",
         entity_id=id,
-        old={k: getattr(row, k) for k in changed},
-        new=changed,
+        old=old,
+        new=new,
         extra=_screen_counts(row.data, layout) | info,
     )
     for k, v in changed.items():
@@ -1284,7 +1302,10 @@ def ai_summary(id: int, db: DB, uid: Edit):
 
 @router.post("/reports/{id}/send")
 def send(id: int, db: DB, uid: Edit):
-    result = reports.send(db, _get(db, WinccReport, id), uid)
+    failed = []
+    result = reports.send(db, _get(db, WinccReport, id), uid, failed_names=failed)
+    if result == "partial":
+        raise HTTPException(502, f"feishu: some bots failed: {', '.join(failed)}")
     if result == "empty":
         raise HTTPException(400, "wincc report has no active points")
     if result == "unconfigured":
@@ -1352,13 +1373,13 @@ def put_settings(body: Settings, db: DB, admin: Admin):
         raise HTTPException(422, "duplicate wincc source code")
     if _revision(db, "wincc_settings_rev", lock=True) != body.rev:
         raise HTTPException(409, "wincc settings were changed by someone else")
-    db.merge(AppSetting(key="wincc_settings_rev", value=body.rev + 1))
     old = store.settings(db)
     new = body.model_dump(exclude={"sources", "rev", "restore_codes"})
     if "alarm_days" not in body.model_fields_set:
         new["alarm_days"] = old["alarm_days"]
-    db.merge(AppSetting(key="wincc", value=new))
-    audit.log(db, user_id=admin.id, action="update", entity="wincc_settings", entity_id=0, old=old, new=new)
+    if any(new[k] != old[k] for k in ("alarm_feishu", "alarm_lang")):
+        feishu.bump_revision(db)
+    store.save_settings(db, admin.id, body.rev, old, new)
     remaining = {s.code: s for s in db.scalars(select(WinccSource).with_for_update())}
     restore = set(body.restore_codes)
     retired = {c for c, r in remaining.items() if r.deleted}
@@ -1443,6 +1464,7 @@ def _bot(row):
         lang=row.lang,
         sources=row.sources,
         kinds=row.kinds,
+        topics=row.topics,
         url_hint="…" + url[-4:] if url else None,
         has_secret=bool(row.secret_enc),
     )
@@ -1450,26 +1472,25 @@ def _bot(row):
 
 @router.get("/bots")
 def bots(db: DB, admin: Admin):
-    rev = _revision(db, "wincc_bots_rev")
+    rev = _revision(db, feishu.REV)
     return dict(rev=rev, items=[_bot(r) for r in db.scalars(select(WinccBot).order_by(WinccBot.id))])
 
 
 @router.put("/bots")
 def put_bots(body: Bots, db: DB, admin: Admin):
-    if len(body.items) > 10:
+    if len(body.items) > feishu.MAX_BOTS:
         raise HTTPException(422, "too many wincc bots")
-    if _revision(db, "wincc_bots_rev", lock=True) != body.rev:
+    if feishu.bump_revision(db) != body.rev:
         raise HTTPException(409, "wincc bots were changed by someone else")
-    db.merge(AppSetting(key="wincc_bots_rev", value=body.rev + 1))
     remaining = {r.id: r for r in db.scalars(select(WinccBot).with_for_update())}
     sources = set(db.scalars(select(WinccSource.code)))
     for item in body.items:
         if len(set(item.sources)) != len(item.sources) or not set(item.sources) <= sources:
             raise HTTPException(422, "invalid wincc bot sources")
         if (
-            not item.kinds
+            (not item.kinds and not (item.id in remaining and remaining[item.id].topics))
             or len(set(item.kinds)) != len(item.kinds)
-            or not set(item.kinds) <= {"limit", "offline", "disk"}
+            or not set(item.kinds) <= set(feishu.KINDS)
         ):
             raise HTTPException(422, "invalid wincc bot kinds")
         fields = item.model_dump(exclude={"id", "url", "secret"})
@@ -1481,13 +1502,10 @@ def put_bots(body: Bots, db: DB, admin: Admin):
             if row is None:
                 raise HTTPException(404, "wincc bot not found")
             audit.log_changes(db, row, fields, user_id=admin.id, entity="wincc_bot", entity_id=row.id)
-        if item.url is not None or item.id is None:
-            try:
-                row.url_enc = secretbox.encrypt(feishu.validate_url(item.url or ""))
-            except ValueError:
-                raise HTTPException(422, "invalid feishu webhook") from None
-        if item.secret is not None:
-            row.secret_enc = secretbox.encrypt(item.secret.strip()) if item.secret.strip() else None
+        try:
+            feishu.set_credentials(row, item.url, item.secret)
+        except ValueError:
+            raise HTTPException(422, "invalid feishu webhook") from None
         db.flush()
         if item.id is None or item.url is not None or item.secret is not None:
             audit.log(
@@ -1511,18 +1529,13 @@ def test_bot(id: int, db: DB, admin: Admin):
     row = db.get(WinccBot, id)
     if row is None:
         raise HTTPException(404, "wincc bot not found")
-    config = reports.bot_config(row)
-    lang = row.lang
+    bot = feishu.bot(row)
     uid = admin.id
     db.commit()
-    ok = False
-    try:
-        if config:
-            message = {"zh": "报警发送测试", "sr": "Proba slanja alarma", "en": "Alarm delivery test"}[lang]
-            feishu.post_message(*config, "MICA · WinCC", [[dict(tag="text", text=message)]])
-            ok = True
-    except feishu.FeishuError:
-        pass
+    message = {"zh": "报警发送测试", "sr": "Proba slanja alarma", "en": "Alarm delivery test"}[bot.lang]
+    ok = feishu.deliver(
+        id, bot.config, lambda config: feishu.post_message(*config, "MICA · WinCC", [[dict(tag="text", text=message)]])
+    ) is None
     audit.log(db, user_id=uid, entity="wincc_bot", entity_id=id, action="test", new=dict(ok=ok))
     db.commit()
     if not ok:

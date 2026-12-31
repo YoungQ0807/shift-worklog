@@ -14,6 +14,7 @@ from types import SimpleNamespace
 
 from sqlalchemy import text
 
+from .. import audit
 from ..db import engine, make_engine
 from ..models import AppSetting
 
@@ -28,6 +29,13 @@ STATS = "avg,min,max,last,n,bad,starts,head,tail"
 def settings(db):
     row = db.get(AppSetting, "wincc")
     return DEFAULTS | (row.value if row else {})
+
+
+def save_settings(db, uid, rev, old, new):
+    """调用方已锁住 wincc_settings_rev。接收进程下次 reload 时一起生效。"""
+    db.merge(AppSetting(key="wincc_settings_rev", value=rev + 1))
+    db.merge(AppSetting(key="wincc", value=new))
+    audit.log(db, user_id=uid, action="update", entity="wincc_settings", entity_id=0, old=old, new=new)
 
 
 def minute_of(t):

@@ -11,6 +11,7 @@ import {
 } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import api, { download } from '../api'
+import { translateError } from '../apiErrors'
 import { localName } from '../i18n'
 import { useAuth } from '../stores/auth'
 import WorkerAvatar from '../components/WorkerAvatar.vue'
@@ -67,7 +68,9 @@ api.get('/roles').then((r) => { roles.value = r.data }).catch(() => {})
 const memberRole = computed(() => roles.value.find((r) => r.code === 'member'))
 const roleOf = (w) => roles.value.find((r) => r.id === (w.role_id ?? memberRole.value?.id))
 const roleLabel = (w) => { const r = roleOf(w); return r ? r[`name_${locale.value}`] : '' }
-const canAccount = (w) => canAccounts.value || (roleOf(w)?.login_mode === 'pin' && auth.teamOk('worker.pin', w.team_id))
+// account_ok：对方角色的权限没有超过自己的（服务器算好）
+const canAccount = (w) => auth.isAdmin || (roleOf(w)?.account_ok !== false
+  && (canAccounts.value || (roleOf(w)?.login_mode === 'pin' && auth.teamOk('worker.pin', w.team_id))))
 // 车间管理员不能给人设「全厂」范围的角色
 const assignableRoles = computed(() => roles.value.filter((r) => auth.isAdmin || auth.scope('worker.assign_role') === 'all'
   || !Object.entries(r.permissions || {}).some(([k, v]) => v === 'all' && !['topology.view', 'camera.view', 'wincc.view'].includes(k))))
@@ -285,7 +288,13 @@ async function importFile(e) {
   load()
 }
 function showErrors(errs) {
-  ElMessageBox.alert(errs.slice(0, 30).map((x) => `${t('att.row', { n: x.split(':')[0] })}：${x.split(':').slice(1).join(':')}`).join('\n'),
+  const line = (x) => {
+    const [, n, text] = /^(?:(\d+): )?(.*)$/s.exec(x)
+    const parts = text.split(': ')
+    parts.push(translateError(parts.pop(), locale.value, t))
+    return (n ? `${t('att.row', { n })}：` : '') + parts.join(': ')
+  }
+  ElMessageBox.alert(errs.slice(0, 30).map(line).join('\n'),
     t('workers.importErr', { n: errs.length }), { type: 'error', customStyle: { whiteSpace: 'pre-line' } })
 }
 

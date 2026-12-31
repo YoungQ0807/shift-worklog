@@ -644,6 +644,8 @@ Izvezene datoteke (i preuzeti HTML) sadrže stvarne IP adrese i fotografije sa t
 
 **Promenljive i prozor uređaja**: u izmeni šeme izaberite uređaj → „Izmeni promenljive” → „Dodaj promenljivu”: unesite naziv (npr. struja, snaga), povežite tačku, po potrebi jedinicu i decimale. Označene sa „Prikaži na šemi” vide se u maloj tabli pored uređaja (možete je prevući; pomera se sa uređajem), ostale samo u prozoru. Potvrdite pa „Sačuvaj”. Pri pregledu kliknite uređaj ili tablu: otvara se prozor sa svim promenljivim, svaka ima „Trendovi”; uz pravo izmene tu je i „Izmeni promenljive”. Prozor služi samo za pregled, ništa se ne upisuje u uređaj.
 
+**Bunker sa gomilom rude**: simbol za bunker sa meračima nivoa. Postavite ga, izaberite „Izmeni promenljive”, za svaki merač dodajte promenljivu (najviše 12) i označite „Crtaj kao merač”; ako nisu ravnomerno raspoređeni, unesite „Položaj %” (sleva). Zatim unesite „Visina punog bunkera” i „Širina bunkera”, a ulaz rude prevucite levo-desno na mesto gde transporter istovara, ili unesite „Mesto ulaza rude”. Ulaz rude nema signal položaja: kada se transporter pomeri, promenite ga ovde; pri običnom gledanju ne može da se prevlači. Površina uvek prolazi kroz izmerene visine; isprekidano i vrh ispod ulaza rude su procena po prirodnom nagibu rude, samo za ilustraciju. Deo merača bez podataka je šrafiran. Povežite signal rada transportera da biste videli rudu koja pada dok radi.
+
 **Postojeći okviri sa vrednostima**: u izmeni, kada ništa nije izabrano, desno kliknite „Rasporedi okvire po uređajima…”. Predlog je po udaljenosti; proverite svaki red („Ostavi kako jeste” za one koje ne menjate) pa „Primeni”. Pre izmene se preuzima kopija šeme; pre čuvanja „Poništi” vraća.
 
 **Dodavanje simbola (biblioteka, bez ažuriranja sistema)**: pri izmeni šeme kliknite gore levo „Biblioteka: dodaj simbol”, ili „Upravljanje šemama → Biblioteka simbola”.
@@ -665,7 +667,7 @@ Ako je izabrana pogrešna datoteka (knjiga šifara, izvoz iz WinCC-a, datoteka s
 
 **Upravljanje šemama**: redosled, naziv, izvoz jedne šeme i brisanje (prvo se preuzima kopija). „Rezervna kopija svih” čuva sve u jednoj datoteci, koja se vraća preko „Uvezi datoteke šema”. Ovde su i „Nova šema” i „Uvezi HTML / sliku”.
 
-**Paneli podataka i dugme za parametre**: šema koja ima samo vrednosti, bez crteža, zove se panel podataka. Izaberite je u padajućoj listi šema, pod „Paneli podataka”; vrednosti su složene po karticama i grupama. Plava tačka i 1 = signal je 1, siva tačka i 0 = signal je 0, „—” = nema podataka. Da se panel otvara sa šeme: „Izmeni šemu” → levo „Dugme za parametre” → prevucite ga pored uređaja → desno izaberite „Koji panel otvara” → sačuvajte. Ako u panelu ima alarma ili kvara, na dugmetu stoji „!”. Za drugu veb-stranicu: otvorite panel, kliknite „Ugradi drugde” i kopirajte adresu ili kod. Korisnik mora biti prijavljen i imati pravo pregleda MPP MES.
+**Paneli podataka i dugme za parametre**: šema koja ima samo vrednosti, bez crteža, zove se panel podataka. Izaberite je u padajućoj listi šema, pod „Paneli podataka”; vrednosti su složene po karticama i grupama. Plava tačka i 1 = signal je 1, siva tačka i 0 = signal je 0, „—” = nema podataka. Da se panel otvara sa šeme: „Izmeni šemu” → levo „Dugme za parametre” → prevucite ga pored uređaja → desno izaberite „Koji panel otvara” → sačuvajte. Ako u panelu ima alarma ili kvara, na dugmetu stoji „!”. Da panel ne bude na listi šema: otvorite ga i kliknite „Sakrij”, ili kliknite „Sakrij” u njegovom redu u „Upravljanje šemama”; i dalje se otvara dugmetom za parametre, preko „Nađi uređaj” i „Upravljanje šemama”. „Otkrij” ga vraća na listu. Za drugu veb-stranicu: otvorite panel, kliknite „Ugradi drugde” i kopirajte adresu ili kod. Korisnik mora biti prijavljen i imati pravo pregleda MPP MES.
 
 **Uvoz gotove slike**: kliknite „Upravljanje šemama → Uvezi HTML / sliku” i izaberite HTML, SVG ili sliku; čuva se kao nova šema. Kliknite tekst ili oblik na podlozi i desno izaberite signal: vrednost zamenjuje tekst, a rad i kvar menjaju boju. Ako je izabran premali deo, kliknite „Izaberi grupu oko njega”. Skripte i spoljne slike se uklanjaju; ako nešto nedostaje, sačuvajte stranicu iz pregledača kao jednu datoteku pa je uvezite. WinCC datoteke (.pdl) ne mogu da se otvore: uvezite snimak ekrana, pa sleva dodajte „Vrednost” i uređaje.
 
@@ -702,10 +704,10 @@ Otvorite „Ljudi i raspored" → „Radnici".
   - Za naloge rukovodstva korisničko ime je broj radnika.
 - „Otvori naloge onima bez naloga" jednom radnjom otvara naloge svima iz spiska koji ih još nemaju.
 - Pomoću „Dodaj kolonu" dodajte prilagođene kolone (na primer, telefon ili sertifikat). Možete da ih preimenujete ili obrišete.
-- „Uvezi Excel" / „Izvezi Excel". Redovi se povezuju po broju radnika. Prvo proverite, pa potvrdite. Osobe kojih nema u tabeli ostaju u spisku. Nepoznata zaglavlja automatski postaju nove kolone.
+- „Uvezi Excel" / „Izvezi Excel". Redovi se povezuju po broju radnika. Prvo proverite, pa potvrdite. Osobe kojih nema u tabeli ostaju u spisku. Nepoznata zaglavlja automatski postaju nove kolone. Kada osobu označite kao neaktivnu, isključuje se i njen nalog; kada je ponovo aktivirate, nalog uključite posebno.
 - Dugmad u svakom redu:
   - „Slika": poslata slika se automatski iseče u kvadrat.
-  - „Nalog": otvorite nalog, resetujte lozinku, isključite ili otključajte nalog.
+  - „Nalog": otvorite nalog, resetujte lozinku, isključite ili otključajte nalog. Osim administratora sistema, dugme nemate za osobu koja ima veća prava od vas.
   - „Dugoročni raspored": podesite lični ciklus ili promenite ekipu.
   - **„Obriši"** (crveno i poslednje): sa nalogom briše samo osobu **čiji zapis nikada nije korišćen**, na primer greškom upisanu ili probnu osobu. Ako postoje zadaci, prisustvo, prekovremeni rad, prijave ili zapisi o radnjama, sistem pokazuje gde je zapis korišćen. Isključite „Aktivan" da sačuvate stare zapise.
 - U koloni „Uloga" izaberite „Šef smene", „Zamenik šefa", „Član ekipe" ili prilagođenu ulogu.
@@ -748,6 +750,8 @@ Obimi:
 ### 11.3 Nalozi
 Otvorite „Upravljanje" → „Nalozi i prava" → „Nalozi". Ovde su svi nalozi za prijavu. Ovde se prave nalozi **administratora sistema**. Ostali se otvaraju u spisku radnika. Pod „Nalog" menjate korisničko ime i lozinku (isti prozor kao u spisku radnika); nalog možete i da otključate ili isključite. Pomoću „Poveži drugačije" povežite nalog sa pravom osobom iz spiska. Na primer, povežite stari nalog šefa smene kao što je t1_leader1 sa stvarnom osobom. Korisničko ime, lozinka i prethodni zapisi ostaju isti. Ako nalog, koji je toj osobi automatski otvoren kada je postala šef smene, nikada nije korišćen za prijavu, automatski se briše. Zatim u spisku obrišite ili isključite stari unos (osobu istog imena kao nalog). Administratorski nalog bez prethodnih prijava možete da **obrišete**. Nalog osobe iz spiska briše se zajedno sa osobom u spisku.
 
+Ako se pored naslova pojavi „**Otišli, a nalog radi**", označite to polje, proverite osobe i isključite njihove naloge (ranije uvoz iz Excel-a nije isključivao nalog).
+
 Kad ima više pogona, prvo se vide nalozi trenutnog pogona; u listi gore desno izaberite drugi pogon ili „Svi pogoni". Nalozi administratora sistema se uvek vide.
 
 ### 11.4 Podešavanja
@@ -758,6 +762,10 @@ Kad ima više pogona, prvo se vide nalozi trenutnog pogona; u listi gore desno i
 - **„AI servis".** Podesite „Adresa servisa", „API ključ" (vide se samo poslednja 4 znaka), „Osnovni model" i „Model za analizu". U delu „Model i razmišljanje po funkciji" za svaku funkciju možete izabrati model i uključiti „Razmišljanje": prazan model znači podrazumevani; sa razmišljanjem odgovor može biti tačniji, ali je sporiji i skuplji, pa za prevod neka ostane isključeno. Prvo kliknite „Testiraj vezu" (testiraju se svi modeli koji se koriste), pa „Sačuvaj".
 - **„Adresa pristupa (IP servera)".** Ovo menja samo adresu sistema, ne i IP računara (Windows). Ako se promeni IP servera, promenite ga ovde. Posle „Sačuvaj i primeni" sačekajte oko 10 sekundi i otvorite novu adresu. Na telefonu ne morate ponovo instalirati sertifikat. Ako IP računara još nije promenjen, prvo unesite obe adrese: „stara adresa, nova adresa". Ako je IP već promenjen i stara adresa ne radi, otvorite `http://127.0.0.1:8000` na serverskom računaru i tamo ga promenite. Vidi vodič za instalaciju 9.4.
 - **„Ažuriranje sistema".** Kliknite „Proveri ažuriranja" da vidite da li postoji nova verzija i šta je promenjeno. Zatim kliknite „Ažuriraj…", upišite svoju administratorsku lozinku i kliknite „Pokreni ažuriranje"; ne morate da idete do servera. Tokom preuzimanja i pripreme sistem radi normalno, zatim ne radi nekoliko minuta, a na kraju se stranica sama osvežava. Pre ažuriranja se automatski pravi kopija, a ako ažuriranje ne uspe, vraća se prethodna verzija. Izbegavajte vreme primopredaje smene. Server mora imati internet; radi samo na Windows serveru. Dugme „Istorija ažuriranja" pokazuje kada je i ko pokrenuo svako ažuriranje i šta je promenjeno (opisi su na kineskom); zapisi se trajno čuvaju, i za ažuriranja pokrenuta skriptom na serveru. Ako spisak izmena nije preuzet, kliknite „Preuzmi ponovo". Vidi vodič za instalaciju 9.3.
+- **„Feishu botovi".** Ovde se vodi računa o svim botovima za Feishu grupe, najviše 10 (postojeći „Zajednički bot" se ne računa).
+  - Kliknite „Dodaj bota", unesite naziv i adresu prilagođenog bota iz Feishu grupe, označite izveštaje i alarme koje ta grupa prima, sačuvajte, pa kliknite „Pošalji probu". Ista poruka može ići u više grupa.
+  - Ispod svakog bota piše „Poslednje slanje", sa vremenom i rezultatom. Ako privremeno ne želite poruke, kliknite „Isključi"; podešavanja ostaju.
+  - „Slanje još nije uključeno" znači da sam izveštaj nije uključen; WinCC izveštaji se uključuju u odeljku „Izveštaji".
 - **„Skladište i rezervne kopije".**
   - „Lokacija kopije" (preporučuje se drugi disk).
   - **„Druga kopija (nije obavezno)".** Koristite USB memoriju, deljenu lokaciju u lokalnoj mreži ili folder za sinhronizaciju servisa u oblaku kao što su OneDrive, Nutstore ili Baidu Netdisk. Program za sinhronizaciju automatski šalje kopiju u oblak.

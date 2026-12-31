@@ -4,7 +4,7 @@
    runBit / faultBit：这个点是状态字，只看第几位（0 = 最低位）；mul：显示前乘多少
               pipes:[{id,pts:[[x,y]…],medium,thick,bind:{run,runBit,on,inv}}]}
    wait:{run:['A','位号']…}：文件里有、点表里还没有的信号。显示成「没有数据」；点表里一有这个位号，服务器就换成 bind。
-   数据面板（panel.js）：data.panel = 代号，items 多 g / row / col / unit / dec / tab；type = 'button' 的 open = 要弹出的面板代号。
+   数据面板（panel.js）：data.panel = 代号，items 多 g / row / col / unit / dec / tab；type = 'button' 的 open = 要弹出的面板代号；data.hidden = true：不列在下拉框、画面按钮里，照样能打开。
    type = 'html' 的是导入底图上的一个元素：el = 它的编号，x/y/w/h 按底图量出来，不能拖。底图正文另外存（backdrop.js）。 */
 (() => {
   const A = APP, { h, t } = A, NS = 'http://www.w3.org/2000/svg', SNAP = 10;
@@ -26,13 +26,20 @@
   const newId = () => Math.random().toString(36).slice(2, 9);
   // ---- 设备变量和画面上的小面板 ----
   const MAX_VARS = 60, hasVars = type => !['text', 'frame', 'value', 'button', 'lamp', 'html'].includes(type); // 能挂变量的是设备
-  const onCard = it => (it.vars || []).filter(v => v.show);
+  const isPile = it => it.type === 'orebin', MAX_PROBES = 12; // 矿仓：勾了「显示」的变量就是物料计，从左到右，画在仓里，不另出小面板
+  const onCard = it => isPile(it) ? [] : (it.vars || []).filter(v => v.show), probes = it => (it.vars || []).filter(v => v.show).slice(0, MAX_PROBES);
+  const DROP = 25, dropTo = x => Math.round(Math.min(95, Math.max(5, x)) * 10) / 10, where = (v, i, n) => v.pos ?? (i + .5) / n * 100;
   const varName = v => A.texts.pick(v, 'label_') || (A.byId.has(v.point) ? A.name(A.byId.get(v.point)) : v.wait?.[1] || '—');
   /** 变量现在的读数。没接上、断线、质量不好都显示「—」 */
   function reading(v) {
     if (v.point == null || !A.byId.has(v.point)) return { text: '—', na: true };
     const n = A.now(v.point); if (n.p && (v.unit || v.dec != null)) n.p = { ...n.p, unit: v.unit || n.p.unit, decimals: v.dec ?? n.p.decimals };
     return n.fresh ? { text: A.fmt(n.p?.kind === 'bool' ? n.v : n.v * (v.mul ?? 1), n.p), alarm: n.over, out: n.out } : { text: '—', na: true };
+  }
+  /** 矿仓现在的样子：每支物料计的高度占满仓高度几成；没有数 = null，不当成空的 */
+  function heapOf(it) {
+    const high = it.high ?? 9, own = probes(it), list = own.map((v, i) => { const r = reading(v); return { u: where(v, i, own.length) / 100, f: r.na ? null : A.now(v.point).v * (v.mul ?? 1) / high, name: varName(v), text: r.text, cls: r.alarm ? 'alarm' : r.out ? 'out' : r.na ? 'na' : '' }; }).sort((a, b) => a.u - b.u);
+    const first = own[0]; return { w: it.w, h: it.h, high, slope: Math.tan((it.angle ?? 37) * Math.PI / 180) * (it.span ?? 24) / high, drop: it.drop ?? DROP, empty: t('pileNone'), unit: first && A.disp.get('show_unit') ? first.unit || A.byId.get(first.point)?.unit || '' : '', size: it.size, probes: list };
   }
   const cardAt = it => it.card || { dx: 0, dy: DRAW.foot(it) + 36 };
   /** 小面板的内容；返回 [svg, 宽, 高]。数值那一栏留够宽，数值变化时框不跟着跳 */
@@ -51,11 +58,11 @@
     const wait = (b, w) => { const o = {}; for (const k of SIG) { const g = w?.[k]; if (!Number.isInteger(b?.[k]) && Array.isArray(g) && g.length === 2 && /^[A-Z]$/.test(g[0]) && typeof g[1] === 'string' && g[1] && g[1].length <= 1024) o[k] = [g[0], g[1]]; } const ok = bind({ ...b, run: 1, fault: 1, value: 1, level: 1 }); for (const k of SIG) if (ok[k] == null) delete o[k]; return Object.keys(o).length ? { wait: o } : {}; };
     const okItem = i => DRAW.TYPES.includes(i.type) || A.parts.is(i.type) /* 停用、库里没有的部件也留着 */ || (i.type === 'html' && typeof i.el === 'string' && BACK.WID.test(i.el));
     const arr = a => Array.isArray(a) ? a.filter(x => x && typeof x === 'object') : [];
-    const variable = v => { const o = { id: typeof v.id === 'string' && /^[\w-]{1,40}$/.test(v.id) ? v.id : newId() }; for (const c of ['zh', 'sr', 'en']) if (typeof v['label_' + c] === 'string' && v['label_' + c]) o['label_' + c] = v['label_' + c].slice(0, 80); if (Number.isInteger(v.point)) o.point = v.point; else if (Array.isArray(v.wait) && v.wait.length === 2 && /^[A-Z]$/.test(v.wait[0]) && typeof v.wait[1] === 'string' && v.wait[1] && v.wait[1].length <= 1024) o.wait = [v.wait[0], v.wait[1]]; if (typeof v.unit === 'string' && v.unit) o.unit = v.unit.slice(0, 20); if (Number.isInteger(v.dec) && v.dec >= 0 && v.dec <= 6) o.dec = v.dec; if (Number.isFinite(v.mul)) o.mul = v.mul; if (v.show === true) o.show = true; return o; };
+    const variable = v => { const o = { id: typeof v.id === 'string' && /^[\w-]{1,40}$/.test(v.id) ? v.id : newId() }; for (const c of ['zh', 'sr', 'en']) if (typeof v['label_' + c] === 'string' && v['label_' + c]) o['label_' + c] = v['label_' + c].slice(0, 80); if (Number.isInteger(v.point)) o.point = v.point; else if (Array.isArray(v.wait) && v.wait.length === 2 && /^[A-Z]$/.test(v.wait[0]) && typeof v.wait[1] === 'string' && v.wait[1] && v.wait[1].length <= 1024) o.wait = [v.wait[0], v.wait[1]]; if (typeof v.unit === 'string' && v.unit) o.unit = v.unit.slice(0, 20); if (Number.isInteger(v.dec) && v.dec >= 0 && v.dec <= 6) o.dec = v.dec; if (Number.isFinite(v.mul)) o.mul = v.mul; if (v.show === true) o.show = true; if (Number.isFinite(v.pos) && v.pos >= 0 && v.pos <= 100) o.pos = v.pos; return o; };
     const extra = i => ({ ...(arr(i.vars).length ? { vars: arr(i.vars).slice(0, MAX_VARS).map(variable) } : {}), ...(Number.isFinite(i.card?.dx) && Number.isFinite(i.card?.dy) ? { card: { dx: num(i.card.dx, 0), dy: num(i.card.dy, 0) } } : {}) });
     const key = v => typeof v === 'string' && A.panel.KEY.test(v), nth = v => Number.isInteger(v) && v >= 0 && v <= 200;
-    return tidy({ w: num(d?.w, 1500, 300, 6000), h: num(d?.h, 800, 200, 6000), ...(key(d?.panel) ? { panel: d.panel } : {}),
-      items: arr(d?.items).filter(okItem).map(i => { const [w, hh] = DRAW.size(i.type), min = i.type === 'html' ? 1 : 20, max = i.type === 'html' ? 6000 : MAX_SIZE, o = { id: id(i.id), type: i.type, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, w, min, max), h: num(i.h, hh, min, max), bind: bind(i.bind), ...wait(i.bind, i.wait), ...extra(i) }; if (i.type === 'html') o.el = i.el; for (const c of ['zh', 'sr', 'en']) if (typeof i['label_' + c] === 'string') o['label_' + c] = i['label_' + c].slice(0, i.type === 'text' && d.panel ? 200 : 80); /* 面板里的说明文字可以长一点 */ if (typeof i.g === 'string' && /^[\w-]{1,40}$/.test(i.g)) o.g = i.g; for (const k of ['row', 'col']) if (nth(i[k])) o[k] = i[k]; if (typeof i.unit === 'string' && i.unit) o.unit = i.unit.slice(0, 20); if (Number.isInteger(i.dec) && i.dec >= 0 && i.dec <= 6) o.dec = i.dec; if (i.tab === true) o.tab = true; if (key(i.open)) o.open = i.open; if (num(i.rot)) o.rot = num(i.rot, 0, -360, 360); if (num(i.size)) o.size = num(i.size, 13, 8, 80); for (const k of ['flip', 'rev']) if (i[k] === true) o[k] = true; if (i.neat === true && o.rot) o.neat = true; if (DRAW.COLOR.test(i.liquid || '') && typeof i.liquid === 'string') o.liquid = i.liquid.toLowerCase(); return o; }),
+    return tidy({ w: num(d?.w, 1500, 300, 6000), h: num(d?.h, 800, 200, 6000), ...(key(d?.panel) ? { panel: d.panel, ...(d.hidden === true ? { hidden: true } : {}) } : {}),
+      items: arr(d?.items).filter(okItem).map(i => { const [w, hh] = DRAW.size(i.type), min = i.type === 'html' ? 1 : 20, max = i.type === 'html' ? 6000 : MAX_SIZE, o = { id: id(i.id), type: i.type, x: num(i.x, 0), y: num(i.y, 0), w: num(i.w, w, min, max), h: num(i.h, hh, min, max), bind: bind(i.bind), ...wait(i.bind, i.wait), ...extra(i) }; if (i.type === 'html') o.el = i.el; for (const c of ['zh', 'sr', 'en']) if (typeof i['label_' + c] === 'string') o['label_' + c] = i['label_' + c].slice(0, i.type === 'text' && d.panel ? 200 : 80); /* 面板里的说明文字可以长一点 */ if (typeof i.g === 'string' && /^[\w-]{1,40}$/.test(i.g)) o.g = i.g; for (const k of ['row', 'col']) if (nth(i[k])) o[k] = i[k]; if (typeof i.unit === 'string' && i.unit) o.unit = i.unit.slice(0, 20); if (Number.isInteger(i.dec) && i.dec >= 0 && i.dec <= 6) o.dec = i.dec; if (i.tab === true) o.tab = true; if (key(i.open)) o.open = i.open; if (num(i.rot)) o.rot = num(i.rot, 0, -360, 360); if (num(i.size)) o.size = num(i.size, 13, 8, 80); for (const k of ['flip', 'rev']) if (i[k] === true) o[k] = true; if (i.neat === true && o.rot) o.neat = true; if (isPile(i)) { for (const k of ['rot', 'neat', 'flip', 'rev']) delete o[k]; /* 不能转、不能镜像 */ if (num(i.high)) o.high = num(i.high, 9, .1, 10000); if (Number.isFinite(i.drop)) o.drop = num(i.drop, DROP, 5, 95); if (Number.isFinite(i.span)) o.span = num(i.span, 24, .5, 1000); if (Number.isFinite(i.angle)) o.angle = num(i.angle, 37, 10, 60); } if (DRAW.COLOR.test(i.liquid || '') && typeof i.liquid === 'string') o.liquid = i.liquid.toLowerCase(); return o; }),
       pipes: arr(d?.pipes).map(p => ({ id: id(p.id), pts: arr(p.pts).filter(q => Array.isArray(q) && q.length === 2 && q.every(Number.isFinite)).map(q => [num(q[0]), num(q[1])]), medium: MEDIA.includes(p.medium) ? p.medium : 'slurry', thick: num(p.thick, 8, 2, 40), bind: bind(p.bind), ...wait(p.bind, p.wait) })).filter(p => p.pts.length > 1) });
   }
   /** 数据面板只有三层：标签页 → 分组 → 读数。放错的、指向不存在分组的一律移到最外层，读数不能因此消失 */
@@ -78,6 +85,7 @@
     const out = { state, level: null, text: '', flag: state === 'fault' ? '!' : '' };
     if (b.level != null) { if (bad(b.level)) { out.noLevel = true; out.flag ||= '?'; } /* 不知道液位 ≠ 空的 */ else { const lo = b.min ?? 0, hi = b.max ?? 100; out.level = hi > lo ? (A.now(b.level).v - lo) / (hi - lo) : 0; } }
     else if (wt.level) { out.noLevel = true; out.flag ||= '?'; }
+    if (isPile(it)) { out.heap = heapOf(it); const p = out.heap.probes; if (p.some(x => x.f == null)) { out.noLevel = true; out.flag ||= '?'; } else if (p.length) out.level = Math.max(...p.map(x => x.f)); out.alarm = p.some(x => x.cls === 'alarm'); }
     if (b.value == null && wt.value) { out.text = out.bare = '—'; out.noValue = true; }
     if (b.value != null) { const n = A.now(b.value); if (n.p && (it.unit || it.dec != null)) n.p = { ...n.p, unit: it.unit || n.p.unit, decimals: it.dec ?? n.p.decimals }; const v = n.p?.kind === 'bool' ? n.v : n.v * (b.mul ?? 1); out.text = n.fresh ? A.fmt(v, n.p) : '—'; out.bare = n.fresh ? A.fmt(v, n.p, false) : '—'; out.noValue = !n.fresh; out.alarm = n.over; out.out = n.fresh && n.out; }
     return out;
@@ -94,7 +102,10 @@
     ], pipes: [pp('solid', [110, 210], [110, 272]), pp('solid', [280, 290], [340, 290]), pp('slurry', [490, 290], [595, 290], [595, 420]), pp('slurry', [555, 460], [520, 460], [520, 630], [570, 630]), pp('slurry', [582, 592], [582, 582], [660, 582], [660, 120], [675, 120]), pp('slurry', [705, 90], [705, 60], [890, 60], [890, 95]), pp('slurry', [705, 220], [705, 560], [470, 560], [470, 545]), pp('slurry', [940, 180], [1030, 180]), pp('slurry', [1180, 180], [1220, 180]), pp('slurry', [1295, 225], [1295, 330], [1210, 330], [1210, 395]), pp('slurry', [1210, 500], [1210, 640], [1070, 640]), pp('air', [935, 420], [1000, 420], [1000, 260], [1105, 260], [1105, 225])] };
   }
 
-  async function load(here) { const [got] = await Promise.all([A.offline ? A.offline.screens : A.call('/screens'), A.parts.load(), A.texts.renew(), !A.offline && A.only == null && A.disp.load()]); if (!here()) return; if (!A.offline && A.only == null) A.drawTabs(); /* 显示设置可能刚改过 */ list = got.map(s => ({ ...s, data: clean(s.data) })); list.sort((a, b) => a.sort - b.sort || a.id - b.id); if (!list.some(s => s.id === cur)) cur = list[0]?.id ?? null; }
+  /** 列在页面上的画面：隐藏的数据面板不列；正在看的那张总要列着，不然下拉框对不上 */
+  const listed = () => list.filter(x => !x.data.hidden || x.id === cur);
+  const firstId = () => (list.find(x => !x.data.hidden) || list[0])?.id ?? null;
+  async function load(here) { const first = !list,  [got] = await Promise.all([A.offline ? A.offline.screens : A.call('/screens'), A.parts.load(), A.texts.renew(), !A.offline && A.only == null && A.disp.load()]); if (!here()) return; if (!A.offline && A.only == null) A.drawTabs(); /* 显示设置可能刚改过 */ list = got.map(s => ({ ...s, data: clean(s.data) })); list.sort((a, b) => a.sort - b.sort || a.id - b.id); if (!list.some(s => s.id === cur && !(first && s.data.hidden) /* 上次看的后来隐藏了，重新打开不停在它上面 */)) cur = firstId(); }
 
   /** arg：{screen, item} = 打开哪张、定位哪台；keep = 只是换一张看，不重新取全部画面 */
   A.pages.flow = async (v, arg, here) => {
@@ -243,40 +254,50 @@
   const word = it => { const st = shown(it); return t(DRAW.opens(it.type) && (st === 'run' || st === 'stop') ? 'v_' + st : 's_' + st); };
   const opens = it => sigs(it).length > 0 || !!it.vars?.length; // 点了有弹窗
   /** 要到现场核对的：有运行、故障、液位的设备；只显示数值的不算，想核对也能点开记 */
-  const toCheck = it => sigs(it).some(r => r[0] !== 'bValue');
+  const meters = it => isPile(it) ? probes(it).map(v => ['pileMeter', A.byId.has(v.point) ? v.point : null, null, v.wait]).filter(r => r[1] != null || r[3]) : [];
+  const toCheck = it => sigs(it).some(r => r[0] !== 'bValue') || meters(it).length > 0;
   /** 一张画面里各状态有几台（只有数值、没有运行故障信号的不算；收不到数的算「没有数据」） */
   const parts = s => [...s.data.items, ...s.data.pipes];
-  const shown = it => { const st = stateOf(it); return st.state !== 'free' ? st.state : st.noValue || st.noLevel ? 'na' : st.text || st.level != null ? 'live' : 'free'; };
+  const shown = it => { const st = stateOf(it); if (isPile(it) && st.noLevel && st.state !== 'fault') return 'na'; /* 有物料计没数：不算正常，也不能核对成「一致」 */ return st.state !== 'free' ? st.state : st.noValue || st.noLevel ? 'na' : st.text || st.level != null ? 'live' : 'free'; };
   const count = s => { const n = { run: 0, stop: 0, fault: 0, na: 0, live: 0, free: 0 }; for (const it of parts(s)) n[shown(it)]++; return n; };
   /** 液面现在画在几成高 */
   const full = it => { const l = stateOf(it).level; return l == null ? '—' : Math.round(Math.min(1, Math.max(0, l)) * 100) + '%'; };
   /** 选画面的下拉：流程图和数据面板分开列 */
   function picker(optText) {
-    const opt = x => h('option', { value: x.id, selected: x.id === cur }, optText(x)), a = list.filter(x => !x.data.panel), b = list.filter(x => x.data.panel), opts = new Map(), make = x => { const o = opt(x); opts.set(x, o); return o; };
+    const opt = x => h('option', { value: x.id, selected: x.id === cur }, optText(x)), a = list.filter(x => !x.data.panel), b = listed().filter(x => x.data.panel), opts = new Map(), make = x => { const o = opt(x); opts.set(x, o); return o; };
     const pick = h('select', { class: 'screenPick', 'aria-label': t('flow'), onchange: e => A.go('flow', { screen: +e.target.value, keep: true }) }, b.length ? [a.length > 0 && h('optgroup', { label: t('flow') }, a.map(make)), h('optgroup', { label: t('panels') }, b.map(make))] : a.map(make));
     return [pick, opts];
   }
   let navTop = 0, navFocus = false; // 从按钮换过来的，焦点还给现在这一张； 换画面后保持原来滚到的位置
   /** 大屏全屏时把所有画面摊开成一排排按钮（什么时候显示由 app.css 决定）。数据面板弹出来看，不退出全屏。返回 [元素, 刷新名称和故障数] */
   function screenNav(goto) {
-    const cells = [...list.filter(x => !x.data.panel), ...list.filter(x => x.data.panel)].map(x => { const n = h('span', { class: 'navName' }), f = h('b', { class: 'navFault' }); return { x, n, f, e: h('button', { class: 'navBtn' + (x.data.panel ? ' navPanel' : '') + (x.id === cur ? ' on' : ''), 'aria-current': x.id === cur ? 'page' : null, onclick: () => x.data.panel ? A.panel.open(x.data.panel) : (navFocus = true, goto(x.id)) }, n, f) }; });
+    const cells = [...list.filter(x => !x.data.panel), ...listed().filter(x => x.data.panel)].map(x => { const n = h('span', { class: 'navName' }), f = h('b', { class: 'navFault' }); return { x, n, f, e: h('button', { class: 'navBtn' + (x.data.panel ? ' navPanel' : '') + (x.id === cur ? ' on' : ''), 'aria-current': x.id === cur ? 'page' : null, onclick: () => x.data.panel ? A.panel.open(x.data.panel) : (navFocus = true, goto(x.id)) }, n, f) }; });
     const e = h('nav', { class: 'screenNav', 'aria-label': t('flow'), onscroll: () => { navTop = e.scrollTop; }, onkeydown: ev => { // 方向键只移动焦点，回车才换画面
       const all = cells.map(c => c.e), i = all.indexOf(document.activeElement), cols = all.filter(b => b.offsetTop === all[0].offsetTop).length, to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + cols, ArrowUp: i - cols, Home: 0, End: all.length - 1 }[ev.key]; if (i < 0 || to == null) return; ev.preventDefault(); all[to]?.focus(); } }, cells.map(c => c.e));
     return [e, faults => { for (const { x, n, f, e } of cells) { const name = A.disp.title(x), bad = x.data.panel ? (A.panel.bad(x.data.panel) ? '!' : '') : String(faults.get(x) || ''); if (n.textContent !== name) n.textContent = name; if (f.textContent !== bad) f.textContent = bad; e.classList.toggle('hot', !!bad); const tip = (x.data.panel ? t('panels') + ' · ' : '') + name + (bad ? ` · ${t('s_fault')} ${bad}` : ''); if (e.title !== tip) { e.title = tip; e.setAttribute('aria-label', tip); } } }];
   }
+  /** 隐藏 / 重新显示一张数据面板：只改列不列出来，按钮、网址、找设备照样打开它 */
+  async function setHidden(s, on) {
+    const data = { ...s.data }; if (on) data.hidden = true; else delete data.hidden;
+    await A.call('/screens/' + s.id, { method: 'PUT', slow: true, body: { base_version: s.version, name_zh: s.name_zh || '', name_sr: s.name_sr || '', name_en: s.name_en || '', data } });
+    if (on && cur === s.id) cur = list.find(x => x.id !== s.id && !x.data.hidden)?.id ?? cur; // 正在看的就是它：换到别的画面
+    A.toast(t(on ? 'pnHidden' : 'pnShown'), on ? 8000 : 4000);
+  }
   /** 数据面板当一张画面看 */
   function viewPanel(v, here, focus) {
-    if (isFull) leaveFull(); const s = list.find(x => x.id === cur), edits = A.meta.can_edit && !A.offline, box = h('div', { class: 'pn' }), at = list.indexOf(s), hop = d => A.go('flow', { screen: list[(at + d + list.length) % list.length].id, keep: true });
-    const [pick] = picker(A.disp.title), many = list.length > 1;
+    if (isFull) leaveFull(); const s = list.find(x => x.id === cur), edits = A.meta.can_edit && !A.offline, box = h('div', { class: 'pn' }), all = listed(), at = all.indexOf(s), hop = d => A.go('flow', { screen: all[(at + d + all.length) % all.length].id, keep: true });
+    const flip = async e => { const b = e.currentTarget; b.disabled = true; try { await setHidden(s, !s.data.hidden); if (!here()) return; await A.go('flow'); } catch (x) { b.disabled = false; A.fail(x); } };
+    const [pick] = picker(A.disp.title), many = all.length > 1;
     v.replaceChildren(h('div', { class: 'flowBar' }, many && h('button', { title: t('prevScreen'), 'aria-label': t('prevScreen'), onclick: () => hop(-1) }, '‹'), pick, many && h('button', { title: t('nextScreen'), 'aria-label': t('nextScreen'), onclick: () => hop(1) }, '›'), h('span', { class: 'grow' }), h('button', { class: 'findBtn', onclick: () => A.manage.find() }, t('find')),
       !A.offline && h('button', { class: 'hideS', onclick: () => A.panel.link(s.data.panel) }, t('pnEmbed')),
+      edits && h('button', { class: 'hideS', title: t('pnHideTip'), onclick: flip }, t(s.data.hidden ? 'pnShow' : 'pnHide')),
       edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))]), h('div', { class: 'pnPage' }, box));
     A.panel.mount(box, () => list.find(x => x.id === s.id), focus); A.onTexts = () => A.panel.redraw(); if (edits) A.manage.drop(v);
     const keys = e => { if (e.repeat || e.target.closest?.('input,select,dialog,.twin') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === '/') A.manage.find(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else return; e.preventDefault(); };
     addEventListener('keydown', keys); A.cleanup = () => removeEventListener('keydown', keys);
   }
   function view(v, here = () => true, focus = null) {
-    const all = list, s = all.find(x => x.id === cur), c = canvas(s.data, true), stage = h('div', { class: 'stage' + (A.disp.get('show_labels') ? '' : ' noLabels') + (A.disp.get('show_values') ? '' : ' noValues') }, c.svg), edits = A.meta.can_edit && !A.offline;
+    const all = listed(), s = all.find(x => x.id === cur), c = canvas(s.data, true), stage = h('div', { class: 'stage' + (A.disp.get('show_labels') ? '' : ' noLabels') + (A.disp.get('show_values') ? '' : ' noValues') }, c.svg), edits = A.meta.can_edit && !A.offline;
     const goto = id => A.go('flow', { screen: id, keep: true }), many = all.length > 1, [nav, renav] = many ? screenNav(goto) : [];
     const hop = d => { const a = nav?.offsetParent ? all.filter(x => !x.data.panel) : all /* 画面摊开时翻页跳过数据面板，不然会退出全屏 */; navFocus = !!document.activeElement?.closest?.('.screenNav'); goto(a[(a.indexOf(s) + d + a.length) % a.length].id); };
     const faults = new Map(), optText = x => { const n = count(x).fault; faults.set(x, n); return A.disp.title(x) + (n ? `  ⚠ ${n}` : ''); }, [pick, opts] = picker(optText);
@@ -341,14 +362,15 @@
     function checkBox(it, st) {
       const r = result(it), says = h('small', { class: 'muted' }), note = h('input', { value: r?.note || '', maxLength: 300, placeholder: t('ckNote'), 'aria-label': t('ckNote'), oninput: e => { notes.set(it.id, e.target.value); } });
       if (notes.has(it.id)) note.value = notes.get(it.id);
+      const lost = () => isPile(it) && !!stateOf(it).noLevel; // 故障时也一样：有物料计没数就不能说「一致」
       const ask = h('p'), okBtn = h('button', { class: r?.result === 'ok' && !r.stale ? 'on' : '', onclick: () => put('ok', true) }, t('ckOk'));
       const put = async (res, go) => {
-        const now = shown(it); if (res === 'ok' && now !== st) { A.toast(t('ckMoved', { x: word(it) }), 6000); show(it); return; } // 点的时候状态已经变了
+        const now = shown(it); if (res === 'ok' && (now !== st || lost())) { A.toast(t('ckMoved', { x: word(it) }), 6000); show(it); return; } // 点的时候状态已经变了
         try { await A.call(`/screens/${s.id}/checks`, { method: 'PUT', body: { item_id: it.id, version: s.version, result: res, note: note.value.trim() } }); notes.delete(it.id); await loadChecks(); }
         catch (e) { A.fail(e); return; }
         if (!here()) return; badges(); v.querySelector('.checkBar')?.replaceWith(checkBar()); if (go) next(); else show(it);
       };
-      sync = () => { st = shown(it); ask.textContent = t('ckAsk', { x: word(it) }); const blind = st === 'na' || st === 'free'; okBtn.disabled = blind; says.textContent = blind ? t('ckBlind') : r ? (r.stale ? t('ckChanged') : t('ckBy', { x: r.by, y: A.time(r.at) })) : t('ckNever'); info?.querySelector('dl')?.replaceWith(facts(it)); }; sync();
+      sync = () => { st = shown(it); ask.textContent = t('ckAsk', { x: word(it) }); const blind = st === 'na' || st === 'free' || lost(); okBtn.disabled = blind; says.textContent = blind ? t('ckBlind') : r ? (r.stale ? t('ckChanged') : t('ckBy', { x: r.by, y: A.time(r.at) })) : t('ckNever'); info?.querySelector('dl')?.replaceWith(facts(it)); }; sync();
       return h('div', { class: 'checkBox' }, ask, h('div', { class: 'row' }, okBtn, h('button', { class: r?.result === 'bad' && !r.stale ? 'on' : 'danger', onclick: () => put('bad', false) }, t('ckNo'))), note,
         says, r && h('button', { onclick: () => put(null, false) }, t('ckClear')));
     }
@@ -398,7 +420,7 @@
   function adopt(now) { if (!list) return 0; const m = new Map(A.points.map(p => [p.source + ':' + p.item_id, p.id])); let n = 0; for (const s of new Set(now ? [...list, now] : list)) for (const o of parts(s)) for (const k of Object.keys(o.wait || {})) { const id = m.get(o.wait[k].join(':')); if (id == null) continue; o.bind[k] = id; delete o.wait[k]; if (!Object.keys(o.wait).length) delete o.wait; n++; }
     for (const s of new Set(now ? [...list, now] : list)) for (const v of parts(s).flatMap(o => o.vars || [])) { const id = v.wait && m.get(v.wait.join(':')); if (id == null || v.wait == null) continue; v.point = id; delete v.wait; n++; } return n; }
   // manage.js 用
-  A.flow = { all: () => list || [], forget: () => { list = null; },  load: async () => { await load(() => !A.denied); if (list) await known(list); }, known, clean, stateOf, adopt, label, backOf, toFile, fileName, sigs, shown, parts, title, word, kindOf, toCheck, loadChecks, blank: () => create({ w: 1500, h: 800, items: [], pipes: [] }), importBack: () => importNew(), saveHtml };
+  A.flow = { all: () => list || [], forget: () => { list = null; },  load: async () => { await load(() => !A.denied); if (list) await known(list); }, known, clean, stateOf, adopt, label, backOf, toFile, fileName, sigs, meters, shown, parts, title, word, kindOf, toCheck, loadChecks, blank: () => create({ w: 1500, h: 800, items: [], pipes: [] }), importBack: () => importNew(), saveHtml, setHidden };
 
   // ---- 编辑 ----
   async function edit(v, s, here = () => true, varsOf = null) {
@@ -497,6 +519,7 @@
         const id = hitId(); if (id) { toggle(id); return; }
         drag = { box: true, x, y, x2: x, y2: y, id: e.pointerId }; try { c.svg.setPointerCapture(e.pointerId); } catch { /* 模拟事件没有指针 */ } return;
       }
+      const chute = !adding && !many.length && e.target.closest('.chute'); if (chute) { pick(hitId()); const n = get(); drag = { chute: n, x, old: n.drop, from: n.drop ?? DROP, id: e.pointerId }; try { c.svg.setPointerCapture(e.pointerId); } catch { /* 模拟事件没有指针 */ } return; }
       const card = !adding && e.target.closest('.vcard'); if (card) { pick(card.dataset.id); const n = get(); drag = { card: n, x, y, from: { ...cardAt(n) }, id: e.pointerId }; try { c.svg.setPointerCapture(e.pointerId); } catch { /* 模拟事件没有指针 */ } return; }
       if (many.length && many.includes(hitId())) drag = { group: objs().map(q => ({ q, from: structuredClone(q) })), hit: hitId(), x, y };
       else if (d.size) drag = { o, size: true, x, y, w: o.w, h: o.h, cx: o.x + o.w / 2, cy: o.y + o.h / 2 };
@@ -511,6 +534,7 @@
       if (!drag) { c.move(e); return; }
       if (e.pointerId !== drag.id) return;
       if (drag.box) { drag.x2 = x; drag.y2 = y; marks(); over.insertAdjacentHTML('beforeend', `<rect class="sel box" x="${Math.min(x, drag.x)}" y="${Math.min(y, drag.y)}" width="${Math.abs(x - drag.x)}" height="${Math.abs(y - drag.y)}"/>`); return; }
+      if (drag.chute) { const n = drag.chute, to = dropTo(drag.from + (x - drag.x) / n.w * 100); if (!drag.moved && Math.abs(x - drag.x) < 3) return; drag.moved = true; n.drop = to; c.refresh(); return; }
       if (drag.card) { const dx = round(x - drag.x), dy = round(y - drag.y); if (!drag.moved && !dx && !dy) return; drag.moved = true; drag.card.card = { dx: drag.from.dx + dx, dy: drag.from.dy + dy }; paint(); return; }
       if (drag.group) { const dx = round(x - drag.x), dy = round(y - drag.y); if (!drag.moved && !dx && !dy) return; drag.moved = true; for (const { q, from } of drag.group) { if (q.pts) q.pts = from.pts; else { q.x = from.x; q.y = from.y; } moveBy(q, dx, dy); } paint(); return; }
       const o = drag.o;
@@ -530,6 +554,8 @@
         const inside = [...data.items, ...data.pipes].filter(o => { if (o.type === 'html') return false; const r = c.rect(o); return r.x >= x1 && r.y >= y1 && r.x + r.w <= x2 && r.y + r.h <= y2; }).map(o => o.id);
         select([...new Set([...chosen().map(o => o.id), ...inside])]); return;
       }
+      if (done.chute && e.type === 'pointercancel') { if (done.old == null) delete done.chute.drop; else done.chute.drop = done.old; c.refresh(); return; } // 系统打断的（来电、切走）不算数
+      if (done.chute && !done.moved) return;
       if (done.group && !done.moved) { pick(done.hit); return; } // 只点一下其中一个：改成单选
       changed(); props(); return; } const click = c.back && !sel && !pipe && !c.moved && e.type === 'pointerup' && !e.button; c.up(e); if (click) pickEl(c.back.at(...c.at(e))); };
     const ortho = (a, x, y) => Math.abs(x - a[0]) > Math.abs(y - a[1]) ? [round(x), a[1]] : [a[0], round(y)]; // 管线横平竖直
@@ -599,14 +625,15 @@
       }
       const kinds = DRAW.TYPES.filter(k => !['value', 'text', 'frame', 'button'].includes(k)); if (DRAW.isPart(o.type) && !kinds.includes(o.type)) kinds.push(o.type); // 换图形：位置、名称、信号都留着，新图形用不上的信号才去掉
       const has = (...ks) => ks.some(k => o.bind[k] != null || o.wait?.[k]);
-      const swap = k => { const [dw, dh] = DRAW.size(k), z = Math.sqrt(o.w * o.h / (dw * dh)), w = Math.max(20, Math.round(dw * z)), hh = Math.max(20, Math.round(dh * z)); /* 中心不动，占地差不多，按新图形的比例 */ o.x = Math.round(o.x + (o.w - w) / 2); o.y = Math.round(o.y + (o.h - hh) / 2); o.w = w; o.h = hh; o.type = k; for (const [what, ks] of [['run', ['run', 'on', 'inv', 'runBit', 'fault', 'invF', 'faultBit']], ['level', ['level', 'min', 'max']]]) if (!DRAW.can(k, what)) for (const x of ks) { delete o.bind[x]; unwait(o, x); } if (!DRAW.tint(k)) delete o.liquid; if (!DRAW.turns(k)) delete o.rev; if (o.rot && !DRAW.angles(k).includes(o.rot)) { delete o.rot; delete o.neat; } if (k === 'lamp') { delete o.bind.value; delete o.bind.mul; unwait(o, 'value'); } changed(); props(); };
-      const varBox = (hasVars(o.type) || o.vars?.length) && !data.panel && h('div', { class: 'varBox' }, h('h3', {}, t('vars')), h('p', { class: 'muted' }, o.vars?.length ? t('varsN', { x: o.vars.length, y: onCard(o).length }) : t('varsNone')), h('button', { class: 'primary', onclick: () => editVars(o) }, t('editVars')), onCard(o).length > 0 && h('p', { class: 'muted' }, t('cardHint')));
+      const swap = k => { const [dw, dh] = DRAW.size(k), z = Math.sqrt(o.w * o.h / (dw * dh)), w = Math.max(20, Math.round(dw * z)), hh = Math.max(20, Math.round(dh * z)); /* 中心不动，占地差不多，按新图形的比例 */ o.x = Math.round(o.x + (o.w - w) / 2); o.y = Math.round(o.y + (o.h - hh) / 2); o.w = w; o.h = hh; o.type = k; for (const [what, ks] of [['run', ['run', 'on', 'inv', 'runBit', 'fault', 'invF', 'faultBit']], ['level', ['level', 'min', 'max']]]) if (!DRAW.can(k, what)) for (const x of ks) { delete o.bind[x]; unwait(o, x); } if (!DRAW.tint(k)) delete o.liquid; if (k === 'orebin') { const more = (o.vars || []).filter(v => v.show).slice(MAX_PROBES); for (const v of more) delete v.show; if (more.length) A.toast(t('pileCut', { x: MAX_PROBES, y: more.length }), 6000); delete o.card; delete o.flip; for (const x of ['value', 'mul']) delete o.bind[x]; unwait(o, 'value'); } else { for (const x of ['high', 'drop', 'span', 'angle']) delete o[x]; for (const v of o.vars || []) delete v.pos; } if (!DRAW.turns(k)) delete o.rev; if (o.rot && !DRAW.angles(k).includes(o.rot)) { delete o.rot; delete o.neat; } if (k === 'lamp') { delete o.bind.value; delete o.bind.mul; unwait(o, 'value'); } changed(); props(); };
+      const varBox = (hasVars(o.type) || o.vars?.length) && !data.panel && h('div', { class: 'varBox' }, h('h3', {}, t('vars')), h('p', { class: 'muted' }, o.vars?.length ? t('varsN', { x: o.vars.length, y: isPile(o) ? probes(o).length : onCard(o).length }) : t('varsNone')), h('button', { class: 'primary', onclick: () => editVars(o) }, t('editVars')), isPile(o) && h('p', { class: 'muted' }, t('pileHint')), isPile(o) && o.vars?.filter(v => v.show).length > MAX_PROBES && h('p', { class: 'muted' }, t('pileCut', { x: MAX_PROBES, y: o.vars.filter(v => v.show).length - MAX_PROBES })), onCard(o).length > 0 && h('p', { class: 'muted' }, t('cardHint')));
       side.replaceChildren(h('h3', {}, kindOf(o)), ...(varBox ? [varBox] : []), f(kinds.includes(o.type) && field('swap', sel_(kinds.map(k => [k, kindOf({ type: k })]), o.type, swap)), field('nZh', text(o, 'label_zh')), field('nSr', text(o, 'label_sr')), field('nEn', text(o, 'label_en')), autoNote(o),
         (DRAW.can(o.type, 'run') || has('run', 'fault')) && [runBox, faultBox], /* 部件改过、不再有这种信号，已经绑的还要能解开 */
         (DRAW.can(o.type, 'level') || has('level')) && [bind(o, 'level', 'bLevel'), o.bind.level != null && [h('div', { class: 'two' }, field('lvMin', num(o.bind, 'min', 0)), field('lvMax', num(o.bind, 'max', 100))), h('p', { class: 'muted' }, t('lvHow'), h('br'), t('lvNow', { x: A.now(o.bind.level).fresh ? A.fmt(A.now(o.bind.level).v, A.byId.get(o.bind.level)) : '—', y: full(o) }))]],
+        isPile(o) && h('div', { class: 'two' }, field('pileHigh', num(o, 'high', 9, { min: .1, max: 10000 })), field('pileDrop', num(o, 'drop', DROP, { min: 5, max: 95 })), field('pileSpan', num(o, 'span', 24, { min: .5, max: 1000 })), field('pileAngle', num(o, 'angle', 37, { min: 10, max: 60 }))),
         DRAW.tint(o.type) && colors(o),
-        (DRAW.isPart(o.type) ? DRAW.can(o.type, 'value') || has('value') : !['text', 'frame', 'lamp', 'button'].includes(o.type)) && valueBox, o.type === 'button' && field('pnOpen', sel_([['', '—'], ...A.panel.all().map(x => [x.data.panel, A.name(x)]), ...(o.open && !A.panel.of(o.open) ? [[o.open, `${o.open} (${t('pnGone')})`]] : [])], o.open || '', x => { if (x) o.open = x; else delete o.open; changed(); props(); })), data.panel && place(o),
-        h('div', { class: 'two' }, field('width', num(o, 'w', 0, { min: 20, max: MAX_SIZE })), field('height', num(o, 'h', 0, { min: 20, max: MAX_SIZE })), field('fontSize', num(o, 'size', o.type === 'text' ? 18 : 13, { min: 8, max: 80 }))), !['text', 'frame', 'value', 'button'].includes(o.type) && [h('label', {}, t('rot')), angles([o]), check(o, 'flip', 'flip'), DRAW.turns(o.type) && check(o, 'rev', 'rev')], ['text', 'frame', 'value', 'button'].includes(o.type) && o.rot && [h('label', {}, t('rot')), angles([o])]), tools);
+        (DRAW.isPart(o.type) ? DRAW.can(o.type, 'value') || has('value') : !['text', 'frame', 'lamp', 'button', 'orebin'].includes(o.type)) && valueBox, o.type === 'button' && field('pnOpen', sel_([['', '—'], ...A.panel.all().map(x => [x.data.panel, A.name(x)]), ...(o.open && !A.panel.of(o.open) ? [[o.open, `${o.open} (${t('pnGone')})`]] : [])], o.open || '', x => { if (x) o.open = x; else delete o.open; changed(); props(); })), data.panel && place(o),
+        h('div', { class: 'two' }, field('width', num(o, 'w', 0, { min: 20, max: MAX_SIZE })), field('height', num(o, 'h', 0, { min: 20, max: MAX_SIZE })), field('fontSize', num(o, 'size', o.type === 'text' ? 18 : 13, { min: 8, max: 80 }))), !['text', 'frame', 'value', 'button', 'orebin'].includes(o.type) && [h('label', {}, t('rot')), angles([o]), check(o, 'flip', 'flip'), DRAW.turns(o.type) && check(o, 'rev', 'rev')], ['text', 'frame', 'value', 'button'].includes(o.type) && o.rot && [h('label', {}, t('rot')), angles([o])]), tools);
     }
     /** 设备弹窗的变量表：起名、接点、单位、小数位、是否显示在画面上。确定后才写进画面 */
     function editVars(o) {
@@ -617,10 +644,11 @@
         if (v.wait) point.placeholder = t('waiting') + ' ' + v.wait.join(':');
         const unit = h('input', { value: v.unit || '', maxLength: 20, placeholder: A.byId.get(v.point)?.unit || t('unit'), 'aria-label': t('unit'), onchange: e => { const x = e.target.value.trim(); if (x) v.unit = x; else delete v.unit; } });
         const dec = A.number(v.dec, x => { if (x == null) delete v.dec; else v.dec = x; }, { min: 0, max: 6, int: true, placeholder: t('decimals'), 'aria-label': t('decimals') });
-        const line = h('div', { class: 'varLine' }, name, point, unit, dec, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!v.show, onchange: e => { if (e.target.checked) v.show = true; else delete v.show; } }), t('varShow')), h('button', { class: 'danger', onclick: () => { list_.splice(list_.indexOf(v), 1); line.remove(); } }, t('del'))); return line; };
+        const pos = isPile(o) && A.number(v.pos, x => { if (x == null) delete v.pos; else v.pos = x; }, { min: 0, max: 100, placeholder: t('pilePos'), 'aria-label': t('pilePos'), title: t('pilePos') });
+        const line = h('div', { class: pos ? 'varLine withPos' : 'varLine' }, name, point, unit, dec, pos, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!v.show, onchange: e => { if (e.target.checked) v.show = true; else delete v.show; } }), t(isPile(o) ? 'pileShow' : 'varShow')), h('button', { class: 'danger', onclick: () => { list_.splice(list_.indexOf(v), 1); line.remove(); } }, t('del'))); return line; };
       box.append(...list_.map(row));
-      const add_ = h('button', { onclick: () => { if (list_.length >= MAX_VARS) return; const v = { id: newId() }; list_.push(v); box.append(row(v)); box.lastChild.querySelector('input').focus(); } }, t('addVar'));
-      const d = A.dialog(t('vars') + ' · ' + title({ data }, o), h('div', {}, h('p', { class: 'muted' }, t('varsHint')), box, add_), [[t('cancel'), '', null], [t('ok'), 'primary kb-ctrl', () => { if (box.querySelector(':invalid')) return false; const keep = list_.filter(v => v.point != null || v.wait || ['zh', 'sr', 'en'].some(k => v['label_' + k])); if (keep.length) o.vars = keep; else delete o.vars; changed(); props(); }]]); d.classList.add('wide');
+      const add_ = h('button', { onclick: () => { if (list_.length >= MAX_VARS) return; const v = { id: newId(), ...(isPile(o) ? { show: true } : {}) }; list_.push(v); box.append(row(v)); box.lastChild.querySelector('input').focus(); } }, t('addVar'));
+      const d = A.dialog(t('vars') + ' · ' + title({ data }, o), h('div', {}, h('p', { class: 'muted' }, t(isPile(o) ? 'pileHint' : 'varsHint')), box, add_), [[t('cancel'), '', null], [t('ok'), 'primary kb-ctrl', () => { if (box.querySelector(':invalid')) return false; const keep = list_.filter(v => v.point != null || v.wait || ['zh', 'sr', 'en'].some(k => v['label_' + k])); if (isPile(o) && keep.filter(v => v.show).length > MAX_PROBES) { A.toast(t('pileMax', { x: MAX_PROBES }), 5000); return false; } if (isPile(o)) { const at = keep.filter(v => v.show).map((v, i, a) => where(v, i, a.length)).sort((a, b) => a - b); if (at.some((x, i) => i && x - at[i - 1] < 1)) { A.toast(t('pilePosSame'), 5000); return false; } } if (keep.length) o.vars = keep; else delete o.vars; changed(); props(); }]]); d.classList.add('wide');
     }
     /** 旧画面上单独的数值框：按距离给出归到哪台设备、叫什么名字，人工确认后才改 */
     function absorb() {
@@ -644,14 +672,15 @@
       function apply() {
         const gone = new Set(), moved = new Map();
         for (const r of rows) {
-          const dev = data.items.find(i => i.id === r.to); if (!dev || (dev.vars?.length || 0) >= MAX_VARS) continue;
+          const dev = data.items.find(i => i.id === r.to); if (!dev || (dev.vars?.length || 0) >= MAX_VARS || (isPile(dev) && probes(dev).length >= MAX_PROBES)) continue; // 放不下的留着原来的数值框
           const v = { id: newId(), show: true }, src = r.typed ? null : label(r.b) ? r.b : r.name;
           if (src) { for (const k of ['zh', 'sr', 'en']) if (src['label_' + k]) v['label_' + k] = src['label_' + k].slice(0, 80); } else if (r.text) v['label_' + A.code()] = r.text.slice(0, 80);
           if (r.b.bind?.value != null) v.point = r.b.bind.value; else v.wait = [...r.b.wait.value];
           if (r.b.bind?.mul != null) v.mul = r.b.bind.mul; if (r.b.unit || r.unit) v.unit = (r.b.unit || label(r.unit)).slice(0, 20); if (r.b.dec != null) v.dec = r.b.dec;
+          if (isPile(dev) && probes(dev).some(x => x.pos != null)) { const at = [0, ...probes(dev).map((x, i, a) => where(x, i, a.length)).sort((a, b) => a - b), 100]; let k = 0; for (let i = 1; i < at.length - 1; i++) if (at[i + 1] - at[i] > at[k + 1] - at[k]) k = i; probes(dev).forEach((x, i, a) => { x.pos ??= Math.round(where(x, i, a.length) * 10) / 10; }); v.pos = Math.round((at[k] + at[k + 1]) * 5) / 10; } // 填过位置的：新的放进最宽的空档，别的不挪
           (dev.vars ||= []).push(v); (moved.get(dev) || moved.set(dev, []).get(dev)).push(r.b); gone.add(r.b.id); if (r.name && src === r.name) gone.add(r.name.id); if (r.unit) gone.add(r.unit.id); // 只删真正并进去的文字
         }
-        for (const [dev, list_] of moved) dev.card ||= { dx: Math.min(...list_.map(b => b.x)) - dev.x, dy: Math.min(...list_.map(b => b.y)) - dev.y }; // 小面板放在原来数值框那里
+        for (const [dev, list_] of moved) if (!isPile(dev)) dev.card ||= { dx: Math.min(...list_.map(b => b.x)) - dev.x, dy: Math.min(...list_.map(b => b.y)) - dev.y }; // 小面板放在原来数值框那里
         data.items = data.items.filter(i => !gone.has(i.id)); sel = null; many = []; changed(); props(); if (gone.size) A.toast(t('absorbDone', { x: [...moved.values()].flat().length }), 6000);
       }
     }

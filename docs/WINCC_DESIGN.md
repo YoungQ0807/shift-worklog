@@ -128,7 +128,7 @@ WinCC 服务器 → 操作员站（MicaCollector，可用 win-x86 版） → 采
 | `GET /events?limit=200` | `[{id, kind:"offline"|"online"|"hi"|"lo"|"normal", source, point_id, value, limit, at, duration_s}]`，`duration_s` = 报警前持续了几秒 |
 | `GET /reports`、`PUT /reports` | 报表 `[{id, name, kind:"shift"|"daily"|"weekly"|"monthly", time:"HH:MM", lang, point_ids, feishu, enabled, ai}]`，外面包一层 `{rev, items}`，整份替换；`rev` 不是最新 → 409 `wincc reports were changed by someone else` |
 | `GET /reports/{id}/preview` | 最近一期 `{title, start, end, rows:[{point_id, name, unit, kind, avg, min, max, last, run_hours, starts, completeness, arrival_rate, valid_rate, expected_count, received_count, valid_count, bad_count, missing_count, quality_status, analysis_allowed}]}` |
-| `POST /reports/{id}/send` | 立即发飞书 → `{ok:true}`；没设机器人 → 400 `feishu is not configured` |
+| `POST /reports/{id}/send` | 立即发飞书 → `{ok:true}`；没有收 WinCC 报表的机器人 → 400 `feishu is not configured`；部分群失败 → 502 `feishu: some bots failed: 名字` |
 | `POST /reports/{id}/ai` | 试写 AI 总结，返回 `{summary, items:[…], sent, skipped}`（`sent` = 实际发给模型的内容，全部跳过时为 null，skipped 为本期跳过数）。要 `wincc.edit`，最长等 4 分钟；报表的 `ai` = 发飞书时附上 |
 | `GET /settings`、`PUT /settings`（管理员） | `{rev, port, sec_days, minute_days, hour_days, alarm_feishu, alarm_lang, sources:[{code, name, allowed_ip, enabled, has_key}], retired_sources:[{code, name}], usage:{sec_bytes, minute_bytes, hour_bytes, disk_free}}`；PUT 带 `rev`，不是最新 → 409 `wincc settings were changed by someone else`。`sources` 里没有的来源 = 删除（隐藏、作废密钥）；恢复要写进 `sources` 并列在 `restore_codes`，否则 409 `wincc source code is retired` |
 | `GET /bots`、`PUT /bots`（管理员） | 额外的报警机器人 `{rev, items:[{id, name, enabled, lang, sources, kinds, url_hint, has_secret}]}`，整份替换；写入用 `url` / `secret`（不带 = 不改，`secret:""` = 去掉），`kinds` = `limit` / `offline` / `disk`，`sources` 空 = 全部 |
@@ -137,7 +137,7 @@ WinCC 服务器 → 操作员站（MicaCollector，可用 win-x86 版） → 采
 
 画面 `data`（对象，服务端校验字段和大小，≤ 1 MB）：`{w, h, items:[{id, type, x, y, w, h, rot, label_zh…, bind:{run, fault, value, level}, …}], pipes:[…]}`。`bind.runBit` / `bind.faultBit`（0～31，0 = 最低位）= 这个点是状态字，只看这一位，负数按补码算，开关量的点不看；`bind.mul` = 数值显示前乘多少，只影响画面上的显示，曲线、报警、报表仍用原值。`rot` = 角度，顺时针为正；`neat` = 按新排法画（皮带支腿竖直、名称在转后图形的下面），点过角度按钮才有；`flip` = 左右镜像；`rev` = 反向运行（只改动画方向，不是现场信号）。`liquid` = 液体颜色（`#rrggbb`，没有就是蓝色）。数据面板：`data.panel` = 代号（`^[a-z0-9][a-z0-9-]{0,39}$`），图形另有 `g`（所在分组的 id）、`tab`（分组当标签页）、`row` / `col`（表格位置，第 0 行、第 0 列是表头）、`unit`、`dec`（单位、小数位，没写用点表的）；`type:"button"` 的 `open` = 要弹出的面板代号；嵌入网址 `/wincc-app/index.html?panel=代号&lang=sr`。服务端把这些当扩展字段原样保存，由 `screen.js` 的 `clean` 校验。`type:"html"` 是底图上的一个元素，`el` = 底图里的 `data-w` 编号，位置按底图量，不能拖。
 
-设备变量：图形另有 `vars`（最多 60 个，`{id, label_zh/sr/en, point 或 wait, unit, dec, mul, show}`）和 `card`（`{dx, dy}`，小面板相对图形左上角）。服务端校验类型，导入时 `point` 和 `bind` 一样按 tags 对点。
+设备变量：图形另有 `vars`（最多 60 个，`{id, label_zh/sr/en, point 或 wait, unit, dec, mul, show}`）和 `card`（`{dx, dy}`，小面板相对图形左上角）。服务端校验类型，导入时 `point` 和 `bind` 一样按 tags 对点。`type:"orebin"`（矿仓料堆）把 `show` 的变量（最多 12 个）当物料计画，变量另有 `pos`（在仓宽的百分之几，0～100，不填等距）；图形另有 `high`（满仓高度）、`drop`（落料口位置，5～95 %）、`span`（仓宽，和高度同单位）、`angle`（安息角 10～60°），服务端和 `screen.js` 的 `clean` 都校验。
 
 画面信号和现场核对（用户 2026-12-28，迁移 0080）：
 
