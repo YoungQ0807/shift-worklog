@@ -27,11 +27,11 @@ function Sql([string]$User, [string]$Pass, [string]$Db, [string]$Q) {
     return "$out".Trim()
 }
 function AppSql([string]$Q) { return Sql 'workrecord' $dbPass 'workrecord' $Q }
-# 打印服务管理器从某时起的事件，返回事件号（7031 = 崩溃并排了重启，7032 = 重启没有成功）
+# 打印服务管理器从某时起的事件，返回其中 WorkRecordApp（显示名 WorkRecord App）的事件号（7031 = 崩溃并排了重启，7032 = 重启没有成功）
 function ScmEvents([datetime]$From) {
     $ev = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = $From } -ErrorAction SilentlyContinue | Sort-Object TimeCreated)
     foreach ($e in $ev) { Write-Host "$($e.TimeCreated.ToString('HH:mm:ss'))  $($e.Id)  $($e.Message)" }
-    return @($ev | ForEach-Object { $_.Id })
+    return @($ev | Where-Object { $_.Message -like '*WorkRecord App*' } | ForEach-Object { $_.Id })
 }
 function Healthy {
     try { return (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 'http://127.0.0.1:8000/api/health').StatusCode -eq 200 } catch { return $false }
