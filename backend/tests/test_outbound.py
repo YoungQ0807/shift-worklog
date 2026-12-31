@@ -78,6 +78,15 @@ def test_equipment_and_network_names():
     assert "pu-101" not in lower and r.restore(lower) == "pu-101 又漏了"
 
 
+def test_one_letter_and_two_digit_tags():
+    r = outbound.Redactor([], [], ["12", "A"])
+    text = '{"equipment": "12 球磨机", "device": "A"} 位号12，设备名：A'
+    hidden = r.mask(text)
+    assert "12" not in hidden and '"A"' not in hidden and "：A" not in hidden
+    assert r.restore(hidden.split("} ")[1]) == "位号12，设备名：A"
+    assert r.mask("12 台泵，A 班") == "12 台泵，A 班"
+
+
 def test_short_tags_and_plain_device_names(client):
     from app.db import SessionLocal
     from app.models import TopologyLedger
@@ -88,7 +97,7 @@ def test_short_tags_and_plain_device_names(client):
         db.commit()
     try:
         asking, translating = outbound._things(False), outbound._things(True)
-        assert {"测试核心交换机", "Q7"} <= set(asking) and "12" not in asking
+        assert {"测试核心交换机", "Q7", "12"} <= set(asking)
         assert "Q7" in translating and "测试核心交换机" not in translating
     finally:
         with SessionLocal() as db:

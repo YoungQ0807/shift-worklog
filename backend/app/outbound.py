@@ -42,6 +42,15 @@ def is_local(base_url: str) -> bool:
     return host == "localhost" or bool(ip and (ip.is_private or ip.is_loopback or ip.is_link_local))
 
 
+# 一个字符的设备名、一两位的纯数字位号：到处换会弄乱正文和数量，只在写明是设备的地方换
+_THING_LABELS = tuple(label + sep for label in ("位号", "设备编号", "设备名", "code", "equipment", "device", "from", "to")
+                      for sep in ("", " ", ":", ": ", "：", ' "', ': "', '": ', '": "', "="))
+
+
+def _short(t: str) -> bool:
+    return len(t) < 2 or (t.isdigit() and len(t) < 3)
+
+
 def _things(translating: bool) -> list[str]:
     """设备位号和网络设备名。问答和分析全部换；翻译时网络设备名只换像编号的（带字母或数字），
     “核心交换机”这类普通词换掉就译不出来了。一两位的纯数字不换（会弄乱数量）。"""
@@ -55,7 +64,7 @@ def _things(translating: bool) -> list[str]:
             devices |= {str(d.get("设备名") or "") for d in (data or {}).get("devices") or [] if isinstance(d, dict)}
     if translating:
         devices = {d for d in devices if re.search("[A-Za-z0-9]", d)}
-    return [t for t in {x.strip() for x in codes | devices} if len(t) >= 2 and not (t.isdigit() and len(t) < 3)]
+    return [t for t in {x.strip() for x in codes | devices} if t]
 
 
 def _ip(text: str):
@@ -110,9 +119,11 @@ class Redactor:
             alts += [f"(?<={re.escape(label)})" + re.escape(n) + end for n in numbers if len(n) < 3 for label in _LABELS]
             groups.append(("NO", "|".join(alts)))
         if things:  # 中文开头 / 结尾的设备名紧挨着中文也要认；编号不能只认出半截
+            things = sorted(things, key=len, reverse=True)
             alts = [(f"(?<![{_W}])" if re.match(f"[{_W}]", t) else "") + f"(?i:{re.escape(t)})"
-                    + (f"(?![{_W}]|-[0-9A-Za-z])" if re.search(f"[{_W}]$", t) else "")
-                    for t in sorted(things, key=len, reverse=True)]
+                    + (f"(?![{_W}]|-[0-9A-Za-z])" if re.search(f"[{_W}]$", t) else "") for t in things if not _short(t)]
+            alts += [f"(?<={re.escape(label)})(?i:{re.escape(t)})(?![A-Za-z0-9_-]|\\.\\d)"
+                     for t in things if _short(t) for label in _THING_LABELS]
             groups.append(("TAG", "|".join(alts)))
         self._re = re.compile("|".join(f"(?P<{k}>{p})" for k, p in groups))
 
