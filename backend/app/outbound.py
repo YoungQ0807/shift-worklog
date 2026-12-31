@@ -9,7 +9,6 @@
 import ipaddress
 import json
 import re
-import socket
 from urllib.parse import urlparse
 
 from sqlalchemy import select
@@ -31,20 +30,16 @@ _PATTERNS = (
 # 通用的账号 / 名称，不是个人信息
 _GENERIC = {"admin", "administrator", "管理员", "系统管理员"}
 # 一两位的工号只在写明是工号时换（到处换会弄乱设备号和数量）
-_LABELS = ("工号", "工号 ", "工号:", "工号：", 'employee_no": "')
+_LABELS = tuple(label + sep for label in ("工号", "employee_no", 'employee_no"', "employee no", "employee number", "radni broj")
+                for sep in ("", " ", ":", ": ", "：", ' "', ': "', "="))
 
 
 def is_local(base_url: str) -> bool:
-    """AI 接口在内网 / 本机：数据不出公司。主机名要解析出来全部是内网地址才算。"""
-    host = (urlparse(base_url).hostname or "").rstrip(".")
-    if not host:
-        return False
-    try:
-        addresses = [host] if _ip(host) else [info[4][0] for info in socket.getaddrinfo(host, None)]
-    except (OSError, UnicodeError):
-        return False
-    ips = [_ip(a.split("%")[0]) for a in addresses]
-    return bool(ips) and all(ip and (ip.is_private or ip.is_loopback or ip.is_link_local) for ip in ips)
+    """AI 接口在内网 / 本机：数据不出公司。只认直接写的内网 IP 和 localhost：
+    域名解析结果会变（查的时候在内网、连的时候在外网），一律按外网处理。"""
+    host = (urlparse(base_url).hostname or "").lower()
+    ip = _ip(host)
+    return host == "localhost" or bool(ip and (ip.is_private or ip.is_loopback or ip.is_link_local))
 
 
 def _ip(text: str):

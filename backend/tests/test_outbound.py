@@ -28,6 +28,8 @@ def test_hard_cases():
                     "addr:fe80::1 2001:db8:0:0:0:0:2:1 ::ffff:10.1.2.3")
     for secret in ("PETAR", "petar", "tuser_one", "138123", "AA:BB", "工号12", "7788", "fe80", "2001:db8", "10.1.2.3"):
         assert secret not in hidden
+    for text in ('employee_no: 12', '{"employee_no": "12"}', '{"employee_no": 12}', "radni broj 12"):
+        assert "12" not in r.mask(text)
     assert r.mask("10:30:00 开机, 12 台泵, std::foo") == "10:30:00 开机, 12 台泵, std::foo"
 
 
@@ -38,18 +40,9 @@ def test_names_from_database_include_accounts(client, admin_h):
 
 @pytest.mark.parametrize("url,local", [
     ("https://api.deepseek.com/v1", False), ("http://192.168.1.9:11434/v1", True), ("http://localhost:8000", True),
-    ("http://llm-server/v1", True), ("http://ai.local/v1", False), ("http://nowhere.lan/v1", False), ("https://8.8.8.8/v1", False),
+    ("http://[::1]:8000/v1", True), ("http://llm-server/v1", False), ("http://ai.local/v1", False), ("https://8.8.8.8/v1", False),
 ])
-def test_local_addresses(url, local, monkeypatch):
-    real = outbound.socket.getaddrinfo
-    names = {"llm-server": "10.0.0.5", "ai.local": "93.184.216.34"}  # 名字像内网、实际指到外面的不算
-
-    def resolve(host, port):
-        if host == "nowhere.lan":
-            raise OSError("unknown host")
-        return [(0, 0, 0, "", (names[host], 0))] if host in names else real(host, port)
-
-    monkeypatch.setattr(outbound.socket, "getaddrinfo", resolve)
+def test_local_addresses(url, local):
     assert outbound.is_local(url) is local
 
 
