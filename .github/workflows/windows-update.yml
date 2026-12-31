@@ -1,4 +1,4 @@
-# 在真的 Windows 上装一遍、像网页那样更新一遍、再测坏版本自动退回（scripts/test_windows_update.ps1，约 10 分钟）。
+# 在真的 Windows 上装一遍、像网页那样更新一遍、再测反复崩溃时停服务、坏版本自动退回（scripts/test_windows_update.ps1，约 15～20 分钟）。
 # 只在部署脚本改了时跑。用推送的那个提交，因为脚本会从 GitHub 下载它的 ZIP。
 name: Windows 安装和更新
 

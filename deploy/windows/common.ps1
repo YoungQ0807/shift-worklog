@@ -101,8 +101,19 @@ function New-RandomString([int]$Length = 40) {
     -join ($bytes | ForEach-Object { $chars[$_ % $chars.Length] })
 }
 
+# 文件正被别的程序短暂占用（例如服务程序正在读它的配置）时每秒重试一次，最多 15 次；其他错误马上报
 function Write-Utf8NoBom([string]$Path, [string]$Text) {
-    [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false))
+    for ($i = 1; ; $i++) {
+        try {
+            [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false))
+            return
+        } catch {
+            $code = $_.Exception.GetBaseException().HResult
+            # 0x80070020 = 共享冲突，0x80070021 = 文件被锁
+            if ($i -ge 15 -or ($code -ne -2147024864 -and $code -ne -2147024863)) { throw }
+            Start-Sleep -Seconds 1
+        }
+    }
 }
 
 # 读 backend\.env（KEY=VALUE）
@@ -404,10 +415,37 @@ function Stop-OneService([string]$Name) {
     if ((Get-Service -Name $Name).Status -ne 'Stopped') { throw "服务 $Name 停不下来。$why" }
 }
 
+# 服务是自己崩溃停的（退出码不是 0，也不是 1077「开机后没启动过」）：Windows 已经排了一次重新启动，过 10～30 秒才执行，
+# 停服务、去掉失败恢复都取消不了它。所以先把服务设成「禁用」，等这一次过去（启动会被 Windows 拒绝），再改回原来的启动类型。
+# 只禁用这几十秒、在这里就改回来，不留给后面的步骤：万一中途断电，也不会留下一个开机不启动的服务。
+# 正常停下的服务退出码是 0，直接返回，不多等。等待时间要比服务配置里 onfailure 最长的 delay（30 秒）长
+function Clear-PendingRestart([string]$Name) {
+    $svc = Get-CimInstance Win32_Service -Filter "Name='$Name'" -ErrorAction SilentlyContinue
+    if (-not $svc -or $svc.ExitCode -eq 0 -or $svc.ExitCode -eq 1077) { return }
+    $mode = [string](Get-Service -Name $Name).StartType
+    if ($mode -eq 'Disabled') { return }   # 本来就禁用的不会被拉起来，也不改它
+    Write-Ok "服务 $Name 是崩溃停的，等 40 秒，确认 Windows 不会再把它拉起来"
+    try {
+        Set-Service -Name $Name -StartupType Disabled
+        Stop-OneService $Name   # 禁用之前那一瞬间可能已经被拉起来了
+        Start-Sleep -Seconds 40
+        Stop-OneService $Name
+    } finally {
+        for ($i = 1; ; $i++) {
+            try { Set-Service -Name $Name -StartupType $mode; break } catch {
+                if ($i -ge 5) { throw "服务 $Name 的启动类型没有改回 $mode，请在「服务」里手动改回来：$($_.Exception.Message)" }
+                Start-Sleep -Seconds 2
+            }
+        }
+    }
+}
+
 function Stop-AppServices {
     foreach ($n in @($SvcCaddy, $SvcWincc, $SvcApp)) {
         $s = Get-Service -Name $n -ErrorAction SilentlyContinue
-        if ($s -and $s.Status -ne 'Stopped') { Write-Ok "停止服务 $n"; Stop-OneService $n }
+        if (-not $s) { continue }
+        if ($s.Status -ne 'Stopped') { Write-Ok "停止服务 $n"; Stop-OneService $n }
+        Clear-PendingRestart $n   # 已经是 Stopped 的也要看：可能只是崩溃后还没重新拉起来
     }
     if (Get-Service -Name $SvcApp -ErrorAction SilentlyContinue) {
         Start-Sleep -Seconds 2
