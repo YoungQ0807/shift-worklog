@@ -155,6 +155,8 @@ dialog.pnBox { background:var(--plane); height:min(760px,92vh); } dialog.pnBox[o
 .twBar,.twSig { display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; padding:6px 8px 0; font-size:13px; } .twSig { gap:2px 14px; padding:4px 10px; min-height:28px; max-height:84px; overflow:auto; flex:none; } .twBar button { min-height:28px; padding:0 8px; }
 .twin .plot { flex:1; min-height:0; overflow:auto; padding:0 8px 8px; } .twin .lane { margin-bottom:6px; } .twin .lane:only-child { height:100%; min-height:150px; display:flex; flex-direction:column; margin:0; box-sizing:border-box; } .twin .lane:only-child canvas { flex:1; min-height:0; height:0; }
 .it.dev,.pipeG.dev { cursor:pointer; } .it.dev:focus,.pipeG.dev:focus { outline:none; } .it.dev:focus-visible .hit { stroke:var(--blue); stroke-width:4; } .pipeG.dev:focus-visible .pipeHit { stroke:#257de066; } .info:focus { outline:none; }
+/* 编辑时画布能拿焦点：浏览器给 svg 自带一圈黑框，鼠标点一下就出现。去掉它；用键盘时框画在外层，不画在有动画的 svg 上 */
+.stage > svg:focus { outline:none; } .stage:has(> svg:focus-visible) { outline:2px solid var(--blue-text); outline-offset:-2px; }
 #keysBtn { min-height:28px; padding:0 8px; border-color:transparent; background:none; color:var(--ink2); } #keysBtn svg { display:block; } @media not all and (hover:hover) and (pointer:fine) { #keysBtn { display:none; } }
 .kbList { display:grid; grid-template-columns:max-content 1fr; gap:10px 16px; margin:0; } .kbList dd { margin:0; } kbd { font:inherit; font-size:13px; padding:1px 8px; border:1px solid var(--line); border-radius:4px; background:var(--plane); } @media (max-width:760px) { .kbList { grid-template-columns:1fr; gap:4px; } .kbList dd { margin-bottom:8px; } }
 .it.tapped .hit { stroke:var(--blue); stroke-width:3; } [data-go] { cursor:pointer; }

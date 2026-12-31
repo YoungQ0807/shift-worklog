@@ -112,6 +112,15 @@ def within(who: "Who", perms: dict | None) -> bool:
                for k, v in normalize(perms or {}).items() if v != "none")
 
 
+def controls(db: Session, who: "Who", role: "Role | None") -> bool:
+    """能不能管这个角色的人的账号（重设密码等于能用他的身份登录）：角色的权限不能超过自己的。
+    「成员」和现在成员也有的权限不算超过，否则只管账号的人连普通成员都管不了。"""
+    if who.is_admin or role is None or role.code == "member":
+        return True
+    member = normalize(db.scalar(select(Role.permissions).where(Role.code == "member")) or {})
+    return all(RANK[v] <= max(RANK[who.scope(k)], RANK[member[k]]) for k, v in normalize(role.permissions or {}).items())
+
+
 def factory_wide(perms: dict | None, ignore: set[str] = NO_DEPT) -> bool:
     """这张权限表有没有「全厂」范围的权限。"""
     return any(v == "all" and k not in ignore for k, v in (perms or {}).items())

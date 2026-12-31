@@ -290,8 +290,9 @@ def run_now(iid: int, db: Session = Depends(get_db), admin: User = Depends(get_c
 
 @router.get("/{iid}/runs", response_model=list[RunOut])
 def runs(iid: int, limit: int = Query(default=50, le=500), db: Session = Depends(get_db),
-         _: User = Depends(get_current_user)):
-    _get(db, iid)
+         user: User = Depends(get_current_user)):
+    t = _get(db, iid)
+    permissions.require(departments.sees(permissions.who(db, user), t.department_id, t.team_id), "not your department")
     rows = db.scalars(select(InspectionRun).where(InspectionRun.template_id == iid)
                       .order_by(InspectionRun.occurrence_at.desc()).limit(limit)).all()
     return [RunOut.model_validate(r, from_attributes=True) for r in rows]

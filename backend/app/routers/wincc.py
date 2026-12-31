@@ -1165,14 +1165,20 @@ def update_screen(id: int, body: Update, db: DB, uid: Edit):
         row.html = html
     row.sort = data.pop("sort", row.sort)
     changed = {k: v for k, v in data.items() if getattr(row, k) != v}
+    old = {k: getattr(row, k) for k in changed}
+    new = dict(changed)
+    # 数据面板隐藏 / 取消隐藏：图形没变，单独记一笔
+    was, now = (d.get("hidden") is True for d in (row.data, layout))
+    if was != now:
+        old["panel_hidden"], new["panel_hidden"] = was, now
     audit.log(
         db,
         user_id=uid,
         action="update",
         entity="wincc_screen",
         entity_id=id,
-        old={k: getattr(row, k) for k in changed},
-        new=changed,
+        old=old,
+        new=new,
         extra=_screen_counts(row.data, layout) | info,
     )
     for k, v in changed.items():

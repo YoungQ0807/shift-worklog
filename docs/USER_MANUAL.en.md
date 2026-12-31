@@ -667,7 +667,7 @@ If you chose the wrong file (password book, raw WinCC export, a file that still 
 
 **Manage diagrams**: order, rename, export one, delete (a backup is downloaded first). "Back up all" saves everything in one file that "Import diagram files" can restore. "New diagram" and "Import HTML / image" are here too.
 
-**Data panels and the parameter button**: a diagram with readings only and no drawing is a data panel. Choose it in the diagram list under "Data panels"; readings are arranged by tab and group. A blue dot and 1 = the signal is 1, a grey dot and 0 = the signal is 0, "—" = no data. To open a panel from a diagram: "Edit diagram" → "Parameter button" on the left → drag it next to the device → choose "Panel to open" on the right → save. If the panel has an alarm or a fault, the button shows "!". To use it in another web page, open the panel, click "Embed elsewhere" and copy the address or the code. Viewers must be signed in and allowed to view MPP MES.
+**Data panels and the parameter button**: a diagram with readings only and no drawing is a data panel. Choose it in the diagram list under "Data panels"; readings are arranged by tab and group. A blue dot and 1 = the signal is 1, a grey dot and 0 = the signal is 0, "—" = no data. To open a panel from a diagram: "Edit diagram" → "Parameter button" on the left → drag it next to the device → choose "Panel to open" on the right → save. If the panel has an alarm or a fault, the button shows "!". To keep a panel out of the diagram list, open it and click "Hide", or click "Hide" in its row in "Manage diagrams"; it still opens from the parameter button, "Find device" and "Manage diagrams". "Unhide" lists it again. To use it in another web page, open the panel, click "Embed elsewhere" and copy the address or the code. Viewers must be signed in and allowed to view MPP MES.
 
 **Importing an existing picture**: click "Manage diagrams → Import HTML / image" and choose an HTML, SVG or image file; it is saved as a new diagram. Click a text or shape on it and choose a signal on the right: the value replaces the text, and running and fault change the colour. If the selection is too small, click "Select the group around it". Scripts and external images are removed; if something is missing, save the page from your browser as a single file and import that. WinCC picture files (.pdl) cannot be opened: import a screenshot, then add "Value box" and equipment from the left.
 
@@ -704,10 +704,10 @@ Open "People & schedule" → "Workers".
   - For management accounts, the username is the employee number.
 - "Open accounts for people without one" creates accounts for everyone in the roster who still needs one.
 - Use "Add column" to add custom columns, such as phone or certificate. You can rename or delete them.
-- "Import Excel" / "Export Excel". Rows are matched by employee number. Check then confirm. People missing from the sheet are kept. Unrecognized headers become new columns.
+- "Import Excel" / "Export Excel". Rows are matched by employee number. Check then confirm. People missing from the sheet are kept. Unrecognized headers become new columns. Marking a person inactive also disables their account; if they return, enable the account separately.
 - Buttons on each row:
   - "Photo": uploaded photos are cropped to a square automatically.
-  - "Account": open an account, reset the password, disable or unlock it.
+  - "Account": open an account, reset the password, disable or unlock it. Except for the system administrator, you do not see this button for people with more permissions than you.
   - "Long-term schedule": set a personal cycle or change teams.
   - **"Delete"** (red and last): deletes only people **whose records have never been used**, such as test entries or mistakes, along with their accounts. If the person has tasks, attendance, overtime, sign-ins or audit records, the system tells you where the record was used. Turn off "Active" to keep their history.
 - In the "Role" column, choose "Shift leader", "Deputy leader", "Team member" or a custom role.
@@ -749,6 +749,8 @@ Scopes:
 
 ### 11.3 Accounts
 Open "Admin" → "Accounts & permissions" → "Accounts". This page lists all sign-in accounts. Create **system administrator** accounts here. Open other accounts in the worker roster. Click "Account" to change the username or password (the same window as in the roster); you can also unlock and disable accounts. Use "Relink" to link an account to the right person in the roster. For example, link an old team leader account such as t1_leader1 to the actual team leader. The username, password and history stay the same. If the account automatically opened when that person became a team leader has never been used to sign in, it is automatically deleted. Then delete or disable the old roster entry (the person with the same name as the account). You can **delete** administrator accounts that have never signed in. Accounts linked to roster entries are deleted together with the person in the roster.
+
+If "**Left, can still sign in**" appears next to the heading, tick it, check the people and disable their accounts (earlier Excel imports did not disable the account).
 
 With several workshops, the accounts of the current workshop are shown first; use the list at the top right to choose another workshop or "All workshops". System administrator accounts are always shown.
 
