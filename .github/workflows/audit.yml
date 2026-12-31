@@ -1,0 +1,62 @@
+# 每周一查一次依赖有没有已知漏洞，只提醒，不影响 PR 和合并。
+# 有「已经出了修复版本」的漏洞才报红（GitHub 会发邮件）；没有修复版本的只列在结果里，免得每周都红、没人看。
+name: 依赖漏洞检查
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request: # 只在改这个文件时试跑，只列出、不报红
+    paths: [".github/workflows/audit.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    name: npm（${{ matrix.dir }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [frontend, mobile]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: npm audit（高危和严重）
+        working-directory: ${{ matrix.dir }}
+        run: |
+          npm audit --json --package-lock-only > "$RUNNER_TEMP/audit.json" || true
+          jq -e .vulnerabilities "$RUNNER_TEMP/audit.json" > /dev/null || { cat "$RUNNER_TEMP/audit.json"; exit 1; }
+          list='.vulnerabilities[] | select(.severity == "high" or .severity == "critical")'
+          { echo "### ${{ matrix.dir }}"; jq -r "$list"' | "- \(.name)（\(.severity)）：\(if .fixAvailable then "有修复版本" else "还没有修复版本" end)"' "$RUNNER_TEMP/audit.json"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          n=$(jq "[$list | select(.fixAvailable)] | length" "$RUNNER_TEMP/audit.json")
+          if [ "$n" -gt 0 ]; then
+            echo "::warning::${{ matrix.dir }}：$n 个高危依赖漏洞有修复版本"
+            [ "${{ github.event_name }}" = pull_request ] || exit 1
+          fi
+
+  python:
+    name: Python（backend）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: pip-audit
+        run: |
+          pip install -q pip-audit
+          pip-audit -r backend/requirements.txt -f json -o "$RUNNER_TEMP/audit.json" || true
+          jq -e .dependencies "$RUNNER_TEMP/audit.json" > /dev/null
+          if jq -e '.dependencies[] | select(.skip_reason) | "没查成：\(.name)，\(.skip_reason)"' "$RUNNER_TEMP/audit.json"; then exit 1; fi
+          { echo "### backend"; jq -r '.dependencies[] | .name as $n | .version as $v | .vulns[]? | "- \($n) \($v)：\(.id)，\(if .fix_versions == [] then "还没有修复版本" else "修复版本 " + (.fix_versions | join(" / ")) end)"' "$RUNNER_TEMP/audit.json"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          n=$(jq '[.dependencies[].vulns[]? | select(.fix_versions != [])] | length' "$RUNNER_TEMP/audit.json")
+          if [ "$n" -gt 0 ]; then
+            echo "::warning::backend：$n 个依赖漏洞有修复版本"
+            [ "${{ github.event_name }}" = pull_request ] || exit 1
+          fi

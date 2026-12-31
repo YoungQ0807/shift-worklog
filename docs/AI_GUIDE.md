@@ -280,7 +280,9 @@ deploy/Caddyfile, deploy/install/install.html
 
 ## 6. 运行与测试
 
-**CI**（`.github/workflows/ci.yml`）：每个 PR 和推到 master 时跑——后端测试（SQLite、PostgreSQL 16 各一遍）、前端构建、Windows 脚本格式（`scripts/check_ps1.py`：.ps1 要 UTF-8 BOM + CRLF，alembic.ini 纯 ASCII）。PowerShell 5.1 语法在 windows-latest 上查；改了部署脚本还会跑「Windows 安装和更新」实测（`windows-update.yml`）。
+**CI**（`.github/workflows/ci.yml`）：每个 PR 和推到 master 时跑，最后的「CI 通过」汇总本工作流的结果（采集端、安卓、Windows 安装是另外的工作流，改到时才跑，合并前另看）；PR 只改文档时跳过测试（`SCHEDULE_SCENARIOS.md` 除外）——后端测试（SQLite、PostgreSQL 16 各一遍，都是 4 个进程并行）、前端构建、Windows 脚本格式（`scripts/check_ps1.py`：.ps1 要 UTF-8 BOM + CRLF，alembic.ini 纯 ASCII）。PowerShell 5.1 语法在 windows-latest 上查；改了部署脚本、`requirements.txt` 或服务启动入口还会跑「Windows 安装和更新」实测（`windows-update.yml`，约 20 分钟）。`audit.yml` 每周一查依赖漏洞，只提醒。
+
+**测试可以并行跑**：`conftest.py` 在每个测试文件开始前把库还原成初始状态（示例班组、admin 和班长已登录），文件之间互不影响，同一个文件里的用例仍共用一个库、按顺序跑。程序里新加「照着数据库内容」的进程内缓存时，要在 `conftest.py` 的 `reset()` 里一起清。PostgreSQL 上每个进程另建自己的库（`wrtest_随机名`，跑完删掉；中途被强行结束会留下，可以手工删），账号要有建库权限，给的库本身不动。
 
 ```bash
 # 后端
@@ -289,8 +291,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 cp .env.example .env
 .venv/bin/uvicorn app.main:app --reload --port 8000
 .venv/bin/python -m pytest -q                      # SQLite，全部测试
+.venv/bin/python -m pytest -q -n 4 --dist loadfile  # 同上，4 个进程并行，快得多（CI 用这个）
 
-# 在 PostgreSQL 上跑全部测试（库要是空的，先 DROP/CREATE）
+# 在 PostgreSQL 上跑全部测试（账号要有建库权限，会自动另建库）
 TEST_DATABASE_URL=postgresql+psycopg://user:pw@127.0.0.1:5432/wrtest \
 TEST_PG_URL=postgresql+psycopg://user:pw@127.0.0.1:5432/wrmig \
 .venv/bin/python -m pytest -q
