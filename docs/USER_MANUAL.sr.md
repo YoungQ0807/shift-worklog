@@ -644,6 +644,8 @@ Izvezene datoteke (i preuzeti HTML) sadrže stvarne IP adrese i fotografije sa t
 
 **Promenljive i prozor uređaja**: u izmeni šeme izaberite uređaj → „Izmeni promenljive” → „Dodaj promenljivu”: unesite naziv (npr. struja, snaga), povežite tačku, po potrebi jedinicu i decimale. Označene sa „Prikaži na šemi” vide se u maloj tabli pored uređaja (možete je prevući; pomera se sa uređajem), ostale samo u prozoru. Potvrdite pa „Sačuvaj”. Pri pregledu kliknite uređaj ili tablu: otvara se prozor sa svim promenljivim, svaka ima „Trendovi”; uz pravo izmene tu je i „Izmeni promenljive”. Prozor služi samo za pregled, ništa se ne upisuje u uređaj.
 
+**Bunker sa gomilom rude**: koristite ovaj simbol kada jedan bunker ima više merača nivoa. Postavite ga, izaberite „Izmeni promenljive”, za svaki merač dodajte promenljivu redom sleva nadesno i označite „Crtaj kao merač” (najviše 8); zatim unesite „Visina punog bunkera” i „Mesto ulaza rude”. Visine se spajaju u nagib gomile; isprekidano je procena, a deo merača bez podataka je šrafiran. Povežite signal rada transportera da biste videli rudu koja pada dok radi.
+
 **Postojeći okviri sa vrednostima**: u izmeni, kada ništa nije izabrano, desno kliknite „Rasporedi okvire po uređajima…”. Predlog je po udaljenosti; proverite svaki red („Ostavi kako jeste” za one koje ne menjate) pa „Primeni”. Pre izmene se preuzima kopija šeme; pre čuvanja „Poništi” vraća.
 
 **Dodavanje simbola (biblioteka, bez ažuriranja sistema)**: pri izmeni šeme kliknite gore levo „Biblioteka: dodaj simbol”, ili „Upravljanje šemama → Biblioteka simbola”.

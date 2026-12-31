@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from itertools import chain
+from itertools import chain, islice
 
 from sqlalchemy import select
 
@@ -105,6 +105,16 @@ def resolve(data, points, tags=None):
                 bound=bound, waiting=sorted(waiting), lost=lost)
 
 
+def orebin_meters(shape):
+    if shape.get("type") != "orebin":
+        return ()
+    return islice((v for v in shape.get("vars") or [] if v.get("show") is True), 8)
+
+
+def _number(value):
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
 def signature(shape, by_id):
     # 用稳定的来源和位号表示同一个信号，使核对前后自动接点、再保存都不改变摘要。
     bind = shape.get("bind", {})
@@ -117,6 +127,14 @@ def signature(shape, by_id):
             values[key] = wait[key]
         for param in params:
             if param in bind:
-                value = bind[param]
-                values[param] = int(value) if isinstance(value, float) and value.is_integer() else value
+                values[param] = _number(bind[param])
+    if shape.get("type") == "orebin":
+        high = shape.get("high")
+        values["high"] = 9 if high is None else _number(high)
+        values["vars"] = []
+        for var in orebin_meters(shape):
+            point = var.get("point")
+            tag = by_id.get(point, point) if point is not None else var.get("wait")
+            mul = var.get("mul")
+            values["vars"].append((tag, 1 if mul is None else _number(mul)))
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()

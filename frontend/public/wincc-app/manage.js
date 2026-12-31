@@ -121,7 +121,7 @@
   // ---- 核对记录 ----
   M.checksCsv = async () => {
     const got = await A.flow.loadChecks(), rows = [[t('flow'), t('device'), t('signals'), t('ckResult'), t('ckNote'), t('ckWho'), t('ckWhen')]];
-    for (const s of A.flow.all()) for (const it of A.flow.parts(s)) { const g = A.flow.sigs(it); const c = got.get(s.id + '/' + it.id); if (!g.length || !(c || (!s.data.panel && A.flow.toCheck(it)))) continue; rows.push([A.name(s), A.flow.title(s, it), g.map(([k, id, bit, w]) => `${t(k)}: ${w ? w.join(':') + ' (' + t('waiting') + ')' : A.byId.get(id).source + ':' + A.byId.get(id).item_id}${bit != null ? ' #' + bit : ''}`).join('\n'), t(!c ? 'ckNone' : c.stale ? 'ckOld' : c.result === 'ok' ? 'ckOk' : 'ckNo'), c?.note, c?.by, c && A.time(c.at)]); }
+    for (const s of A.flow.all()) for (const it of A.flow.parts(s)) { const g = [...A.flow.sigs(it), ...A.flow.meters(it)]; const c = got.get(s.id + '/' + it.id); if (!g.length || !(c || (!s.data.panel && A.flow.toCheck(it)))) continue; rows.push([A.name(s), A.flow.title(s, it), g.map(([k, id, bit, w]) => `${t(k)}: ${w ? w.join(':') + ' (' + t('waiting') + ')' : A.byId.get(id).source + ':' + A.byId.get(id).item_id}${bit != null ? ' #' + bit : ''}`).join('\n'), t(!c ? 'ckNone' : c.stale ? 'ckOld' : c.result === 'ok' ? 'ckOk' : 'ckNo'), c?.note, c?.by, c && A.time(c.at)]); }
     A.download(`WinCC_${t('ck')}_${A.stamp()}.csv`, toCsv(rows), 'text/csv');
   };
 
