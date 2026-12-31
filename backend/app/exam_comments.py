@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
-from . import analysis, exam_grading as grading, exam_papers as papers, llm_config
+from . import ai_terms, analysis, exam_grading as grading, exam_papers as papers, llm_config
 from .db import SessionLocal
 from .exam_bank import LANGS
 from .models import AppSetting, Exam, ExamAssignment, ExamComment
@@ -116,7 +116,7 @@ def messages(sheet, show=True):
         if show:
             mistakes[-1].update(correct=option_text(q, q.answer), explanation=english(q.data["explanation"]))
     data = json.dumps(dict(categories=categories, mistakes=mistakes), ensure_ascii=False)
-    prompt = PROMPT if show else PROMPT + HIDDEN
+    prompt = (PROMPT if show else PROMPT + HIDDEN) + ai_terms.rule("en", "exam")
     return [{"role": "system", "content": prompt}, {"role": "user", "content": data}]
 
 

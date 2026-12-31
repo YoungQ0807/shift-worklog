@@ -18,7 +18,7 @@ from datetime import date, datetime, time as dtime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import analysis, feishu, llm_config, server_address
+from . import ai_terms, analysis, feishu, llm_config, server_address
 from .analysis_html import LABELS
 from .db import SessionLocal
 from .models import AiReport, AppSetting, Department, Team
@@ -216,7 +216,7 @@ def message(db: Session, rep: AiReport) -> tuple[str, list[list[dict]]]:
         else:
             lines.append([text(_t("failed", lang) + " " + (rep.error or "")[:200])])
     else:
-        r = rep.report_json
+        r = ai_terms.report(rep.report_json, lang)
         n = totals(rep.stats or {})
         lines.append([text(" · ".join(f"{_t(k, lang)} {n[k]}" for k in ("tasks", "done", "open", "overdue", "handovers")))])
         lines.append([text(f"【{lab['summary']}】{r['summary']}")])

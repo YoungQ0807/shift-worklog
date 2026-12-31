@@ -22,10 +22,17 @@ const visible = computed({ get: () => props.modelValue, set: (v) => emit('update
 const p = ref(null)
 const loading = ref(false)
 
+let seq = 0
 async function load() {
-  if (!props.projectId) return
+  const id = props.projectId
+  if (!id) return
+  const current = ++seq
+  if (p.value?.id !== id) p.value = null // 换了项目：不能先显示上一个
   loading.value = true
-  try { p.value = (await api.get(`/projects/${props.projectId}`)).data } finally { loading.value = false }
+  try {
+    const { data } = await api.get(`/projects/${id}`)
+    if (current === seq) p.value = data
+  } finally { if (current === seq) loading.value = false }
 }
 watch(() => [props.modelValue, props.projectId], ([open]) => { if (open) load() }, { immediate: true })
 defineExpose({ load })

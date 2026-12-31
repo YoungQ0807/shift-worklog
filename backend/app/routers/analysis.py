@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import analysis, audit, departments, feishu, llm_config, permissions, report_schedule
+from .. import ai_terms, analysis, audit, departments, feishu, llm_config, permissions, report_schedule
 from ..analysis_html import CSP, render_html
 from ..config import get_settings
 from ..departments import get_dept
@@ -209,7 +209,7 @@ def resend_feishu(report_id: int, db: Session = Depends(get_db), admin: User = D
 def get_report(report_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     r = _get(db, user, report_id)
     return ReportOut(**_brief(r, _names(db)), has_html=r.report_json is not None,
-                     stats=r.stats, report_md=r.report_md, error=r.error, usage=r.usage)
+                     stats=r.stats, report_md=ai_terms.clean(r.report_md, r.lang), error=r.error, usage=r.usage)
 
 
 @router.get("/{report_id}/html", response_class=HTMLResponse)
@@ -223,7 +223,7 @@ def get_report_html(report_id: int, download: bool = False, sections: str | None
     generated = r.finished_at or r.created_at
     if generated.tzinfo is None:
         generated = generated.replace(tzinfo=timezone.utc)
-    html = render_html(r.report_json, r.stats, r.lang,
+    html = render_html(ai_terms.report(r.report_json, r.lang), r.stats, r.lang,
                        department_name=getattr(department, f"name_{r.lang}", None),
                        generated_at=generated.astimezone(get_settings().tz).strftime("%Y-%m-%d %H:%M"),
                        sections=[key.strip() for key in sections.split(",")] if sections is not None else None)

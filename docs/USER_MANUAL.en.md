@@ -644,7 +644,7 @@ The exported files (the downloaded HTML too) contain real IP addresses and site 
 
 **Device variables and device window**: while editing, select a device → “Edit variables” → “Add variable”: enter a name (e.g. current, power), link a point, adjust unit and decimals if needed. Ticked “Show on screen” variables appear in a small card next to the device (drag it where you like; it moves with the device), the others only in the window. Confirm, then “Save”. When viewing, click the device or its card to see all variables, each with its trend; users with edit rights also get “Edit variables” there. The window is view only, nothing is written to the device.
 
-**Ore bin (pile)**: use this symbol for a bin with level sensors. Place it, choose “Edit variables”, add one variable per sensor (up to 12) and tick “Draw as sensor”; if they are not evenly spaced, fill in “Position %” (from the left). Then fill in “Full height” and “Bin width”, and drag the feed left or right to where the conveyor discharges, or type “Feed position”. The feed has no position signal: change it here when the conveyor moves; it cannot be dragged while just viewing. The surface always passes through the measured heights; dashed parts and the peak under the feed are estimated from the natural slope of the ore and are only illustrative. A sensor without data is shown as a hatched section. Link the conveyor's running signal to see ore falling while it runs.
+**Ore bin (pile)**: use this symbol for a bin with level sensors. Place it, choose “Edit variables”, add one variable per sensor (up to 12) and tick “Draw as sensor”; if they are not evenly spaced, fill in “Position %” (from the left). Then fill in “Full height” and “Bin width”, and drag the feed left or right to where the conveyor discharges, or type “Feed position”. The feed has no position signal: change it here when the conveyor moves; it cannot be dragged while just viewing. Only the dots are measured heights; the surface runs smoothly through them, and the rest, including the peak under the feed, is an estimate for illustration only. A sensor without data is shown as a hatched section. Link the conveyor's running signal to see ore falling while it runs.
 
 **Existing separate value boxes**: in edit mode with nothing selected, click “Group value boxes into devices…”. Suggestions are based on distance; check every row (“Leave as is” for those you keep), then “Apply”. A copy of the diagram is downloaded first; Undo also restores before saving.
 
@@ -787,6 +787,8 @@ The glossary lists technical terms such as ball mill, flotation machine and conv
 
 ### 11.6 Audit log
 Every change, sign-in, handover and export is recorded here as "who did what to which item: old → new". Filter by account, type or date. Records cannot be edited or deleted.
+
+Click any record to open it. A task opens its task details. Everything else (parts, spares, spare part alerts, people, settings and so on) opens "Change details", which lists everything that changed, including what was recorded when an item was created or deleted. If the item still exists, the "Open: …" button at the bottom right shows it as it is now. Passwords, keys and server addresses are only marked "changed".
 
 ### 11.7 Export to Excel
 In the task list or Attendance, click "Export to Excel". Choose "Period", "Team", "Worker" and "Sheet language". The export includes these sheets:

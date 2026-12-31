@@ -130,7 +130,7 @@ const DRAW = (() => {
   }
 
   /* ===== 矿仓（料堆）=====
-     料面必过每支物料计的实测高度，两支之间连直线；落料口下面再鼓起一个估算的峰（bump），浅色虚线，和实测分得开。
+     料面（surface）是一条平滑曲线，必过每支物料计的实测高度，落料口下面再鼓起一个估算的峰。只有物料计的圆点是实测，其余都是估的。
      没有数的那一支，它管的那一段画斜线，不拿旁边的数去补，也不当成空的。
      横向一律按仓宽的 0～1 算，高度按满仓的 0～1 算，坡度 = tan(安息角) × 仓宽 / 满仓高度，不能拿像素算角度。 */
   const pileBox = (w, h) => ({ l: 3, r: w - 3, top: h * .13, bottom: h * .8, full: h * .22 }); // full = 量程顶在哪一高度，上面留一点空
@@ -144,19 +144,40 @@ const DRAW = (() => {
       + Array.from({ length: Math.ceil((bottom - top) / gap) + 1 }, (_, i) => `<g transform="translate(0 ${fx((i - 1) * gap)})">${stones}</g>`).join('') + `</g></g></g>`
       + P(`M${fx(-q * 1.7)} 0H${fx(q * 1.7)}L${fx(q)} ${fx(top * .6)}V${fx(top + 4 * k)}H${fx(-q)}V${fx(top * .6)}Z`, 'body') + P(`M${fx(-q)} ${fx(top * .3)}l${fx(q * .5)} ${fx(-q * .35)}v${fx(q * .7)}zM${fx(q)} ${fx(top * .3)}l${fx(-q * .5)} ${fx(-q * .35)}v${fx(q * .7)}z`, 'hub chuteGrip') + `</g>`;
   }
-  /** 落料口下面估算的峰：[[左脚], [峰], [右脚]]，没有就是 null。a = [{u: 位置 0～1, f: 高度 0～1 或 null}]（从左到右），wall = 两头仓壁处的高度，x = 落料口，s = 坡度。
-      锥面最高只能到「过不了旁边实测点」为止，取一半：刚开始下料、已经在出料时都没有那么高。旁边是空的就不造峰 */
-  function bump(a, wall, x, s) {
-    const i = a.findLastIndex(p => p.u <= x), L = a[i], R_ = a[i + 1]; let A, B;
-    if (L && R_ && L.f != null && R_.f != null) [A, B] = [[L.u, L.f], [R_.u, R_.f]];
-    else if (L && R_) { const m = (L.u + R_.u) / 2, p = x < m ? L : R_; if (p.f == null) return null; [A, B] = x < m ? [[L.u, L.f], [m, L.f]] : [[m, R_.f], [R_.u, R_.f]]; } // 旁边那支没数：只在有数的那一段里画
-    else { const p = L || R_; if (!p || p.f == null) return null; [A, B] = L ? [[L.u, L.f], [1, wall[1]]] : [[0, wall[0]], [R_.u, R_.f]]; }
-    if (B[0] - A[0] < 1e-6) return null;
-    const near = [L, R_].filter(p => p && p.f != null && (p.u === A[0] || p.u === B[0])), m = (B[1] - A[1]) / (B[0] - A[0]), base = A[1] + m * (x - A[0]), most = Math.min(...near.map(p => p.f + s * Math.abs(x - p.u)));
-    const up = Math.min(1 - base, .5 * Math.min(most - base, Math.max(...near.map(p => p.f)))); if (!(up > .004)) return null;
-    const dl = Math.min(x - A[0], s > m ? up / (s - m) : Infinity), dr = Math.min(B[0] - x, s + m > 0 ? up / (s + m) : Infinity);
-    return [[x - dl, base + up - s * dl, base - m * dl], [x, base + up, base], [x + dr, base + up - s * dr, base + m * dr]].map(([u, f, low]) => [u, Math.max(f, low), low]);
+  /** 料面：一段段连着的 [{from, to, at(u) → 高度}]，没有数的那一段空着。a = [{u: 位置 0～1, f: 高度 0～1 或 null}]（从左到右），wall = 两头仓壁处的高度，x = 落料口，s = 坡度。
+      过每支实测点的平滑曲线用单调三次插值：两支之间不会凭空高出或低过它们。落料口下面再叠一个圆顶的峰，到旁边的实测点正好收成 0：
+      最高只能到「按坡度盖不过旁边实测点」为止，取一半——刚开始下料、已经在出料时都没有那么高。旁边是空的就不造峰 */
+  function surface(a, wall, x, s) {
+    const n = a.length, edge = i => i === 0 ? 0 : i === n ? 1 : (a[i - 1].u + a[i].u) / 2, runs = [];
+    for (let i = 0; i < n; i++) {
+      if (a[i].f == null) continue;
+      let j = i; while (j + 1 < n && a[j + 1].f != null) j++;
+      const P_ = [[edge(i), i ? a[i].f : wall[0]], ...a.slice(i, j + 1).map(p => [p.u, p.f, 1]), [edge(j + 1), j < n - 1 ? a[j].f : wall[1]]].filter((p, k, all) => p[2] || Math.abs(p[0] - all[k ? k - 1 : 1][0]) > 1e-6); // 第三项 = 实测点
+      const last = P_.length - 1, d = P_.slice(1).map((p, k) => (p[1] - P_[k][1]) / (p[0] - P_[k][0]));
+      const m = P_.map((_, k) => k === 0 ? d[0] ?? 0 : k === last ? d[last - 1] : d[k - 1] * d[k] <= 0 ? 0 : 2 * d[k - 1] * d[k] / (d[k - 1] + d[k]));
+      const base = u => { let k = 0; while (k < last - 1 && u > P_[k + 1][0]) k++; if (!last) return P_[0][1]; const [x0, y0] = P_[k], [x1, y1] = P_[k + 1], w = x1 - x0, t = Math.min(1, Math.max(0, (u - x0) / w)), q = t * t, c = q * t; return (2 * c - 3 * q + 1) * y0 + (c - 2 * q + t) * w * m[k] + (3 * q - 2 * c) * y1 + (c - q) * w * m[k + 1]; };
+      let up = 0, tip = 0, L = 0, R_ = 0; const from = edge(i), to = edge(j + 1);
+      if (x > from && x < to) {
+        const A = P_.findLast(p => p[2] && p[0] <= x), B = P_.find(p => p[2] && p[0] > x), near = [A, B].filter(Boolean), y = base(x);
+        up = Math.min(1 - y, .5 * Math.min(Math.min(...near.map(p => p[1] + s * Math.abs(x - p[0]))) - y, Math.max(...near.map(p => p[1]))));
+        if (up > .004) { tip = y + up; const foot = 1.6 * up / s; L = A ? Math.min(foot, x - A[0]) : foot; R_ = B ? Math.min(foot, B[0] - x) : foot; }
+      }
+      runs.push({ from, to, marks: [...P_.map(p => p[0]), ...(L || R_ ? [x] : [])], at: u => { const w = u < x ? L : R_, t = w > 0 ? Math.abs(u - x) / w : 1; const y = base(u); return Math.min(1, Math.max(0, y + (t < 1 ? Math.max(0, tip - y) * (1 - t * t) ** 2 : 0))); } }); // 往峰顶的高度靠，不是直接加上去：坡陡时直接加，峰会偏到坡上
+      i = j;
+    }
+    return runs;
   }
+  /** 矿石：大小、颜色不一的石块。每次画出来都一样（固定的随机数），刷新读数时石头不会乱跳 */
+  const dice = seed => () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; };
+  const stone = (x, y, r, rnd) => { const n = 5 + Math.floor(rnd() * 3), a0 = rnd() * 6.3; return 'M' + Array.from({ length: n }, (_, i) => { const a = a0 + i / n * 6.283, q = r * (.75 + rnd() * .35); return `${(x + Math.cos(a) * q).toFixed(1)} ${(y + Math.sin(a) * q * .82).toFixed(1)}`; }).join('L') + 'Z'; };
+  const TONES = ['ore1', 'ore2', 'ore3'], ORE = [110, 84], oreTile = (() => { // 一块 110×84 的花样，四边接得上
+    const rnd = dice(20261), d = ['', '', ''], [w, h] = ORE;
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 11; c++) {
+      const x = (c + .5 * (r % 2) + rnd() * .6) * 10, y = (r + rnd() * .6) * h / 9, z = 3.2 + rnd() ** 2 * 5, tone = Math.floor(rnd() * 3), seed = 1 + Math.floor(rnd() * 1e6);
+      for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) if (x + dx > -z && x + dx < w + z && y + dy > -z && y + dy < h + z) d[tone] += stone(x + dx, y + dy, z, dice(seed));
+    }
+    return R(0, 0, w, h, 'beltBed') + d.map((p, i) => P(p, TONES[i])).join('');
+  })();
   const wide = s => [...String(s)].reduce((n, c) => n + (c > '\u2e80' ? 1 : .6), 0);
   /** 会变的部分。d = {high 满仓高度, slope 坡度, drop 落料口 %, unit, size 字号, empty 没有物料计时写的字, probes:[{u, f: 0～1 或 null（没有数）, name, text, cls}]} */
   function heap(w, h, d) {
@@ -165,17 +186,16 @@ const DRAW = (() => {
     const edge = i => i === 0 ? 0 : i === n ? 1 : (a[i - 1].u + a[i].u) / 2;
     // 靠仓壁的一头照旁边那一段的坡度往下落，最陡到安息角；旁边是没有数的，就平着画到那一段的边上
     const toWall = (k, near, u) => { const p = a[k], q = a[near]; return !p || p.f == null ? null : !q || q.f == null ? p.f : Math.max(0, p.f - Math.min(d.slope, Math.abs(p.f - q.f) / Math.abs(p.u - q.u)) * Math.abs(p.u - u)); }, wall = [toWall(0, 1, 0), toWall(n - 1, n - 2, 1)];
-    let ore = '', sure = '', guess = '', none = '', out = '';
-    for (let i = 0; i < n; i++) {
-      if (a[i].f == null) { none += `<rect x="${X(edge(i))}" y="${full}" width="${fx(W * (edge(i + 1) - edge(i)))}" height="${fx(bottom - full)}" fill="url(#${id}n)"/>`; continue; }
-      let j = i; while (j + 1 < n && a[j + 1].f != null) j++;
-      const L = `${X(edge(i))} ${Y(i === 0 ? wall[0] : a[i].f)}`, Z = `${X(edge(j + 1))} ${Y(j === n - 1 ? wall[1] : a[j].f)}`, mid = a.slice(i, j + 1).map(p => `${X(p.u)} ${Y(p.f)}`);
-      ore += `M${X(edge(i))} ${bottom}L${L}L${mid.join('L')}L${Z}V${bottom}Z`; sure += 'M' + mid.join('L'); guess += `M${L}L${mid[0]}M${mid.at(-1)}L${Z}`; i = j;
+    let area = '', line = '', none = '', out = ''; const loose = ['', '', ''], z = Math.min(w / 360, h / 260);
+    a.forEach((p, i) => { if (p.f == null) none += `<rect x="${X(edge(i))}" y="${full}" width="${fx(W * (edge(i + 1) - edge(i)))}" height="${fx(bottom - full)}" fill="url(#${id}n)"/>`; });
+    for (const run of n ? surface(a, wall, d.drop / 100, d.slope) : []) {
+      const steps = Math.max(2, Math.ceil((run.to - run.from) * W / 3)), at = [...new Set([...Array.from({ length: steps + 1 }, (_, i) => run.from + (run.to - run.from) * i / steps), ...run.marks])].sort((p, q) => p - q), top_ = at.map(u => `${X(u)} ${Y(run.at(u))}`).join('L');
+      area += `M${X(run.from)} ${bottom}L${top_}L${X(run.to)} ${bottom}Z`; line += 'M' + top_;
+      // 表面散落的石块；料很薄的地方不放，空仓要看着是空的
+      for (let i = Math.ceil(run.from * W / (6 * z)); i < run.to * W / (6 * z); i++) { const rnd = dice(i * 7919 + 13), r = (1.8 + rnd() * 2.2) * z, u = (i + rnd() * .7) * 6 * z / W, y = (bottom - full) * run.at(Math.min(u, run.to)); if (u - r / W > run.from && u + r / W < run.to && y > 3 * r) loose[Math.floor(rnd() * 3)] += stone(l + W * u, bottom - y + r * .35, r, rnd); }
     }
-    const peak = n ? bump(a, wall, d.drop / 100, d.slope) : null, tip = peak?.map(([u, f]) => `${X(u)} ${Y(f)}`).join('L');
-    out += `<pattern id="${id}" width="14" height="12" patternUnits="userSpaceOnUse"><path d="M0 0H14V12H0Z" class="beltBed"/><path d="M1 8l4-6 5 2 3 6-6 2z" class="rock"/></pattern><pattern id="${id}n" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V8" class="pileNone"/></pattern>`
-      + none + (ore && `<path d="${ore}" fill="url(#${id})"/><path d="${sure}" class="pileTop"/><path d="${guess}" class="pileTop guess"/>`)
-      + (peak ? `<path d="M${tip}L${X(peak[2][0])} ${Y(peak[2][2])}L${X(peak[0][0])} ${Y(peak[0][2])}Z" fill="url(#${id})" class="pileBump"/><path d="M${tip}" class="pileTop guess"/>` : '');
+    out += `<pattern id="${id}" width="${ORE[0]}" height="${ORE[1]}" patternUnits="userSpaceOnUse">${oreTile}</pattern><linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${full}" y2="${bottom}"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#1c140a" stop-opacity=".38"/></linearGradient><pattern id="${id}n" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V8" class="pileNone"/></pattern>`
+      + none + (area && `<path d="${area}" fill="url(#${id})"/><path d="${area}" fill="url(#${id}s)"/><path d="${line}" class="pileTop"/>` + loose.map((p, i) => p && P(p, TONES[i])).join(''));
     for (const f of [0, 1 / 3, 2 / 3, 1]) out += P(`M${r} ${Y(f)}h${-(f === 1 ? W : 7)}`, f === 1 ? 'pileTick full' : 'pileTick') + (d.unit == null ? '' : `<text class="pileScale" x="${r - 10}" y="${Y(f) - (f === 1 ? 6 : f ? 0 : 6)}" text-anchor="end" dominant-baseline="central">${esc(+(d.high * f).toFixed(d.high < 3 ? 2 : 1))}${f === 1 && d.unit ? ' ' + esc(d.unit) : ''}</text>`);
     const col = W / Math.max(1, n), bw = Math.min(col - Math.min(8, col * .15), size * 6.4), bh = fx(h * .095), by = fx(h * .895), q = Math.min(6, W / Math.max(4, n) * .16);
     const fit = (s, z, room) => `style="font-size:${fx(Math.max(3, Math.min(z, room / Math.max(1, wide(s)))))}px"`;
@@ -249,5 +269,5 @@ const DRAW = (() => {
   const flagOf = (g, st) => { const flag = g.querySelector(':scope>.flag'); if (flag && flag.textContent !== (st.flag || '')) flag.textContent = st.flag || ''; };
   const pipePath = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join('');
   const pipe = p => `<path class="pipeBody" d="${pipePath(p.pts)}"/><path class="pipeFlow" d="${pipePath(p.pts)}"/>`;
-  return { esc, get TYPES() { return [...OWN, ...[...added].filter(([, p]) => p.active).map(([k]) => k)]; }, isPart: type => /^part_/.test(type), opens, addPart, clearParts, liquid: partLiquid, LIQUID, COLOR, tint, can, size: t => [of(t)[0], of(t)[1]], shape, item, foot, sloped, angles, turns, apply, pipe, pipePath, bump };
+  return { esc, get TYPES() { return [...OWN, ...[...added].filter(([, p]) => p.active).map(([k]) => k)]; }, isPart: type => /^part_/.test(type), opens, addPart, clearParts, liquid: partLiquid, LIQUID, COLOR, tint, can, size: t => [of(t)[0], of(t)[1]], shape, item, foot, sloped, angles, turns, apply, pipe, pipePath, surface };
 })();
