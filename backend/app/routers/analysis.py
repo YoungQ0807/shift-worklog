@@ -13,7 +13,7 @@ from ..analysis_html import CSP, render_html
 from ..config import get_settings
 from ..departments import get_dept
 from ..db import get_db
-from ..models import AiReport, Department, Team, User
+from ..models import AiReport, Department, Team, User, WinccBot
 from ..schemas import UTCDateTime
 from ..security import get_current_user, require_admin
 
@@ -139,8 +139,12 @@ class LangIn(BaseModel):
 
 
 def _schedule_out(db: Session) -> dict:
+    kinds = set(report_schedule.KINDS)
+    topics = db.scalars(select(WinccBot.topics).where(WinccBot.enabled))
+    hint = feishu.hint(db)
     return {"reports": report_schedule.settings(db), "mask_names": analysis.mask_names(db),
-            "feishu": {"configured": feishu.hint(db) is not None, "hint": feishu.hint(db),
+            "feishu_others": sum(not kinds.isdisjoint(t) for t in topics),
+            "feishu": {"configured": hint is not None, "hint": hint,
                        "has_secret": feishu.has_secret(db)}}
 
 
@@ -168,6 +172,7 @@ def put_schedule(body: ScheduleIn, db: Session = Depends(get_db), admin: User = 
 
 @router.put("/feishu")
 def put_feishu(body: FeishuIn, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    feishu.bump_revision(db)
     try:
         feishu.save(db, url=body.url, secret=body.secret)
     except ValueError:

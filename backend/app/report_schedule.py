@@ -26,7 +26,7 @@ from .schedule_service import local_now
 
 log = logging.getLogger("report_schedule")
 KEY = "report_schedule"
-KINDS = ("daily", "weekly", "monthly")
+KINDS = feishu.AI_TOPICS
 DEFAULT_TIME = "07:30"
 DEFAULT_ONE = {"enabled": False, "time": DEFAULT_TIME, "lang": "zh", "feishu": False}
 
@@ -158,23 +158,21 @@ def after_run(db: Session, rep: AiReport) -> None:
     """定期报表生成完（成功或失败）：开了「发到飞书」就发。手动分析不发。失败只记下，不影响报告本身。"""
     if rep.kind not in KINDS or rep.feishu_status == "sent":
         return
-    if not settings(db)[rep.kind]["feishu"]:
-        return
-    send(db, rep)
+    if settings(db)[rep.kind]["feishu"]:
+        send(db, rep)
 
 
 def send(db: Session, rep: AiReport) -> None:
-    url, secret = feishu.config(db)
-    if not url:
+    bots = feishu.targets(db, rep.kind)
+    if not bots:
         rep.feishu_status = "not configured"
         return
     title, lines = message(db, rep)
-    try:
-        feishu.post_message(url, secret, title, lines)
-        rep.feishu_status = "sent"
-    except feishu.FeishuError as e:
-        log.warning("feishu report %s failed: %s", rep.id, e)
-        rep.feishu_status = str(e)[:300]
+    db.commit()  # 等飞书时释放连接
+    failures = feishu.broadcast(bots, lambda config: feishu.post_message(*config, title, lines), rep.lang)
+    rep.feishu_status = ", ".join(f"{name}: {error}" for name, error in failures)[:300] or "sent"
+    if failures:
+        log.warning("feishu report %s failed: %s", rep.id, rep.feishu_status)
 
 
 # ---------- 消息内容 ----------
@@ -239,8 +237,11 @@ def message(db: Session, rep: AiReport) -> tuple[str, list[list[dict]]]:
 
 
 def send_test(db: Session, lang: str) -> None:
-    url, secret = feishu.config(db)
-    if not url:
+    bot = feishu.shared(db)
+    if not bot:
         raise feishu.FeishuError("not configured")
-    feishu.post_message(url, secret, _t("test_title", lang), [[{"tag": "text", "text": _t("test_body", lang)}]])
-
+    db.commit()
+    lines = [[{"tag": "text", "text": _t("test_body", lang)}]]
+    error = feishu.deliver(bot.id, bot.config, lambda config: feishu.post_message(*config, _t("test_title", lang), lines))
+    if error:
+        raise feishu.FeishuError(error)
