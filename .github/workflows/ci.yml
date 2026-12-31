@@ -1,4 +1,6 @@
-# 每次推送和每个 PR 自动检查：后端测试（SQLite 和 PostgreSQL 各跑一遍）、前端构建、Windows 脚本格式。
+# 每个 PR 和推到 master 时自动检查：后端测试（SQLite 和 PostgreSQL 各跑一遍）、前端构建、Windows 脚本格式。
+# PR 只改了文档时，测试任务跳过。「CI 通过」汇总本文件的全部任务，可以设为必过检查。
+# 采集端、安卓、Windows 安装是另外的工作流，只在改到时才跑，不在汇总里，合并前要另看一眼。
 name: CI
 
 on:
@@ -10,24 +12,53 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
+  changes:
+    name: 看改了什么
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # PR 检出的是合并提交，第一个父提交就是目标分支
+      - id: diff
+        name: 是不是只改了文档（SCHEDULE_SCENARIOS.md 本身是测试，不算文档）
+        run: |
+          code=true
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/files"
+            cat "$RUNNER_TEMP/files"
+            if ! grep -vE '^docs/|^([^/]+|(deploy/windows|collector|mobile)/README[^/]*)\.md$' "$RUNNER_TEMP/files" && ! grep -qx 'docs/SCHEDULE_SCENARIOS.md' "$RUNNER_TEMP/files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   backend-sqlite:
     name: 后端测试（SQLite）
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }} # 判断失败时照常跑
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r backend/requirements-dev.txt
-      - name: pytest
+      - name: pytest（4 个进程并行，同一个文件的用例在同一个进程里）
         working-directory: backend
-        run: python -m pytest -q --junitxml=pytest-results.xml
+        run: python -m pytest -q -n 4 --dist loadfile --junitxml=pytest-results.xml
       - name: 保留失败测试报告
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pytest-sqlite
           path: backend/pytest-results.xml
@@ -35,7 +66,10 @@ jobs:
 
   backend-postgres:
     name: 后端测试（PostgreSQL 16）
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }} # 判断失败时照常跑
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -50,8 +84,8 @@ jobs:
       TEST_DATABASE_URL: postgresql+psycopg://wrtest:wrtest@127.0.0.1:5432/wrtest
       TEST_PG_URL: postgresql+psycopg://wrtest:wrtest@127.0.0.1:5432/wrmig
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
@@ -59,12 +93,12 @@ jobs:
       - run: pip install -r backend/requirements-dev.txt
       - name: 建迁移测试用的第二个库
         run: PGPASSWORD=wrtest psql -h 127.0.0.1 -U wrtest -d wrtest -c "CREATE DATABASE wrmig"
-      - name: pytest
+      - name: pytest（4 个进程并行，同一个文件的用例在同一个进程里）
         working-directory: backend
-        run: python -m pytest -q --junitxml=pytest-results.xml
+        run: python -m pytest -q -n 4 --dist loadfile --junitxml=pytest-results.xml
       - name: 保留失败测试报告
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pytest-postgres
           path: backend/pytest-results.xml
@@ -72,10 +106,13 @@ jobs:
 
   frontend:
     name: 前端构建
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }} # 判断失败时照常跑
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -91,20 +128,41 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      - name: 断网重发不串车间
+        run: node scripts/test-draft-scope.cjs
+        working-directory: frontend
       - name: WinCC JSON 体检、脱敏工具（不能带出现场名称）
         run: node scripts/test_wincc_json_check.mjs && node scripts/test_wincc_mask.mjs
 
   windows-scripts:
     name: Windows 脚本格式
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }} # 判断失败时照常跑
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 scripts/check_ps1.py
 
   windows-script-syntax:
     name: Windows 脚本语法（PowerShell 5.1）
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }} # 判断失败时照常跑
     runs-on: windows-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check_ps1_syntax.ps1
+
+  ci-ok:
+    name: CI 通过
+    needs: [changes, backend-sqlite, backend-postgres, frontend, windows-scripts, windows-script-syntax]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 前面的任务都通过（只改文档时可以跳过）
+        run: |
+          echo '${{ toJSON(needs) }}'
+          ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}

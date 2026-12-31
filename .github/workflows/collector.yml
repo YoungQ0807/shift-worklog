@@ -1,12 +1,20 @@
 name: MicaCollector
 
+# 有 PR 时只跑 PR 那一遍，合并到 master 后再跑一遍。测试向量和接收端共用，它变了也要跑。
 on:
   push:
-    paths:
+    branches: [master]
+    paths: &paths
       - 'collector/**'
+      - 'backend/tests/data/wincc_v4_vectors.json'
+      - '.github/workflows/collector.yml'
   pull_request:
-    paths:
-      - 'collector/**'
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: collector-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -19,8 +27,8 @@ jobs:
       run:
         working-directory: collector
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
       - name: 编译采集端和测试
@@ -42,12 +50,12 @@ jobs:
         env:
           MICA_CI_RUNNER: ${{ runner.environment }}
         run: dotnet run --project WindowsTests -c Release -- "$PWD/publish/MicaCollector.exe"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: MicaCollector-win-x64
           path: collector/publish/MicaCollector.exe
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: MicaCollector-win-x86
           path: collector/publish-x86/MicaCollector.exe

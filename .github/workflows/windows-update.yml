@@ -1,11 +1,14 @@
-# 在真的 Windows 上装一遍、像网页那样更新一遍、再测反复崩溃时停服务、坏版本自动退回（scripts/test_windows_update.ps1，约 15～20 分钟）。
-# 只在部署脚本改了时跑。用推送的那个提交，因为脚本会从 GitHub 下载它的 ZIP。
+# 在真的 Windows 上装一遍、像网页那样更新一遍、再测反复崩溃时停服务、坏版本自动退回（scripts/test_windows_update.ps1，约 20 分钟）。
+# 只在部署脚本、服务启动入口或 Python 依赖改了时跑。用推送的那个提交，因为脚本会从 GitHub 下载它的 ZIP。
 name: Windows 安装和更新
 
 on:
   push:
     paths:
       - "deploy/windows/*.ps1"
+      - "backend/requirements.txt"
+      - "backend/run_server.py"
+      - "backend/run_wincc.py"
       - "scripts/test_windows_update.ps1"
       - ".github/workflows/windows-update.yml"
   workflow_dispatch:
@@ -23,11 +26,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - shell: powershell
