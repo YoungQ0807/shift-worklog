@@ -1,5 +1,5 @@
 <script setup>
-// 一个厂的看板（/portal = 选矿厂）：车间栏 + 全厂指标；先列车间，点进车间列出它的单位和此刻在班的班组，点单位进入
+// 一个厂的看板（/portal = 选矿厂）：标题卡片里是各车间的按钮 + 全厂指标；点车间按钮列出它的单位和此刻在班的班组，点单位进入
 // （没登录就去登录页，登录页只列这个单位的班组账号）。不归任何车间的单位直接列在选矿厂下面。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -50,7 +50,7 @@ const deps = computed(() => {
   if (shop.value) return unitsOf(shop.value.id)
   return plant.value === 'concentrator' ? active.value.filter((d) => !d.workshop_id) : []
 })
-const openShop = (w) => router.push({ name: route.name, params: route.params, query: { w: w.id } })
+const shopLink = (w) => ({ name: route.name, params: route.params, query: { w: w.id } })
 const overview = computed(() => !!auth.user && auth.can('overview.view'))
 const liveUnits = computed(() => active.value.filter((d) => shops.value.some((w) => w.id === d.workshop_id)
   || (plant.value === 'concentrator' && !d.workshop_id)).map((d) => d.id))
@@ -74,11 +74,13 @@ async function enter(d) {
 <template>
   <div class="dash-page">
   <MicaHeader />
-  <ShopRow v-if="rowShops.length || plant === 'concentrator'" :plant="plant" :shops="rowShops" :active="shop ? shop.id : 'all'" />
+  <ShopRow v-if="rowShops.length || plant === 'concentrator'" :plant="plant" :active="shop ? shop.id : 'all'" />
   <main>
     <div class="dash-card head">
-      <h1>{{ shop ? localName(shop) : plantName }}</h1>
-      <span>{{ shop ? t('plant.chooseUnit') : shops.length ? t('dept.choose') : '' }}</span>
+      <h1>{{ plantName }}</h1>
+      <nav v-if="rowShops.length" class="shops">
+        <router-link v-for="w in rowShops" :key="w.id" :to="shopLink(w)" :class="['shop-chip', { on: shop?.id === w.id }]">{{ localName(w) }}</router-link>
+      </nav>
       <router-link v-if="shop && auth.canShop(shop.id)" class="manage" :to="{ name: 'shop-manage', params: { id: shop.id } }">{{ t('plant.shopManage') }}</router-link>
       <router-link v-else-if="!shop && auth.canPlant(plant)" class="manage" :to="{ name: 'plant-manage', params: { plant } }">{{ t('plant.manage') }}</router-link>
     </div>
@@ -88,16 +90,6 @@ async function enter(d) {
     </template>
     <el-empty v-if="!loading && !deps.length && (shop || !shops.length)" :description="shop ? t('plant.noUnits') : t('plant.empty')" />
     <div v-rove v-loading="loading" class="grid" element-loading-background="transparent">
-      <template v-if="!shop">
-        <button v-for="w in shops" :key="'w' + w.id" type="button" class="card shop" @click="openShop(w)">
-          <div class="name">{{ localName(w) }}</div>
-          <div class="duty muted">{{ unitsOf(w.id).map(localName).join('、') || t('plant.noUnits') }}</div>
-          <div class="foot">
-            <span class="muted">{{ t('plant.units', { n: unitsOf(w.id).length }) }}</span>
-            <span class="go">{{ t('dept.enter') }} →</span>
-          </div>
-        </button>
-      </template>
       <button v-for="d in deps" :key="d.id" type="button" :class="['card', { last: d.id === last }]" @click="enter(d)">
         <div class="name">{{ localName(d) }}</div>
         <div v-if="d.on_duty_teams.length" class="duty">
@@ -123,11 +115,12 @@ async function enter(d) {
 }
 .card:hover { border-color: var(--dash-hover); }
 .card.last { border-color: var(--dash-hover); }
-.card.shop { border-top: 3px solid var(--dash-accent); }
 .name { font-size: 18px; font-weight: 600; }
 .duty { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 24px; }
 .foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; }
 .go { color: var(--dash-go); }
 .muted { color: var(--el-text-color-secondary); }
-.manage { margin-left: auto; padding: 6px 16px; border: 1px solid var(--dash-accent); border-radius: 5px; color: var(--dash-btn-text); text-decoration: none; white-space: nowrap; }
+.head { column-gap: 24px !important; }
+.shops { display: flex; flex-wrap: wrap; gap: 8px; }
+.manage { padding: 7px 16px; border: 1px solid var(--dash-accent); border-radius: 5px; color: var(--dash-btn-text); text-decoration: none; white-space: nowrap; }
 </style>
