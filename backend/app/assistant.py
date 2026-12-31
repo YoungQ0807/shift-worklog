@@ -711,6 +711,9 @@ def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
     cfg = llm_config.current()
     if not cfg.configured:
         raise AssistantError("AI API not configured")
+    # 接口里已经拦过；这里按这次真正要用的地址再查一遍（中途换了接口也不会发出去）
+    if not (outbound.is_local(cfg.base_url) or outbound.external_qa_allowed(ctx.db)):
+        raise AssistantError("closed for external AI services")
     model, extra = cfg.use("assistant")
     messages = [{"role": "system", "content": _system(ctx)}]
     for m in history[-HISTORY_TURNS * 2:]:
