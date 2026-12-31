@@ -359,7 +359,7 @@ function exportName() {
 }
 async function exportXlsx() {
   const btn = $('#btnExport'); btn.disabled = true; const old = btn.textContent; btn.textContent = '正在生成…';
-  try { const blob = await buildXlsx(); await offerDownload(exportName(), blob); }
+  try { await askTransfer('topology_xlsx'); const blob = await buildXlsx(); await offerDownload(exportName(), blob); }
   catch (e) { console.error(e); toast(T('导出失败：') + (e.message || e), true); }
   finally { btn.disabled = false; btn.textContent = old; }
 }
@@ -427,6 +427,7 @@ async function importXlsx(file) {
       : L3('导入后这个文件也会成为以后“导出 xlsx”的模板（保留它的说明页、格式和公式）。', 'This file also becomes the template for “Export xlsx” (its notes, formats and formulas are kept).', 'Ovaj fajl postaje i šablon za „Izvezi xlsx” (zadržavaju se format i formule).');
     const ok = await confirmBox(T('用导入的表替换当前数据'), `${esc(file.name)}<br><br>${msg}<br><br>${tplNote} ${T('可以用“撤销”退回。')}`, '替换');
     if (!ok) return;
+    await askTransfer('topology_import');
     const oldTpl = S.templateB64;
     if (!isEn) { S.templateB64 = bytesToB64(buf); S.templateDirty = true; }
     commit([{ t: 'replace', old: JSON.stringify(S.state), val: JSON.stringify(next) }], '导入 ' + file.name);

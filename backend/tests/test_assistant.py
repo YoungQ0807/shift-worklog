@@ -85,13 +85,19 @@ def test_docs_upload_extract_search_delete(client, admin_h, leader_h, equip):
     assert r.json()["text_status"] == "none"
     assert client.post(f"/api/equipment/{eid}/docs", headers=leader_h,
                        files={"file": ("x.exe", b"MZ", "application/octet-stream")}).status_code == 400
-    # 成员能看能下载，不能传
+    # 成员能看，下载需要单独授权，不能传
     mh = _member_h(client, admin_h)
     assert len(client.get(f"/api/equipment/{eid}/docs", headers=mh).json()["items"]) == 3
     assert client.post(f"/api/equipment/{eid}/docs", headers=mh,
                        files={"file": ("a.txt", b"hello", "text/plain")}).status_code == 403
-    f = client.get(f"/api/equipment/docs/{doc['id']}/file", headers=mh)
-    assert f.status_code == 200 and f.content.startswith(b"%PDF")
+    path = f"/api/equipment/docs/{doc['id']}/file"
+    assert client.get(path, headers=mh).status_code == 403
+    _set_perm(client, admin_h, "member", "equipment.docs_download", "dept")
+    try:
+        f = client.get(path, headers=mh)
+        assert f.status_code == 200 and f.content.startswith(b"%PDF")
+    finally:
+        _set_perm(client, admin_h, "member", "equipment.docs_download", "none")
     # 检索：英文关键词、中文长词拆成两字词
     with SessionLocal() as db:
         hits = knowledge.search(db, "E07 overcurrent", [eid])
@@ -452,7 +458,7 @@ def test_document_inline_preview(client, admin_h, equip):
     assert client.get(path).status_code == 401
     assert client.post(path).status_code == 401
     response = client.post(path, headers=admin_h)
-    assert response.json() == {"url": path}
+    assert response.json() == {"url": path, "can_download": True}
     assert "HttpOnly" in response.headers["set-cookie"]
     assert "Path=" + path in response.headers["set-cookie"]
     part = client.get(path, headers={"Range": "bytes=0-4"})

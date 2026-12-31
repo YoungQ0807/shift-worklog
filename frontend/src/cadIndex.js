@@ -20,7 +20,11 @@ export async function readUnread(rows, alive, done) {
     const wanted = () => alive() && rows().some(r => r.id === row.id && r.text_status === 'unread')
     tried.add(row.id)
     try {
-      const { data } = await api.get(`/equipment/docs/${row.id}/file`, { responseType: 'arraybuffer', silent: true, timeout: 120000 })
+      // 走预览，不走下载：下载原件要单独的权限，还会记一条「导出」
+      const { data: open } = await api.post(`/equipment/docs/${row.id}/preview`, null, { silent: true })
+      const res = await fetch(open.url)
+      if (!res.ok) throw new Error('HTTP ' + res.status)
+      const data = await res.arrayBuffer()
       const { readTexts } = await import('./cad')
       const items = await readTexts(row.filename, data, wanted)
       if (items) done(row.id, (await sendTexts(row.id, items)).text_status)

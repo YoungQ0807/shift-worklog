@@ -111,7 +111,7 @@ const applyPreset = (p) => Object.assign(draft.value.permissions, p.permissions)
 // 固定显示的提示：查看类的不写（一看就明白），真的缺了在保存前提醒
 const needsText = (d) => (d.needs || []).filter((k) => !k.endsWith('.view')).map(permName).join('、')
 const warnings = computed(() => defs.value.filter((d) => draft.value && isOn(draft.value, d.key))
-  .flatMap((d) => (d.needs || []).filter((k) => !isOn(draft.value, k)).map((k) => t('rp.warn', { a: permName(d.key), b: permName(k) }))))
+  .flatMap((d) => (d.needs || []).filter((k) => !isOn(draft.value, k) && !(k === 'wincc.view' && isOn(draft.value, 'wincc.edit'))).map((k) => t('rp.warn', { a: permName(d.key), b: permName(k) }))))
 
 // ---- 保存 ----
 const reviewOpen = ref(false)

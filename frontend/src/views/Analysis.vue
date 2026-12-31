@@ -13,6 +13,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import dayjs from 'dayjs'
 import api, { download } from '../api'
+import { saveBlob } from '../saveFile'
 import { translateError } from '../apiErrors'
 import { LANGS, localName, personName } from '../i18n'
 import { fmtFull } from '../format'
@@ -128,11 +129,7 @@ const statusType = { pending: 'info', running: 'warning', done: 'success', faile
 function downloadMd() {
   const r = current.value
   const blob = new Blob([`# ${t('ai.title')} ${r.start} ~ ${r.end} · ${teamLabel(r.team_id)}\n\n${r.report_md}\n`], { type: 'text/markdown;charset=utf-8' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = `ai-report-${r.start}_${r.end}.md`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  saveBlob(blob, `ai-report-${r.start}_${r.end}.md`)
 }
 function downloadHtml() {
   const { id, start, end } = current.value

@@ -113,7 +113,7 @@
     if (!here()) return; if (arg?.screen && list.some(s => s.id === arg.screen)) cur = arg.screen;
     try { if (cur) localStorage.setItem(KEEP, cur); } catch { /* 存不了就算了 */ }
     if (checking && !A.offline) { await loadChecks(); if (!here()) return; }
-    if (!list.length) { v.className = ''; v.append(h('div', { class: 'empty' }, t(!A.meta.can_edit && A.disp.get('screens') ? 'dsNoScreens' : 'noScreens'), A.meta.can_edit && h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => A.manage.pick() }, t('importData')), h('button', { onclick: () => create(sampleData()) }, t('sample')), h('button', { onclick: () => create({ w: 1500, h: 800, items: [], pipes: [] }) }, t('newScreen')), h('button', { onclick: () => importNew().catch(A.fail) }, t('bgImport')))), A.meta.can_edit && h('p', { class: 'muted' }, t('imHint')), A.meta.can_edit && h('p', { class: 'muted' }, t('bgHint'))); if (A.meta.can_edit) A.manage.drop(v); return; }
+    if (!list.length) { v.className = ''; v.append(h('div', { class: 'empty' }, t(!A.meta.can_edit && A.disp.get('screens') ? 'dsNoScreens' : 'noScreens'), A.meta.can_edit && h('div', { class: 'row' }, A.meta.can_import && h('button', { class: 'primary', onclick: () => A.manage.pick() }, t('importData')), h('button', { onclick: () => create(sampleData()) }, t('sample')), h('button', { onclick: () => create({ w: 1500, h: 800, items: [], pipes: [] }) }, t('newScreen')), A.meta.can_import && h('button', { onclick: () => importNew().catch(A.fail) }, t('bgImport')))), A.meta.can_import && h('p', { class: 'muted' }, t('imHint')), A.meta.can_import && h('p', { class: 'muted' }, t('bgHint'))); if (A.meta.can_edit) A.manage.drop(v); return; }
     if (editNext) { editNext = false; if (A.meta.can_edit && innerWidth > 760) { await edit(v, list.find(x => x.id === cur), here); return; } }
     (list.find(x => x.id === cur).data.panel ? viewPanel : view)(v, here, arg?.item);
   };
@@ -145,7 +145,7 @@
     return (s.html = r.html);
   }
   async function create(data, html, open) {
-    const s = { name_zh: '', name_sr: '', name_en: '' }; if (!await askName(s)) return;
+    const s = { name_zh: '', name_sr: '', name_en: '' }; if (!await askName(s)) return; if (html) await A.transfer('wincc_import');
     const r = await A.call('/screens', { method: 'POST', slow: true, body: { ...s, sort: (list?.length || 0) + 1, data, ...(html ? { html } : {}) } }).catch(A.fail); if (r) { cur = r.id; editNext = open; await A.go('flow'); }
   }
   function askName(s) {
@@ -291,7 +291,7 @@
     v.replaceChildren(h('div', { class: 'flowBar' }, many && h('button', { title: t('prevScreen'), 'aria-label': t('prevScreen'), onclick: () => hop(-1) }, '‹'), pick, many && h('button', { title: t('nextScreen'), 'aria-label': t('nextScreen'), onclick: () => hop(1) }, '›'), h('span', { class: 'grow' }), h('button', { class: 'findBtn', onclick: () => A.manage.find() }, t('find')),
       !A.offline && h('button', { class: 'hideS', onclick: () => A.panel.link(s.data.panel) }, t('pnEmbed')),
       edits && h('button', { class: 'hideS', title: t('pnHideTip'), onclick: flip }, t(s.data.hidden ? 'pnShow' : 'pnHide')),
-      edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))]), h('div', { class: 'pnPage' }, box));
+      edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), A.meta.can_import && h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))]), h('div', { class: 'pnPage' }, box));
     A.panel.mount(box, () => list.find(x => x.id === s.id), focus); A.onTexts = () => A.panel.redraw(); if (edits) A.manage.drop(v);
     const keys = e => { if (e.repeat || e.target.closest?.('input,select,dialog,.twin') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === '/') A.manage.find(); else if (e.key === 'PageDown' && many) hop(1); else if (e.key === 'PageUp' && many) hop(-1); else return; e.preventDefault(); };
     addEventListener('keydown', keys); A.cleanup = () => removeEventListener('keydown', keys);
@@ -307,8 +307,8 @@
     const checkBtn = edits && h('button', { class: checking ? 'on ckBtn' : 'ckBtn', title: t('ckTip'), onclick: () => { checking = !checking; A.go('flow', { screen: cur, keep: true }); } }, t('ck'));
     const bar = h('div', { class: many ? 'flowBar hasNav' : 'flowBar' }, many && h('button', { class: 'hop', title: t('prevScreen'), 'aria-label': t('prevScreen'), onclick: () => hop(-1) }, '‹'), pick, many && h('button', { class: 'hop', title: t('nextScreen'), 'aria-label': t('nextScreen'), onclick: () => hop(1) }, '›'), legend, h('span', { class: 'grow' }),
       h('button', { class: 'findBtn', onclick: () => A.manage.find() }, t('find')), checkBtn,
-      edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))],
-      !edits && !A.offline && h('button', { class: 'hideS', onclick: () => saveHtml().catch(A.fail) }, t('saveHtml')),
+      edits && [h('button', { class: 'hideS', onclick: () => edit(v, s, here).catch(A.fail) }, t('edit')), A.meta.can_import && h('button', { class: 'hideS', onclick: () => A.manage.pick() }, t('importData')), h('button', { class: 'hideS', onclick: () => A.manage.open().catch(A.fail) }, t('manage'))],
+      !edits && A.meta.can_export && h('button', { class: 'hideS', onclick: () => saveHtml().catch(A.fail) }, t('saveHtml')),
       fullBtn = h('button', { class: 'fullBtn', onclick: () => isFull ? leaveFull() : enterFull() }, t(isFull ? 'fullExit' : 'full')));
     fsWide = s.data.w > s.data.h; if (isFull) { tell(); orient(); } // 全屏时换画面，横竖跟着画面走
     const zoom = h('div', { class: 'zoom' }, [['+', 'zoomIn', () => c.step(1 / 1.3)], ['−', 'zoomOut', () => c.step(1.3)], ['⤢', 'zoomAll', () => c.fit()]].map(([x, k, fn]) => h('button', { title: t(k), 'aria-label': t(k), onclick: fn }, x))); stage.append(zoom);
@@ -356,7 +356,7 @@
     }
     function checkBar() {
       const a = todo(), done = a.filter(i => ['ok', 'bad'].includes(mark(i))).length, bad = a.filter(i => mark(i) === 'bad').length, stale = a.filter(i => mark(i) === 'stale').length;
-      return h('div', { class: 'checkBar' }, h('b', {}, t('ckDone', { x: done, y: a.length })), h('progress', { max: a.length || 1, value: done }), h('span', {}, t('ckBad', { x: bad })), stale > 0 && h('span', {}, t('ckStale', { x: stale })), h('span', { class: 'grow' }), h('button', { onclick: next }, t('ckNext')), h('button', { class: 'hideS', onclick: () => A.manage.checksCsv() }, t('ckCsv')));
+      return h('div', { class: 'checkBar' }, h('b', {}, t('ckDone', { x: done, y: a.length })), h('progress', { max: a.length || 1, value: done }), h('span', {}, t('ckBad', { x: bad })), stale > 0 && h('span', {}, t('ckStale', { x: stale })), h('span', { class: 'grow' }), h('button', { onclick: next }, t('ckNext')), A.meta.can_export && h('button', { class: 'hideS', onclick: () => A.manage.checksCsv().catch(A.fail) }, t('ckCsv')));
     }
     function next() { const a = todo(), i = a.findIndex(x => x.id === open?.id), it = [...a.slice(i + 1), ...a.slice(0, i + 1)].find(x => ['none', 'stale'].includes(mark(x))); if (!it) { A.toast(t('ckAll'), 4000); return; } c.goto(it); show(it); }
     function checkBox(it, st) {
@@ -397,13 +397,13 @@
   }
   /** 下载单个 HTML：程序 + 画面 + 此刻的数值，不联网也能看 */
   async function saveHtml() {
-    await A.flow.load(); if (A.denied) return; // 能看的画面可能刚改过
+    await A.transfer('wincc_html'); await A.flow.load(); if (A.denied) return; // 能看的画面可能刚改过
     const all = list; for (const s of all) await backOf(s); // 等的时候切换画面会换掉 list
     const get = f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw Error(f + ' ' + r.status); return r.text(); });
     const [css, ...js] = await Promise.all(['app.css', 'i18n.js', 'draw.js', 'backdrop.js', 'chart.js', 'app.js', 'keys.js', 'display.js', 'trendview.js', 'parts.js', 'texts.js', 'screen.js', 'panel.js', 'manage.js', 'pages.js'].map(get)), safe = s => s.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
     const data = JSON.stringify({ lang: A.lang, view: A.disp.mine, meta: { sources: A.meta.sources }, points: A.points, screens: all, parts: A.parts.used(all.flatMap(s => s.data.items)), texts: A.texts.used(all), live: { ...A.live, faults: undefined }, lost: A.lost }).replace(/</g, '\\u003c');
     const page = `<!doctype html><html lang="${A.locale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WinCC</title><style>${css}</style></head><body><header id="bar"><nav id="tabs" role="tablist"></nav><div id="sources"></div></header><p id="notice" hidden></p><main id="view"></main><div id="toast"></div><datalist id="pointList"></datalist><datalist id="pointListAll"></datalist><script id="offlineData" type="application/json">${data}<\/script>${js.map(x => `<script>${safe(x)}<\/script>`).join('')}<script>APP.start()<\/script></body></html>`;
-    if (A.denied) return; A.download(`WinCC_${A.stamp()}.html`, page, 'text/html');
+    if (A.denied) return; await A.download(`WinCC_${A.stamp()}.html`, page, 'text/html');
   }
 
   const fileName = s => `${(s.name_en || s.name_zh || s.name_sr || 'screen').replace(/[\\/:*?"<>|]/g, '_')}.wincc.json`;
@@ -567,7 +567,7 @@
     function order(front) { const move = new Set(many.length ? many : [sel]); for (const k of ['items', 'pipes']) { const hit = data[k].filter(o => move.has(o.id)), rest = data[k].filter(o => !move.has(o.id)); data[k] = front ? [...rest, ...hit] : [...hit, ...rest]; } changed(); }
 
     async function importBack() {
-      const my = ++impSeq, b = await pickBack(); if (!b || !here() || my !== impSeq) return; const before = data.items.length;
+      const my = ++impSeq, b = await pickBack(); if (!b) return; await A.transfer('wincc_import'); if (!here() || my !== impSeq) return; const before = data.items.length;
       if (!backs.includes(b.html)) backs.push(b.html); html = b.html; data.w = b.w; data.h = b.h;
       const gone = await c.setBack(stage, html); if (my !== impSeq || !here()) return; data.items = data.items.filter(i => !gone.includes(i));
       for (const n of autoBind(b.tags)) if (!data.items.some(i => i.type === 'html' && i.el === n.el)) data.items.push(Object.assign(n, c.back?.box(n.el)));
@@ -611,8 +611,8 @@
       const f = (...x) => h('div', { class: 'form' }, x.flat(Infinity));
       if (!o) { side.replaceChildren(h('p', { class: 'muted' }, t('pickOne')), h('p', { class: 'muted' }, t('multiHint')), h('h3', {}, t('screenProps')), f(field('nZh', text(names, 'name_zh')), field('nSr', text(names, 'name_sr')), field('nEn', text(names, 'name_en')), field('width', A.number(data.w, x => resize('w', x), { min: 300, max: 6000, required: true })), field('height', A.number(data.h, x => resize('h', x), { min: 200, max: 6000, required: true })), data.panel && A.panel.all().some(q => q.id !== s.id && q.data.panel === s.data.panel) /* 只有重了才让改：随便改，按钮和嵌入网址会指错 */ && field('pnKey', h('input', { value: data.panel, maxLength: 40, onchange: e => { const x = e.target.value.trim(); if (!A.panel.KEY.test(x) || A.panel.all().some(q => q.id !== s.id && q.data.panel === x)) { A.toast(t('pnKeyBad'), 6000); e.target.value = data.panel; return; } data.panel = x; changed(); } }))),
         !data.panel && h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { onclick: absorb }, t('absorb'))),
-        h('h3', {}, t('bg')), h('p', { class: 'muted' }, t(html ? 'bgPick' : 'bgHint')), h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { onclick: () => importBack().catch(A.fail) }, t(html ? 'bgChange' : 'bgImport')), html && h('button', { class: 'danger', onclick: dropBack }, t('bgDrop'))),
-        h('h3', {}, ' '), h('div', { class: 'row' }, h('button', { onclick: exportFile }, t('exportData')), h('button', { onclick: importFile }, t('importData')), h('button', { class: 'danger', onclick: delScreen }, t('del')))); return; }
+        h('h3', {}, t('bg')), h('p', { class: 'muted' }, html || A.meta.can_import ? t(html ? 'bgPick' : 'bgHint') : ''), h('div', { class: 'row', style: 'margin-top:8px' }, A.meta.can_import && h('button', { onclick: () => importBack().catch(A.fail) }, t(html ? 'bgChange' : 'bgImport')), html && h('button', { class: 'danger', onclick: dropBack }, t('bgDrop'))),
+        h('h3', {}, ' '), h('div', { class: 'row' }, A.meta.can_export && h('button', { onclick: () => exportFile() }, t('exportData')), A.meta.can_import && h('button', { onclick: importFile }, t('importData')), h('button', { class: 'danger', onclick: delScreen }, t('del')))); return; }
       const tools = h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { onclick: dup }, t('copy')), h('button', { onclick: () => order(true) }, t('front')), h('button', { onclick: () => order(false) }, t('back')), h('button', { class: 'danger', onclick: remove }, t('del')));
       const word = k => o.bind[k] != null && A.byId.get(o.bind[k])?.kind !== 'bool', bit = k => field('bitNo', num(o.bind, k + 'Bit', null, { min: 0, max: 31, int: true }));
       const runBox = [bind(o, 'run', 'bRun'), o.bind.run != null && [word('run') && [bit('run'), field('on', num(o.bind, 'on', .5))], check(o.bind, 'inv', 'inv')]], faultBox = [bind(o, 'fault', 'bFault'), o.bind.fault != null && [word('fault') && bit('fault'), check(o.bind, 'invF', 'invF')]];
@@ -698,15 +698,16 @@
       return h('div', {}, h('label', {}, t('liquid')), h('div', { class: 'colors', style: 'margin:4px 0 8px' }, LIQUIDS.map(([k, c]) => h('button', { class: c === now ? 'on' : '', style: 'background:' + c, title: t(k), 'aria-label': t(k), 'aria-pressed': String(c === now), onclick: () => set(c) })), h('input', { type: 'color', value: now, title: t('q_own'), 'aria-label': t('q_own'), onchange: e => set(e.target.value) })), h('button', { onclick: all }, t('liqAll')));
     }
     const sel_ = (opts, val, fn) => h('select', { onchange: e => fn(e.target.value) }, opts.map(([k, l]) => h('option', { value: k, selected: k === val }, l)));
-    const exportFile = async () => { try { await known([{ data }]); A.download(fileName(names), JSON.stringify(toFile({ ...names, data, html })), 'application/json'); } catch (e) { A.fail(e); } };
-    function importFile() { const f = h('input', { type: 'file', accept: '.json', onchange: async () => { try {
-      const got = A.manage.parse(await f.files[0].text()); if (got.error || got.screens.length !== 1) { A.toast(t(got.error || 'imOne'), 9000); return; } const d = got.screens[0];
-      if (got.parts.length) { await A.parts.send(got.parts, false); fillPalette(); }
+    /** kind：保存冲突时下载自己没存上的修改用 wincc_backup，能改的人都能存 */
+    const exportFile = async (kind = 'wincc_screens') => { try { await A.transfer(kind); await known([{ data }]); await A.download(fileName(names), JSON.stringify(toFile({ ...names, data, html })), 'application/json'); } catch (e) { A.fail(e); } };
+    function importFile() { const f = h('input', { type: 'file', accept: '.json', onchange: async () => { const my = ++impSeq; try {
+      const got = A.manage.parse(await f.files[0].text()); if (got.error || got.screens.length !== 1) { A.toast(t(got.error || 'imOne'), 9000); return; } const d = got.screens[0]; try { await A.transfer('wincc_import'); } catch (e) { A.fail(e); return; } if (my !== impSeq || !here()) return;
+      if (got.parts.length) { await A.parts.send(got.parts, false); if (my !== impSeq || !here()) return; fillPalette(); }
       for (const o of [...d.data.items, ...d.data.pipes]) for (const k of SIG) if (o.bind?.[k] != null) { const g = d.tags?.[o.bind[k]], p = g && A.points.find(x => x.source === g[0] && x.item_id === g[1]); if (p) o.bind[k] = p.id; else { delete o.bind[k]; if (g) (o.wait ||= {})[k] = [g[0], g[1]]; } } // 点按位号重新对上，别的服务器编号不同
       for (const v of d.data.items.flatMap(i => i.vars || [])) if (v.point != null) { const g = d.tags?.[v.point], p = g && A.points.find(x => x.source === g[0] && x.item_id === g[1]); if (p) v.point = p.id; else { delete v.point; if (g) v.wait = [g[0], g[1]]; } }
-      for (const k of Object.keys(data)) delete data[k]; Object.assign(data, d.data); html = typeof d.html === 'string' && BACK.bytes(d.html) <= BACK.MAX ? d.html : ''; if (!backs.includes(html)) backs.push(html); const my = ++impSeq; await c.setBack(stage, html); if (my !== impSeq || !here()) return; sel = cand = null; many = []; changed(); props(); c.fit(); } catch { A.toast(t('badFile'), 5000); } } }); f.click(); }
+      for (const k of Object.keys(data)) delete data[k]; Object.assign(data, d.data); html = typeof d.html === 'string' && BACK.bytes(d.html) <= BACK.MAX ? d.html : ''; if (!backs.includes(html)) backs.push(html); await c.setBack(stage, html); if (my !== impSeq || !here()) return; sel = cand = null; many = []; changed(); props(); c.fit(); } catch { A.toast(t('badFile'), 5000); } } }); f.click(); }
     async function delScreen() { if (await A.ask(t('delScreen', { x: A.name(names) }), t('del'), true)) try { await A.manage.backup([s]); await A.call('/screens/' + s.id, { method: 'DELETE' }); dirty = false; A.go('flow'); } catch (e) { A.fail(e); } }
-    async function save() { if (saving) return; saving = true; buttons(); const sent = last, o = JSON.parse(sent), bg = backs[o.bg]; try { const r = await A.call('/screens/' + s.id, { method: 'PUT', slow: true, body: { base_version: s.version, ...o.names, data: o.data, ...(bg !== (s.html || '') ? { html: bg } : {}) } }); s.version = r.version; Object.assign(s, o.names, { data: o.data, html: bg, has_html: !!bg }); dirty = last !== sent; A.toast(t('saved')); A.texts.renew(); } catch (e) { if (e.status === 409) A.dialog(t('title'), h('p', {}, t('conflict')), [[t('close'), '', null], [t('dlMine'), 'primary', exportFile]]); else A.fail(e); } saving = false; buttons(); }
+    async function save() { if (saving) return; saving = true; buttons(); const sent = last, o = JSON.parse(sent), bg = backs[o.bg]; try { const r = await A.call('/screens/' + s.id, { method: 'PUT', slow: true, body: { base_version: s.version, ...o.names, data: o.data, ...(bg !== (s.html || '') ? { html: bg } : {}) } }); s.version = r.version; Object.assign(s, o.names, { data: o.data, html: bg, has_html: !!bg }); dirty = last !== sent; A.toast(t('saved')); A.texts.renew(); } catch (e) { if (e.status === 409) A.dialog(t('title'), h('p', {}, t('conflict')), [[t('close'), '', null], [t('dlMine'), 'primary', () => exportFile('wincc_backup')]]); else A.fail(e); } saving = false; buttons(); }
 
     const hint = h('span', { class: 'muted' }, t('addHint')), saveBtn = h('button', { class: 'primary', onclick: save }, t('save')), undoBtn = h('button', { onclick: () => jump(past, future) }, t('undo')), redoBtn = h('button', { onclick: () => jump(future, past) }, t('redo'));
     const pipeBtn = h('button', { class: 'wide', onclick: () => { if (pipe) { endPipe(false); return; } sel = null; many = []; props(); pipe = []; marks(); pipeBtn.classList.add('on'); hint.textContent = t('pipeHint'); } }, t('drawPipe'));

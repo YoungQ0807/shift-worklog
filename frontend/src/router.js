@@ -33,8 +33,8 @@ const routes = [
       { path: 'projects', name: 'projects', component: () => import('./views/Projects.vue') },
       { path: 'equipment', name: 'equipment', component: () => import('./views/Equipment.vue') },
       { path: 'spares', name: 'spares', component: () => import('./views/SpareParts.vue'), meta: { perm: 'spare.view' } },
-      { path: 'topology', name: 'topology', component: () => import('./views/Topology.vue'), meta: { perm: 'topology.view' } },
-      { path: 'camera-topology', name: 'camera-topology', component: () => import('./views/CameraTopology.vue'), meta: { perm: 'camera.view' } },
+      { path: 'topology', name: 'topology', component: () => import('./views/Topology.vue'), meta: { perms: ['topology.view', 'topology.edit'] } },
+      { path: 'camera-topology', name: 'camera-topology', component: () => import('./views/CameraTopology.vue'), meta: { perms: ['camera.view', 'camera.edit'] } },
       { path: 'mes', name: 'unit-mes', component: () => import('./views/Wincc.vue'), meta: { perms: ['wincc.view', 'wincc.edit'] } }, // 班组菜单里的 MPP MES，和 /wincc 同一个页面（用户 2026-12-30 加回）
       { path: 'exams', name: 'exams', component: () => import('./views/Exams.vue') },
       { // 人员与排班：meta.tab = 所在的标签；meta.back = 没权限时退回哪里（默认首页）

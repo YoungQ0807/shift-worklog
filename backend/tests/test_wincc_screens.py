@@ -53,6 +53,9 @@ def test_permissions(client, leader_h):
             role.permissions = old | {"wincc.edit": "all"}
             db.commit()
             assert client.get(URL + "/checks", headers=leader_h).status_code == 200  # 能改就能看，和整页一致
+            assert client.post(URL + "/import", json=body, headers=leader_h).status_code == 403
+            role.permissions = old | {"wincc.edit": "all", "wincc.import": "all"}
+            db.commit()
             assert client.post(URL + "/import", json=body, headers=leader_h).status_code == 200
         finally:
             role.permissions = old

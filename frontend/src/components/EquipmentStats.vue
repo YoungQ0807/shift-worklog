@@ -114,7 +114,7 @@ const KIND_TYPE = { fault: 'danger', maintenance: 'warning', inspection: 'succes
         <el-button v-for="d in [30, 90, 365]" :key="d" size="small" @click="quick(d)">{{ t('eqs.lastDays', { n: d }) }}</el-button>
       </el-button-group>
       <span class="spacer" />
-      <el-button @click="download('/equipment-stats/xlsx', { start: range[0], end: range[1], lang: locale }, `equipment-stats-${range[0]}-${range[1]}.xlsx`)">{{ t('eq.export') }}</el-button>
+      <el-button v-if="auth.deptOk('equipment.export')" @click="download('/equipment-stats/xlsx', { start: range[0], end: range[1], lang: locale }, `equipment-stats-${range[0]}-${range[1]}.xlsx`)">{{ t('eq.export') }}</el-button>
     </div>
     <div class="muted small hint">{{ t('eqs.hint', { d: data?.repeat_days ?? 30, n: data?.repeat_n ?? 3 }) }}</div>
 

@@ -1,4 +1,4 @@
-"""设备资料（图纸、说明书）：看 = 能看设备的人都能看；上传、删除分别授权。"""
+"""设备资料（图纸、说明书）：看 = 能看设备的人都能看；上传、下载、删除分别授权。"""
 
 import threading
 from typing import Annotated, Literal
@@ -39,7 +39,20 @@ class DocOut(BaseModel):
 
 class DocList(BaseModel):
     items: list[DocOut]
-    can_upload: bool  # 角色权限「设备资料（上传、删除）」管得到这台设备
+    can_upload: bool
+    can_download: bool
+
+
+def _can_download(w: permissions.Who, e: Equipment) -> bool:
+    if e.department_id is None:  # 全厂共用设备
+        return w.has("equipment.docs_download")
+    return w.dept_ok("equipment.docs_download", e.department_id)
+
+
+def _log_download(db: Session, user: User, d: EquipmentDoc, name: str, lang: str | None) -> None:
+    audit.log(db, user_id=user.id, action="export", entity="equipment_doc", entity_id=d.id,
+              extra={"equipment_id": d.equipment_id, "filename": name, "lang": lang})
+    db.commit()
 
 
 def _equipment(db: Session, eid: int) -> Equipment:
@@ -62,7 +75,8 @@ def list_docs(eid: int, db: Session = Depends(get_db), user: User = Depends(get_
     can = who.dept_ok("equipment.docs_upload", e.department_id)
     rows = db.scalars(select(EquipmentDoc).where(EquipmentDoc.equipment_id == eid, EquipmentDoc.is_active.is_(True))
                       .order_by(EquipmentDoc.kind, EquipmentDoc.title))
-    return DocList(items=[_out(d, who.dept_ok("equipment.docs_delete", e.department_id)) for d in rows], can_upload=can)
+    return DocList(items=[_out(d, who.dept_ok("equipment.docs_delete", e.department_id)) for d in rows],
+                   can_upload=can, can_download=_can_download(who, e))
 
 
 Lang = Literal["en", "sr"]
@@ -280,16 +294,21 @@ def translate_cad_texts(doc_id: int, body: CadTextsIn, background: BackgroundTas
 
 
 @router.post("/docs/{doc_id}/preview")
-def start_preview(doc_id: int, request: Request, response: Response, lang: Lang | None = None, db: Session = Depends(get_db),
+def start_preview(doc_id: int, request: Request, response: Response, lang: Lang | None = None, tab: bool = False, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
+    """tab = 在新标签页打开：那里能直接另存，和下载一样核对权限、留痕。"""
     doc = _previewable(db, doc_id)
-    if lang:
-        _translated_file(db, doc, lang)
+    if tab:
+        permissions.require(_can_download(permissions.who(db, user), _equipment(db, doc.equipment_id)))
+    name = _translated_file(db, doc, lang)[1] if lang else doc.filename
+    if tab:
+        _log_download(db, user, doc, name, lang)
     path = f"/api/equipment/docs/{doc_id}/preview"
     response.set_cookie("doc_preview", preview_token(user.id, doc_id), path=path, httponly=True,
                         secure=request.url.scheme == "https", samesite="strict", max_age=PREVIEW_SECONDS)
     response.headers["Cache-Control"] = "no-store"
-    return {"url": path + (f"?lang={lang}" if lang else "")}
+    return {"url": path + (f"?lang={lang}" if lang else ""),
+            "can_download": _can_download(permissions.who(db, user), _equipment(db, doc.equipment_id))}
 
 
 @router.api_route("/docs/{doc_id}/preview", methods=["GET", "HEAD"], include_in_schema=False)
@@ -309,9 +328,11 @@ def download_doc(doc_id: int, lang: Lang | None = None, db: Session = Depends(ge
     d = db.get(EquipmentDoc, doc_id)
     if d is None or not d.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    permissions.require(_can_download(permissions.who(db, user), _equipment(db, d.equipment_id)))
     path, name = _translated_file(db, d, lang) if lang else (knowledge.file_path(d), d.filename)
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "file missing")
+    _log_download(db, user, d, name, lang)
     return FileResponse(path, media_type="application/pdf" if lang else d.content_type, filename=name,
                         headers={"Cache-Control": "private, no-cache"})
 

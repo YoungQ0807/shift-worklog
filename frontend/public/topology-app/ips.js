@@ -258,7 +258,7 @@ function applyIpRows(add, change, label) {
 }
 async function importIpFile(file) {
   let sheets;
-  try { sheets = await readIpWorkbook(file); } catch (e) { console.error(e); toast(T('导入失败：') + (e.message || e), true); return; }
+  try { await askTransfer('topology_import'); sheets = await readIpWorkbook(file); } catch (e) { console.error(e); toast(T('导入失败：') + (e.message || e), true); return; }
   if (!sheets.length || !sheets.some(s => s.ips)) { toast(T('这个文件里没有找到 IP 地址（例如 192.168.1.5）。'), true); return; }
   let cur = sheets.reduce((a, b) => b.ips > a.ips ? b : a), g = guessIpColumns(cur.a), only = true, plan;
   const wrap = document.createElement('div'); wrap.className = 'ip-import'; wrap.dataset.raw = '1';

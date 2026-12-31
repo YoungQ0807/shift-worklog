@@ -463,6 +463,7 @@ async function downloadHtml() {
   b.disabled=true;b.textContent='正在生成…';
   saveInFlight=true;updateSaveUI();
   try {
+    await askTransfer('topology_html');
     const tpl=await getTemplate();
     const {snapshot,template}=stageLedgerSave('download',tpl);
     const html=await buildStandaloneHtml(snapshot,template);
@@ -471,7 +472,10 @@ async function downloadHtml() {
   finally{b.disabled=false;b.textContent=old;saveInFlight=false;updateSaveUI();}
 }
 
+const askTransfer = kind => HOST ? HOST.transfer(kind) : null; // stand-alone files have no server to ask
 async function offerDownload(filename, blob) {
+  let save; try { save = HOST && window.top.__wrSave; } catch (_) { /* another site */ }
+  if (save) { await save(blob, filename); return; } // Android app: the surrounding page stores the file (frontend/src/saveFile.js)
   if (S.cap.downloads) {
     try { await S.cap.downloads.save({ filename, data: blob }); }
     catch (e) { if (e && e.code === 'declined') return; toast(T('下载没有完成：') + ((e && e.message) || e.code || e), true); }
@@ -870,14 +874,14 @@ async function boot() {
 }
 /* ---------- inside the work-record system: data on the server (GET / PUT /api/topology) ---------- */
 function startServerMode() {
-  document.body.classList.add('hosted'); document.body.classList.toggle('readonly', !!S.readOnlyHard);
+  document.body.classList.add('hosted'); document.body.classList.toggle('readonly', !!S.readOnlyHard); document.body.classList.toggle('no-export', !HOST.canExport); document.body.classList.toggle('no-import', !HOST.canImport);
   if (S.readOnlyHard) { $('#saveState').textContent = T('只读'); }
   $('#btnSave').title = '保存到服务器 (Ctrl+S)';
   $('#btnImportHtml').onclick = () => $('#fileImportHtml').click();
   $('#fileImportHtml').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importLedgerHtml(f); };
   if (!HOST.version) {
     const bn = $('#banner');
-    bn.innerHTML = `<span>${S.readOnlyHard ? '还没有台账数据，请联系管理员导入。' : '还没有台账数据。请导入以前单独使用的 HTML 台账文件，或直接新增设备。'}</span>${S.readOnlyHard ? '' : '<button class="btn sm primary" id="bnImport">导入台账 HTML</button>'}`;
+    bn.innerHTML = `<span>${S.readOnlyHard ? '还没有台账数据，请联系管理员导入。' : '还没有台账数据。请导入以前单独使用的 HTML 台账文件，或直接新增设备。'}</span>${!HOST.canImport ? '' : '<button class="btn sm primary" id="bnImport">导入台账 HTML</button>'}`;
     bn.classList.add('show');
     const b = $('#bnImport'); if (b) b.onclick = () => $('#fileImportHtml').click();
   }
@@ -921,6 +925,7 @@ async function importLedgerHtml(file) {
   const lines = SHEET_KEYS.map(k => `${esc(T(SHEET_TITLE[k]))}: ${rows(k).length} → <b>${(next.sheets[k] || S.state.sheets[k]).rows.length}</b>`).join('<br>');
   if (!await confirmBox(T('用导入的文件替换当前数据'), `<div data-raw="1">${esc(file.name)}<br><br>${lines}<br><br>${S.state.cableNaming && !next.cableNaming ? `<b>${esc(L3('这个文件是线缆重新编号以前的，导入后编号会变回旧的。', 'This file is from before the cables were renumbered: the old numbers come back.', 'Ovaj fajl je od pre nove numeracije kablova: vraćaju se stari brojevi.'))}</b><br><br>` : ''}${esc(T('可以用“撤销”退回。'))}</div>`, T('替换'))) return;
   const tpl = (doc.getElementById('embedded-template') || {}).textContent;
+  try { await askTransfer('topology_import'); } catch (e) { toast(T('导入失败：') + e.message, true); return; }
   if (tpl && tpl.trim()) { S.templateB64 = tpl.trim(); S.templateDirty = true; }
   replaceLedger(next, '导入台账 HTML');
   $('#banner').classList.remove('show');

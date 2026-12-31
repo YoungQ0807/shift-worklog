@@ -5,6 +5,7 @@ import { i18n } from './i18n'
 import { net, noteResponse } from './net'
 import { translateError, translateValidation } from './apiErrors'
 import { getDept } from './dept'
+import { checkSave, saveBlob } from './saveFile'
 
 const api = axios.create({ baseURL: '/api', timeout: 20000 })
 // 保存时服务器要当场翻译空着的语言：翻译开了思考时最多等 130 秒（translation_service.fill_names）
@@ -62,17 +63,12 @@ api.interceptors.response.use(
 
 export default api
 
-/** 带登录令牌下载文件（Excel、CSV 等） */
+/** 带登录令牌下载文件（Excel、CSV 等）。返回 false = 没存成（只在安卓 App 里会，已经提示过） */
 export async function download(url, params, fallbackName) {
+  if (!checkSave()) return false
   const res = await api.get(url, { params, responseType: 'blob', timeout: 120000 })
   const cd = res.headers['content-disposition'] || ''
   const m = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/.exec(cd)
   const name = m ? decodeURIComponent(m[1] || m[2]) : fallbackName
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(res.data)
-  a.download = name
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  return saveBlob(res.data, name)
 }

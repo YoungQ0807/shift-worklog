@@ -61,7 +61,7 @@ const ENTITIES = [
   'plant', 'workshop', 'department', 'area_admin',
   'exam_paper', 'exam_question', 'exam_import', 'exam_settings', 'feedback', 'ai_report', 'report_schedule',
   'glossary', 'translation', 'topology', 'camera_topology', 'camera_photo',
-  'wincc_screen', 'wincc_screen_check', 'wincc_part', 'wincc_point', 'wincc_point_table', 'wincc_trend_group', 'wincc_report', 'wincc_source', 'wincc_view',
+  'wincc', 'wincc_screen', 'wincc_screen_check', 'wincc_part', 'wincc_point', 'wincc_point_table', 'wincc_trend_group', 'wincc_report', 'wincc_source', 'wincc_view',
   'wincc_settings', 'wincc_history', 'wincc_out_client', 'wincc_out_push', 'wincc_bot', 'feishu_webhook',
   'setting', 'app_setting', 'menu', 'export', 'system',
 ]

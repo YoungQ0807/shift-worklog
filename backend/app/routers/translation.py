@@ -198,12 +198,14 @@ async def import_glossary(file: UploadFile = File(...), db: Session = Depends(ge
 
 
 @router.get("/glossary/export")
-def export_glossary(db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def export_glossary(db: Session = Depends(get_db), admin: User = Depends(require_admin)):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["zh", "sr", "en", "category", "note"])
     for t in db.scalars(select(GlossaryTerm).order_by(GlossaryTerm.category, GlossaryTerm.id)):
         w.writerow([t.zh, t.sr, t.en, t.category, t.note])
+    audit.log(db, user_id=admin.id, action="export", entity="glossary", entity_id="all")
+    db.commit()
     return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="glossary.csv"'})
 

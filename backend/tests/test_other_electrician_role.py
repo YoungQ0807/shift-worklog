@@ -111,6 +111,8 @@ def test_0062_keeps_the_role_and_people_but_makes_it_custom(engine):
         after = dict(c.execute(sa.select(roles.c.code, roles.c.permissions)).all())
         assert after == {k: v | dict.fromkeys(("menu.manage", "exam.scores"), "dept" if k == "dept_admin" else "none")
                          | dict.fromkeys(("wincc.view", "wincc.edit", "wincc.link", "wincc.snapshot", "wincc.snapshot_edit"), "none")  # 0073、0077、0078
+                         | dict.fromkeys(("equipment.export", "equipment.docs_download", "topology.export",
+                                          "topology.import", "wincc.export", "wincc.import"), "none")  # 0094
                          | {"experience.confirm": {"leader": "team", "deputy": "team", "dept_admin": "dept"}.get(k, "none")}
                          for k, v in perms.items()}  # exam.scores 是 0069 加的
         assert c.scalar(sa.select(Department.menu).limit(1)) == {"topology": {"zh": "全厂网络图", "sr": "", "en": ""}}

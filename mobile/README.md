@@ -31,5 +31,6 @@ App 把**这台服务器的根证书**打包在里面（`res/xml/network_securit
 ## 已知限制
 - 自动扫描通过 IP 访问 HTTPS。「访问地址」里要包含服务器 IP，证书才会匹配；只有电脑名时请手动填写电脑名。
 - 只有安卓（iPhone 要苹果开发者账号签名）。
-- 网页里用 JavaScript 生成的下载（导出 Excel、下载出勤月表）在 App 里不会下载，到电脑上做。
+- 网页里的下载（PDF、导出的 Excel……）1.0.5 起由 App 存到手机：`frontend/src/saveFile.js` 分段交给 `FileSaver.java`。
+  Android 10 起存进公共的「下载/MICA」；更旧的手机存在 App 自己的目录，卸载会一起删除。单个文件最大 500 MB。1.0.4 和更旧的 App 不能下载，网页会提示更新。
 - 这个容器连不上 Google 的安卓 SDK 下载源，不能在本地打包，靠 GitHub Actions。

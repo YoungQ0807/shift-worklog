@@ -14,14 +14,16 @@ const HOST = document.querySelector('meta[name="topo-host"]') ? (() => {
     throw Object.assign(new Error(typeof detail === 'string' && detail ? detail : 'HTTP ' + r.status), { status: r.status });
   };
   const H = {
-    lang: ['zh', 'en', 'sr'].includes(q.get('lang')) ? q.get('lang') : 'zh', version: 0, canEdit: false, userId: 0, savedAt: null, ready: false,
+    lang: ['zh', 'en', 'sr'].includes(q.get('lang')) ? q.get('lang') : 'zh', version: 0, canEdit: false, canExport: false, canImport: false, userId: 0, savedAt: null, ready: false,
     pending: q.get('device') || '',
     async load() {
       const d = await call('');
-      Object.assign(H, { version: d.version, canEdit: d.can_edit, userId: d.user_id, savedAt: d.saved_at });
+      Object.assign(H, { version: d.version, canEdit: d.can_edit, canExport: d.can_export, canImport: d.can_import, userId: d.user_id, savedAt: d.saved_at });
       if (d.data) return d.data;
       return (await fetch('empty.json', { cache: 'no-cache' })).json();
     },
+    // asks the server before a file is made or read in: it checks the permission and writes the operation log
+    transfer: kind => call('/../transfers', { method: 'POST', body: JSON.stringify({ kind }) }),
     async template() { const d = await call('/template'); return d.template || null; },
     async save(data, template, summary) {
       const d = await call('', { method: 'PUT', body: JSON.stringify({ base_version: H.version, data, template, summary }) });
