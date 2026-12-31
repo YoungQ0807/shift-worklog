@@ -9,10 +9,10 @@ from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from sqlalchemy import select, update
 
-from .. import audit, feishu, report_schedule, schedule_service, secretbox
+from .. import audit, feishu, report_schedule, schedule_service
 from ..config import get_settings
 from ..db import SessionLocal
-from ..models import WinccBot, WinccPoint, WinccReport, WinccSource
+from ..models import WinccPoint, WinccReport, WinccSource
 from ..shifts import NIGHT
 from . import ai
 from .store import Summary, expected, history, periods
@@ -202,19 +202,19 @@ def ai_input(db, report, body):
     return ai.payload(db, report, body, preview(db, report, (2 * start - end, start, "")))
 
 
-def send(db, report, user_id, window=None):
-    config = feishu.config(db)
+def send(db, report, user_id, window=None, *, failed_names=None):
+    bots = feishu.targets(db, "wincc_report")
     result = "unconfigured"
     end = None
     ai_ok = None
-    if config[0]:
+    if bots:
         body = preview(db, report, window)
         end = body["end"]
         digits = dict(
             db.execute(select(WinccPoint.id, WinccPoint.decimals).where(WinccPoint.id.in_(report.point_ids))).all()
         )
         texts = [_line(row, digits[row["point_id"]], report.lang) for row in body["rows"]]
-        if report.ai:
+        if report.ai and texts and any(bot.config for bot in bots):
             content, names = ai_input(db, report, body)
             lang = report.lang
             db.commit()  # 等 AI 时不占着数据库连接
@@ -223,13 +223,14 @@ def send(db, report, user_id, window=None):
                 extra, ai_ok = ai.scheduled(content, names, lang)
                 texts += extra
             texts.append(LABELS["skipped"][LANGS.index(lang)].format(n=skipped))
+        else:
+            db.commit()  # 等飞书时同样释放连接
         result = "empty"
         if texts:
-            try:
-                _post(config, body["title"], texts)
-                result = "sent"
-            except feishu.FeishuError:
-                result = "failed"
+            failures = feishu.broadcast(bots, lambda config: _post(config, body["title"], texts), report.lang)
+            result = "sent" if not failures else "failed" if len(failures) == len(bots) else "partial"
+            if failed_names is not None:
+                failed_names.extend(name for name, _ in failures)
     audit.log(
         db,
         user_id=user_id,
@@ -267,14 +268,6 @@ def run_due(now=None):
                 log.error("WinCC 定时报表生成失败")
 
 
-def bot_config(row):
-    url = secretbox.decrypt(row.url_enc)
-    secret = secretbox.decrypt(row.secret_enc) if row.secret_enc else None
-    if not url or (row.secret_enc and not secret):
-        return None
-    return url, secret
-
-
 # 每个机器人只占一个工作线程，队列满时丢最早的待发批次，事件仍可在网页查到。
 ALARM_POOL = ThreadPoolExecutor(max_workers=11, thread_name_prefix="wincc-alarms")
 _queues = {}
@@ -288,9 +281,7 @@ def _deliver(key):
                 del _queues[key]
                 return
             config, lines = _queues[key].popleft()
-        try:
-            _post(config, "MICA · WinCC", lines)
-        except Exception:
+        if feishu.deliver(key, config, lambda target: _post(target, "MICA · WinCC", lines)):
             log.warning("WinCC 报警发送失败，机器人 %s", key)
 
 
@@ -362,14 +353,10 @@ def notify(events, cfg):
     jobs = []
     with SessionLocal() as db:
         targets = []
-        if cfg["alarm_feishu"]:
-            config = feishu.config(db)
-            if config[0]:
-                targets.append((0, config, cfg["alarm_lang"], events))
-        for bot in db.scalars(select(WinccBot).where(WinccBot.enabled)):
+        for bot in feishu.enabled_bots(db, cfg):
             selected = [e for e in events if _matches(bot, e)]
-            if selected and (config := bot_config(bot)):
-                targets.append((bot.id, config, bot.lang, selected))
+            if selected:
+                targets.append((bot.id, bot.config, bot.lang, selected))
         if not targets:
             return
         sources = dict(db.execute(select(WinccSource.code, WinccSource.name)).all())

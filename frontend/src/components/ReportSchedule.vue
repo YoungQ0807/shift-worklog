@@ -19,11 +19,13 @@ const saving = ref(false)
 const savingHook = ref(false)
 const testing = ref(false)
 const open = ref([])
+const others = ref(0) // 除共用机器人外，还有几个机器人也收定期报表
 
 function apply(data) {
   cfg.reports = data.reports
   cfg.mask_names = data.mask_names
   fs.value = data.feishu
+  others.value = data.feishu_others || 0
 }
 onMounted(async () => apply((await api.get('/analysis/schedule')).data))
 
@@ -94,6 +96,7 @@ async function test() {
           <h4 class="rsched-h">{{ t('rs.feishu') }}</h4>
           <el-alert :type="fs.configured ? 'success' : 'info'" :closable="false" show-icon
                     :title="fs.configured ? t('rs.fsSet', { hint: fs.hint }) + (fs.has_secret ? ' · ' + t('rs.fsSigned') : '') : t('rs.fsNotSet')" />
+          <p class="rsched-hint"><span v-if="others">{{ t('fsb.others', { n: others }) }} · </span><router-link to="/settings#feishu">{{ t('fsb.manage') }}</router-link></p>
           <ol class="rsched-steps">
             <li>{{ t('rs.step1') }}</li>
             <li>{{ t('rs.step2') }}</li>
@@ -124,6 +127,7 @@ async function test() {
 .rsched-name { min-width: 72px; }
 .rsched-when { color: var(--el-text-color-regular); font-size: 13px; flex: 1 1 200px; }
 .rsched-hint { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; margin: 6px 0 10px; }
+.rsched-hint a { color: var(--el-color-primary); }
 .rsched-h { margin: 18px 0 8px; }
 .rsched-steps { font-size: 13px; color: var(--el-text-color-regular); line-height: 1.7; padding-left: 20px; margin: 8px 0; }
 .rsched-hook { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin: 8px 0; }
