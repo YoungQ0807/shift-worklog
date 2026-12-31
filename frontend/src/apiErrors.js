@@ -231,7 +231,7 @@ const T = {
   file_type: ['不支持这种文件类型', 'Ova vrsta fajla nije podržana', 'This file type is not supported'],
   asst_perm: ['没有使用 AI 问答的权限', 'Nemate dozvolu za AI asistenta', 'You do not have permission to use the AI assistant'],
   asst_many: ['一小时内问得太多了，请稍后再问', 'Previše pitanja u jednom satu, pokušajte kasnije', 'Too many questions this hour, try again later'],
-  asst_external: ['AI 问答没有对外开放：需要公司内网的模型，或由系统管理员在「系统设置 → AI 接口」打开', 'AI pitanja nisu dozvoljena ka spoljnom servisu: potreban je model u internoj mreži ili da ih administrator uključi u Podešavanja sistema → AI', 'AI Q&A is closed for external services: use a model on the company network, or the system administrator turns it on in System settings → AI'],
+  asst_external: ['系统管理员关闭了 AI 问答对外发送（系统设置 → AI 接口）', 'Administrator je isključio slanje AI pitanja spoljnom servisu (Podešavanja sistema → AI)', 'The system administrator turned off AI Q&A for external services (System settings → AI)'],
   asst_cfg: ['还没设置 AI 接口（系统设置 → AI 接口）', 'AI pristup nije podešen (Podešavanja sistema → AI)', 'The AI API is not set up (System settings → AI)'],
   asst_time: ['AI 回答时间太长，已停止。请把问题问得具体一点再试', 'AI predugo odgovara i zaustavljen je. Postavite konkretnije pitanje i pokušajte ponovo', 'The AI took too long and was stopped. Ask a more specific question and try again'],
   asst_fail: ['AI 回答失败：{x}', 'AI odgovor nije uspeo: {x}', 'AI answer failed: {x}'],

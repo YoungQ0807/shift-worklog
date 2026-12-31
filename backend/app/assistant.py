@@ -22,7 +22,7 @@ import httpx
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from . import ai_changes, app_settings, departments, dispatch, knowledge, llm_config, outbound, permissions, planning_service
+from . import ai_changes, ai_terms, app_settings, departments, dispatch, knowledge, llm_config, outbound, permissions, planning_service
 from . import roster, task_equipment, topology, topology_edit, translation_service, work_periods
 from .models import (Department, Equipment, EquipmentDoc, EquipmentPart, SpareBalance, SparePart, Task, Team, TopologyLedger,
                      Plant, User, Worker, Workshop, utcnow)
@@ -174,7 +174,7 @@ def _rows(ctx: Ctx, tasks: list[Task]) -> list[dict]:
     devices = task_equipment.rows(ctx.db, tasks)
     eids = {d.equipment_id for ds in devices.values() for d in ds}
     pids = {d.equipment_part_id for ds in devices.values() for d in ds if d.equipment_part_id}
-    eq = {e.id: f"{e.code} {_l(e, 'name', ctx.lang)}".strip()
+    eq = {e.id: f"{outbound.tag(e.code)} {_l(e, 'name', ctx.lang)}".strip()
           for e in ctx.db.scalars(select(Equipment).where(Equipment.id.in_(eids or [-1])))}
     parts = {p.id: _l(p, "name", ctx.lang) for p in ctx.db.scalars(select(EquipmentPart).where(EquipmentPart.id.in_(pids or [-1])))}
     cfg = app_settings.get_all(ctx.db)
@@ -259,7 +259,7 @@ def tool_equipment_history(ctx: Ctx, equipment: str, days: int = 180) -> dict:
             title = getattr(doc, f"title_{ctx.lang}", None) or doc.title
             docs.append(title)
             ctx.sources[("doc", doc.id, None)] = {"type": "doc", "id": doc.id, "title": title,
-                "filename": doc.filename, "equipment": e.code, "page": None}
+                "filename": doc.filename, "equipment": outbound.tag(e.code), "page": None}
         out.append({
             "code": e.code, "name": _l(e, "name", ctx.lang), "area": _l(e, "area", ctx.lang), "model": e.model,
             "active": e.is_active, "since": since.isoformat(), "tasks_total": len(tasks), "by_kind": by_kind,
@@ -324,7 +324,7 @@ def tool_search_documents(ctx: Ctx, query: str, equipment: str = "") -> dict:
     else:
         ids = list(ctx.db.scalars(select(Equipment.id).where(*_equipment_scope(ctx))))
     hits = knowledge.search(ctx.db, query, ids, limit=5, lang=ctx.lang)
-    names = {e.id: f"{e.code} {_l(e, 'name', ctx.lang)}" for e in ctx.db.scalars(
+    names = {e.id: f"{outbound.tag(e.code)} {_l(e, 'name', ctx.lang)}" for e in ctx.db.scalars(
         select(Equipment).where(Equipment.id.in_({h["equipment_id"] for h in hits} or {-1})))}
     for h in hits:
         h["equipment"] = names.get(h.pop("equipment_id"))
@@ -346,7 +346,7 @@ def tool_recommend_workers(ctx: Ctx, equipment: str = "", kind: str = "", descri
         r["team"] = teams.get(r.pop("team_id"), "-")
         r.pop("worker_id")
     return {"shift_date": d.isoformat(), "shift": k,
-            "equipment": f"{eq[0].code} {_l(eq[0], 'name', ctx.lang)}" if eq else None,
+            "equipment": f"{outbound.tag(eq[0].code)} {_l(eq[0], 'name', ctx.lang)}" if eq else None,
             "candidates_on_duty": len(ids), "ranking": recs,
             "how": "score from the last 365 days: same part ×3, same equipment ×2, similar content ×2, same kind, "
                    "minus busy now / already assigned"}
@@ -634,9 +634,10 @@ def _system(ctx: Ctx) -> str:
     dept = ctx.db.get(Department, ctx.dept) if ctx.dept else None
     worker = ctx.db.get(Worker, ctx.user.worker_id) if ctx.user.worker_id else None
     desc = "the system administrator" if ctx.who.is_admin else f"{worker.name if worker else ctx.user.username}"
-    return SYSTEM.format(user_desc=desc, now=ctx.now.strftime("%Y-%m-%d %H:%M"), today=ctx.now.date().isoformat(),
+    prompt = SYSTEM.format(user_desc=desc, now=ctx.now.strftime("%Y-%m-%d %H:%M"), today=ctx.now.date().isoformat(),
                          weekday=ctx.now.strftime("%A"), shift_date=d.isoformat(), shift=SHIFT_NAMES.get(k, k),
                          dept=COMPANY_SCOPE if ctx.company else _l(dept, "name", ctx.lang) if dept else "-", lang_name=LANG_NAME[ctx.lang])
+    return prompt + ai_terms.rule(ctx.lang, "assistant")
 
 
 def run_tool(ctx: Ctx, name: str, raw_args: str) -> str:
@@ -741,7 +742,7 @@ def ask(ctx: Ctx, question: str, history: list[dict]) -> tuple[str, int]:
                     from .translator import to_latin
 
                     answer = to_latin(answer)
-                return answer, tokens
+                return ai_terms.answer(answer, ctx.lang, ctx.used), tokens
             messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls[:4]})
             if "reasoning_content" in msg:
                 messages[-1]["reasoning_content"] = msg["reasoning_content"]

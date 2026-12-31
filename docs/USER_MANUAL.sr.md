@@ -38,6 +38,8 @@
 - **Radi na telefonu i bez mreže.** I tamo gde je Wi-Fi slab možete uneti, započeti i završiti zadatke. Šalju se automatski kada se veza vrati.
 - **Čuva zapis o svakoj izmeni.** Administrator vidi ko je šta promenio i kada. Zapisi se ne mogu menjati ni brisati.
 
+Kliknite na bilo koji zapis da ga otvorite. Zadatak otvara detalje zadatka. Sve ostalo (delovi opreme, rezervni delovi, upozorenja o delovima, ljudi, podešavanja itd.) otvara „Detalji izmene", gde se vidi sve što je promenjeno, i ono što je zapisano pri dodavanju ili brisanju. Ako zapis još postoji, dugme „Otvori: …" dole desno prikazuje njegovo sadašnje stanje. Za lozinke, ključeve i adrese servera piše samo „izmenjeno".
+
 ## 2. Otvaranje sistema i instalacija na telefon
 
 - U pregledaču na računaru u pogonu ili na telefonu otvorite adresu koju vam je dao administrator (na primer, `https://192.168.1.10`).
@@ -644,7 +646,7 @@ Izvezene datoteke (i preuzeti HTML) sadrže stvarne IP adrese i fotografije sa t
 
 **Promenljive i prozor uređaja**: u izmeni šeme izaberite uređaj → „Izmeni promenljive” → „Dodaj promenljivu”: unesite naziv (npr. struja, snaga), povežite tačku, po potrebi jedinicu i decimale. Označene sa „Prikaži na šemi” vide se u maloj tabli pored uređaja (možete je prevući; pomera se sa uređajem), ostale samo u prozoru. Potvrdite pa „Sačuvaj”. Pri pregledu kliknite uređaj ili tablu: otvara se prozor sa svim promenljivim, svaka ima „Trendovi”; uz pravo izmene tu je i „Izmeni promenljive”. Prozor služi samo za pregled, ništa se ne upisuje u uređaj.
 
-**Bunker sa gomilom rude**: simbol za bunker sa meračima nivoa. Postavite ga, izaberite „Izmeni promenljive”, za svaki merač dodajte promenljivu (najviše 12) i označite „Crtaj kao merač”; ako nisu ravnomerno raspoređeni, unesite „Položaj %” (sleva). Zatim unesite „Visina punog bunkera” i „Širina bunkera”, a ulaz rude prevucite levo-desno na mesto gde transporter istovara, ili unesite „Mesto ulaza rude”. Ulaz rude nema signal položaja: kada se transporter pomeri, promenite ga ovde; pri običnom gledanju ne može da se prevlači. Površina uvek prolazi kroz izmerene visine; isprekidano i vrh ispod ulaza rude su procena po prirodnom nagibu rude, samo za ilustraciju. Deo merača bez podataka je šrafiran. Povežite signal rada transportera da biste videli rudu koja pada dok radi.
+**Bunker sa gomilom rude**: simbol za bunker sa meračima nivoa. Postavite ga, izaberite „Izmeni promenljive”, za svaki merač dodajte promenljivu (najviše 12) i označite „Crtaj kao merač”; ako nisu ravnomerno raspoređeni, unesite „Položaj %” (sleva). Zatim unesite „Visina punog bunkera” i „Širina bunkera”, a ulaz rude prevucite levo-desno na mesto gde transporter istovara, ili unesite „Mesto ulaza rude”. Ulaz rude nema signal položaja: kada se transporter pomeri, promenite ga ovde; pri običnom gledanju ne može da se prevlači. Izmerene visine su samo tačke; površina glatko prolazi kroz njih, a ostalo i vrh ispod ulaza rude su procena, samo za ilustraciju. Deo merača bez podataka je šrafiran. Povežite signal rada transportera da biste videli rudu koja pada dok radi.
 
 **Postojeći okviri sa vrednostima**: u izmeni, kada ništa nije izabrano, desno kliknite „Rasporedi okvire po uređajima…”. Predlog je po udaljenosti; proverite svaki red („Ostavi kako jeste” za one koje ne menjate) pa „Primeni”. Pre izmene se preuzima kopija šeme; pre čuvanja „Poništi” vraća.
 

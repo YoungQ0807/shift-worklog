@@ -59,6 +59,8 @@ backend/
     analysis.py           AI 工作量分析：程序算统计（含每日趋势、任务类型），模型只写 JSON 内容（app_settings `ai_mask_names` 打开时发出去前 mask_stats 把人名换成代号，默认用真名）
     report_schedule.py    AI 定期报表（日报 / 周报 / 月报）：设置、到期哪一期、定时任务 run_due（每 5 分钟）、飞书消息内容
     feishu.py             飞书群自定义机器人：Webhook 地址校验（只认 open.feishu.cn / open.larksuite.com）、加密存库、签名、发富文本
+    audit_read.py         操作记录只读查询：对象名称、详情（隐去密码 / 地址）、能打开的对象
+    ai_terms.py           AI 正文术语：提示词规则、把漏出的变量名换成文字
     analysis_html.py      三语 HTML 模板、独立报表区块、内联 SVG 图表、打印样式
     pseudonym.py          姓名假名化：人名 ↔ PERSON_01 代号、中文名本地转拼音（pypinyin）
     spare_service.py      ★ 备件：余额、预留 / 确认出库（只扣一次）、流水、资料缺项
@@ -272,7 +274,7 @@ deploy/Caddyfile, deploy/install/install.html
 1. `models.py` 加表 / 列 → 写迁移 → `schemas.py` 加入出模型。
 2. 业务逻辑放 `app/xxx_service.py`，路由放 `app/routers/xxx.py`，在 `main.py` 注册（`app.include_router`）。
 3. 权限：`PERMS` + 默认值 + 迁移补默认值 + 前端权限名称。
-4. 留痕：每个写操作 `audit.log` / `log_changes`；`i18n.js` 的 `ent` 里加对象名称（操作记录页显示用）。
+4. 留痕：每个写操作 `audit.log` / `log_changes`；新的 entity / action / field 在 `frontend/src/auditMessages.js` 补三语（`tests/test_audit_translations.py` 会查），并加到 `Audit.vue` 的 `ENTITIES`；能打开的对象在 `audit_read.labels` / `target` 里加名称和去处。
 5. 有用户输入的文字 → 三语列 + 翻译队列（参考 `translate_equipment` / `translate_project`，队列项是元组 `("kind", id)`，在 `_work()` 里分发，`retry_pending` 里补定时重试）。
 6. 前端：`views/Xxx.vue`、`router.js` 加路由（`meta.admin` / `meta.perm`）、`Layout.vue` 加菜单（几个页面合成一组标签：子路由 + `PageTabs.vue`，照 `People.vue`、`Accounts.vue`，`meta.tab` = 所在标签，`meta.back` = 没权限时退回哪里）、`i18n.js` 三语、`apiErrors.js` 错误提示。
 7. 测试：`backend/tests/test_xxx.py`。

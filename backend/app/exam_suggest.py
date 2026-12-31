@@ -4,7 +4,7 @@ import re
 
 from sqlalchemy import select
 
-from . import analysis, exam_grading as grading, exam_papers as papers
+from . import ai_terms, analysis, exam_grading as grading, exam_papers as papers
 from .exam_bank import LANGS
 from .models import ExamSuggestion, Worker
 from .translator import to_latin
@@ -51,7 +51,7 @@ def prepare(db, dept, items):
         if len(targets) == LIMIT:
             break
     data = json.dumps(dict(questions=questions), ensure_ascii=False)
-    return [{"role": "system", "content": PROMPT}, {"role": "user", "content": data}], targets
+    return [{"role": "system", "content": PROMPT + ai_terms.rule("en", "exam")}, {"role": "user", "content": data}], targets
 
 
 def _reason(text, lang):

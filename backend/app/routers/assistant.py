@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import ai_changes, assistant, dispatch, llm_config, outbound, permissions, task_service
+from .. import ai_changes, ai_terms, assistant, dispatch, llm_config, outbound, permissions, task_service
 from ..db import begin_sqlite_write, get_db
 from ..departments import get_dept
 from ..models import AiQuestion, User, Worker, utcnow
@@ -107,7 +107,8 @@ def history(all_users: bool = False, only_bad: bool = False, limit: int = Query(
     rows = db.execute(q.order_by(AiQuestion.created_at.desc()).limit(limit)).all()
     names = {w.id: w.name for w in db.scalars(select(Worker).where(
         Worker.id.in_({u.worker_id for _, u in rows if u.worker_id} or {-1})))}
-    return [QuestionOut(id=a.id, user=names.get(u.worker_id) or u.username, question=a.question, answer=a.answer,
+    return [QuestionOut(id=a.id, user=names.get(u.worker_id) or u.username, question=a.question,
+                        answer=ai_terms.answer(a.answer, a.lang, a.tools),
                         status=a.status, error=a.error, tools=[t.get("name", "") for t in (a.tools or [])],
                         rating=a.rating, proposal=_public(a.proposal) if a.user_id == user.id else None,
                         created_at=a.created_at) for a, u in rows]

@@ -35,6 +35,7 @@ import FaultSnapshots from './FaultSnapshots.vue'
 import RepairCards from './RepairCards.vue'
 import TranslationEditor from './TranslationEditor.vue'
 import { confirmBox } from '../confirm'
+import { useAuditFormat } from '../auditFormat'
 import { DEVICE_FIELDS, deviceText } from '../deviceText'
 
 const props = defineProps({ taskId: { type: Number, default: null } })
@@ -424,6 +425,7 @@ const shownHistory = computed(() => history.value.filter((h) => {
 }))
 const teamLabel = (id) => auth.teamLabel(Number(id))
 
+const auditFmt = useAuditFormat({ t, te, auth })
 function parse(v) {
   if (v == null) return null
   try { return JSON.parse(v) } catch { return v }
@@ -433,7 +435,7 @@ function fieldLabel(f) {
   if (m) return `${t('tr.fields.' + m[1])} (${m[2]})`
   if (DEVICE_FIELDS.includes(f)) return t('eq.one')
   if (f === 'kind') return t('task.kind') // 审计字段表里的 kind 是巡查的「周期」，任务这里是任务类型
-  return te(`log.field.${f}`) ? t(`log.field.${f}`) : f
+  return te(`log.field.${f}`) ? t(`log.field.${f}`) : t('log.ui.other')
 }
 function fmtVal(f, v, h) {
   v = parse(v)
@@ -441,6 +443,7 @@ function fmtVal(f, v, h) {
   if (f === 'work_plan') return workPlanText(v, t)
   if (v == null || v === '') return '∅'
   if (Array.isArray(v)) return v.join('、') || '∅'
+  if (typeof v === 'object') return auditFmt.value(f, v, { entity: 'task', names: h }) // 改派：班组、带队人、班次
   if (['start_at', 'end_at', 'chain_started_at', 'visible_from'].includes(f)) return fmtFull(String(v).replace(' ', 'T'))
   if (f === 'team_id' || f === 'origin_team_id') return teamLabel(v)
   if (f === 'project_id') return `📁 #${v}`
@@ -454,7 +457,7 @@ function fmtVal(f, v, h) {
 }
 function histText(h) {
   if (h.action === 'attach' || h.action === 'detach') return h.new_value || h.old_value
-  if (h.action === 'create') return ''
+  if (h.action === 'create' || h.action === 'auto_create') return ''
   if (['handover', 'continue'].includes(h.action) && h.field === 'to_team') return `→ ${teamLabel(h.new_value)}`
   if (h.action === 'discard') return parse(h.new_value)
   if (h.action === 'translate' && h.field !== 'devices') { // devices = 自动判断的部件 / 故障类别，按下面的新旧值显示
